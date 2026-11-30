@@ -41,71 +41,168 @@ body {
     background: var(--panel-bg);
 }
 
-/* 左側：ブロックパレット */
-#palette {
-    flex: 0 0 250px;
-    background-color: #e8f5e9;
-    padding: 20px;
+/* 左〜中央：Blockly ワークスペースペイン */
+#workspace-pane {
+    flex: 1;
+    min-width: 0;
+    height: 100vh;
     display: flex;
     flex-direction: column;
-    gap: 15px;
-    overflow-y: auto;
-    overflow-x: hidden;
-}
-
-.instruction-text {
-    font-size: 0.9rem;
-    color: #666;
-    margin-bottom: 10px;
-    font-weight: bold;
-    position: relative;
-    z-index: 5; 
-}
-
-/* ★修正：モード切替エリア（下に余白を追加して持ち上げる） */
-#mode-switch-area {
-    margin-top: auto;
-    padding-top: 20px;
-    border-top: 1px solid #ccc;
-    font-size: 0.9rem;
-    font-weight: bold;
-    /* 下に50pxの余白を追加 */
-    margin-bottom: 50px; 
-}
-#mode-switch-area label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    background: #fff;
-    padding: 10px;
-    border-radius: 8px;
-    border: 2px solid #aaa;
-}
-#mode-switch-area input {
-    transform: scale(1.5);
-}
-
-/* 真ん中：ワークスペース */
-#workspace {
-    flex: 1; 
     background-color: var(--workspace-bg);
-    background-image: radial-gradient(#ddd 1px, transparent 1px);
-    background-size: 20px 20px;
+    overflow: hidden;
+}
+
+#blockly-wrapper {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
     position: relative;
     overflow: hidden;
 }
 
+#blocklyDiv {
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
 .workspace-guide {
     position: absolute;
-    top: 10px;
-    right: 10px;
+    top: 12px;
+    right: 16px;
     font-size: 0.9rem;
-    color: #888;
+    color: #6d6d6d;
+    background: rgba(255, 253, 231, 0.88);
+    padding: 4px 10px;
+    border-radius: 8px;
     pointer-events: none;
     text-align: right;
     font-weight: bold;
-    z-index: 5;
+    z-index: 40;
+}
+
+/* 「はじまりへ もどる」フローティングボタン */
+#btn-center-start {
+    position: absolute;
+    top: 60px;
+    right: 16px;
+    z-index: 60;
+    background-color: #ffffff;
+    color: #e65100;
+    border: 2px solid #ff9800;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 0.9rem;
+    font-weight: bold;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.16);
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#btn-center-start:hover {
+    background-color: #fff3e0;
+}
+
+#btn-center-start:active {
+    transform: scale(0.95);
+}
+
+#btn-center-start.needs-return {
+    background-color: #ff9800;
+    color: #ffffff;
+    animation: return-pulse 1.4s infinite;
+}
+
+@keyframes return-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0.6); }
+    50% { box-shadow: 0 0 0 8px rgba(255, 152, 0, 0); }
+}
+
+/* 下部フッター（囲みモード切替＆整理ボタン） */
+#workspace-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    background-color: #e8f5e9;
+    border-top: 2px solid #c8e6c9;
+    flex-shrink: 0;
+    z-index: 20;
+}
+
+#mode-switch-area {
+    font-size: 0.92rem;
+    font-weight: bold;
+}
+
+#mode-switch-area label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    background: #fff;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 2px solid #9e9e9e;
+}
+
+#mode-switch-area input {
+    transform: scale(1.4);
+    cursor: pointer;
+}
+
+#btn-cleanup-blocks {
+    background-color: #ffffff;
+    color: #2e7d32;
+    border: 2px solid #81c784;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 0.88rem;
+    font-weight: bold;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+#btn-cleanup-blocks:hover {
+    background-color: #f1f8e9;
+}
+
+/* --- Blockly カスタムスタイル --- */
+.blocklyFlyout {
+    border-right: 2px solid #c8e6c9;
+}
+
+.blocklyText {
+    font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif !important;
+    font-weight: bold !important;
+    fill: #ffffff !important;
+}
+
+.blocklyEditableText > .blocklyText,
+.blocklyDropdownText {
+    fill: #333333 !important;
+}
+
+/* ブロック間の約2pxのすき間＆先がかしゃんとくっつく見た目 */
+.blocklyWorkspace > .blocklyBlockCanvas .blocklyPath,
+.blocklyBlockDragSurface .blocklyPath {
+    stroke: #fffde7 !important;
+    stroke-width: 2.5px !important;
+}
+
+.blocklyFlyout .blocklyPath {
+    stroke: #e8f5e9 !important;
+    stroke-width: 2px !important;
+}
+
+/* くっついた瞬間の「かしゃんっ」アニメーション */
+@keyframes block-snap-pop {
+    0% { filter: drop-shadow(0 0 10px rgba(255, 214, 0, 0.95)); }
+    100% { filter: none; }
+}
+
+.blocklySvg g.just-snapped > path.blocklyPath {
+    animation: block-snap-pop 0.25s ease-out;
 }
 
 /* 右側：ステージ */
@@ -266,259 +363,20 @@ button {
 }
 .bubble.show { opacity: 1; }
 
-.block {
-    width: 200px;
-    padding: 10px;
-    color: white;
-    font-weight: bold;
-    border-radius: 8px;
-    cursor: grab;
-    position: relative;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-    user-select: none;
-    touch-action: none;
-    font-size: 1rem;
-    display: flex;
-    align-items: center;
-    box-sizing: border-box;
-    margin-bottom: 5px; 
-    z-index: 10;
+/* --- 実行中ブロックのハイライト演出 (Blockly SVG) --- */
+.blocklySvg g.block-executing > path.blocklyPath,
+.blocklySvg g.block-executing-loop > path.blocklyPath {
+    stroke: #FFD600 !important;
+    stroke-width: 4px !important;
+    animation: block-pulse-svg 0.8s infinite alternate;
 }
 
-.block::before {
-    content: '';
-    position: absolute;
-    top: -5px;
-    left: 20px;
-    width: 30px;
-    height: 8px;
-    background-color: inherit;
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-}
-
-.block::after {
-    content: '';
-    position: absolute;
-    bottom: -4px;
-    left: 20px;
-    width: 34px;
-    height: 10px;
-    background-color: var(--workspace-bg);
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    z-index: 5;
-    box-shadow: inset 0 2px 3px rgba(0,0,0,0.1);
-}
-
-/* 囲み型ブロック */
-.block.enclosure-mode {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    height: auto;
-    padding: 0;
-    background-color: transparent; 
-    box-shadow: none;
-}
-.block.enclosure-mode::before,
-.block.enclosure-mode::after {
-    display: none; 
-}
-
-/* ヘッダー */
-.loop-header {
-    background-color: var(--block-loop);
-    width: 100%;
-    padding: 8px;
-    border-radius: 8px 8px 0 0;
-    box-sizing: border-box;
-    position: relative;
-    display: flex;
-    align-items: center;
-    color: white;
-    font-weight: bold;
-}
-.loop-header::before {
-    content: '';
-    position: absolute;
-    top: -5px;
-    left: 20px;
-    width: 30px;
-    height: 8px;
-    background-color: var(--block-loop);
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-}
-.loop-header::after {
-    content: '';
-    position: absolute;
-    bottom: -4px;
-    left: 40px; 
-    width: 34px;
-    height: 10px;
-    background-color: #e8f5e9; 
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    z-index: 5;
-    box-shadow: inset 0 2px 3px rgba(0,0,0,0.1);
-}
-#workspace .loop-header::after {
-    background-color: var(--workspace-bg);
-}
-
-/* 中身コンテナ */
-.loop-inner {
-    width: 100%;
-    min-height: 40px;
-    border-left: 15px solid var(--block-loop); 
-    padding-left: 5px; 
-    box-sizing: border-box;
-    background-color: rgba(0,0,0,0.05); 
-    display: flex;
-    flex-direction: column;
-}
-
-/* フッター */
-.loop-footer {
-    width: 100%;
-    height: 15px;
-    background-color: var(--block-loop);
-    border-radius: 0 0 8px 8px;
-    position: relative;
-}
-.loop-footer::before {
-    content: '';
-    position: absolute;
-    top: -5px;
-    left: 40px;
-    width: 30px;
-    height: 8px;
-    background-color: var(--block-loop);
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-}
-.loop-footer::after {
-    content: '';
-    position: absolute;
-    bottom: -4px;
-    left: 20px;
-    width: 34px;
-    height: 10px;
-    background-color: #e8f5e9;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    z-index: 5;
-    box-shadow: inset 0 2px 3px rgba(0,0,0,0.1);
-}
-#workspace .loop-footer::after {
-    background-color: var(--workspace-bg);
-}
-
-/* 従来型ループのスタイル */
-.block-loop {
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-}
-.block-loop .loop-line-1,
-.block-loop .loop-line-2 {
-    width: 100%;
-    text-align: center;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-.block-start { 
-    background-color: var(--block-start); 
-    border-radius: 20px 20px 8px 8px;
-}
-.block-start::before { display: none; }
-
-.static-start {
-    cursor: default !important;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-}
-
-.block-move { background-color: var(--block-move); }
-.block-left { background-color: var(--block-left); }
-.block-right { background-color: var(--block-right); }
-.block-loop { background-color: var(--block-loop); }
-
-#palette .block::after {
-    background-color: #e8f5e9;
-    box-shadow: none;
-}
-
-.block select {
-    margin: 0 5px;
-    font-size: 1.2rem;
-    border-radius: 4px;
-    border: none;
-    padding: 2px;
-    cursor: pointer;
-    color: #333;
-}
-
-.dragging {
-    opacity: 0.8;
-    z-index: 1000;
-    position: absolute;
-    pointer-events: none;
-    transform: scale(1.05);
-}
-
-.workspace-block {
-    position: absolute;
-    z-index: 10;
-}
-
-.snap-indicator {
-    position: absolute;
-    height: 4px;
-    width: 200px;
-    background-color: yellow;
-    z-index: 999;
-    display: none;
-    box-shadow: 0 0 5px orange;
-}
-
-/* --- 実行中ブロックのハイライト演出 --- */
-.block.executing {
-    outline: 4px solid #FFD600;
-    outline-offset: 1px;
-    box-shadow: 0 0 15px 4px #FFEE58, 0 0 25px rgba(255, 214, 0, 0.7) !important;
-    transform: scale(1.04);
-    z-index: 50 !important;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, outline 0.15s ease;
-    animation: block-pulse 0.8s infinite alternate;
-}
-
-/* 囲み型ループブロックのハイライト */
-.block.enclosure-mode.executing-loop > .loop-header,
-.block.enclosure-mode.executing > .loop-header {
-    outline: 4px solid #FFD600;
-    box-shadow: 0 0 15px 4px #FFEE58 !important;
-    transform: scale(1.03);
-    z-index: 50 !important;
-    transition: transform 0.15s ease;
-    animation: block-pulse 0.8s infinite alternate;
-}
-
-.block.enclosure-mode.executing-loop,
-.block.enclosure-mode.executing {
-    filter: drop-shadow(0 0 8px rgba(255, 214, 0, 0.8));
-}
-
-@keyframes block-pulse {
+@keyframes block-pulse-svg {
     0% {
-        outline-color: #FFD600;
-        box-shadow: 0 0 12px 3px #FFEE58, 0 0 20px rgba(255, 214, 0, 0.6);
+        filter: drop-shadow(0 0 6px rgba(255, 214, 0, 0.75));
     }
     100% {
-        outline-color: #FFF176;
-        box-shadow: 0 0 20px 6px #FFFF00, 0 0 30px rgba(255, 235, 59, 0.9);
+        filter: drop-shadow(0 0 14px rgba(255, 235, 59, 1));
     }
 }
 

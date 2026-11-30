@@ -5,7 +5,6 @@
 // --- 定数・変数 ---
 const GRID_ROWS = 5;
 const GRID_COLS = 6;
-const SNAP_DISTANCE = 80;
 const PADDING_TOP = 100;
 
 // ゲーム状態
@@ -23,12 +22,17 @@ let isTracing = false;
 let trajectoryPoints = [];
 let trajectorySvg = null;
 
+// Blockly ワークスペース
+let blocklyWorkspace = null;
+let isAdjustingViewport = false;
+let currentHighlightedBlockId = null;
+
 const items = ["牛にゅう", "ごまだしうどん", "カレー", "シチュー", "ケーキ"];
 
 // DOM要素
-const workspace = document.getElementById('workspace');
-const palette = document.getElementById('palette');
-const snapIndicator = document.getElementById('snap-indicator');
+const blocklyWrapper = document.getElementById('blockly-wrapper');
+const btnCenterStart = document.getElementById('btn-center-start');
+const btnCleanupBlocks = document.getElementById('btn-cleanup-blocks');
 const classroom = document.getElementById('classroom');
 const messageArea = document.getElementById('message-area');
 const btnRun = document.getElementById('btn-run');
@@ -39,6 +43,7 @@ const chkEnclosure = document.getElementById('chk-enclosure-mode');
 // --- 1. 初期化処理 ---
 
 function initGame() {
+    initBlocklyWorkspace();
     createClassroom();
     setNewOrder();
     resetRobot();
@@ -46,19 +51,26 @@ function initGame() {
     if (chkEnclosure) {
         chkEnclosure.addEventListener('change', toggleEnclosureMode);
     }
+    if (btnCenterStart) {
+        btnCenterStart.addEventListener('click', scrollToStartBlock);
+    }
+    if (btnCleanupBlocks) {
+        btnCleanupBlocks.addEventListener('click', () => {
+            if (!blocklyWorkspace || gameState.isRunning) return;
+            blocklyWorkspace.cleanUp();
+            scrollToStartBlock();
+        });
+    }
 
     runTutorial();
 }
 
 function toggleEnclosureMode(e) {
     const isChecked = e.target.checked;
-    const loopBlocks = Array.from(workspace.querySelectorAll('.block-loop'));
-    
-    if (!isChecked) {
-        const hasChildren = loopBlocks.some(block => {
-            const inner = block.querySelector('.loop-inner');
-            return inner && inner.children.length > 0;
-        });
+
+    if (!isChecked && blocklyWorkspace) {
+        const enclosureBlocks = blocklyWorkspace.getBlocksByType('repeat_enclosure', false);
+        const hasChildren = enclosureBlocks.some(block => block.getInputTargetBlock('DO') !== null);
 
         if (hasChildren) {
             alert('かこみのなかに ブロックが はいっているので\nモードを もどせません！');
@@ -68,63 +80,8 @@ function toggleEnclosureMode(e) {
     }
 
     isEnclosureMode = isChecked;
-    
-    updateLoopBlockVisual(document.getElementById('palette-loop'), isEnclosureMode);
-    loopBlocks.forEach(block => {
-        updateLoopBlockVisual(block, isEnclosureMode);
-    });
-}
-
-function updateLoopBlockVisual(block, isEnclosure) {
-    if (!block) return;
-    
-    const select = block.querySelector('select');
-    const currentVal = select ? select.value : "2";
-
-    if (isEnclosure) {
-        block.classList.add('enclosure-mode');
-        block.innerHTML = `
-            <div class="loop-header">
-                <select class="loop-count">
-                    <option value="2">2</option>
-                    <option value="3">3</option>
-                    <option value="4">4</option>
-                    <option value="5">5</option>
-                    <option value="6">6</option>
-                    <option value="7">7</option>
-                    <option value="8">8</option>
-                    <option value="9">9</option>
-                </select>
-                かい くりかえす
-            </div>
-            <div class="loop-inner"></div>
-            <div class="loop-footer"></div>
-        `;
-    } else {
-        block.classList.remove('enclosure-mode');
-        block.innerHTML = `
-            <div class="loop-line-1">まえの うごきを</div>
-            <div class="loop-line-2">
-                <select class="loop-count">
-                    <option value="2">2</option>
-                    <option value="3">3</option>
-                    <option value="4">4</option>
-                    <option value="5">5</option>
-                    <option value="6">6</option>
-                    <option value="7">7</option>
-                    <option value="8">8</option>
-                    <option value="9">9</option>
-                </select>
-                かい くりかえす
-            </div>
-        `;
-    }
-    
-    const newSelect = block.querySelector('select');
-    if (newSelect) newSelect.value = currentVal;
-    
-    if (newSelect) {
-        newSelect.addEventListener('pointerdown', (e) => e.stopPropagation());
+    if (blocklyWorkspace) {
+        blocklyWorkspace.updateToolbox(getToolboxXml(isEnclosureMode));
     }
 }
 
@@ -478,283 +435,317 @@ function showBubble(charId, text, show) {
     }
 }
 
-let dragSrc = null;
-let dragClone = null;
-let dragOffset = { x: 0, y: 0 };
-let attachedBlocks = [];
+// ---------------------------------------------------------
+// --- Blockly ワークスペース初期化＆設定 ---
+// ---------------------------------------------------------
 
-document.querySelectorAll('#palette .block').forEach(block => {
-    addDragEvents(block);
-});
-
-function addDragEvents(el) {
-    el.addEventListener('pointerdown', onPointerDown);
-    const select = el.querySelector('select');
-    if (select) {
-        select.addEventListener('pointerdown', (e) => e.stopPropagation());
-    }
-}
-
-function onPointerDown(e) {
-    e.preventDefault();
-    clearAllHighlights();
-    hideRunner();
-    const target = e.currentTarget;
-    if (target.classList.contains('static-start')) return;
-
-    const isPalette = target.closest('#palette') !== null;
-    dragSrc = target;
-    attachedBlocks = [];
-    
-    if (!isPalette) {
-        if (!target.parentElement.classList.contains('loop-inner')) {
-             attachedBlocks = getAttachedBlocks(target);
-        }
+function setupBlocklyDefinitions() {
+    // 児童向け日本語メッセージ
+    if (Blockly.Msg) {
+        Object.assign(Blockly.Msg, {
+            DUPLICATE_BLOCK: 'ふくせい（コピー）',
+            DELETE_BLOCK: 'ブロックを けす',
+            DELETE_X_BLOCKS: '%1 個のブロックを けす',
+            DELETE_ALL_BLOCKS: '%1 個のブロックを すべて けしますか？',
+            UNDO: 'ひとつ もどす',
+            REDO: 'やりなおす',
+            CLEAN_UP: 'ブロックを きれいに ならべる',
+            HELP: 'ヘルプ'
+        });
     }
 
-    dragClone = target.cloneNode(true);
-    dragClone.classList.add('dragging');
-    dragClone.style.width = target.offsetWidth + 'px';
-    document.body.appendChild(dragClone);
-
-    const innerBlocks = dragClone.querySelectorAll('.block');
-    innerBlocks.forEach(b => {
-        b.style.position = 'relative';
-        b.style.top = '0';
-        b.style.left = '0';
-        b.style.opacity = '1';
-    });
-
-    const rect = target.getBoundingClientRect();
-    dragOffset.x = e.clientX - rect.left;
-    dragOffset.y = e.clientY - rect.top;
-    
-    updateDragPos(e.clientX, e.clientY);
-
-    if (!isPalette) {
-        target.style.opacity = '0';
-        attachedBlocks.forEach(b => b.style.opacity = '0');
-    }
-
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointerup', onPointerUp);
-    
-    copySelectValue(target, dragClone);
-}
-
-function copySelectValue(src, dest) {
-    const srcSel = src.querySelector('select');
-    const destSel = dest.querySelector('select');
-    if(srcSel && destSel) destSel.value = srcSel.value;
-}
-
-function onPointerMove(e) {
-    if (!dragClone) return;
-    updateDragPos(e.clientX, e.clientY);
-    checkSnap(e.clientX, e.clientY);
-}
-
-function updateDragPos(x, y) {
-    dragClone.style.left = (x - dragOffset.x) + 'px';
-    dragClone.style.top = (y - dragOffset.y) + 'px';
-}
-
-let snapTarget = null;
-let snapToInner = false; 
-
-function checkSnap(x, y) {
-    snapTarget = null;
-    snapToInner = false;
-    snapIndicator.style.display = 'none';
-    
-    const wsRect = workspace.getBoundingClientRect();
-    if (x < wsRect.left || x > wsRect.right || y < wsRect.top || y > wsRect.bottom) {
-        return;
-    }
-
-    const blocks = Array.from(workspace.querySelectorAll('.block:not(.dragging)'));
-    const filteredBlocks = blocks.filter(b => b !== dragSrc && !attachedBlocks.includes(b) && b.style.opacity !== '0');
-
-    let minDist = SNAP_DISTANCE;
-    const dragTop = y - dragOffset.y;
-    
-    filteredBlocks.forEach(b => {
-        const rect = b.getBoundingClientRect();
-        
-        let targetBottom = rect.bottom;
-        if (b.classList.contains('enclosure-mode')) {
-             targetBottom = rect.bottom; 
-        }
-
-        const targetConnectY = targetBottom - 5;
-        const dist = Math.abs(dragTop - targetConnectY);
-        const horizontalDist = Math.abs((x - dragOffset.x) - rect.left);
-
-        if (dist < minDist && horizontalDist < 100) { 
-             minDist = dist;
-             snapTarget = b;
-             snapToInner = false;
-        }
-
-        if (b.classList.contains('enclosure-mode') && dragSrc !== b) {
-            const inner = b.querySelector('.loop-inner');
-            if (inner) {
-                const innerRect = inner.getBoundingClientRect();
-                
-                if (inner.children.length > 0) {
-                    const lastChild = inner.lastElementChild;
-                    const lastRect = lastChild.getBoundingClientRect();
-                    const innerDist = Math.abs(dragTop - (lastRect.bottom - 5));
-                    const innerHDist = Math.abs((x - dragOffset.x) - lastRect.left);
-                    
-                    if (innerDist < minDist && innerHDist < 100) {
-                        minDist = innerDist;
-                        snapTarget = lastChild;
-                        snapToInner = false; 
-                    }
-
-                } else {
-                    const innerTopDist = Math.abs(dragTop - (innerRect.top - 5));
-                    const innerHDist = Math.abs((x - dragOffset.x) - (rect.left + 20));
-
-                    if (innerTopDist < minDist && innerHDist < 100) {
-                        minDist = innerTopDist;
-                        snapTarget = b;
-                        snapToInner = true; 
-                    }
+    // 低学年に不要な右クリックメニュー項目を非表示にする
+    if (Blockly.ContextMenuRegistry && Blockly.ContextMenuRegistry.registry) {
+        const removeMenuIds = [
+            'blockInline',
+            'blockComment',
+            'blockCollapseExpand',
+            'blockDisable',
+            'blockHelp',
+            'collapseWorkspace',
+            'expandWorkspace'
+        ];
+        removeMenuIds.forEach((id) => {
+            try {
+                if (Blockly.ContextMenuRegistry.registry.getItem(id)) {
+                    Blockly.ContextMenuRegistry.registry.unregister(id);
                 }
-            }
+            } catch (e) {}
+        });
+    }
+
+    const repeatOptions = [
+        ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'],
+        ['6', '6'], ['7', '7'], ['8', '8'], ['9', '9']
+    ];
+
+    Blockly.defineBlocksWithJsonArray([
+        {
+            type: 'start_flag',
+            message0: '🏴 はじまり',
+            nextStatement: null,
+            colour: '#FF9800',
+            hat: 'cap'
+        },
+        {
+            type: 'move_forward',
+            message0: 'つくえ１つ分 %1 まえに すすむ',
+            args0: [{ type: 'input_dummy' }],
+            previousStatement: null,
+            nextStatement: null,
+            colour: '#4CAF50'
+        },
+        {
+            type: 'turn_left',
+            message0: 'ひだりを むく',
+            previousStatement: null,
+            nextStatement: null,
+            colour: '#2196F3'
+        },
+        {
+            type: 'turn_right',
+            message0: 'みぎを むく',
+            previousStatement: null,
+            nextStatement: null,
+            colour: '#E91E63'
+        },
+        {
+            type: 'repeat_prev',
+            message0: 'まえの うごきを %1 %2 かい くりかえす',
+            args0: [
+                { type: 'input_dummy' },
+                { type: 'field_dropdown', name: 'COUNT', options: repeatOptions }
+            ],
+            previousStatement: null,
+            nextStatement: null,
+            colour: '#9C27B0'
+        },
+        {
+            type: 'repeat_enclosure',
+            message0: '%1 かい くりかえす %2 %3',
+            args0: [
+                { type: 'field_dropdown', name: 'COUNT', options: repeatOptions },
+                { type: 'input_dummy' },
+                { type: 'input_statement', name: 'DO' }
+            ],
+            previousStatement: null,
+            nextStatement: null,
+            colour: '#9C27B0'
+        }
+    ]);
+}
+
+function getToolboxXml(enclosureMode) {
+    const loopBlock = enclosureMode
+        ? '<block type="repeat_enclosure"><field name="COUNT">2</field></block>'
+        : '<block type="repeat_prev"><field name="COUNT">2</field></block>';
+    return `
+        <xml id="toolbox">
+            <block type="move_forward"></block>
+            <block type="turn_left"></block>
+            <block type="turn_right"></block>
+            ${loopBlock}
+        </xml>
+    `;
+}
+
+function initBlocklyWorkspace() {
+    setupBlocklyDefinitions();
+
+    const kidsTheme = Blockly.Theme.defineTheme('kids2nenTheme', {
+        base: Blockly.Themes.Zelos || Blockly.Themes.Classic,
+        startHats: true,
+        componentStyles: {
+            workspaceBackgroundColour: '#fffde7',
+            toolboxBackgroundColour: '#e8f5e9',
+            flyoutBackgroundColour: '#e8f5e9',
+            flyoutForegroundColour: '#333333',
+            flyoutOpacity: 1,
+            scrollbarColour: '#bdbdbd',
+            scrollbarOpacity: 0.75
+        },
+        fontStyle: {
+            family: '"Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif',
+            weight: 'bold',
+            size: 14
         }
     });
 
-    if (snapTarget) {
-        const rect = snapTarget.getBoundingClientRect();
-        snapIndicator.style.display = 'block';
-        
-        if (snapToInner) {
-            const inner = snapTarget.querySelector('.loop-inner');
-            const innerRect = inner.getBoundingClientRect();
-            snapIndicator.style.top = (innerRect.top - wsRect.top) + 'px';
-            snapIndicator.style.left = (innerRect.left - wsRect.left + 5) + 'px';
-            snapIndicator.style.width = (innerRect.width - 10) + 'px';
-        } else {
-            snapIndicator.style.top = (rect.bottom - wsRect.top - 5) + 'px';
-            snapIndicator.style.left = (rect.left - wsRect.left) + 'px';
-            snapIndicator.style.width = '200px';
+    blocklyWorkspace = Blockly.inject('blocklyDiv', {
+        renderer: 'zelos',
+        theme: kidsTheme,
+        toolbox: getToolboxXml(isEnclosureMode),
+        media: './vendor/blockly/media/',
+        scrollbars: true,
+        trashcan: true,
+        grid: {
+            spacing: 20,
+            length: 2,
+            colour: '#d7ccc8',
+            snap: false
+        },
+        move: {
+            scrollbars: {
+                horizontal: true,
+                vertical: true
+            },
+            drag: true,
+            wheel: true
+        },
+        zoom: {
+            controls: true,
+            wheel: false,
+            startScale: 1.0,
+            maxScale: 1.5,
+            minScale: 0.65,
+            scaleSpeed: 1.15
         }
-    }
-}
+    });
 
-function onPointerUp(e) {
-    document.removeEventListener('pointermove', onPointerMove);
-    document.removeEventListener('pointerup', onPointerUp);
+    ensureStartBlock();
+    scrollToStartBlock();
 
-    const wsRect = workspace.getBoundingClientRect();
-    const dropX = e.clientX;
-    const dropY = e.clientY;
+    blocklyWorkspace.addChangeListener((event) => {
+        if (!event) return;
 
-    if (dropX < wsRect.left || dropX > wsRect.right || dropY < wsRect.top || dropY > wsRect.bottom) {
-        if (!dragSrc.closest('#palette')) {
-            dragSrc.remove();
-            attachedBlocks.forEach(b => b.remove());
-        }
-    } else {
-        let newBlock = dragSrc;
-        
-        if (dragSrc.closest('#palette')) {
-            newBlock = dragSrc.cloneNode(true);
-            newBlock.id = ''; 
-            addDragEvents(newBlock);
-            newBlock.classList.add('workspace-block');
-            copySelectValue(dragSrc, newBlock);
+        // ブロック編集時は実行中ハイライト・アシスタント表示を消す
+        if (!gameState.isRunning && (
+            event.type === Blockly.Events.BLOCK_MOVE ||
+            event.type === Blockly.Events.BLOCK_CREATE ||
+            event.type === Blockly.Events.BLOCK_DELETE ||
+            event.type === Blockly.Events.BLOCK_CHANGE
+        )) {
+            clearAllHighlights();
+            hideRunner();
         }
 
-        newBlock.style.opacity = '1';
-        
-        if (snapTarget) {
-            if (snapToInner) {
-                const inner = snapTarget.querySelector('.loop-inner');
-                inner.appendChild(newBlock);
-                newBlock.style.position = 'relative';
-                newBlock.style.left = '0';
-                newBlock.style.top = '0';
-                
-            } else {
-                const container = snapTarget.parentElement;
-                
-                if (snapTarget.nextSibling) {
-                    container.insertBefore(newBlock, snapTarget.nextSibling);
-                } else {
-                    container.appendChild(newBlock);
-                }
-                
-                if (container.classList.contains('loop-inner')) {
-                    newBlock.style.position = 'relative';
-                    newBlock.style.left = '0';
-                    newBlock.style.top = '0';
-                } else {
-                    newBlock.style.position = 'absolute';
-                    const snapRect = snapTarget.getBoundingClientRect();
-                    newBlock.style.left = (snapTarget.offsetLeft) + 'px';
-                    newBlock.style.top = (snapTarget.offsetTop + snapTarget.offsetHeight - 5) + 'px';
-                }
+        // ブロックがくっついた瞬間の「かしゃんっ」アニメーション
+        if (event.type === Blockly.Events.BLOCK_MOVE && event.newParentId) {
+            const movedBlock = blocklyWorkspace.getBlockById(event.blockId);
+            const svgRoot = movedBlock && movedBlock.getSvgRoot();
+            if (svgRoot) {
+                svgRoot.classList.remove('just-snapped');
+                void svgRoot.offsetWidth;
+                svgRoot.classList.add('just-snapped');
+                setTimeout(() => svgRoot.classList.remove('just-snapped'), 260);
             }
-        } else {
-            workspace.appendChild(newBlock);
-            newBlock.style.position = 'absolute';
-            newBlock.style.left = (dropX - dragOffset.x - wsRect.left) + 'px';
-            newBlock.style.top = (dropY - dragOffset.y - wsRect.top) + 'px';
         }
 
-        if (attachedBlocks.length > 0) {
-            let parent = newBlock.parentElement;
-            
-            attachedBlocks.forEach(b => {
-                b.style.opacity = '1';
-                parent.appendChild(b);
-                
-                if (parent.classList.contains('loop-inner')) {
-                    b.style.position = 'relative';
-                    b.style.left = '0';
-                    b.style.top = '0';
-                } else {
-                    b.style.position = 'absolute';
-                    const prev = b.previousElementSibling;
-                    if(prev) {
-                        b.style.left = prev.offsetLeft + 'px';
-                        b.style.top = (prev.offsetTop + prev.offsetHeight - 5) + 'px';
-                    }
-                }
-            });
+        // スクロールしすぎ防止＆「はじまりへ もどる」ボタン強調更新
+        if (event.type === Blockly.Events.VIEWPORT_CHANGE ||
+            event.type === Blockly.Events.BLOCK_MOVE ||
+            event.type === Blockly.Events.BLOCK_DELETE) {
+            clampViewportToBlocks();
+            updateStartReturnButtonState();
         }
-    }
-
-    dragClone.remove();
-    dragClone = null;
-    snapIndicator.style.display = 'none';
-    dragSrc = null;
-    attachedBlocks = [];
+    });
 }
 
-function getAttachedBlocks(headBlock) {
-    const results = [];
-    
-    if (headBlock.parentElement.id === 'workspace') {
-        const blocks = Array.from(workspace.children).filter(el => el.classList.contains('block'));
-        let current = headBlock;
-        while(true) {
-            const currentRect = current.getBoundingClientRect();
-            const found = blocks.find(b => {
-                if (b === current || results.includes(b) || b === headBlock) return false;
-                const r = b.getBoundingClientRect();
-                const vDist = Math.abs(r.top - currentRect.bottom + 5);
-                const hDist = Math.abs(r.left - currentRect.left);
-                return vDist < 10 && hDist < 10;
-            });
-            if (found) { results.push(found); current = found; } else { break; }
+function ensureStartBlock() {
+    if (!blocklyWorkspace) return null;
+    const existing = blocklyWorkspace.getBlocksByType('start_flag', false);
+    if (existing.length > 0) {
+        const sb = existing[0];
+        sb.setDeletable(false);
+        sb.setMovable(false);
+        sb.isDuplicatable = () => false;
+        return sb;
+    }
+
+    Blockly.Events.disable();
+    let startBlock = null;
+    try {
+        const xml = Blockly.utils.xml.textToDom('<xml><block type="start_flag" x="30" y="30"></block></xml>');
+        Blockly.Xml.domToWorkspace(xml, blocklyWorkspace);
+        startBlock = blocklyWorkspace.getBlocksByType('start_flag', false)[0];
+        if (startBlock) {
+            startBlock.setDeletable(false);
+            startBlock.setMovable(false);
+            startBlock.isDuplicatable = () => false;
         }
-    } 
-    return results;
+    } finally {
+        Blockly.Events.enable();
+    }
+    return startBlock;
+}
+
+function getBlockOwnRect(block) {
+    if (!block || !block.getSvgRoot()) return null;
+    const svgRoot = block.getSvgRoot();
+    const ownPath = svgRoot.querySelector(':scope > path.blocklyPath');
+    return (ownPath || svgRoot).getBoundingClientRect();
+}
+
+function clampViewportToBlocks() {
+    if (!blocklyWorkspace || isAdjustingViewport || blocklyWorkspace.isDragging()) return;
+    const metrics = blocklyWorkspace.getMetrics();
+    if (!metrics || metrics.contentWidth <= 0 || metrics.contentHeight <= 0) return;
+
+    // ブロック群から大きく離れて迷子にならないようスクロール範囲を制限
+    const keepVisible = 120;
+    const topLeftMargin = 60;
+    const minScrollX = -(metrics.contentLeft + metrics.contentWidth - keepVisible);
+    const maxScrollX = -(metrics.contentLeft - topLeftMargin);
+    const minScrollY = -(metrics.contentTop + metrics.contentHeight - keepVisible);
+    const maxScrollY = -(metrics.contentTop - topLeftMargin);
+
+    const lowX = Math.min(minScrollX, maxScrollX);
+    const highX = Math.max(minScrollX, maxScrollX);
+    const lowY = Math.min(minScrollY, maxScrollY);
+    const highY = Math.max(minScrollY, maxScrollY);
+
+    const curX = blocklyWorkspace.scrollX;
+    const curY = blocklyWorkspace.scrollY;
+    const clampedX = Math.max(lowX, Math.min(highX, curX));
+    const clampedY = Math.max(lowY, Math.min(highY, curY));
+
+    if (Math.abs(clampedX - curX) > 1 || Math.abs(clampedY - curY) > 1) {
+        isAdjustingViewport = true;
+        try {
+            blocklyWorkspace.scroll(clampedX, clampedY);
+        } finally {
+            isAdjustingViewport = false;
+        }
+    }
+}
+
+function scrollToStartBlock() {
+    if (!blocklyWorkspace) return;
+    const startBlock = ensureStartBlock();
+    isAdjustingViewport = true;
+    try {
+        blocklyWorkspace.setScale(1.0);
+        if (startBlock) {
+            const xy = startBlock.getRelativeToSurfaceXY();
+            blocklyWorkspace.scroll(-(xy.x - 30), -(xy.y - 30));
+        } else {
+            blocklyWorkspace.scroll(0, 0);
+        }
+    } finally {
+        isAdjustingViewport = false;
+    }
+    updateStartReturnButtonState();
+}
+
+function updateStartReturnButtonState() {
+    if (!blocklyWorkspace || !btnCenterStart || !blocklyWrapper) return;
+    const startBlock = blocklyWorkspace.getBlocksByType('start_flag', false)[0];
+    const blockRect = getBlockOwnRect(startBlock);
+    if (!blockRect) return;
+
+    const wrapperRect = blocklyWrapper.getBoundingClientRect();
+    const flyout = blocklyWorkspace.getFlyout();
+    const flyoutWidth = flyout ? flyout.getWidth() : 0;
+    const visibleLeft = wrapperRect.left + flyoutWidth;
+
+    const outOfView = (
+        blockRect.bottom < wrapperRect.top + 10 ||
+        blockRect.top > wrapperRect.bottom - 10 ||
+        blockRect.right < visibleLeft + 10 ||
+        blockRect.left > wrapperRect.right - 10 ||
+        Math.abs(blocklyWorkspace.scale - 1.0) > 0.05
+    );
+    btnCenterStart.classList.toggle('needs-return', outOfView);
 }
 
 // ---------------------------------------------------------
@@ -773,41 +764,78 @@ function pickRandomAssistant() {
 
 function highlightBlock(block) {
     clearAllHighlights();
-    if (block) {
-        block.classList.add('executing');
+    if (block && block.getSvgRoot()) {
+        block.getSvgRoot().classList.add('block-executing');
+        currentHighlightedBlockId = block.id;
     }
 }
 
 function highlightLoopHeader(loopBlock) {
     clearAllHighlights();
-    if (loopBlock) {
-        loopBlock.classList.add('executing-loop');
+    if (loopBlock && loopBlock.getSvgRoot()) {
+        loopBlock.getSvgRoot().classList.add('block-executing-loop');
+        currentHighlightedBlockId = loopBlock.id;
     }
 }
 
 function clearAllHighlights() {
-    document.querySelectorAll('.executing, .executing-loop').forEach(el => {
-        el.classList.remove('executing');
-        el.classList.remove('executing-loop');
+    if (blocklyWorkspace && currentHighlightedBlockId) {
+        const prev = blocklyWorkspace.getBlockById(currentHighlightedBlockId);
+        if (prev && prev.getSvgRoot()) {
+            prev.getSvgRoot().classList.remove('block-executing', 'block-executing-loop');
+        }
+    }
+    currentHighlightedBlockId = null;
+    document.querySelectorAll('.block-executing, .block-executing-loop').forEach(el => {
+        el.classList.remove('block-executing', 'block-executing-loop');
     });
+}
+
+function ensureBlockVisibleInViewport(block) {
+    if (!blocklyWorkspace || !block || !blocklyWrapper) return;
+    const blockRect = getBlockOwnRect(block);
+    if (!blockRect) return;
+    const wrapperRect = blocklyWrapper.getBoundingClientRect();
+    const headerHeight = block.type === 'repeat_enclosure'
+        ? Math.min(blockRect.height, 48 * blocklyWorkspace.scale)
+        : blockRect.height;
+    const targetBottom = blockRect.top + headerHeight;
+
+    let dy = 0;
+    if (blockRect.top < wrapperRect.top + 20) {
+        dy = (wrapperRect.top + 30) - blockRect.top;
+    } else if (targetBottom > wrapperRect.bottom - 30) {
+        dy = (wrapperRect.bottom - 40) - targetBottom;
+    }
+    if (Math.abs(dy) > 2) {
+        isAdjustingViewport = true;
+        try {
+            blocklyWorkspace.scroll(blocklyWorkspace.scrollX, blocklyWorkspace.scrollY + dy);
+        } finally {
+            isAdjustingViewport = false;
+        }
+        updateStartReturnButtonState();
+    }
 }
 
 function moveRunnerToBlock(block, bubbleText = '') {
     const runner = document.getElementById('workspace-runner');
-    if (!runner || !block) return;
+    if (!runner || !block || !blocklyWrapper) return;
 
-    // 囲みモードのブロックの場合は、ヘッダー部分の位置に合わせる
-    let targetEl = block;
-    if (block.classList.contains('enclosure-mode')) {
-        const header = block.querySelector('.loop-header');
-        if (header) targetEl = header;
-    }
+    ensureBlockVisibleInViewport(block);
 
-    const wsRect = workspace.getBoundingClientRect();
-    const blockRect = targetEl.getBoundingClientRect();
+    const wsRect = blocklyWrapper.getBoundingClientRect();
+    const blockRect = getBlockOwnRect(block);
+    if (!blockRect) return;
+    const scale = blocklyWorkspace ? blocklyWorkspace.scale : 1;
 
-    const left = blockRect.right - wsRect.left + 12;
-    const top = (blockRect.top - wsRect.top) + (blockRect.height / 2) - 19;
+    // 囲み型ループはヘッダー行の横に配置する
+    const targetHeight = block.type === 'repeat_enclosure'
+        ? Math.min(blockRect.height, 48 * scale)
+        : blockRect.height;
+
+    const left = blockRect.right - wsRect.left + 10;
+    const top = (blockRect.top - wsRect.top) + (targetHeight / 2) - 19;
 
     runner.style.left = `${left}px`;
     runner.style.top = `${top}px`;
@@ -845,27 +873,14 @@ btnRun.addEventListener('click', async () => {
 
     showBubble('student', '', false);
 
-    const startBlock = Array.from(workspace.children).find(b => 
-        b.classList.contains('block') && b.dataset.type === 'start'
-    );
-
+    const startBlock = ensureStartBlock();
     if (!startBlock) {
         alert('「はじまり」ブロックが みつからないよ。');
         finishRun();
         return;
     }
 
-    let firstCommandBlock = null;
-    const startRect = startBlock.getBoundingClientRect();
-    const blocks = Array.from(workspace.children).filter(el => el.classList.contains('block'));
-    
-    firstCommandBlock = blocks.find(b => {
-        const r = b.getBoundingClientRect();
-        const vDist = Math.abs(r.top - startRect.bottom + 5);
-        const hDist = Math.abs(r.left - startRect.left);
-        return vDist < 10 && hDist < 10;
-    });
-
+    const firstCommandBlock = startBlock.getNextBlock();
     if (!firstCommandBlock) {
         showBubble('robot', 'プログラミング\nしてね', true);
         finishRun();
@@ -910,73 +925,61 @@ function finishRun() {
 
 async function runBlockChain(block, loopContext = null) {
     let current = block;
-    let lastAction = null; 
+    let lastAction = null;
 
     while (current) {
-        const type = current.dataset.type;
-        
-        if (type === 'move' || type === 'left' || type === 'right') {
+        const type = current.type;
+
+        if (type === 'move_forward' || type === 'turn_left' || type === 'turn_right') {
+            const actionMap = {
+                move_forward: 'move',
+                turn_left: 'left',
+                turn_right: 'right'
+            };
+            const action = actionMap[type];
             highlightBlock(current);
             moveRunnerToBlock(current, loopContext || '');
-            await performAction(type);
+            await performAction(action);
             updateRobotVisual();
-            await wait(1000); // 待機時間
+            await wait(1000);
             clearAllHighlights();
-            lastAction = type;
-        } 
-        else if (type === 'loop') {
-            const count = parseInt(current.querySelector('select').value);
-            
-            if (current.classList.contains('enclosure-mode')) {
-                const inner = current.querySelector('.loop-inner');
-                if (inner && inner.firstElementChild) {
-                    for (let i = 0; i < count; i++) {
-                        const loopText = `いま、${i + 1}かいめ だよ`;
-                        // 周回開始時にループ枠（ヘッダー）を一瞬光らせる
-                        highlightLoopHeader(current);
-                        moveRunnerToBlock(current, loopText);
-                        await wait(500);
-                        clearAllHighlights();
-                        await runBlockChain(inner.firstElementChild, loopText);
-                    }
+            lastAction = action;
+        } else if (type === 'repeat_prev') {
+            const count = parseInt(current.getFieldValue('COUNT'), 10) || 2;
+            if (lastAction) {
+                for (let i = 0; i < count; i++) {
+                    const loopText = `いま、${i + 1}かいめ だよ`;
+                    highlightBlock(current);
+                    moveRunnerToBlock(current, loopText);
+                    await performAction(lastAction);
+                    updateRobotVisual();
+                    await wait(900);
+                    clearAllHighlights();
+                    await wait(100);
                 }
             } else {
-                if (lastAction) {
-                    for (let i = 0; i < count; i++) {
-                        const loopText = `いま、${i + 1}かいめ だよ`;
-                        highlightBlock(current);
-                        moveRunnerToBlock(current, loopText);
-                        await performAction(lastAction);
-                        updateRobotVisual();
-                        await wait(900);
-                        clearAllHighlights();
-                        await wait(100); // 1回ごとの区切りをわかりやすくする
-                    }
+                highlightBlock(current);
+                moveRunnerToBlock(current, 'まえの うごきがないよ');
+                await wait(800);
+                clearAllHighlights();
+            }
+        } else if (type === 'repeat_enclosure') {
+            const count = parseInt(current.getFieldValue('COUNT'), 10) || 2;
+            const innerFirst = current.getInputTargetBlock('DO');
+            if (innerFirst) {
+                for (let i = 0; i < count; i++) {
+                    const loopText = `いま、${i + 1}かいめ だよ`;
+                    highlightLoopHeader(current);
+                    moveRunnerToBlock(current, loopText);
+                    await wait(500);
+                    clearAllHighlights();
+                    await runBlockChain(innerFirst, loopText);
                 }
             }
         }
 
-        if (current.parentElement.id === 'workspace') {
-            current = findNextBlockByPos(current);
-        } else {
-            current = current.nextElementSibling;
-            while(current && !current.classList.contains('block')) {
-                current = current.nextElementSibling;
-            }
-        }
+        current = current.getNextBlock();
     }
-}
-
-function findNextBlockByPos(currentBlock) {
-    const currentRect = currentBlock.getBoundingClientRect();
-    const blocks = Array.from(workspace.children).filter(el => el.classList.contains('block'));
-    return blocks.find(b => {
-        if (b === currentBlock) return false;
-        const r = b.getBoundingClientRect();
-        const vDist = Math.abs(r.top - currentRect.bottom + 5);
-        const hDist = Math.abs(r.left - currentRect.left);
-        return vDist < 10 && hDist < 10;
-    });
 }
 
 function playWinEffect() {
@@ -994,6 +997,10 @@ window.onload = initGame;
 window.onresize = () => {
     createClassroom();
     updateRobotVisual();
+    if (blocklyWorkspace) {
+        Blockly.svgResize(blocklyWorkspace);
+        updateStartReturnButtonState();
+    }
 };
 
 btnReset.addEventListener('click', () => {
