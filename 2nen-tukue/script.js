@@ -39,7 +39,6 @@ const classroom = document.getElementById('classroom');
 const messageArea = document.getElementById('message-area');
 const btnRun = document.getElementById('btn-run');
 const btnReset = document.getElementById('btn-reset');
-const btnClearCache = document.getElementById('btn-clear-cache');
 const debugWindow = document.getElementById('debug-window');
 const chkEnclosure = document.getElementById('chk-enclosure-mode');
 
@@ -127,13 +126,6 @@ async function initGame() {
             if (!blocklyWorkspace || gameState.isRunning) return;
             blocklyWorkspace.cleanUp();
             scrollToStartBlock();
-        });
-    }
-    if (btnClearCache) {
-        btnClearCache.addEventListener('click', () => {
-            if (confirm('古いキャッシュを けして、さいしんの じょうたいに よみこみなおしますか？')) {
-                clearCacheAndReload();
-            }
         });
     }
 
