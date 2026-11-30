@@ -123,6 +123,8 @@ function toggleEnclosureMode(e) {
             Blockly.Events.setGroup(false);
         }
         updateStartReturnButtonState();
+        positionModeSwitchArea();
+        setTimeout(positionModeSwitchArea, 50);
     }
 }
 
@@ -481,10 +483,12 @@ function showBubble(charId, text, show) {
 // ---------------------------------------------------------
 
 class FieldRubyLabel extends Blockly.FieldLabel {
-    constructor(text, ruby) {
+    constructor(text, ruby, suffix) {
         super(text);
         this.rubyText_ = ruby || '';
+        this.suffixText_ = suffix || '';
         this.rubyElement_ = null;
+        this.suffixElement_ = null;
     }
 
     initView() {
@@ -500,6 +504,17 @@ class FieldRubyLabel extends Blockly.FieldLabel {
             );
             this.rubyElement_.textContent = this.rubyText_;
         }
+        if (this.suffixText_ && this.fieldGroup_) {
+            this.suffixElement_ = Blockly.utils.dom.createSvgElement(
+                Blockly.utils.Svg.TEXT,
+                {
+                    'class': 'blocklyText',
+                    'text-anchor': 'start'
+                },
+                this.fieldGroup_
+            );
+            this.suffixElement_.textContent = this.suffixText_;
+        }
     }
 
     updateSize_(margin) {
@@ -507,32 +522,47 @@ class FieldRubyLabel extends Blockly.FieldLabel {
         if (!this.rubyElement_ || !this.textElement_) return;
 
         const constants = this.getConstants();
-        const mainWidth = this.size_.width;
+        const kanjiWidth = this.size_.width;
         const rubyWidth = Blockly.utils.dom.getFastTextWidth(
             this.rubyElement_,
             9.5,
             'bold',
             '"Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif'
         );
-        const totalWidth = Math.max(mainWidth, rubyWidth + 4);
-        const extraTop = 10;
+        const headWidth = Math.max(kanjiWidth, rubyWidth + 2);
+        const suffixWidth = this.suffixElement_
+            ? Blockly.utils.dom.getFastTextWidth(
+                this.suffixElement_,
+                14,
+                'bold',
+                '"Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif'
+            )
+            : 0;
 
-        this.size_.width = totalWidth;
+        const extraTop = 16;
+        this.size_.width = headWidth + (suffixWidth ? suffixWidth + 2 : 0);
         this.size_.height = Math.max(this.size_.height, constants.FIELD_TEXT_HEIGHT + extraTop);
 
-        const cx = totalWidth / 2;
+        const cx = headWidth / 2;
+        const baseY = parseFloat(this.textElement_.getAttribute('y') || constants.FIELD_TEXT_BASELINE);
+        const mainY = baseY + 11;
+
         this.textElement_.setAttribute('text-anchor', 'middle');
         this.textElement_.setAttribute('x', cx);
-        // 隣のラベル（「を むく」）と縦方向のベースラインが揃うように配置
-        const baseY = parseFloat(this.textElement_.getAttribute('y') || constants.FIELD_TEXT_BASELINE);
-        this.textElement_.setAttribute('y', baseY + (extraTop / 2));
+        this.textElement_.setAttribute('y', mainY);
 
+        // ブロック上面のへこみ（ノッチ）に掛からないよう3px下に配置
         this.rubyElement_.setAttribute('x', cx);
-        this.rubyElement_.setAttribute('y', 7);
+        this.rubyElement_.setAttribute('y', 10.5);
+
+        if (this.suffixElement_) {
+            this.suffixElement_.setAttribute('x', headWidth + 2);
+            this.suffixElement_.setAttribute('y', mainY);
+        }
     }
 
     static fromJson(options) {
-        return new FieldRubyLabel(options['text'], options['ruby']);
+        return new FieldRubyLabel(options['text'], options['ruby'], options['suffix']);
     }
 }
 
@@ -601,16 +631,16 @@ function setupBlocklyDefinitions() {
         },
         {
             type: 'turn_left',
-            message0: '%1を むく',
-            args0: [{ type: 'field_ruby_label', text: '左', ruby: 'ひだり' }],
+            message0: '%1',
+            args0: [{ type: 'field_ruby_label', text: '左', ruby: 'ひだり', suffix: 'を むく' }],
             previousStatement: null,
             nextStatement: null,
             colour: '#2196F3'
         },
         {
             type: 'turn_right',
-            message0: '%1を むく',
-            args0: [{ type: 'field_ruby_label', text: '右', ruby: 'みぎ' }],
+            message0: '%1',
+            args0: [{ type: 'field_ruby_label', text: '右', ruby: 'みぎ', suffix: 'を むく' }],
             previousStatement: null,
             nextStatement: null,
             colour: '#E91E63'
@@ -710,6 +740,8 @@ function initBlocklyWorkspace() {
 
     ensureStartBlock();
     scrollToStartBlock();
+    positionModeSwitchArea();
+    setTimeout(positionModeSwitchArea, 50);
 
     blocklyWorkspace.addChangeListener((event) => {
         if (!event) return;
@@ -773,6 +805,39 @@ function ensureStartBlock() {
         Blockly.Events.enable();
     }
     return startBlock;
+}
+
+function positionModeSwitchArea() {
+    const modeArea = document.getElementById('mode-switch-area');
+    const wrapper = document.getElementById('blockly-wrapper');
+    if (!modeArea || !wrapper || !blocklyWorkspace) return;
+
+    const flyout = blocklyWorkspace.getFlyout();
+    const flyoutWs = flyout && flyout.getWorkspace ? flyout.getWorkspace() : null;
+    const flyoutWidth = flyout ? flyout.getWidth() : 240;
+
+    let blocksBottom = 355;
+    if (flyoutWs) {
+        const m = flyoutWs.getMetrics();
+        if (m && m.contentHeight > 0) {
+            blocksBottom = m.contentTop + m.contentHeight;
+        }
+    }
+
+    const wrapperHeight = wrapper.clientHeight || 600;
+    const areaHeight = modeArea.offsetHeight || 64;
+    // ブロック一覧（「まえの うごきを ● かい くりかえす」）の下 約95px に配置（画面下端からはみ出ないよう調整）
+    const desiredTop = blocksBottom + 95;
+    const maxTop = Math.max(blocksBottom + 16, wrapperHeight - areaHeight - 16);
+    const finalTop = Math.min(desiredTop, maxTop);
+
+    modeArea.style.top = `${Math.round(finalTop)}px`;
+    modeArea.style.width = `${Math.max(180, Math.round(flyoutWidth - 20))}px`;
+    modeArea.style.left = '10px';
+
+    if (btnCleanupBlocks) {
+        btnCleanupBlocks.style.left = `${Math.round(flyoutWidth + 12)}px`;
+    }
 }
 
 function getBlockOwnRect(block) {
@@ -921,6 +986,8 @@ function ensureBlockVisibleInViewport(block) {
             isAdjustingViewport = false;
         }
         updateStartReturnButtonState();
+        positionModeSwitchArea();
+        setTimeout(positionModeSwitchArea, 50);
     }
 }
 
@@ -1106,6 +1173,8 @@ window.onresize = () => {
     if (blocklyWorkspace) {
         Blockly.svgResize(blocklyWorkspace);
         updateStartReturnButtonState();
+        positionModeSwitchArea();
+        setTimeout(positionModeSwitchArea, 50);
     }
 };
 
