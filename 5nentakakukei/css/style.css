@@ -29,6 +29,11 @@
 input, textarea {
   user-select: text;
   -webkit-user-select: text;
+  touch-action: manipulation;
+}
+
+.blocklyHtmlInput {
+  touch-action: manipulation;
 }
 
 html, body {

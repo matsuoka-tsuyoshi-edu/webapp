@@ -26,7 +26,8 @@
       ENABLE_BLOCK: 'うごくようにする',
       ADD_COMMENT: 'メモをかく',
       REMOVE_COMMENT: 'メモをけす',
-      HELP: 'ヘルプ'
+      HELP: 'ヘルプ',
+      CHANGE_VALUE_TITLE: 'すうじを にゅうりょく（はんかく）：'
     });
   }
 
@@ -320,6 +321,7 @@
     toolbox: App.getToolboxXml('step1', false),
     media: './vendor/blockly/media/',
     theme: kidsLargeTheme,
+    modalInputs: false,
     scrollbars: true,
     trashcan: true,
     zoom: {
@@ -331,6 +333,47 @@
       scaleSpeed: 1.15
     }
   });
+
+  // iPad/タブレットでも文字チェック付き直接入力（数字キーボード誘導＋リアルタイム入力検証）
+  function attachInputGuards(input) {
+    if (!input || input.tagName !== 'INPUT' || input.dataset.guardAttached) return;
+    input.dataset.guardAttached = '1';
+    input.setAttribute('inputmode', 'decimal');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    input.addEventListener('input', (ev) => {
+      const val = String(input.value || '');
+      if (/[０-９]/.test(val)) {
+        showFeedback('⚠️ 「ぜんかく」になってるよ！英数ボタンで はんかく数字（0〜9）を いれてね！', true, 5500);
+        return;
+      }
+      if (!ev.isComposing && /[^0-9.\-]/.test(val)) {
+        const cleaned = val.replace(/[^0-9.\-]/g, '');
+        if (cleaned !== val) {
+          input.value = cleaned;
+        }
+        showFeedback('⚠️ はんかくの すうじ（0〜9）だけを にゅうりょくしてね！', true, 5000);
+      }
+    }, true);
+  }
+
+  document.addEventListener('focusin', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('blocklyHtmlInput')) {
+      attachInputGuards(e.target);
+    }
+  }, true);
+
+  if (typeof MutationObserver !== 'undefined') {
+    const widgetDiv = document.querySelector('.blocklyWidgetDiv');
+    if (widgetDiv) {
+      const obs = new MutationObserver(() => {
+        const inp = widgetDiv.querySelector('input.blocklyHtmlInput');
+        if (inp) attachInputGuards(inp);
+      });
+      obs.observe(widgetDiv, { childList: true, subtree: true });
+    }
+  }
 
   window.addEventListener('resize', () => {
     setTimeout(() => Blockly.svgResize(workspace), 60);

@@ -17,9 +17,10 @@ window.TakakukeiApp.initPWA = function (options) {
   document.addEventListener('touchend', (e) => {
     const now = Date.now();
     if (now - lastTouchEnd <= 280) {
-      // Blockly操作やボタン連打以外でのダブルタップズームを防ぐ
+      // Blockly操作・入力欄・ボタン連打以外でのダブルタップズームを防ぐ
       const inBlockly = e.target && e.target.closest && e.target.closest('#blocklyDiv');
-      if (!inBlockly) {
+      const isInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+      if (!inBlockly && !isInput) {
         e.preventDefault();
       }
     }
@@ -35,7 +36,8 @@ window.TakakukeiApp.initPWA = function (options) {
     const scrollableModal = e.target && e.target.closest && e.target.closest('.modal-body');
     const inBlockly = e.target && e.target.closest && e.target.closest('#blocklyDiv');
     const inStepNav = e.target && e.target.closest && e.target.closest('.step-nav');
-    if (!scrollableModal && !inBlockly && !inStepNav) {
+    const isInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+    if (!scrollableModal && !inBlockly && !inStepNav && !isInput) {
       e.preventDefault();
     }
   }, { passive: false });
@@ -47,10 +49,15 @@ window.TakakukeiApp.initPWA = function (options) {
     }
   }, { passive: false });
 
-  // 2. 横向きチェック（CSSのmedia queryに加えてJSでも画面比を監視）
+  // 2. 横向きチェック（CSSのmedia queryに加えてJSでも画面比を監視、ソフトキーボード入力中は抑止）
   const overlay = document.getElementById('orientation-overlay');
   function checkOrientation() {
     if (!overlay) return;
+    const activeTag = document.activeElement && document.activeElement.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+      overlay.style.display = 'none';
+      return;
+    }
     const isPortrait = window.innerHeight > window.innerWidth;
     overlay.style.display = isPortrait ? 'flex' : 'none';
   }
