@@ -125,6 +125,7 @@
         (isHinted ? ' is-hinted' : '') +
         '" data-card-id="' + card.id + '" style="border-left-color:' + card.color + ';" ' +
         (state.isRunning ? 'disabled' : '') + '>' +
+          (!isUsed ? '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' : '') +
           '<span class="card-icon">' + card.icon + '</span>' +
           '<span class="card-label">' + card.label + '</span>' +
           (isUsed ? '<span class="card-used-tag">✓ つかった</span>' : '') +
@@ -155,7 +156,8 @@
         var disableDown = i >= state.sequence.length - 1 || state.isRunning ? 'disabled' : '';
         var disableRemove = state.isRunning ? 'disabled' : '';
         html +=
-          '<div class="program-slot is-filled' + runningClass + statusClass + '" style="border-left: 6px solid ' + card.color + ';">' +
+          '<div class="program-slot is-filled' + runningClass + statusClass + '" data-slot-idx="' + i + '" data-card-id="' + card.id + '" style="border-left: 6px solid ' + card.color + ';">' +
+            '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' +
             '<span class="slot-num">' + (i + 1) + '</span>' +
             '<span class="slot-icon">' + card.icon + '</span>' +
             '<span class="slot-label">' + card.label + '</span>' +
@@ -167,7 +169,7 @@
           '</div>';
       } else {
         html +=
-          '<div class="program-slot">' +
+          '<div class="program-slot" data-slot-idx="' + i + '">' +
             '<span class="slot-num">' + (i + 1) + '</span>' +
             '<span class="slot-empty-text">カードを えらんでね</span>' +
           '</div>';
@@ -201,15 +203,22 @@
 
   function addCard(cardId) {
     if (state.isRunning) return;
-    var mission = getCurrentMission();
     if (state.sequence.indexOf(cardId) !== -1) {
       // すでに使われているカードをタップした場合は音を鳴らさず優しく知らせる
       setSpeech('その カードは もう みぎに はいっているよ！', '');
       return;
     }
+    insertCardAt(cardId, state.sequence.length);
+  }
+
+  function insertCardAt(cardId, targetIndex) {
+    if (state.isRunning) return;
+    var mission = getCurrentMission();
+    if (state.sequence.indexOf(cardId) !== -1) return;
     if (state.sequence.length >= mission.correctOrder.length) return;
 
-    state.sequence.push(cardId);
+    var idx = Math.max(0, Math.min(targetIndex, state.sequence.length));
+    state.sequence.splice(idx, 0, cardId);
     state.stepCursor = 0;
     state.stepDoneSet = {};
     state.stepFailed = false;
@@ -219,6 +228,22 @@
     setSpeech('いいね！ つぎは どれかな？', '');
     renderRobot(mission.initialPose);
     renderPalette();
+    renderProgramList();
+    updateControlButtons();
+  }
+
+  function reorderCardTo(fromIdx, toIdx) {
+    if (state.isRunning) return;
+    if (fromIdx < 0 || fromIdx >= state.sequence.length) return;
+    var clampedTo = Math.max(0, Math.min(toIdx, state.sequence.length - 1));
+    if (fromIdx === clampedTo) return;
+
+    var item = state.sequence.splice(fromIdx, 1)[0];
+    state.sequence.splice(clampedTo, 0, item);
+    state.stepCursor = 0;
+    state.stepDoneSet = {};
+    state.stepFailed = false;
+    global.AppSound.playPop();
     renderProgramList();
     updateControlButtons();
   }
@@ -486,6 +511,215 @@
     global.addEventListener('orientationchange', updateOrientationState);
   }
 
+  var suppressClickUntil = 0;
+  var dragSession = null;
+
+  function pointInRect(x, y, rect, pad) {
+    var p = pad || 0;
+    return x >= rect.left - p && x <= rect.right + p && y >= rect.top - p && y <= rect.bottom + p;
+  }
+
+  function clearDropHighlights() {
+    if (els.palettePanel) {
+      els.palettePanel.classList.remove('is-drop-remove');
+    }
+    var slots = els.programList.querySelectorAll('.program-slot');
+    for (var i = 0; i < slots.length; i++) {
+      slots[i].classList.remove('is-drop-target');
+    }
+  }
+
+  function findClosestSlotIndex(clientY) {
+    var slots = els.programList.querySelectorAll('.program-slot');
+    var bestIdx = 0;
+    var bestDist = Infinity;
+    for (var i = 0; i < slots.length; i++) {
+      var r = slots[i].getBoundingClientRect();
+      var cy = (r.top + r.bottom) / 2;
+      var d = Math.abs(clientY - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  function updateDragVisuals(clientX, clientY) {
+    if (!dragSession || !dragSession.active) return;
+
+    var ghost = dragSession.ghostEl;
+    if (ghost) {
+      var liftY = dragSession.pointerType === 'touch' ? 14 : 0;
+      ghost.style.left = (clientX - dragSession.offsetX) + 'px';
+      ghost.style.top = (clientY - dragSession.offsetY - liftY) + 'px';
+    }
+
+    clearDropHighlights();
+    dragSession.dropTarget = null;
+
+    var programRect = els.programList.getBoundingClientRect();
+    var paletteRect = els.palettePanel ? els.palettePanel.getBoundingClientRect() : null;
+
+    if (pointInRect(clientX, clientY, programRect, 18)) {
+      var rawIdx = findClosestSlotIndex(clientY);
+      var slots = els.programList.querySelectorAll('.program-slot');
+
+      if (dragSession.sourceType === 'palette') {
+        var targetIdx = rawIdx < state.sequence.length ? rawIdx : state.sequence.length;
+        if (targetIdx < slots.length) {
+          slots[targetIdx].classList.add('is-drop-target');
+        }
+        dragSession.dropTarget = {
+          kind: rawIdx < state.sequence.length ? 'insert-at' : 'append',
+          index: targetIdx
+        };
+      } else if (dragSession.sourceType === 'slot' && state.sequence.length > 0) {
+        var toIdx = Math.max(0, Math.min(rawIdx, state.sequence.length - 1));
+        if (slots[toIdx]) {
+          slots[toIdx].classList.add('is-drop-target');
+        }
+        dragSession.dropTarget = {
+          kind: 'reorder',
+          toIndex: toIdx
+        };
+      }
+      return;
+    }
+
+    if (dragSession.sourceType === 'slot' && paletteRect && pointInRect(clientX, clientY, paletteRect, 14)) {
+      els.palettePanel.classList.add('is-drop-remove');
+      dragSession.dropTarget = { kind: 'remove-to-palette' };
+    }
+  }
+
+  function cleanupDragSession() {
+    if (!dragSession) return;
+    if (dragSession.ghostEl && dragSession.ghostEl.parentNode) {
+      dragSession.ghostEl.parentNode.removeChild(dragSession.ghostEl);
+    }
+    if (dragSession.originEl) {
+      dragSession.originEl.classList.remove('is-dragging-source');
+    }
+    clearDropHighlights();
+    dragSession = null;
+  }
+
+  function setupDragAndDrop() {
+    document.addEventListener('pointerdown', function (e) {
+      if (state.isRunning) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (dragSession) return;
+      if (!els.helpModal.classList.contains('hidden') || !els.celebrateModal.classList.contains('hidden')) return;
+
+      var paletteCard = e.target.closest('.palette-card');
+      if (paletteCard && els.cardPalette.contains(paletteCard)) {
+        var cardId = paletteCard.getAttribute('data-card-id');
+        var rect = paletteCard.getBoundingClientRect();
+        dragSession = {
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          sourceType: 'palette',
+          cardId: cardId,
+          isUsed: paletteCard.classList.contains('is-used'),
+          originEl: paletteCard,
+          startX: e.clientX,
+          startY: e.clientY,
+          offsetX: e.clientX - rect.left,
+          offsetY: e.clientY - rect.top,
+          width: rect.width,
+          height: rect.height,
+          active: false,
+          ghostEl: null,
+          dropTarget: null
+        };
+        return;
+      }
+
+      if (e.target.closest('.slot-ctrl-btn')) return;
+      var slotEl = e.target.closest('.program-slot.is-filled');
+      if (slotEl && els.programList.contains(slotEl)) {
+        var sRect = slotEl.getBoundingClientRect();
+        dragSession = {
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          sourceType: 'slot',
+          sourceIndex: Number(slotEl.getAttribute('data-slot-idx')),
+          cardId: slotEl.getAttribute('data-card-id'),
+          isUsed: false,
+          originEl: slotEl,
+          startX: e.clientX,
+          startY: e.clientY,
+          offsetX: e.clientX - sRect.left,
+          offsetY: e.clientY - sRect.top,
+          width: sRect.width,
+          height: sRect.height,
+          active: false,
+          ghostEl: null,
+          dropTarget: null
+        };
+      }
+    });
+
+    document.addEventListener('pointermove', function (e) {
+      if (!dragSession || e.pointerId !== dragSession.pointerId) return;
+
+      if (!dragSession.active) {
+        if (dragSession.isUsed) return;
+        var dx = e.clientX - dragSession.startX;
+        var dy = e.clientY - dragSession.startY;
+        if (Math.hypot(dx, dy) < 8) return;
+
+        dragSession.active = true;
+        var ghost = dragSession.originEl.cloneNode(true);
+        ghost.className = 'drag-ghost';
+        ghost.style.width = dragSession.width + 'px';
+        ghost.style.height = dragSession.height + 'px';
+        ghost.style.borderLeftColor = dragSession.originEl.style.borderLeftColor;
+        document.body.appendChild(ghost);
+        dragSession.ghostEl = ghost;
+        dragSession.originEl.classList.add('is-dragging-source');
+      }
+
+      e.preventDefault();
+      updateDragVisuals(e.clientX, e.clientY);
+    }, { passive: false });
+
+    function finishPointer(e) {
+      if (!dragSession || e.pointerId !== dragSession.pointerId) return;
+      var session = dragSession;
+      var wasActive = session.active;
+      var target = session.dropTarget;
+      cleanupDragSession();
+
+      if (wasActive) {
+        suppressClickUntil = Date.now() + 350;
+        if (e.type === 'pointerup' && target) {
+          if (target.kind === 'append') {
+            addCard(session.cardId);
+          } else if (target.kind === 'insert-at') {
+            insertCardAt(session.cardId, target.index);
+          } else if (target.kind === 'reorder') {
+            reorderCardTo(session.sourceIndex, target.toIndex);
+          } else if (target.kind === 'remove-to-palette') {
+            removeCardAt(session.sourceIndex);
+          }
+        }
+        return;
+      }
+
+      // 8px未満のタップは通常のカード追加として扱う（touchmoveによるclick抑止対策）
+      if (e.type === 'pointerup' && session.sourceType === 'palette') {
+        suppressClickUntil = Date.now() + 350;
+        addCard(session.cardId);
+      }
+    }
+
+    document.addEventListener('pointerup', finishPointer);
+    document.addEventListener('pointercancel', finishPointer);
+    global.addEventListener('blur', cleanupDragSession);
+  }
+
   function bindEvents() {
     els.missionTabs.addEventListener('click', function (e) {
       var btn = e.target.closest('.mission-tab');
@@ -496,6 +730,7 @@
     });
 
     els.cardPalette.addEventListener('click', function (e) {
+      if (Date.now() < suppressClickUntil) return;
       var cardBtn = e.target.closest('.palette-card');
       if (!cardBtn) return;
       addCard(cardBtn.getAttribute('data-card-id'));
@@ -579,6 +814,7 @@
       robotStage: $('robot-stage'),
       stepIndicator: $('step-indicator'),
       clearStamp: $('clear-stamp'),
+      palettePanel: document.querySelector('.palette-panel'),
       cardPalette: $('card-palette'),
       programList: $('program-list'),
       btnRun: $('btn-run'),
@@ -609,6 +845,7 @@
 
     loadClearedStars();
     setupTouchGuards();
+    setupDragAndDrop();
     updateOrientationState();
     bindEvents();
     selectMission(0);

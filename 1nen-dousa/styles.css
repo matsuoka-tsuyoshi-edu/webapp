@@ -527,7 +527,26 @@ body.is-portrait .portrait-overlay {
   border-left-width: 8px;
   text-align: left;
   box-shadow: 0 3px 0 #cbd5e1;
+  touch-action: none;
   transition: transform 0.1s, opacity 0.15s, background 0.15s;
+}
+
+.palette-card:not(.is-used) {
+  cursor: grab;
+}
+
+.drag-grip {
+  flex-shrink: 0;
+  font-size: 0.9rem;
+  color: #94a3b8;
+  letter-spacing: -2px;
+  line-height: 1;
+}
+
+.palette-panel.is-drop-remove {
+  border-color: #f97316;
+  background: #fff7ed;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.25);
 }
 
 .palette-card.is-used {
@@ -643,8 +662,8 @@ body.is-portrait .portrait-overlay {
   max-height: 62px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
+  gap: 5px;
+  padding: 4px 7px;
   border-radius: 11px;
   border: 2px dashed #cbd5e1;
   background: rgba(255, 255, 255, 0.75);
@@ -656,6 +675,42 @@ body.is-portrait .portrait-overlay {
   border-color: #93c5fd;
   background: #ffffff;
   box-shadow: 0 2px 0 #dbeafe;
+  touch-action: none;
+  cursor: grab;
+}
+
+.program-slot.is-drop-target {
+  border-style: dashed !important;
+  border-color: #f59e0b !important;
+  background: #fef3c7 !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35) !important;
+  transform: scale(1.02);
+}
+
+.is-dragging-source {
+  opacity: 0.35 !important;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 2500;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 3px solid #3b82f6;
+  border-left-width: 8px;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.28);
+  transform: scale(1.04) rotate(-1deg);
+  font-family: var(--font-main);
+}
+
+.drag-ghost .slot-controls,
+.drag-ghost .card-used-tag {
+  display: none;
 }
 
 .program-slot.is-running {
@@ -715,12 +770,11 @@ body.is-portrait .portrait-overlay {
 
 .slot-label {
   flex: 1 1 auto;
-  font-size: 0.86rem;
+  min-width: 0;
+  font-size: 0.82rem;
   font-weight: 800;
+  line-height: 1.18;
   color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .slot-controls {
@@ -962,9 +1016,9 @@ body.is-portrait .portrait-overlay {
   .mission-prompt { font-size: 0.8rem; }
   .speech-bubble { font-size: 0.82rem; padding: 4px 8px; min-height: 30px; }
   .action-btn { min-height: 38px; font-size: 0.76rem; padding: 4px 4px; }
-  .card-label { font-size: 0.86rem; }
-  .slot-label { font-size: 0.8rem; }
-  .slot-ctrl-btn { width: 25px; height: 25px; }
+  .card-label { font-size: 0.84rem; }
+  .slot-label { font-size: 0.76rem; line-height: 1.15; }
+  .slot-ctrl-btn { width: 24px; height: 24px; font-size: 0.7rem; }
 }
 
 @media (max-width: 1120px) {

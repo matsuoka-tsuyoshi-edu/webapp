@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.0.1-20261130-02';
+  var APP_VERSION = '1.1.0-20261130-03';
   var STORAGE_VERSION_KEY = '1nen_dousa_app_version';
 
   function clearBrowserCaches() {
