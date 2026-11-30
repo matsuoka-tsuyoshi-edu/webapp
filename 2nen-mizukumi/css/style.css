@@ -1191,20 +1191,33 @@ ruby rt {
 }
 
 .sample-modal-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
   background: linear-gradient(90deg, #e0f2fe 0%, #fef9c3 100%);
   padding: 10px 16px;
 }
 
-.sample-modal-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.sample-modal-kicker {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0369a1;
+  background: #ffffff;
+  border: 2px solid #7dd3fc;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 
-.sample-sim-subtitle {
-  font-size: 13px;
-  font-weight: 700;
-  color: #0369a1;
+.sample-sim-headline {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(16px, 2.1vw, 21px);
+  font-weight: 900;
+  color: #0f172a;
+  letter-spacing: 0.03em;
+  line-height: 1.35;
 }
 
 .sample-sim-body {

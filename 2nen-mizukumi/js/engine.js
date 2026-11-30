@@ -14,7 +14,7 @@
 
   function FlowchartEngine(callbacks) {
     this.cb = callbacks || {};
-    this.speed = "normal";
+    this.speed = "slow";
     this.running = false;
     this.runToken = 0;
   }

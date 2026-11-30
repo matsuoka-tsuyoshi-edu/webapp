@@ -628,6 +628,8 @@
     dom.sampleMeterTarget.textContent = fmt(activeSampleProblem.theme, activeSampleProblem.targetTotal);
   }
 
+  var sampleHasRun = false;
+
   function updateSampleRunButtonState(isRunning) {
     if (isRunning) {
       dom.btnSampleRun.classList.add("is-running");
@@ -635,7 +637,7 @@
       dom.btnSampleRun.querySelector(".btn-icon").textContent = "■";
     } else {
       dom.btnSampleRun.classList.remove("is-running");
-      dom.btnSampleRunLabel.textContent = "もういちど うごかす";
+      dom.btnSampleRunLabel.textContent = sampleHasRun ? "もういちど うごかす" : "うごかす！";
       dom.btnSampleRun.querySelector(".btn-icon").textContent = "▶";
     }
   }
@@ -647,10 +649,11 @@
       highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, null);
       updateSampleRunButtonState(false);
       sampleRenderer.setRobotFace("normal");
-      dom.sampleRobotSpeech.textContent = "とめたよ！「もういちど うごかす」をおしてね。";
+      dom.sampleRobotSpeech.textContent = "とめたよ！「" + (sampleHasRun ? "もういちど うごかす" : "うごかす！") + "」を おしてね。";
       return;
     }
 
+    sampleHasRun = true;
     highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, null);
     sampleRenderer.setupProblem(activeSampleProblem);
     updateSampleMeter(0);
@@ -693,21 +696,16 @@
       step2Action: s.step2Action
     };
 
-    dom.sampleSimSubtitle.textContent = s.subtitle || "";
+    sampleHasRun = false;
+    updateSampleRunButtonState(false);
+    dom.sampleSimSubtitle.innerHTML = s.subtitle || "";
     dom.sampleSimFlowchart.innerHTML = buildSampleFlowchartHtml(s, "c-block-sample-lg");
     highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, null);
     sampleRenderer.setupProblem(activeSampleProblem);
     updateSampleMeter(0);
-    dom.sampleRobotSpeech.textContent = "おてほんの とおりに うごいてみるよ！";
-    dom.sampleSimStepCard.textContent = "黄色の わくを じゅんばんに よんで うごくよ！";
+    dom.sampleRobotSpeech.textContent = "「▶ うごかす！」を おしてね！";
+    dom.sampleSimStepCard.textContent = "したの 「▶ うごかす！」を おすと、ロボくんが うごくよ！";
     dom.modalSampleSim.classList.remove("hidden");
-
-    // 開いたらすぐに動きがわかるよう自動スタート
-    setTimeout(function () {
-      if (!dom.modalSampleSim.classList.contains("hidden") && !sampleEngine.isRunning()) {
-        runSampleSim();
-      }
-    }, 260);
   }
 
   function closeSampleSimModal() {

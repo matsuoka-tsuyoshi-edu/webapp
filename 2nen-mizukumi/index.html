@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="format-detection" content="telephone=no">
   <title>ロボくんへの めいれい書を つくろう！</title>
-  <link rel="stylesheet" href="css/style.css?v=20261130152146-0ac317df6e">
+  <link rel="stylesheet" href="css/style.css?v=20261130153106-4b2245edb3">
   <script>
-    window.__APP_BUILD_ID__ = "20261130152146-0ac317df6e";
+    window.__APP_BUILD_ID__ = "20261130153106-4b2245edb3";
   </script>
 </head>
 <body>
@@ -53,8 +53,8 @@
       <div class="header-right">
         <div class="speed-group" role="group" aria-label="うごくはやさ">
           <span class="speed-label">はやさ</span>
-          <button class="speed-btn" data-speed="slow" type="button">ゆっくり</button>
-          <button class="speed-btn active" data-speed="normal" type="button">ふつう</button>
+          <button class="speed-btn active" data-speed="slow" type="button">ゆっくり</button>
+          <button class="speed-btn" data-speed="normal" type="button">ふつう</button>
           <button class="speed-btn" data-speed="fast" type="button">はやい</button>
         </div>
         <button id="btn-hint" class="btn-pill btn-hint" type="button">💡 ヒント</button>
@@ -193,13 +193,11 @@
   </div>
 
   <!-- おてほんシミュレート別画面モーダル -->
-  <div id="modal-sample-sim" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-sample-title">
+  <div id="modal-sample-sim" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sample-sim-subtitle">
     <div class="modal-box modal-sample-box">
       <div class="modal-header sample-modal-header">
-        <div class="sample-modal-title-wrap">
-          <h2 id="modal-sample-title">🔍 おてほんの うごきを くわしく みてみよう！</h2>
-          <span id="sample-sim-subtitle" class="sample-sim-subtitle"></span>
-        </div>
+        <span class="sample-modal-kicker">🔍 おてほん</span>
+        <h2 id="sample-sim-subtitle" class="sample-sim-headline">おてほん：バケツから 金魚ばちに 4Lの 水を うつす</h2>
         <button id="btn-close-sample" class="modal-close" type="button" aria-label="とじる">✕</button>
       </div>
 
@@ -213,7 +211,7 @@
             <!-- JSで生成 -->
           </div>
           <div id="sample-sim-step-card" class="sample-sim-step-card">
-            黄色の わくを じゅんばんに よんで うごくよ！
+            したの 「▶ うごかす！」を おすと、ロボくんが うごくよ！
           </div>
         </div>
 
@@ -225,7 +223,7 @@
             </div>
           </div>
           <div class="stage-viewport sample-stage-viewport">
-            <div id="sample-robot-speech" class="robot-speech">おてほんの とおりに うごいてみるよ！</div>
+            <div id="sample-robot-speech" class="robot-speech">「▶ うごかす！」を おしてね！</div>
             <svg id="sample-stage-svg" class="stage-svg" viewBox="0 0 420 270" preserveAspectRatio="xMidYMid meet"></svg>
           </div>
         </div>
@@ -234,14 +232,14 @@
       <div class="sample-sim-footer">
         <div class="speed-group" role="group" aria-label="おてほんのはやさ">
           <span class="speed-label">はやさ</span>
-          <button class="sample-speed-btn speed-btn" data-speed="slow" type="button">ゆっくり</button>
-          <button class="sample-speed-btn speed-btn active" data-speed="normal" type="button">ふつう</button>
+          <button class="sample-speed-btn speed-btn active" data-speed="slow" type="button">ゆっくり</button>
+          <button class="sample-speed-btn speed-btn" data-speed="normal" type="button">ふつう</button>
           <button class="sample-speed-btn speed-btn" data-speed="fast" type="button">はやい</button>
         </div>
         <div class="sample-sim-actions">
           <button id="btn-sample-run" class="btn-action btn-run btn-sample-action" type="button">
             <span class="btn-icon">▶</span>
-            <span id="btn-sample-run-label">もういちど うごかす</span>
+            <span id="btn-sample-run-label">うごかす！</span>
           </button>
           <button id="btn-sample-done" class="btn-action btn-sample-done" type="button">
             もどって もんだいに チャレンジ！ ▶
@@ -254,10 +252,10 @@
   <!-- ドラッグ中のゴーストカード -->
   <div id="drag-ghost" class="drag-ghost hidden" aria-hidden="true"></div>
 
-  <script defer src="js/cache-guard.js?v=20261130152146-0ac317df6e"></script>
-  <script defer src="js/problems.js?v=20261130152146-0ac317df6e"></script>
-  <script defer src="js/renderer.js?v=20261130152146-0ac317df6e"></script>
-  <script defer src="js/engine.js?v=20261130152146-0ac317df6e"></script>
-  <script defer src="js/app.js?v=20261130152146-0ac317df6e"></script>
+  <script defer src="js/cache-guard.js?v=20261130153106-4b2245edb3"></script>
+  <script defer src="js/problems.js?v=20261130153106-4b2245edb3"></script>
+  <script defer src="js/renderer.js?v=20261130153106-4b2245edb3"></script>
+  <script defer src="js/engine.js?v=20261130153106-4b2245edb3"></script>
+  <script defer src="js/app.js?v=20261130153106-4b2245edb3"></script>
 </body>
 </html>
