@@ -1,12 +1,13 @@
 /**
  * engine.js
  * フローチャートを1ステップずつ解釈・実行し、
- * ロボくんの移動・水くみ/きのこがり・ハイライトを制御する実行エンジン
+ * ロボくんの移動・水くみ/きのこがり・ハイライト・タップ手動送り・自動再生を制御する実行エンジン
  */
 (function (global) {
   "use strict";
 
   var SPEED_DELAYS = {
+    tap: 920,
     slow: 920,
     normal: 540,
     fast: 260
@@ -14,19 +15,28 @@
 
   function FlowchartEngine(callbacks) {
     this.cb = callbacks || {};
-    this.speed = "slow";
+    this.speed = "tap";
     this.running = false;
     this.runToken = 0;
+    this.tapResolver = null;
+    this.waitingPart = null;
   }
 
   FlowchartEngine.prototype.setSpeed = function (speed) {
-    if (SPEED_DELAYS[speed]) {
-      this.speed = speed;
+    if (SPEED_DELAYS[speed] === undefined) return;
+    this.speed = speed;
+    // タップ待ち中に自動モードへ切り替えられた場合は即座に次へ進める
+    if (speed !== "tap" && this.tapResolver) {
+      var resolve = this.tapResolver;
+      this.tapResolver = null;
+      this.waitingPart = null;
+      if (this.cb.onWaitingTap) this.cb.onWaitingTap(null, "");
+      resolve(true);
     }
   };
 
   FlowchartEngine.prototype.getDelay = function (factor) {
-    var base = SPEED_DELAYS[this.speed] || SPEED_DELAYS.normal;
+    var base = SPEED_DELAYS[this.speed] || SPEED_DELAYS.slow;
     return Math.round(base * (factor || 1));
   };
 
@@ -38,9 +48,52 @@
     }.bind(this));
   };
 
+  /**
+   * タップモード時に光っているブロックがタップされたら呼ばれる
+   */
+  FlowchartEngine.prototype.advanceTap = function (partName) {
+    if (!this.running || !this.tapResolver) return false;
+    var matches =
+      partName === this.waitingPart ||
+      (this.waitingPart === "loopback" && partName === "header");
+    if (!matches) return false;
+
+    var resolve = this.tapResolver;
+    this.tapResolver = null;
+    this.waitingPart = null;
+    if (this.cb.onWaitingTap) this.cb.onWaitingTap(null, "");
+    resolve(true);
+    return true;
+  };
+
+  FlowchartEngine.prototype.waitForStep = function (partName, token, autoFactor, tapPrompt) {
+    if (token !== this.runToken) return Promise.resolve(false);
+    if (this.speed !== "tap") {
+      return this.sleep(this.getDelay(autoFactor), token);
+    }
+
+    var self = this;
+    this.waitingPart = partName;
+    if (this.cb.onWaitingTap) {
+      this.cb.onWaitingTap(partName, tapPrompt);
+    }
+    return new Promise(function (resolve) {
+      self.tapResolver = function (ok) {
+        resolve(ok && token === self.runToken);
+      };
+    });
+  };
+
   FlowchartEngine.prototype.stop = function () {
     this.runToken += 1;
     this.running = false;
+    this.waitingPart = null;
+    if (this.tapResolver) {
+      var resolve = this.tapResolver;
+      this.tapResolver = null;
+      resolve(false);
+    }
+    if (this.cb.onWaitingTap) this.cb.onWaitingTap(null, "");
   };
 
   FlowchartEngine.prototype.isRunning = function () {
@@ -91,10 +144,6 @@
     var token = this.runToken;
     this.running = true;
 
-    var formatAmt = function (val) {
-      return global.ROBO_PROBLEMS.formatAmount(problem.theme, val);
-    };
-
     var emptyKeys = [];
     ["repeatCount", "repeatAction", "toolCard", "step1Action", "step2Action"].forEach(function (k) {
       if (!slots[k]) emptyKeys.push(k);
@@ -114,7 +163,6 @@
       return Promise.resolve();
     }
 
-    // 繰り返し回数チェック
     if (slots.repeatCount.kind !== "number") {
       this.running = false;
       this.cb.onRobotFace("confused");
@@ -129,7 +177,6 @@
       return Promise.resolve();
     }
 
-    // くりかえすカードチェック
     if (slots.repeatAction.value !== "repeat") {
       this.running = false;
       this.cb.onHighlightStep("header");
@@ -151,10 +198,15 @@
     var isMushroom = problem.theme === "mushroom";
     var sourceLabel = isMushroom ? "もり" : "バケツ";
     var targetLabel = isMushroom ? "かご" : "金魚ばち";
+    var joinWord = (problem.flowchartLabels && problem.flowchartLabels.toolSuffix) || "で";
 
     self.cb.onAmountChange(currentAmount);
     self.cb.onRobotFace("working");
     self.cb.onHeldItem(null);
+
+    function formatAmt(val) {
+      return global.ROBO_PROBLEMS.formatAmount(problem.theme, val);
+    }
 
     function makeHeld(toolCard, full) {
       if (isMushroom) {
@@ -167,28 +219,47 @@
     function runIteration(iter) {
       if (token !== self.runToken) return Promise.resolve();
 
-      // 0. くりかえすヘッダー
-      self.cb.onHighlightStep("header", iter, totalLoops);
-      self.cb.onSpeech(totalLoops + "かい くりかえすよ！（いま " + iter + "かいめ）");
-      self.cb.onSummary("くりかえし：" + iter + "かいめ ／ " + totalLoops + "かい");
+      var headerWaitPromise;
+      if (iter === 1) {
+        self.cb.onHighlightStep("header", iter, totalLoops);
+        self.cb.onSpeech(totalLoops + "かい くりかえすよ！（いま " + iter + "かいめ）");
+        self.cb.onSummary("くりかえし：" + iter + "かいめ ／ " + totalLoops + "かい");
+        headerWaitPromise = self.waitForStep(
+          "header",
+          token,
+          0.85,
+          "👆 光っている「くりかえす」を タップしてね！"
+        );
+      } else {
+        headerWaitPromise = Promise.resolve(true);
+      }
 
-      return self.sleep(self.getDelay(0.85), token).then(function (ok) {
-        if (!ok) return;
+      return headerWaitPromise.then(function (okHeader) {
+        if (!okHeader) return;
 
         // 1. ステップ1（くむ / とる）
         self.cb.onHighlightStep("step1", iter, totalLoops);
+        self.cb.onSummary(iter + "かいめ：" + sourceLabel + "の わくを じゅんばんに みるよ");
+
+        return self.waitForStep(
+          "step1",
+          token,
+          0.18,
+          "👆 光っている「" + sourceLabel + "から」の わくを タップしてね！"
+        );
+      }).then(function (okStep1Tap) {
+        if (!okStep1Tap) return;
 
         if (slots.toolCard.kind !== "tool") {
           self.running = false;
           self.cb.onHighlightError(["toolCard"]);
           self.cb.onRobotFace("confused");
           var toolHint = isMushroom ? "1こずつ や 2こずつ" : "1Lます や 1dLます";
-          var toolSuffix = problem.flowchartLabels.toolSuffix || "で";
           self.cb.onSpeech("「" + slots.toolCard.label + "」じゃ " + (isMushroom ? "とれないよ！" : "くめないよ！"));
           self.cb.onFinish({
             status: "error",
             title: "どうぐ（ます・かず）を えらぼう",
-            desc: "「" + toolSuffix + "」の まえには「" + toolHint + "」を いれるよ。",
+            desc: "「" + joinWord + "」の まえには「" + toolHint + "」を いれるよ。",
             currentAmount: currentAmount
           });
           return;
@@ -209,7 +280,6 @@
         }
 
         if (slots.step1Action.value === "put") {
-          // 逆順ミス（取る前にいれようとした）
           return self.walkRobot(robotX, 125, -1, makeHeld(slots.toolCard, false), token).then(function (okWalk) {
             if (!okWalk) return;
             robotX = 125;
@@ -226,17 +296,14 @@
           });
         }
 
-        // ステップ1 正常実行：左へ歩いてくむ/とる
         var emptyHeld = makeHeld(slots.toolCard, false);
         var fullHeld = makeHeld(slots.toolCard, true);
-        var joinWord = problem.flowchartLabels.toolSuffix || "で";
         self.cb.onSpeech(sourceLabel + "から " + slots.toolCard.label + " " + joinWord + " " + slots.step1Action.label);
         self.cb.onSummary(iter + "かいめ：" + sourceLabel + "から " + slots.toolCard.label + " " + joinWord + " " + slots.step1Action.label);
 
         return self.walkRobot(robotX, 118, -1, emptyHeld, token).then(function (okWalk1) {
           if (!okWalk1) return;
           robotX = 118;
-          // 腕を伸ばしてくむモーション
           self.cb.onRobotPose({ x: robotX, y: 128, facing: -1, walking: false, armAngle: 26 });
           return self.sleep(self.getDelay(0.45), token);
         }).then(function (okScoop) {
@@ -244,13 +311,23 @@
           self.cb.onHeldItem(fullHeld);
           self.cb.onRobotPose({ x: robotX, y: 128, facing: -1, walking: false, armAngle: -10 });
           self.cb.onSplash(76, 136, isMushroom ? "#f87171" : "#38bdf8");
-          return self.sleep(self.getDelay(0.5), token);
+          return self.sleep(self.getDelay(0.45), token);
         }).then(function (okAfterScoop) {
           if (!okAfterScoop) return;
           self.cb.onClearFx();
 
           // 2. ステップ2（入れる）
           self.cb.onHighlightStep("step2", iter, totalLoops);
+          self.cb.onSummary(iter + "かいめ：" + targetLabel + "の わくを みるよ");
+
+          return self.waitForStep(
+            "step2",
+            token,
+            0.18,
+            "👆 光っている「" + targetLabel + "に」の わくを タップしてね！"
+          );
+        }).then(function (okStep2Tap) {
+          if (!okStep2Tap) return;
 
           if (slots.step2Action.kind !== "action") {
             self.running = false;
@@ -286,7 +363,6 @@
           return self.walkRobot(robotX, 252, 1, fullHeld, token).then(function (okWalk2) {
             if (!okWalk2) return;
             robotX = 252;
-            // 注ぐ・入れるモーション
             self.cb.onRobotPose({ x: robotX, y: 128, facing: 1, walking: false, armAngle: 32 });
             currentAmount += slots.toolCard.value;
             self.cb.onAmountChange(currentAmount);
@@ -294,22 +370,25 @@
             self.cb.onSplash(332, 132, isMushroom ? "#fbbf24" : "#38bdf8");
             self.cb.onSpeech("いま " + formatAmt(currentAmount) + " に なったよ！");
             self.cb.onSummary(iter + "かいめ おわり（いま " + formatAmt(currentAmount) + "）");
-            return self.sleep(self.getDelay(0.6), token);
+            return self.sleep(self.getDelay(0.55), token);
           }).then(function (okPour) {
             if (!okPour) return;
             self.cb.onClearFx();
             self.cb.onRobotPose({ x: robotX, y: 128, facing: 1, walking: false, armAngle: 0 });
 
             if (iter < totalLoops) {
-              // ループ戻りハイライト
               self.cb.onHighlightStep("loopback", iter, totalLoops);
               self.cb.onSpeech("うえに もどって、" + (iter + 1) + "かいめ を くりかえすよ！");
-              return self.sleep(self.getDelay(0.55), token).then(function (okLoop) {
+              return self.waitForStep(
+                "loopback",
+                token,
+                0.55,
+                "👆 したの オレンジの ところを タップすると " + (iter + 1) + "かいめへ もどるよ！"
+              ).then(function (okLoop) {
                 if (okLoop) return runIteration(iter + 1);
               });
             }
 
-            // すべて終了！中央に戻って判定
             return self.walkRobot(robotX, 185, 1, null, token).then(function (okEnd) {
               if (!okEnd) return;
               self.running = false;
@@ -326,9 +405,9 @@
 
   FlowchartEngine.prototype.evaluateResult = function (problem, currentAmount) {
     var target = problem.targetTotal;
-    var formatAmt = function (val) {
+    function formatAmt(val) {
       return global.ROBO_PROBLEMS.formatAmount(problem.theme, val);
-    };
+    }
 
     if (currentAmount === target) {
       this.cb.onRobotFace("happy");

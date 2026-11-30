@@ -451,6 +451,7 @@
     var parts = containerEl.querySelectorAll("[data-step-part]");
     parts.forEach(function (el) {
       el.classList.remove("is-executing");
+      if (!partName) el.classList.remove("is-waiting-tap");
     });
 
     if (!partName) {
@@ -466,6 +467,28 @@
     var targets = containerEl.querySelectorAll('[data-step-part="' + partName + '"]');
     targets.forEach(function (el) {
       el.classList.add("is-executing");
+    });
+  }
+
+  function setWaitingTapIn(containerEl, partName) {
+    var parts = containerEl.querySelectorAll("[data-step-part]");
+    parts.forEach(function (el) {
+      el.classList.remove("is-waiting-tap");
+    });
+    if (!partName) return;
+    var targets = containerEl.querySelectorAll('[data-step-part="' + partName + '"]');
+    targets.forEach(function (el) {
+      el.classList.add("is-waiting-tap");
+    });
+  }
+
+  function attachTapStepDelegation(containerEl, getEngine) {
+    containerEl.addEventListener("click", function (e) {
+      var eng = getEngine();
+      if (!eng || !eng.isRunning()) return;
+      var partEl = e.target && e.target.closest ? e.target.closest("[data-step-part]") : null;
+      if (!partEl) return;
+      eng.advanceTap(partEl.getAttribute("data-step-part"));
     });
   }
 
@@ -780,6 +803,9 @@
     dom.modalSampleSim.addEventListener("click", function (e) {
       if (e.target === dom.modalSampleSim) closeSampleSimModal();
     });
+
+    attachTapStepDelegation(dom.studentFlowchart, function () { return engine; });
+    attachTapStepDelegation(dom.sampleSimFlowchart, function () { return sampleEngine; });
   }
 
   function createEngineCallbacks(opts) {
@@ -796,6 +822,7 @@
       onSparkles: function () { r.showSparkles(); },
       onClearFx: function () { r.clearFx(); },
       onHighlightStep: opts.onHighlightStep,
+      onWaitingTap: opts.onWaitingTap || function () {},
       onHighlightError: opts.onHighlightError || function () {},
       onSpeech: opts.onSpeech,
       onSummary: opts.onSummary,
@@ -812,6 +839,13 @@
       renderer: renderer,
       onMeter: updateMeter,
       onHighlightStep: highlightStep,
+      onWaitingTap: function (part, prompt) {
+        setWaitingTapIn(dom.studentFlowchart, part);
+        if (prompt) {
+          dom.robotSpeech.textContent = prompt;
+          dom.summaryText.textContent = prompt;
+        }
+      },
       onHighlightError: highlightErrorSlots,
       onSpeech: function (text) { dom.robotSpeech.textContent = text; },
       onSummary: function (text) { dom.summaryText.textContent = text; },
@@ -827,6 +861,13 @@
       onMeter: updateSampleMeter,
       onHighlightStep: function (part, iter, total) {
         highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, part, iter, total);
+      },
+      onWaitingTap: function (part, prompt) {
+        setWaitingTapIn(dom.sampleSimFlowchart, part);
+        if (prompt) {
+          dom.sampleRobotSpeech.textContent = prompt;
+          dom.sampleSimStepCard.textContent = prompt;
+        }
       },
       onSpeech: function (text) { dom.sampleRobotSpeech.textContent = text; },
       onSummary: function (text) { dom.sampleSimStepCard.textContent = text; },
