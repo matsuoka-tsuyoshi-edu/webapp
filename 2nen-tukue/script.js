@@ -3,6 +3,8 @@
  */
 
 // --- 定数・変数 ---
+const APP_VERSION = '20261130-2';
+const VERSION_STORAGE_KEY = '2nen_tukue_app_version';
 const GRID_ROWS = 5;
 const GRID_COLS = 6;
 const PADDING_TOP = 100;
@@ -37,12 +39,78 @@ const classroom = document.getElementById('classroom');
 const messageArea = document.getElementById('message-area');
 const btnRun = document.getElementById('btn-run');
 const btnReset = document.getElementById('btn-reset');
+const btnClearCache = document.getElementById('btn-clear-cache');
 const debugWindow = document.getElementById('debug-window');
 const chkEnclosure = document.getElementById('chk-enclosure-mode');
 
+// --- 0. キャッシュ無効化・強制削除リロード機能 ---
+
+async function clearCacheAndReload() {
+    try {
+        if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if (location.protocol === 'http:' || location.protocol === 'https:') {
+            const targets = [
+                './index.html',
+                './style.css?v=' + APP_VERSION,
+                './script.js?v=' + APP_VERSION,
+                './vendor/blockly/blockly.min.js?v=' + APP_VERSION
+            ];
+            await Promise.all(targets.map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+        }
+    } catch (e) {
+        // エラーが出ても再読み込みを試行
+    }
+    const base = location.href.split('?')[0].split('#')[0];
+    location.replace(base + '?v=' + Date.now());
+}
+
+async function checkAndHealStaleCache() {
+    const workspacePane = document.getElementById('workspace-pane');
+    const modeArea = document.getElementById('mode-switch-area');
+    const cssHealthy = workspacePane && modeArea
+        && getComputedStyle(workspacePane).display === 'flex'
+        && getComputedStyle(modeArea).position === 'absolute';
+
+    let savedVersion = null;
+    try {
+        savedVersion = localStorage.getItem(VERSION_STORAGE_KEY);
+    } catch (e) {}
+
+    if (!cssHealthy) {
+        let alreadyHealed = false;
+        try {
+            alreadyHealed = sessionStorage.getItem('2nen_tukue_cache_healed') === APP_VERSION;
+            if (!alreadyHealed) {
+                sessionStorage.setItem('2nen_tukue_cache_healed', APP_VERSION);
+            }
+        } catch (e) {}
+        if (!alreadyHealed) {
+            await clearCacheAndReload();
+            return true;
+        }
+    }
+
+    if (savedVersion !== APP_VERSION) {
+        try {
+            localStorage.setItem(VERSION_STORAGE_KEY, APP_VERSION);
+        } catch (e) {}
+    }
+    return false;
+}
+
 // --- 1. 初期化処理 ---
 
-function initGame() {
+async function initGame() {
+    const reloading = await checkAndHealStaleCache();
+    if (reloading) return;
+
     initBlocklyWorkspace();
     createClassroom();
     setNewOrder();
@@ -59,6 +127,13 @@ function initGame() {
             if (!blocklyWorkspace || gameState.isRunning) return;
             blocklyWorkspace.cleanUp();
             scrollToStartBlock();
+        });
+    }
+    if (btnClearCache) {
+        btnClearCache.addEventListener('click', () => {
+            if (confirm('古いキャッシュを けして、さいしんの じょうたいに よみこみなおしますか？')) {
+                clearCacheAndReload();
+            }
         });
     }
 

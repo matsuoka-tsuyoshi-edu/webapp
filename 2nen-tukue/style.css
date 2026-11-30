@@ -265,6 +265,16 @@ button {
 
 #btn-run { background-color: #4CAF50; color: white; }
 #btn-reset { background-color: #f44336; color: white; display: none; }
+#btn-clear-cache {
+    background-color: #ffffff;
+    color: #1565c0;
+    border: 2px solid #90caf9;
+    padding: 6px 10px;
+    font-size: 1rem;
+    line-height: 1;
+}
+#btn-clear-cache:hover { background-color: #e3f2fd; }
+#btn-clear-cache:active { transform: scale(0.95); }
 
 /* 教室のグリッド */
 #classroom {
