@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <title>ロボくんへの めいれい書を つくろう！</title>
+  <link rel="stylesheet" href="css/style.css?v=20261130144506-fa036baba4">
+  <script>
+    window.__APP_BUILD_ID__ = "20261130144506-fa036baba4";
+  </script>
+</head>
+<body>
+  <!-- 縦向きブロック画面（iPad縦向き時にグレーアウトして横向きを促す） -->
+  <div id="portrait-lock" class="portrait-lock" aria-hidden="true">
+    <div class="portrait-card">
+      <div class="rotate-icon" aria-hidden="true">
+        <svg viewBox="0 0 120 90" width="120" height="90">
+          <rect x="10" y="14" width="44" height="62" rx="6" fill="#e2e8f0" stroke="#64748b" stroke-width="3" stroke-dasharray="4 3"/>
+          <path d="M62 24 C78 24, 86 32, 86 46" fill="none" stroke="#f97316" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="86,52 79,41 93,41" fill="#f97316"/>
+          <rect x="48" y="42" width="64" height="40" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
+          <rect x="54" y="47" width="48" height="30" rx="2" fill="#e0f2fe"/>
+          <circle cx="107" cy="62" r="2.2" fill="#64748b"/>
+        </svg>
+      </div>
+      <p class="portrait-title">iPadを <strong>よこむき</strong> に してね！</p>
+      <p class="portrait-sub"><ruby>画面<rt>がめん</rt></ruby>を <ruby>横<rt>よこ</rt></ruby>に たおすと つかえるよ。</p>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell">
+    <!-- ヘッダーバー -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="app-logo" aria-hidden="true">⚙</div>
+        <h1 class="app-title">ロボくんへの <ruby>めいれい書<rt>しょ</rt></ruby>を つくろう！</h1>
+      </div>
+
+      <div class="header-center">
+        <button id="btn-problem-select" class="btn-pill btn-problem" type="button">
+          <span id="header-problem-badge" class="problem-badge">もんだい 1 / 8</span>
+          <span id="header-problem-name" class="problem-name">のこり 5dL を うつそう！</span>
+          <span class="caret">▼</span>
+        </button>
+      </div>
+
+      <div class="header-right">
+        <div class="speed-group" role="group" aria-label="うごくはやさ">
+          <span class="speed-label">はやさ</span>
+          <button class="speed-btn" data-speed="slow" type="button">ゆっくり</button>
+          <button class="speed-btn active" data-speed="normal" type="button">ふつう</button>
+          <button class="speed-btn" data-speed="fast" type="button">はやい</button>
+        </div>
+        <button id="btn-hint" class="btn-pill btn-hint" type="button">💡 ヒント</button>
+      </div>
+    </header>
+
+    <!-- メイン3カラム作業エリア -->
+    <main class="workspace">
+      <!-- 左カラム：もんだい説明 ＋ おてほん（サンプル） -->
+      <section class="panel panel-left" aria-label="おてほんともんだい">
+        <div class="mission-box">
+          <div class="mission-header">
+            <span id="mission-tag" class="mission-tag">きょうかしょ</span>
+            <span class="mission-goal-chip" id="mission-goal-chip">めあて：5dL</span>
+          </div>
+          <p id="mission-text" class="mission-text"></p>
+        </div>
+
+        <div class="sample-section">
+          <div class="section-label">
+            <span class="label-badge sample-badge">おてほん（サンプル）</span>
+          </div>
+          <div id="sample-flowchart" class="flowchart-card sample-card">
+            <!-- JSで生成 -->
+          </div>
+          <p id="sample-note" class="sample-note"></p>
+        </div>
+      </section>
+
+      <!-- 中央カラム：ことばカード ＋ じぶんのめいれい書 ＋ 実行ボタン -->
+      <section class="panel panel-center" aria-label="めいれい書をつくる">
+        <div class="cards-tray-wrap">
+          <div class="tray-header">
+            <span class="label-badge cards-badge">ことばカード</span>
+            <span class="tray-tip">カードを <strong>ドラッグ</strong> または <strong>タッチ</strong> して いれよう！</span>
+          </div>
+          <div id="cards-tray" class="cards-tray">
+            <!-- JSでカード生成 -->
+          </div>
+        </div>
+
+        <div class="editor-wrap">
+          <div class="editor-header">
+            <span class="label-badge editor-badge">きみの めいれい書(しょ)</span>
+            <span id="loop-status-pill" class="loop-status-pill hidden">1かいめ / 5かい</span>
+          </div>
+          <div id="student-flowchart" class="flowchart-card student-card">
+            <!-- JSでC型フロースロットを生成 -->
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <button id="btn-run" class="btn-action btn-run" type="button">
+            <span class="btn-icon">▶</span>
+            <span id="btn-run-label">うごかす！</span>
+          </button>
+          <button id="btn-reset-sim" class="btn-action btn-reset-sim" type="button">
+            <span class="btn-icon">↺</span>
+            <span>はじめから</span>
+          </button>
+          <button id="btn-clear-cards" class="btn-action btn-clear" type="button">
+            <span class="btn-icon">🧹</span>
+            <span>カードを もどす</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 右カラム：ロボット実行ステージ -->
+      <section class="panel panel-right" aria-label="じっけんステージ">
+        <div class="stage-header">
+          <span class="label-badge stage-badge">ロボくんの うごき</span>
+          <div id="meter-pill" class="meter-pill">
+            いま <strong id="meter-current">0dL</strong> ／ めあて <strong id="meter-target">5dL</strong>
+          </div>
+        </div>
+
+        <div id="stage-viewport" class="stage-viewport">
+          <!-- 吹き出し -->
+          <div id="robot-speech" class="robot-speech">
+            めいれい書を つくって「うごかす！」を おしてね！
+          </div>
+
+          <!-- ステージSVG -->
+          <svg id="stage-svg" class="stage-svg" viewBox="0 0 420 270" preserveAspectRatio="xMidYMid meet">
+            <!-- 背景・地面 -->
+            <defs>
+              <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f0f9ff"/>
+                <stop offset="100%" stop-color="#e0f2fe"/>
+              </linearGradient>
+              <linearGradient id="forestGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#ecfdf5"/>
+                <stop offset="100%" stop-color="#d1fae5"/>
+              </linearGradient>
+              <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="100%" stop-color="#0284c7"/>
+              </linearGradient>
+              <linearGradient id="prevWaterGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#bae6fd"/>
+                <stop offset="100%" stop-color="#7dd3fc"/>
+              </linearGradient>
+              <clipPath id="bowlClip">
+                <path d="M295,126 C283,138 282,192 299,210 C308,220 356,220 365,210 C382,192 381,138 369,126 Z"/>
+              </clipPath>
+              <clipPath id="cupWaterClip">
+                <rect x="-14" y="-20" width="28" height="28" rx="3"/>
+              </clipPath>
+            </defs>
+
+            <rect id="stage-bg" x="0" y="0" width="420" height="270" rx="16" fill="url(#skyGrad)"/>
+            <rect id="stage-ground" x="0" y="216" width="420" height="54" rx="0" fill="#dcfce7"/>
+            <line x1="0" y1="216" x2="420" y2="216" stroke="#86efac" stroke-width="3"/>
+
+            <!-- 左ターゲット（バケツ または もり） -->
+            <g id="source-group"></g>
+
+            <!-- 右ターゲット（金魚ばち または かご） + 目盛り -->
+            <g id="target-group"></g>
+
+            <!-- 水しぶき・キラキラエフェクト -->
+            <g id="fx-group"></g>
+
+            <!-- ロボくん -->
+            <g id="robot-group" transform="translate(185, 130)">
+              <!-- 影 -->
+              <ellipse cx="0" cy="84" rx="28" ry="7" fill="rgba(15,23,42,0.14)"/>
+              <!-- 足 -->
+              <rect id="robot-leg-l" x="-16" y="60" width="11" height="22" rx="4" fill="#475569"/>
+              <rect id="robot-leg-r" x="5" y="60" width="11" height="22" rx="4" fill="#475569"/>
+              <!-- 体 -->
+              <rect x="-24" y="14" width="48" height="48" rx="10" fill="#10b981" stroke="#065f46" stroke-width="2.5"/>
+              <rect x="-16" y="22" width="32" height="26" rx="5" fill="#fef08a"/>
+              <!-- 胸のランプ -->
+              <circle cx="-7" cy="31" r="3.5" fill="#ef4444"/>
+              <circle cx="0" cy="31" r="3.5" fill="#3b82f6"/>
+              <circle cx="7" cy="31" r="3.5" fill="#22c55e"/>
+              <rect x="-10" y="39" width="20" height="5" rx="2.5" fill="#cbd5e1"/>
+              <!-- 左腕（後ろ） -->
+              <path d="M-24,24 L-34,42" stroke="#64748b" stroke-width="7" stroke-linecap="round"/>
+              <!-- 頭 -->
+              <line x1="0" y1="-16" x2="0" y2="-28" stroke="#475569" stroke-width="3"/>
+              <circle id="robot-antenna-bulb" cx="0" cy="-31" r="5" fill="#38bdf8" stroke="#0284c7" stroke-width="2"/>
+              <rect x="-22" y="-16" width="44" height="32" rx="12" fill="#f97316" stroke="#9a3412" stroke-width="2.5"/>
+              <!-- 顔 -->
+              <rect x="-16" y="-10" width="32" height="20" rx="7" fill="#fff7ed"/>
+              <g id="robot-face">
+                <circle cx="-7" cy="-2" r="3.2" fill="#0f172a"/>
+                <circle cx="7" cy="-2" r="3.2" fill="#0f172a"/>
+                <path d="M-5,5 Q0,9 5,5" fill="none" stroke="#0f172a" stroke-width="2" stroke-linecap="round"/>
+              </g>
+              <!-- 右腕＋持っているもの -->
+              <g id="robot-arm" transform="translate(22, 24)">
+                <path d="M0,0 L16,12" stroke="#475569" stroke-width="7" stroke-linecap="round"/>
+                <circle cx="17" cy="13" r="5" fill="#94a3b8"/>
+                <g id="robot-held-item" transform="translate(22, 6)"></g>
+              </g>
+            </g>
+          </svg>
+
+          <!-- 結果バナー（クリア / アドバイス） -->
+          <div id="result-banner" class="result-banner hidden">
+            <div class="result-icon" id="result-icon">🌸</div>
+            <div class="result-body">
+              <div class="result-title" id="result-title">はなまる！</div>
+              <div class="result-desc" id="result-desc">ぴったり 5dL うつせたね！</div>
+            </div>
+            <button id="btn-next-problem" class="btn-next-problem hidden" type="button">つぎへ ▶</button>
+          </div>
+        </div>
+
+        <!-- ステップのあしあと -->
+        <div id="step-summary" class="step-summary">
+          <span class="summary-label">いまの ようす：</span>
+          <span id="summary-text">カードを いれて「うごかす！」を おしてね。</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- もんだい選択モーダル -->
+  <div id="modal-problems" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-problems-title">
+    <div class="modal-box modal-problems-box">
+      <div class="modal-header">
+        <h2 id="modal-problems-title">もんだいを えらぼう！</h2>
+        <button id="btn-close-problems" class="modal-close" type="button" aria-label="とじる">✕</button>
+      </div>
+      <div id="problem-list" class="problem-list allow-scroll">
+        <!-- JSで生成 -->
+      </div>
+      <div class="modal-footer-note">
+        <span>おなじ しくみで いろんないち・もんだいに つかえるよ！</span>
+        <button id="btn-clear-progress" class="btn-link-muted" type="button">きろくを けす</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ヒントモーダル -->
+  <div id="modal-hint" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-hint-title">
+    <div class="modal-box modal-hint-box">
+      <div class="modal-header">
+        <h2 id="modal-hint-title">💡 ヒント</h2>
+        <button id="btn-close-hint" class="modal-close" type="button" aria-label="とじる">✕</button>
+      </div>
+      <div id="hint-content" class="hint-content allow-scroll"></div>
+      <div class="modal-actions">
+        <button id="btn-ok-hint" class="btn-pill btn-primary" type="button">わかった！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ドラッグ中のゴーストカード -->
+  <div id="drag-ghost" class="drag-ghost hidden" aria-hidden="true"></div>
+
+  <script defer src="js/cache-guard.js?v=20261130144506-fa036baba4"></script>
+  <script defer src="js/problems.js?v=20261130144506-fa036baba4"></script>
+  <script defer src="js/renderer.js?v=20261130144506-fa036baba4"></script>
+  <script defer src="js/engine.js?v=20261130144506-fa036baba4"></script>
+  <script defer src="js/app.js?v=20261130144506-fa036baba4"></script>
+</body>
+</html>
