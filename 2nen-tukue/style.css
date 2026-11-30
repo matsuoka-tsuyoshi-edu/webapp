@@ -183,6 +183,12 @@ body {
     fill: #333333 !important;
 }
 
+.blocklyRubyText {
+    font-size: 9.5px !important;
+    font-weight: bold !important;
+    fill: #ffffff !important;
+}
+
 /* ブロック間の約2pxのすき間＆先がかしゃんとくっつく見た目 */
 .blocklyWorkspace > .blocklyBlockCanvas .blocklyPath,
 .blocklyBlockDragSurface .blocklyPath {

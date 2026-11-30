@@ -65,6 +65,32 @@ function initGame() {
     runTutorial();
 }
 
+function replaceLoopBlockKeepingChain(oldBlock, newType) {
+    const countVal = oldBlock.getFieldValue('COUNT') || '2';
+    const prevTarget = oldBlock.previousConnection && oldBlock.previousConnection.targetConnection;
+    const nextTarget = oldBlock.nextConnection && oldBlock.nextConnection.targetConnection;
+    const xy = oldBlock.getRelativeToSurfaceXY();
+
+    if (prevTarget) prevTarget.disconnect();
+    if (nextTarget) nextTarget.disconnect();
+    oldBlock.dispose(false);
+
+    const newBlock = blocklyWorkspace.newBlock(newType);
+    newBlock.setFieldValue(String(countVal), 'COUNT');
+    newBlock.initSvg();
+    newBlock.render();
+
+    if (prevTarget) {
+        prevTarget.connect(newBlock.previousConnection);
+    } else {
+        newBlock.moveBy(xy.x, xy.y);
+    }
+    if (nextTarget) {
+        newBlock.nextConnection.connect(nextTarget);
+    }
+    return newBlock;
+}
+
 function toggleEnclosureMode(e) {
     const isChecked = e.target.checked;
 
@@ -82,6 +108,21 @@ function toggleEnclosureMode(e) {
     isEnclosureMode = isChecked;
     if (blocklyWorkspace) {
         blocklyWorkspace.updateToolbox(getToolboxXml(isEnclosureMode));
+
+        // ワークスペース上の既存の繰り返しブロックも切り替える
+        Blockly.Events.setGroup(true);
+        try {
+            if (isEnclosureMode) {
+                const prevBlocks = blocklyWorkspace.getBlocksByType('repeat_prev', false);
+                prevBlocks.forEach(b => replaceLoopBlockKeepingChain(b, 'repeat_enclosure'));
+            } else {
+                const encBlocks = blocklyWorkspace.getBlocksByType('repeat_enclosure', false);
+                encBlocks.forEach(b => replaceLoopBlockKeepingChain(b, 'repeat_prev'));
+            }
+        } finally {
+            Blockly.Events.setGroup(false);
+        }
+        updateStartReturnButtonState();
     }
 }
 
@@ -439,7 +480,70 @@ function showBubble(charId, text, show) {
 // --- Blockly ワークスペース初期化＆設定 ---
 // ---------------------------------------------------------
 
+class FieldRubyLabel extends Blockly.FieldLabel {
+    constructor(text, ruby) {
+        super(text);
+        this.rubyText_ = ruby || '';
+        this.rubyElement_ = null;
+    }
+
+    initView() {
+        super.initView();
+        if (this.rubyText_ && this.fieldGroup_) {
+            this.rubyElement_ = Blockly.utils.dom.createSvgElement(
+                Blockly.utils.Svg.TEXT,
+                {
+                    'class': 'blocklyText blocklyRubyText',
+                    'text-anchor': 'middle'
+                },
+                this.fieldGroup_
+            );
+            this.rubyElement_.textContent = this.rubyText_;
+        }
+    }
+
+    updateSize_(margin) {
+        super.updateSize_(margin);
+        if (!this.rubyElement_ || !this.textElement_) return;
+
+        const constants = this.getConstants();
+        const mainWidth = this.size_.width;
+        const rubyWidth = Blockly.utils.dom.getFastTextWidth(
+            this.rubyElement_,
+            9.5,
+            'bold',
+            '"Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif'
+        );
+        const totalWidth = Math.max(mainWidth, rubyWidth + 4);
+        const extraTop = 10;
+
+        this.size_.width = totalWidth;
+        this.size_.height = Math.max(this.size_.height, constants.FIELD_TEXT_HEIGHT + extraTop);
+
+        const cx = totalWidth / 2;
+        this.textElement_.setAttribute('text-anchor', 'middle');
+        this.textElement_.setAttribute('x', cx);
+        // 隣のラベル（「を むく」）と縦方向のベースラインが揃うように配置
+        const baseY = parseFloat(this.textElement_.getAttribute('y') || constants.FIELD_TEXT_BASELINE);
+        this.textElement_.setAttribute('y', baseY + (extraTop / 2));
+
+        this.rubyElement_.setAttribute('x', cx);
+        this.rubyElement_.setAttribute('y', 7);
+    }
+
+    static fromJson(options) {
+        return new FieldRubyLabel(options['text'], options['ruby']);
+    }
+}
+
 function setupBlocklyDefinitions() {
+    if (!Blockly.fieldRegistry.fromJson || !setupBlocklyDefinitions._rubyRegistered) {
+        try {
+            Blockly.fieldRegistry.register('field_ruby_label', FieldRubyLabel);
+        } catch (e) {}
+        setupBlocklyDefinitions._rubyRegistered = true;
+    }
+
     // 児童向け日本語メッセージ
     if (Blockly.Msg) {
         Object.assign(Blockly.Msg, {
@@ -489,7 +593,7 @@ function setupBlocklyDefinitions() {
         },
         {
             type: 'move_forward',
-            message0: 'つくえ１つ分 %1 まえに すすむ',
+            message0: 'つくえ１つぶん %1 まえに すすむ',
             args0: [{ type: 'input_dummy' }],
             previousStatement: null,
             nextStatement: null,
@@ -497,14 +601,16 @@ function setupBlocklyDefinitions() {
         },
         {
             type: 'turn_left',
-            message0: 'ひだりを むく',
+            message0: '%1を むく',
+            args0: [{ type: 'field_ruby_label', text: '左', ruby: 'ひだり' }],
             previousStatement: null,
             nextStatement: null,
             colour: '#2196F3'
         },
         {
             type: 'turn_right',
-            message0: 'みぎを むく',
+            message0: '%1を むく',
+            args0: [{ type: 'field_ruby_label', text: '右', ruby: 'みぎ' }],
             previousStatement: null,
             nextStatement: null,
             colour: '#E91E63'
