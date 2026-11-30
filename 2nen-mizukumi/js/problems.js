@@ -117,6 +117,11 @@
   }
 
   var WATER_SAMPLE_4L = {
+    theme: "water",
+    targetTotal: 40,
+    maxScale: 50,
+    subtitle: "バケツから 金魚ばちに 4L の 水を うつす おてほんだよ！",
+    clearSubMessage: "おてほんの とおり、4L うつせたね！ こんどは もんだいに チャレンジしよう！",
     repeatCount: CARDS_LIB.n4,
     repeatAction: CARDS_LIB.repeat,
     sourcePrefix: "バケツから",
@@ -128,6 +133,11 @@
   };
 
   var MUSHROOM_SAMPLE_3 = {
+    theme: "mushroom",
+    targetTotal: 3,
+    maxScale: 5,
+    subtitle: "もりから かごに 3こ の きのこを いれる おてほんだよ！",
+    clearSubMessage: "おてほんの とおり、3こ あつまったね！ こんどは もんだいに チャレンジしよう！",
     repeatCount: CARDS_LIB.n3,
     repeatAction: CARDS_LIB.repeat,
     sourcePrefix: "もりから",

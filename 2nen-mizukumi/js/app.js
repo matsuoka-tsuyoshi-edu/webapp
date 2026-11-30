@@ -24,6 +24,10 @@
 
   var renderer = null;
   var engine = null;
+  var sampleRenderer = null;
+  var sampleEngine = null;
+  var activeSampleProblem = null;
+  var activeSampleSlots = null;
 
   // DOM 参照
   var dom = {};
@@ -40,6 +44,20 @@
     dom.missionText = document.getElementById("mission-text");
     dom.sampleFlowchart = document.getElementById("sample-flowchart");
     dom.sampleNote = document.getElementById("sample-note");
+    dom.btnSampleSim = document.getElementById("btn-sample-sim");
+
+    dom.modalSampleSim = document.getElementById("modal-sample-sim");
+    dom.sampleSimSubtitle = document.getElementById("sample-sim-subtitle");
+    dom.sampleSimFlowchart = document.getElementById("sample-sim-flowchart");
+    dom.sampleLoopPill = document.getElementById("sample-loop-pill");
+    dom.sampleSimStepCard = document.getElementById("sample-sim-step-card");
+    dom.sampleMeterCurrent = document.getElementById("sample-meter-current");
+    dom.sampleMeterTarget = document.getElementById("sample-meter-target");
+    dom.sampleRobotSpeech = document.getElementById("sample-robot-speech");
+    dom.btnCloseSample = document.getElementById("btn-close-sample");
+    dom.btnSampleRun = document.getElementById("btn-sample-run");
+    dom.btnSampleRunLabel = document.getElementById("btn-sample-run-label");
+    dom.btnSampleDone = document.getElementById("btn-sample-done");
 
     dom.cardsTray = document.getElementById("cards-tray");
     dom.studentFlowchart = document.getElementById("student-flowchart");
@@ -161,20 +179,22 @@
   }
 
   /**
-   * 左側のおてほんC型ブロックを描画
+   * おてほんC型ブロックHTMLを生成（左パネル・別画面シミュレータ共用）
    */
-  function renderSampleFlowchart(sample) {
-    dom.sampleFlowchart.innerHTML =
-      '<div class="c-block c-block-sample">' +
-        '<div class="c-header">' +
+  function buildSampleFlowchartHtml(sample, extraClass) {
+    return (
+      '<div class="c-block c-block-sample ' + (extraClass || "") + '">' +
+        '<div class="c-header" data-step-part="header">' +
           '<span class="static-chip chip-num">' + sample.repeatCount.html + '</span>' +
           '<span class="c-text"><ruby>回<rt>かい</rt></ruby></span>' +
           '<span class="static-chip chip-wide">' + sample.repeatAction.html + '</span>' +
         '</div>' +
         '<div class="c-body">' +
-          '<div class="c-spine"></div>' +
+          '<div class="c-spine" data-step-part="loopback">' +
+            '<span class="loop-arrow-badge" aria-hidden="true">↺</span>' +
+          '</div>' +
           '<div class="c-steps">' +
-            '<div class="step-box">' +
+            '<div class="step-box step-box-1" data-step-part="step1">' +
               '<div class="step-line">' + sample.sourcePrefix + '</div>' +
               '<div class="step-line-row">' +
                 '<span class="static-chip chip-tool">' + sample.tool.html + '</span>' +
@@ -184,7 +204,7 @@
                 '<span class="static-chip chip-wide">' + sample.step1Action.html + '</span>' +
               '</div>' +
             '</div>' +
-            '<div class="step-box">' +
+            '<div class="step-box step-box-2" data-step-part="step2">' +
               '<div class="step-line">' + sample.targetPrefix + '</div>' +
               '<div class="step-line">' +
                 '<span class="static-chip chip-wide">' + sample.step2Action.html + '</span>' +
@@ -192,8 +212,13 @@
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="c-bottom"></div>' +
-      '</div>';
+        '<div class="c-bottom" data-step-part="loopback"></div>' +
+      '</div>'
+    );
+  }
+
+  function renderSampleFlowchart(sample) {
+    dom.sampleFlowchart.innerHTML = buildSampleFlowchartHtml(sample, "");
   }
 
   /**
@@ -420,28 +445,32 @@
   }
 
   /**
-   * 実行中のステップハイライト
+   * 実行中のステップハイライト（メイン・おてほん共通）
    */
-  function highlightStep(partName, iter, total) {
-    var parts = dom.studentFlowchart.querySelectorAll("[data-step-part]");
+  function highlightStepIn(containerEl, pillEl, partName, iter, total) {
+    var parts = containerEl.querySelectorAll("[data-step-part]");
     parts.forEach(function (el) {
       el.classList.remove("is-executing");
     });
 
     if (!partName) {
-      dom.loopStatusPill.classList.add("hidden");
+      pillEl.classList.add("hidden");
       return;
     }
 
     if (iter && total) {
-      dom.loopStatusPill.textContent = iter + "かいめ ／ " + total + "かい";
-      dom.loopStatusPill.classList.remove("hidden");
+      pillEl.textContent = iter + "かいめ ／ " + total + "かい";
+      pillEl.classList.remove("hidden");
     }
 
-    var targets = dom.studentFlowchart.querySelectorAll('[data-step-part="' + partName + '"]');
+    var targets = containerEl.querySelectorAll('[data-step-part="' + partName + '"]');
     targets.forEach(function (el) {
       el.classList.add("is-executing");
     });
+  }
+
+  function highlightStep(partName, iter, total) {
+    highlightStepIn(dom.studentFlowchart, dom.loopStatusPill, partName, iter, total);
   }
 
   function highlightErrorSlots(slotKeys) {
@@ -589,6 +618,113 @@
     dom.modalHint.classList.add("hidden");
   }
 
+  /**
+   * おてほんシミュレート別画面を開く
+   */
+  function updateSampleMeter(amount) {
+    if (!activeSampleProblem) return;
+    var fmt = global.ROBO_PROBLEMS.formatAmount;
+    dom.sampleMeterCurrent.textContent = fmt(activeSampleProblem.theme, amount);
+    dom.sampleMeterTarget.textContent = fmt(activeSampleProblem.theme, activeSampleProblem.targetTotal);
+  }
+
+  function updateSampleRunButtonState(isRunning) {
+    if (isRunning) {
+      dom.btnSampleRun.classList.add("is-running");
+      dom.btnSampleRunLabel.textContent = "とめる";
+      dom.btnSampleRun.querySelector(".btn-icon").textContent = "■";
+    } else {
+      dom.btnSampleRun.classList.remove("is-running");
+      dom.btnSampleRunLabel.textContent = "もういちど うごかす";
+      dom.btnSampleRun.querySelector(".btn-icon").textContent = "▶";
+    }
+  }
+
+  function runSampleSim() {
+    if (!activeSampleProblem || !activeSampleSlots) return;
+    if (sampleEngine.isRunning()) {
+      sampleEngine.stop();
+      highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, null);
+      updateSampleRunButtonState(false);
+      sampleRenderer.setRobotFace("normal");
+      dom.sampleRobotSpeech.textContent = "とめたよ！「もういちど うごかす」をおしてね。";
+      return;
+    }
+
+    highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, null);
+    sampleRenderer.setupProblem(activeSampleProblem);
+    updateSampleMeter(0);
+    dom.sampleSimStepCard.textContent = "おてほんの とおりに じゅんばんに うごくよ！";
+    updateSampleRunButtonState(true);
+
+    sampleEngine.run(activeSampleProblem, activeSampleSlots).then(function () {
+      updateSampleRunButtonState(false);
+    });
+  }
+
+  function openSampleSimModal() {
+    // メインの実行中なら止める
+    if (engine && engine.isRunning()) {
+      engine.stop();
+      clearStepHighlights();
+      updateRunButtonState(false);
+    }
+
+    var problem = getCurrentProblem();
+    var s = problem.sample;
+    activeSampleProblem = {
+      id: "sample-" + problem.id,
+      theme: s.theme || "water",
+      startAmount: 0,
+      targetTotal: s.targetTotal || 40,
+      maxScale: s.maxScale || 50,
+      clearSubMessage: s.clearSubMessage || "",
+      flowchartLabels: {
+        sourcePrefix: s.sourcePrefix,
+        toolSuffix: s.toolSuffix,
+        targetPrefix: s.targetPrefix
+      }
+    };
+    activeSampleSlots = {
+      repeatCount: s.repeatCount,
+      repeatAction: s.repeatAction,
+      toolCard: s.tool,
+      step1Action: s.step1Action,
+      step2Action: s.step2Action
+    };
+
+    dom.sampleSimSubtitle.textContent = s.subtitle || "";
+    dom.sampleSimFlowchart.innerHTML = buildSampleFlowchartHtml(s, "c-block-sample-lg");
+    highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, null);
+    sampleRenderer.setupProblem(activeSampleProblem);
+    updateSampleMeter(0);
+    dom.sampleRobotSpeech.textContent = "おてほんの とおりに うごいてみるよ！";
+    dom.sampleSimStepCard.textContent = "黄色の わくを じゅんばんに よんで うごくよ！";
+    dom.modalSampleSim.classList.remove("hidden");
+
+    // 開いたらすぐに動きがわかるよう自動スタート
+    setTimeout(function () {
+      if (!dom.modalSampleSim.classList.contains("hidden") && !sampleEngine.isRunning()) {
+        runSampleSim();
+      }
+    }, 260);
+  }
+
+  function closeSampleSimModal() {
+    if (sampleEngine) sampleEngine.stop();
+    updateSampleRunButtonState(false);
+    highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, null);
+    dom.modalSampleSim.classList.add("hidden");
+  }
+
+  function setGlobalSpeed(speed) {
+    dom.speedBtns.forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-speed") === speed);
+    });
+    if (engine) engine.setSpeed(speed);
+    if (sampleEngine) sampleEngine.setSpeed(speed);
+  }
+
   function initEvents() {
     dom.btnRun.addEventListener("click", handleRunToggle);
     dom.btnResetSim.addEventListener("click", resetSimulationVisuals);
@@ -616,9 +752,7 @@
 
     dom.speedBtns.forEach(function (btn) {
       btn.addEventListener("click", function () {
-        dom.speedBtns.forEach(function (b) { b.classList.remove("active"); });
-        btn.classList.add("active");
-        engine.setSpeed(btn.getAttribute("data-speed"));
+        setGlobalSpeed(btn.getAttribute("data-speed"));
       });
     });
 
@@ -640,33 +774,69 @@
     dom.modalHint.addEventListener("click", function (e) {
       if (e.target === dom.modalHint) closeHintModal();
     });
+
+    dom.btnSampleSim.addEventListener("click", openSampleSimModal);
+    dom.btnCloseSample.addEventListener("click", closeSampleSimModal);
+    dom.btnSampleDone.addEventListener("click", closeSampleSimModal);
+    dom.btnSampleRun.addEventListener("click", runSampleSim);
+    dom.modalSampleSim.addEventListener("click", function (e) {
+      if (e.target === dom.modalSampleSim) closeSampleSimModal();
+    });
+  }
+
+  function createEngineCallbacks(opts) {
+    var r = opts.renderer;
+    return {
+      onRobotPose: function (pose) { r.setRobotPose(pose); },
+      onRobotFace: function (mood) { r.setRobotFace(mood); },
+      onHeldItem: function (item) { r.setHeldItem(item); },
+      onAmountChange: function (amt) {
+        r.updateAmount(amt);
+        opts.onMeter(amt);
+      },
+      onSplash: function (x, y, color) { r.showSplash(x, y, color); },
+      onSparkles: function () { r.showSparkles(); },
+      onClearFx: function () { r.clearFx(); },
+      onHighlightStep: opts.onHighlightStep,
+      onHighlightError: opts.onHighlightError || function () {},
+      onSpeech: opts.onSpeech,
+      onSummary: opts.onSummary,
+      onFinish: opts.onFinish
+    };
   }
 
   function init() {
     cacheDom();
     loadProgress();
 
-    renderer = new global.StageRenderer();
-    engine = new global.FlowchartEngine({
-      onRobotPose: function (pose) { renderer.setRobotPose(pose); },
-      onRobotFace: function (mood) { renderer.setRobotFace(mood); },
-      onHeldItem: function (item) { renderer.setHeldItem(item); },
-      onAmountChange: function (amt) {
-        renderer.updateAmount(amt);
-        updateMeter(amt);
-      },
-      onSplash: function (x, y, color) { renderer.showSplash(x, y, color); },
-      onSparkles: function () { renderer.showSparkles(); },
-      onClearFx: function () { renderer.clearFx(); },
-      onHighlightStep: function (part, iter, total) { highlightStep(part, iter, total); },
-      onHighlightError: function (keys) { highlightErrorSlots(keys); },
+    renderer = new global.StageRenderer(document.getElementById("stage-svg"));
+    engine = new global.FlowchartEngine(createEngineCallbacks({
+      renderer: renderer,
+      onMeter: updateMeter,
+      onHighlightStep: highlightStep,
+      onHighlightError: highlightErrorSlots,
       onSpeech: function (text) { dom.robotSpeech.textContent = text; },
       onSummary: function (text) { dom.summaryText.textContent = text; },
       onFinish: function (res) {
         updateRunButtonState(false);
         showResultBanner(res);
       }
-    });
+    }));
+
+    sampleRenderer = new global.StageRenderer(document.getElementById("sample-stage-svg"));
+    sampleEngine = new global.FlowchartEngine(createEngineCallbacks({
+      renderer: sampleRenderer,
+      onMeter: updateSampleMeter,
+      onHighlightStep: function (part, iter, total) {
+        highlightStepIn(dom.sampleSimFlowchart, dom.sampleLoopPill, part, iter, total);
+      },
+      onSpeech: function (text) { dom.sampleRobotSpeech.textContent = text; },
+      onSummary: function (text) { dom.sampleSimStepCard.textContent = text; },
+      onFinish: function (res) {
+        updateSampleRunButtonState(false);
+        dom.sampleSimStepCard.textContent = res.desc || res.title;
+      }
+    }));
 
     initEvents();
     loadProblem(0);
