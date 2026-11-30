@@ -8,14 +8,14 @@ window.TakakukeiApp.STEPS = [
   {
     id: 1,
     shortName: '1. 線',
-    title: 'ステップ1：ペンを下ろして、線をかこう',
+    title: 'ステップ1：まっすぐな線を かこう',
     badge: 'ステップ 1',
     isSecret: false,
-    forcePenOffStart: true, // ペンを下ろすブロックを必ず使う体験
+    forcePenOffStart: false,
     hasExplain: false,
-    desc: '「ペンを下ろす」と「歩うごかす」をつなげて、長さ 100 の まっすぐな線を かこう！',
-    hint: '左のリストから「ペンを下ろす」をおいて、その下に「100 歩うごかす」をパチンとつなげてみよう！',
-    clearMessage: 'バッチリ！「ペンを下ろす」をつかうと、うごいたあとに 線がかけるんだね！',
+    desc: '「100 歩うごかす」ブロックを おいて、長さ 100 の まっすぐな線を かこう！',
+    hint: '左のリストから「100 歩うごかす」をおいて、右上の「▶ じっこう」をおしてみよう！（右下の「ペンを下ろしっぱなし」を外すと「ペンを下ろす」ブロックでもかけるよ）',
+    clearMessage: 'バッチリ！「100 歩うごかす」だけで まっすぐな線がかけたね！\n（※ 右下の「ペンを下ろしっぱなし」を外すと、「ペンを下ろす／上げる」ブロックもつかえるよ）',
     goalType: 'line',
     drawScale: 2.4,
     startPos: { x: 210, y: 330, angle: -90 },
@@ -209,13 +209,12 @@ window.TakakukeiApp.getToolboxXml = function (mode, alwaysPenDown) {
   if (mode === 'step1') {
     return `
       <xml id="toolbox">
-        <block type="pen_down"></block>
-        <block type="pen_up"></block>
         <block type="move_steps">
           <value name="STEPS">
             <shadow type="math_number"><field name="NUM">100</field></shadow>
           </value>
         </block>
+        ${penBlocks}
         <block type="math_number"><field name="NUM">100</field></block>
       </xml>
     `;
