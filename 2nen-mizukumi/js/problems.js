@@ -92,8 +92,8 @@
       kind: "action",
       value: "put",
       theme: "mushroom",
-      label: "かごに 入れる。",
-      html: "かごに <ruby>入<rt>い</rt></ruby>れる。"
+      label: "きのこを 入れる。",
+      html: "きのこを <ruby>入<rt>い</rt></ruby>れる。"
     }
   };
 
@@ -132,10 +132,17 @@
     repeatAction: CARDS_LIB.repeat,
     sourcePrefix: "もりから",
     tool: CARDS_LIB.pick1,
-    toolSuffix: "で",
+    toolSuffix: "えらんで",
     step1Action: CARDS_LIB.takeMushroom,
     targetPrefix: "かごに",
     step2Action: CARDS_LIB.putMushroom
+  };
+
+  var MUSHROOM_LABELS = {
+    sourcePrefix: "もりから",
+    toolPlaceholder: "どうやって？",
+    toolSuffix: "えらんで",
+    targetPrefix: "かごに"
   };
 
   var PROBLEMS = [
@@ -316,12 +323,8 @@
         "こんどは もりへ きのこがり！<br>" +
         "<ruby>水<rt>みず</rt></ruby>くみと おなじ しくみで、きのこを <strong>4こ</strong> とって かごに <ruby>入<rt>い</rt></ruby>れよう！",
       sample: WATER_SAMPLE_4L,
-      sampleNote: "「水を くむ」を「きのこを とる」に かえるだけで できるよ！",
-      flowchartLabels: {
-        sourcePrefix: "もりから",
-        toolSuffix: "で",
-        targetPrefix: "かごに"
-      },
+      sampleNote: "「水を くむ」→「きのこを とる」、「水を 入れる」→「きのこを 入れる」にかえるだけ！",
+      flowchartLabels: MUSHROOM_LABELS,
       startAmount: 0,
       targetTotal: 4,
       maxScale: 6,
@@ -342,7 +345,7 @@
       initialSlots: null,
       hintHtml:
         "<p>おてほんと おなじ かたちに いれよう！</p>" +
-        "<p><strong>「4」回「くりかえす。」</strong> ／ <strong>「1こずつ」</strong> で <strong>「きのこを とる。」</strong> ／ かごに <strong>「かごに 入れる。」</strong></p>"
+        "<p><strong>「4」回「くりかえす。」</strong> ／ <strong>「1こずつ」</strong> えらんで <strong>「きのこを とる。」</strong> ／ かごに <strong>「きのこを 入れる。」</strong></p>"
     },
     {
       id: "mushroom-two-by-three",
@@ -357,11 +360,7 @@
         "でも すうじカードは「5」までしか ないね。どうすれば <strong>6こ</strong> とれるかな？",
       sample: MUSHROOM_SAMPLE_3,
       sampleNote: "おてほんは 1こずつ 3回（3こ）だよ。1回に 2こずつ とると…？",
-      flowchartLabels: {
-        sourcePrefix: "もりから",
-        toolSuffix: "で",
-        targetPrefix: "かごに"
-      },
+      flowchartLabels: MUSHROOM_LABELS,
       startAmount: 0,
       targetTotal: 6,
       maxScale: 8,
@@ -397,11 +396,7 @@
         "ぜんぶで <strong>8こ</strong> に するには、どんな めいれい書に すれば いいかな？",
       sample: MUSHROOM_SAMPLE_3,
       sampleNote: "あと いくつ とれば 8こ に なるか かんがえてみよう！",
-      flowchartLabels: {
-        sourcePrefix: "もりから",
-        toolSuffix: "で",
-        targetPrefix: "かごに"
-      },
+      flowchartLabels: MUSHROOM_LABELS,
       startAmount: 2,
       targetTotal: 8,
       maxScale: 10,
@@ -437,11 +432,7 @@
         "カードを いれかえて、<strong>きのこを 10こ</strong> あつめる プログラムに へんしんさせよう！",
       sample: WATER_SAMPLE_4L,
       sampleNote: "「4→5」「1Lます→2こずつ」「水をくむ→きのこをとる」のように かえるだけ！",
-      flowchartLabels: {
-        sourcePrefix: "もりから",
-        toolSuffix: "で",
-        targetPrefix: "かごに"
-      },
+      flowchartLabels: MUSHROOM_LABELS,
       startAmount: 0,
       targetTotal: 10,
       maxScale: 10,

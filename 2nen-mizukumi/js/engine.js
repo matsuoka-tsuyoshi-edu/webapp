@@ -183,11 +183,12 @@
           self.cb.onHighlightError(["toolCard"]);
           self.cb.onRobotFace("confused");
           var toolHint = isMushroom ? "1こずつ や 2こずつ" : "1Lます や 1dLます";
-          self.cb.onSpeech("「" + slots.toolCard.label + "」じゃ くめないよ！");
+          var toolSuffix = problem.flowchartLabels.toolSuffix || "で";
+          self.cb.onSpeech("「" + slots.toolCard.label + "」じゃ " + (isMushroom ? "とれないよ！" : "くめないよ！"));
           self.cb.onFinish({
             status: "error",
             title: "どうぐ（ます・かず）を えらぼう",
-            desc: "「で」の まえには「" + toolHint + "」を いれるよ。",
+            desc: "「" + toolSuffix + "」の まえには「" + toolHint + "」を いれるよ。",
             currentAmount: currentAmount
           });
           return;
@@ -228,8 +229,9 @@
         // ステップ1 正常実行：左へ歩いてくむ/とる
         var emptyHeld = makeHeld(slots.toolCard, false);
         var fullHeld = makeHeld(slots.toolCard, true);
-        self.cb.onSpeech(sourceLabel + "から " + slots.toolCard.label + " で " + slots.step1Action.label);
-        self.cb.onSummary(iter + "かいめ：" + sourceLabel + "から " + slots.toolCard.label + " で " + slots.step1Action.label);
+        var joinWord = problem.flowchartLabels.toolSuffix || "で";
+        self.cb.onSpeech(sourceLabel + "から " + slots.toolCard.label + " " + joinWord + " " + slots.step1Action.label);
+        self.cb.onSummary(iter + "かいめ：" + sourceLabel + "から " + slots.toolCard.label + " " + joinWord + " " + slots.step1Action.label);
 
         return self.walkRobot(robotX, 118, -1, emptyHeld, token).then(function (okWalk1) {
           if (!okWalk1) return;
@@ -272,7 +274,7 @@
             self.cb.onFinish({
               status: "error",
               title: "2かいとも「とる」に なっているよ",
-              desc: "したの わくには「" + (isMushroom ? "かごに 入れる。" : "水を 入れる。") + "」を いれよう！",
+              desc: "したの わくには「" + (isMushroom ? "きのこを 入れる。" : "水を 入れる。") + "」を いれよう！",
               currentAmount: currentAmount
             });
             return;

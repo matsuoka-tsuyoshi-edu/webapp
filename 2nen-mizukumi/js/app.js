@@ -258,7 +258,7 @@
             '<div class="step-box step-box-1" data-step-part="step1">' +
               '<div class="step-line">' + labels.sourcePrefix + '</div>' +
               '<div class="step-line-row">' +
-                slotHtml("toolCard", "なにで？", false) +
+                slotHtml("toolCard", labels.toolPlaceholder || "なにで？", false) +
                 '<span class="c-text">' + labels.toolSuffix + '</span>' +
               '</div>' +
               '<div class="step-line">' +
