@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <title>うごきを わけよう！ ロボットくんプログラミング</title>
+  <script src="js/cache-buster.js?v=1.0.1-20261130-02"></script>
+  <link rel="stylesheet" href="styles.css?v=1.0.1-20261130-02">
+</head>
+<body>
+  <!-- 縦向き警告オーバーレイ -->
+  <div id="portrait-overlay" class="portrait-overlay" aria-live="polite" role="alert">
+    <div class="portrait-card">
+      <div class="portrait-icon-wrap" aria-hidden="true">
+        <svg viewBox="0 0 120 120" class="portrait-ipad-svg">
+          <rect x="34" y="16" width="52" height="82" rx="8" fill="#1E293B" stroke="#60A5FA" stroke-width="4"/>
+          <rect x="40" y="24" width="40" height="62" rx="3" fill="#E0F2FE"/>
+          <circle cx="60" cy="92" r="2.5" fill="#94A3B8"/>
+          <path d="M96 42 C108 54, 108 72, 94 84" fill="none" stroke="#FBBF24" stroke-width="5" stroke-linecap="round"/>
+          <polygon points="90,88 102,86 94,76" fill="#FBBF24"/>
+        </svg>
+      </div>
+      <h2 class="portrait-title">iPadを よこむきに してね！</h2>
+      <p class="portrait-desc">よこがめんに すると つかえるよ。<br><span class="portrait-sub">（このアプリは よこむき せんよう です）</span></p>
+    </div>
+  </div>
+
+  <!-- メインアプリ -->
+  <div id="app-shell" class="app-shell">
+    <!-- ヘッダー -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">⚙️</span>
+        <div class="brand-text">
+          <span class="brand-sub">1ねんせい さんすう</span>
+          <h1 class="brand-title">うごきを わけよう！</h1>
+        </div>
+      </div>
+
+      <nav id="mission-tabs" class="mission-tabs" aria-label="もんだいを えらぶ"></nav>
+
+      <div class="top-actions">
+        <button id="btn-sound" type="button" class="pill-btn" aria-pressed="true" title="おとの オン・オフ">
+          <span id="sound-icon">🔊</span>
+          <span id="sound-label">おと オン</span>
+        </button>
+        <button id="btn-help" type="button" class="pill-btn pill-btn-help" title="つかいかた・せんせいようメニュー">
+          <span>❓</span>
+          <span>つかいかた</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- メイン3カラムワークスペース -->
+    <main class="workspace">
+      <!-- 左：ロボットステージと操作ボタン -->
+      <section class="panel stage-panel" aria-label="ロボットくんの がめん">
+        <div class="mission-banner">
+          <span id="mission-badge" class="mission-badge">れいだい</span>
+          <p id="mission-prompt" class="mission-prompt"></p>
+        </div>
+
+        <div class="stage-box">
+          <div id="speech-bubble" class="speech-bubble" aria-live="polite">
+            <span id="speech-text"></span>
+          </div>
+
+          <div id="robot-stage" class="robot-stage" aria-hidden="true"></div>
+
+          <div class="stage-status-row">
+            <span id="step-indicator" class="step-indicator">じゅんびちゅう</span>
+            <span id="clear-stamp" class="clear-stamp hidden">⭐ できた！</span>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <button id="btn-run" type="button" class="action-btn btn-run">
+            <span class="btn-ico">▶️</span>
+            <span>うごかす！</span>
+          </button>
+          <button id="btn-step" type="button" class="action-btn btn-step">
+            <span class="btn-ico">⏭️</span>
+            <span>1つずつ</span>
+          </button>
+          <button id="btn-demo" type="button" class="action-btn btn-demo">
+            <span class="btn-ico">👀</span>
+            <span>おてほん</span>
+          </button>
+          <button id="btn-reset-stage" type="button" class="action-btn btn-reset">
+            <span class="btn-ico">🔄</span>
+            <span>はじめから</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 中央：小さいうごきカード（パレット） -->
+      <section class="panel palette-panel" aria-label="えらぶ カード">
+        <div class="panel-header">
+          <h2 class="panel-title"><span class="step-circle">1</span> カードを えらぼう</h2>
+          <button id="btn-hint" type="button" class="mini-btn mini-btn-hint">💡 ヒント</button>
+        </div>
+        <p class="panel-hint-text">タップすると みぎの じゅんばんに はいるよ！</p>
+        <div id="card-palette" class="card-palette"></div>
+      </section>
+
+      <!-- 右：ならべた順番（プログラム） -->
+      <section class="panel program-panel" aria-label="ならべた じゅんばん">
+        <div class="panel-header">
+          <h2 class="panel-title"><span class="step-circle step-circle-2">2</span> この じゅんばんで うごくよ</h2>
+          <div class="program-mini-actions">
+            <button id="btn-undo" type="button" class="mini-btn" title="ひとつ もどす">↩️ 1つもどす</button>
+            <button id="btn-clear" type="button" class="mini-btn mini-btn-danger" title="ぜんぶ けす">🗑️ けす</button>
+          </div>
+        </div>
+        <div id="program-list" class="program-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- できた！お祝いオーバーレイ（ステージ内モーダル） -->
+  <div id="celebrate-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="celebrate-title">
+    <div class="modal-card celebrate-card">
+      <div class="celebrate-stars" aria-hidden="true">🌟 🎉 🌟</div>
+      <h2 id="celebrate-title" class="celebrate-title">だいせいこう！</h2>
+      <p id="celebrate-msg" class="celebrate-msg"></p>
+      <div class="celebrate-actions">
+        <button id="btn-celebrate-replay" type="button" class="action-btn btn-demo">🔄 もういちど</button>
+        <button id="btn-celebrate-next" type="button" class="action-btn btn-run">➡️ つぎの もんだいへ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- つかいかた・せんせいようモーダル -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card help-card">
+      <div class="modal-header">
+        <h2 id="help-title" class="modal-title">❓ つかいかた</h2>
+        <button id="btn-help-close" type="button" class="close-x" aria-label="とじる">✕</button>
+      </div>
+      <div class="help-body" data-allow-scroll="true">
+        <ol class="help-steps">
+          <li>うえの ボタンから <strong>もんだい</strong>を えらぶよ。</li>
+          <li>まんなかの <strong>「カードを えらぼう」</strong>から、じゅんばんに タップするよ。</li>
+          <li>みぎの <strong>「じゅんばん」</strong>で、<strong>▲ ▼</strong> を おすと いれかえられるよ。<strong>✕</strong> で もどせるよ。</li>
+          <li>できたら <strong>「▶️ うごかす！」</strong> を おして、ロボットくんを うごかそう！</li>
+          <li><strong>「⏭️ 1つずつ」</strong> で、1かいずつ かくにんも できるよ。</li>
+        </ol>
+
+        <div class="teacher-box">
+          <div class="teacher-box-title">👩‍🏫 せんせい・ほごしゃのかたへ（メンテナンス）</div>
+          <p class="teacher-box-desc">
+            iPad Safariの きょうりょくキャッシュさくじょ・さいしんばんへの こうしんや、クリアきろくのリセットが できます。
+            <span id="app-version-label" class="version-tag"></span>
+          </p>
+          <div class="teacher-actions">
+            <button id="btn-force-refresh" type="button" class="mini-btn mini-btn-refresh">🔄 キャッシュを けして さいしんに こうしん</button>
+            <button id="btn-reset-stars" type="button" class="mini-btn mini-btn-danger">⭐ シールを リセット</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/sound.js?v=1.0.1-20261130-02"></script>
+  <script src="js/missions.js?v=1.0.1-20261130-02"></script>
+  <script src="js/robot-svg.js?v=1.0.1-20261130-02"></script>
+  <script src="js/app.js?v=1.0.1-20261130-02"></script>
+</body>
+</html>
