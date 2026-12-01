@@ -155,7 +155,7 @@ window.TakakukeiApp.judgeStep = function (step, state, workspaceStats) {
       cleared: false,
       warn: true,
       suggestExplain: true,
-      feedback: '正三角形に なっていないよ。「3回」くりかえして、外回りに「120度」まわしてみよう！'
+      feedback: '正三角形に なっていないよ。「3回」くりかえして、外回りの 角度を かんがえてみよう！'
     };
   }
 

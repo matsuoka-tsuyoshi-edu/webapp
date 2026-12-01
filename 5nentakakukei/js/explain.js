@@ -12,6 +12,7 @@ window.TakakukeiApp.createExplainManager = function () {
   const canvas = document.getElementById('explainCanvas');
   const closeBtn = document.getElementById('closeExplainBtn');
   const okBtn = document.getElementById('okExplainBtn');
+  const replayBtn = document.getElementById('replayExplainBtn');
 
   const W = 280;
   const H = 240;
@@ -31,6 +32,13 @@ window.TakakukeiApp.createExplainManager = function () {
     }
   }
 
+  function startAnim() {
+    stopAnim();
+    animStart = performance.now();
+    if (replayBtn) replayBtn.classList.remove('pulse');
+    rafId = requestAnimationFrame(loop);
+  }
+
   function close() {
     stopAnim();
     modal.classList.remove('open');
@@ -38,6 +46,9 @@ window.TakakukeiApp.createExplainManager = function () {
 
   closeBtn.addEventListener('click', close);
   okBtn.addEventListener('click', close);
+  if (replayBtn) {
+    replayBtn.addEventListener('click', startAnim);
+  }
   modal.addEventListener('click', (e) => {
     if (e.target === modal) close();
   });
@@ -91,22 +102,54 @@ window.TakakukeiApp.createExplainManager = function () {
 
     if (labelText) {
       const midRad = ((fromDeg + sweepDeg / 2) * Math.PI) / 180;
-      const lx = x + (radius + 17) * Math.cos(midRad);
-      const ly = y + (radius + 17) * Math.sin(midRad);
-      ctx.fillStyle = strokeColor;
+      const lx = Math.max(24, Math.min(W - 24, x + (radius + 17) * Math.cos(midRad)));
+      const ly = Math.max(14, Math.min(H - 14, y + (radius + 17) * Math.sin(midRad)));
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeText(labelText, lx, ly);
+      ctx.fillStyle = strokeColor;
       ctx.fillText(labelText, lx, ly);
     }
     ctx.restore();
   }
 
+  function drawCornerOverlays(p0, p1, turnDeg, sweepDeg, isBadDemo) {
+    // まっすぐ進む点線
+    drawStraightExtension(p1.x, p1.y, p0.ang, 50);
+
+    // 内角の補助表示（正三角形「どうする？」）
+    if (currentMode === 'tri_good') {
+      drawAngleSector(p1.x, p1.y, p0.ang + 120, 60, 21, 'rgba(56, 189, 248, 0.28)', '#0284c7', '内60°');
+    }
+
+    // 外回りの角度扇形（正三角形「どうする？」解説では数値答えを伏せる）
+    if (Math.abs(sweepDeg) >= 1) {
+      const outerLabel = currentMode === 'tri_good' ? '外 ？°' : `外${Math.round(sweepDeg)}°`;
+      drawAngleSector(
+        p1.x,
+        p1.y,
+        p0.ang,
+        sweepDeg,
+        29,
+        isBadDemo ? 'rgba(239, 68, 68, 0.3)' : 'rgba(245, 158, 11, 0.38)',
+        isBadDemo ? '#dc2626' : '#d97706',
+        outerLabel
+      );
+    }
+  }
+
   function renderPolygonLoop(tSec, sides, turnDeg, sideLen, originX, originY, startDeg, isBadDemo) {
-    // 1ステップ = 移動0.6s + 回転説明0.9s = 1.5s
-    const stepDur = 1.5;
-    const totalDur = sides * stepDur + 1.0;
-    const loopT = tSec % totalDur;
+    // 1ステップ = 移動0.55s + 回転0.65s + 角度表示して3.0s待機 = 4.2s（1周完了後は全角表示で静止）
+    const moveDur = 0.55;
+    const turnDur = 0.65;
+    const pauseDur = 3.0;
+    const stepDur = moveDur + turnDur + pauseDur;
+    const totalDur = sides * stepDur;
+    const isFinished = tSec >= totalDur;
+    const clampedT = Math.min(tSec, totalDur);
 
     // 頂点計算
     const pts = [{ x: originX, y: originY, ang: startDeg }];
@@ -149,8 +192,8 @@ window.TakakukeiApp.createExplainManager = function () {
     ctx.restore();
 
     // 現在の進行位置を計算
-    const completedSteps = Math.min(sides, Math.floor(loopT / stepDur));
-    const inStepT = loopT - completedSteps * stepDur;
+    const completedSteps = Math.min(sides, Math.floor(clampedT / stepDur));
+    const inStepT = clampedT - completedSteps * stepDur;
 
     // すでに描き終わった辺を描画
     ctx.save();
@@ -165,6 +208,11 @@ window.TakakukeiApp.createExplainManager = function () {
     ctx.stroke();
     ctx.restore();
 
+    // すでに完了したすべての角の角度（内・外）を表示し続ける
+    for (let i = 0; i < completedSteps; i++) {
+      drawCornerOverlays(pts[i], pts[i + 1], turnDeg, turnDeg, isBadDemo);
+    }
+
     let turtleX = pts[completedSteps].x;
     let turtleY = pts[completedSteps].y;
     let turtleAng = pts[completedSteps].ang;
@@ -172,9 +220,9 @@ window.TakakukeiApp.createExplainManager = function () {
     if (completedSteps < sides) {
       const p0 = pts[completedSteps];
       const p1 = pts[completedSteps + 1];
-      if (inStepT < 0.6) {
+      if (inStepT < moveDur) {
         // 移動フェーズ
-        const ratio = inStepT / 0.6;
+        const ratio = inStepT / moveDur;
         turtleX = p0.x + (p1.x - p0.x) * ratio;
         turtleY = p0.y + (p1.y - p0.y) * ratio;
         turtleAng = p0.ang;
@@ -189,8 +237,8 @@ window.TakakukeiApp.createExplainManager = function () {
         ctx.stroke();
         ctx.restore();
       } else {
-        // 回転フェーズ（外回りアーク表示！）
-        const ratio = Math.min(1, (inStepT - 0.6) / 0.7);
+        // 回転フェーズ（0.65s）＋ 3.0s静止観察フェーズ
+        const ratio = Math.min(1, (inStepT - moveDur) / turnDur);
         turtleX = p1.x;
         turtleY = p1.y;
         const sweep = turnDeg * ratio;
@@ -206,25 +254,7 @@ window.TakakukeiApp.createExplainManager = function () {
         ctx.stroke();
         ctx.restore();
 
-        // まっすぐ進む点線
-        drawStraightExtension(p1.x, p1.y, p0.ang, 56);
-
-        // 内角の補助表示（正三角形・星型の場合）
-        if (currentMode === 'tri_good') {
-          drawAngleSector(p1.x, p1.y, p0.ang + 120, 60, 22, 'rgba(56, 189, 248, 0.28)', '#0284c7', '内60°');
-        }
-
-        // 外回りの角度扇形
-        drawAngleSector(
-          p1.x,
-          p1.y,
-          p0.ang,
-          sweep,
-          30,
-          isBadDemo ? 'rgba(239, 68, 68, 0.3)' : 'rgba(245, 158, 11, 0.38)',
-          isBadDemo ? '#dc2626' : '#d97706',
-          `外${Math.round(sweep)}°`
-        );
+        drawCornerOverlays(p0, p1, turnDeg, sweep, isBadDemo);
       }
     }
 
@@ -232,7 +262,7 @@ window.TakakukeiApp.createExplainManager = function () {
 
     // 五角形などでは累積回転角度バッジを表示
     if (currentMode === 'pentagon') {
-      const doneTurns = completedSteps + (completedSteps < sides && inStepT >= 0.6 ? Math.min(1, (inStepT - 0.6) / 0.7) : 0);
+      const doneTurns = completedSteps + (completedSteps < sides && inStepT >= moveDur ? Math.min(1, (inStepT - moveDur) / turnDur) : 0);
       const totalDeg = Math.round(doneTurns * 72);
       ctx.save();
       ctx.fillStyle = '#1e3a8a';
@@ -240,6 +270,8 @@ window.TakakukeiApp.createExplainManager = function () {
       ctx.fillText(`回った合計：${totalDeg}° / 360°`, 12, 22);
       ctx.restore();
     }
+
+    return isFinished;
   }
 
   function loop(now) {
@@ -258,27 +290,32 @@ window.TakakukeiApp.createExplainManager = function () {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     }
 
+    let finished = false;
     if (currentMode === 'square') {
-      renderPolygonLoop(tSec, 4, 90, 95, 85, 175, -90, false);
+      finished = renderPolygonLoop(tSec, 4, 90, 95, 85, 175, -90, false);
     } else if (currentMode === 'tri_bad') {
-      renderPolygonLoop(tSec, 3, 60, 75, 55, 190, -90, true);
+      finished = renderPolygonLoop(tSec, 3, 60, 75, 55, 190, -90, true);
     } else if (currentMode === 'tri_good') {
-      renderPolygonLoop(tSec, 3, 120, 105, 80, 185, -90, false);
+      finished = renderPolygonLoop(tSec, 3, 120, 100, 88, 180, -90, false);
     } else if (currentMode === 'pentagon') {
-      renderPolygonLoop(tSec, 5, 72, 72, 85, 170, -90, false);
+      finished = renderPolygonLoop(tSec, 5, 72, 72, 85, 170, -90, false);
     } else if (currentMode === 'star') {
-      renderPolygonLoop(tSec, 5, 144, 120, 80, 105, 0, false);
+      finished = renderPolygonLoop(tSec, 5, 144, 120, 80, 105, 0, false);
     } else {
-      renderPolygonLoop(tSec, 6, 60, 62, 75, 155, -90, false);
+      finished = renderPolygonLoop(tSec, 6, 60, 62, 75, 155, -90, false);
     }
 
     ctx.restore();
-    rafId = requestAnimationFrame(loop);
+    if (!finished) {
+      rafId = requestAnimationFrame(loop);
+    } else {
+      rafId = null;
+      if (replayBtn) replayBtn.classList.add('pulse');
+    }
   }
 
   function setMode(mode) {
     currentMode = mode;
-    animStart = performance.now();
 
     tabsBox.querySelectorAll('.explain-tab').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mode === mode);
@@ -300,18 +337,17 @@ window.TakakukeiApp.createExplainManager = function () {
         <p>正三角形の <strong>うちがわ</strong> の角は 60° だけど、キャラクターは「まっすぐ進む方向（点線）」から 60° しか 回らないため、<strong>外にひらいて</strong> しまいます！</p>
         <div class="explain-point">
           ❌ 60° まわすと、曲がりたりない！<br>
-          上の「⭕ 外回りに 120°！」タブを おして 見くらべてみよう！
+          「どうする？」ボタンを おして 見くらべてみよう！
         </div>
       `;
     } else if (mode === 'tri_good') {
       textBox.innerHTML = `
-        <h3 style="margin-top:0;color:#1e3a8a;">「外回り」に 120° まわろう！</h3>
+        <h3 style="margin-top:0;color:#1e3a8a;">外回りに まわろう！！</h3>
         <p>まっすぐの線（180°）から、正三角形の 内がわの角（60°）を ひくと…</p>
         <div class="explain-point">
-          ⭕ <strong>180° − 60° ＝ 120°</strong><br>
-          まっすぐ進む向きから <strong>外回りに 120°</strong> まわると、ピタッと 正三角形になるよ！
+          まっすぐ進む向きから <strong>外回り</strong> に まわると、ピタッと 正三角形になるよ！<br>
+          いったい <strong>何度</strong> まわせば いいかな？ 自分で けいさんしてみよう！
         </div>
-        <p style="font-size:0.86rem;color:#475569;">さらに、3回まわると <strong>120° × 3 ＝ 360°</strong> で 1周して もとの向きに もどるよ！</p>
       `;
     } else if (mode === 'pentagon') {
       textBox.innerHTML = `
@@ -365,7 +401,7 @@ window.TakakukeiApp.createExplainManager = function () {
       titleEl.textContent = '📖 かいせつ：なぜ 60° じゃダメなの？';
       tabsBox.innerHTML = `
         <button class="explain-tab bad" data-mode="tri_bad">❌ 60°だと…</button>
-        <button class="explain-tab" data-mode="tri_good">⭕ 外回り 120°！</button>
+        <button class="explain-tab" data-mode="tri_good">どうする？</button>
       `;
       defaultMode = 'tri_bad';
     } else if (step.goalType === 'pentagon') {
@@ -390,12 +426,15 @@ window.TakakukeiApp.createExplainManager = function () {
     }
 
     tabsBox.querySelectorAll('.explain-tab').forEach((btn) => {
-      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      btn.addEventListener('click', () => {
+        setMode(btn.dataset.mode);
+        startAnim();
+      });
     });
 
     setMode(defaultMode);
     modal.classList.add('open');
-    rafId = requestAnimationFrame(loop);
+    startAnim();
   }
 
   return { openForStep, close };
