@@ -58,13 +58,13 @@
             touch-action: none;
         }
 
-        #grid-pattern .grid-sub {
+        .grid-sub {
             stroke: #dce2eb;
             stroke-width: 1;
             stroke-dasharray: 3, 3;
         }
 
-        #grid-pattern .grid-main {
+        .grid-main {
             stroke: #c3ccd9;
             stroke-width: 1.5;
         }
@@ -825,6 +825,18 @@
             color: #0f172a;
         }
 
+        #btn-compare-grid.active {
+            background: #0ea5e9;
+            border-color: #0284c7;
+            color: #ffffff;
+        }
+
+        #btn-compare-angles.active {
+            background: #475569;
+            border-color: #334155;
+            color: #ffffff;
+        }
+
         #compare-grid {
             flex: 1;
             display: grid;
@@ -1314,6 +1326,7 @@
         <div id="compare-header">
             <h2>👀 シートを ならべてくらべよう！</h2>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button id="btn-compare-grid" class="active" onclick="toggleCompareGrid()" style="font-size:13px; padding:6px 12px;">▦ 方眼: ON</button>
                 <button id="btn-compare-angles" onclick="toggleAnglesFromCompare()" style="font-size:13px; padding:6px 12px;">📐 かくをみる</button>
                 <button onclick="fitBothComparePanes()" style="font-size:13px; padding:6px 12px; background:#f0f9ff; border-color:#7dd3fc; color:#0369a1;">🔍 ぜんたいに あわせる</button>
                 <button onclick="closeCompareView()" style="font-size:13px; padding:6px 14px; background:#1e293b; border-color:#0f172a; color:#ffffff;">✕ くらべるのを やめる</button>
@@ -1334,7 +1347,7 @@
                             </pattern>
                         </defs>
                         <g id="compare-world-left">
-                            <rect x="-8000" y="-8000" width="16000" height="16000" fill="url(#compare-grid-left)"/>
+                            <rect id="compare-bg-left" x="-8000" y="-8000" width="16000" height="16000" fill="url(#compare-grid-left)"/>
                             <g id="compare-content-left"></g>
                         </g>
                     </svg>
@@ -1354,7 +1367,7 @@
                             </pattern>
                         </defs>
                         <g id="compare-world-right">
-                            <rect x="-8000" y="-8000" width="16000" height="16000" fill="url(#compare-grid-right)"/>
+                            <rect id="compare-bg-right" x="-8000" y="-8000" width="16000" height="16000" fill="url(#compare-grid-right)"/>
                             <g id="compare-content-right"></g>
                         </g>
                     </svg>
@@ -1519,6 +1532,7 @@
         // 比較ビュー状態
         let compareState = {
             open: false,
+            showGrid: true,
             leftIdx: 0,
             rightIdx: 1,
             views: {
@@ -3902,8 +3916,23 @@
             selR.value = compareState.rightIdx;
 
             document.getElementById('btn-compare-angles').classList.toggle('active', isAngleVisible);
+            syncCompareGridUI();
             compareOverlay.style.display = 'flex';
             requestAnimationFrame(() => fitBothComparePanes());
+        }
+
+        function syncCompareGridUI() {
+            const btn = document.getElementById('btn-compare-grid');
+            btn.classList.toggle('active', compareState.showGrid);
+            btn.textContent = `▦ 方眼: ${compareState.showGrid ? 'ON' : 'OFF'}`;
+            const disp = compareState.showGrid ? 'block' : 'none';
+            document.getElementById('compare-bg-left').style.display = disp;
+            document.getElementById('compare-bg-right').style.display = disp;
+        }
+
+        function toggleCompareGrid() {
+            compareState.showGrid = !compareState.showGrid;
+            syncCompareGridUI();
         }
 
         function closeCompareView() {
