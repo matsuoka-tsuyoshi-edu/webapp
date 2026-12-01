@@ -749,21 +749,23 @@
 
         #message-box {
             position: absolute;
-            top: 50%;
+            top: calc(var(--safe-top) + 72px);
             left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(15, 23, 42, 0.84);
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.86);
             color: white;
-            padding: 14px 24px;
-            border-radius: 16px;
-            font-size: 18px;
+            padding: 9px 20px;
+            border-radius: 999px;
+            font-size: 15px;
             font-weight: bold;
             pointer-events: none;
             opacity: 0;
-            transition: opacity 0.25s;
+            transition: opacity 0.22s;
             text-align: center;
             z-index: 400;
-            max-width: 80vw;
+            max-width: 82vw;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+            white-space: nowrap;
         }
 
         /* --- モーダル（保存・読み込み・確認） --- */
@@ -1109,9 +1111,8 @@
                 <button onclick="closeResetModal()" style="padding:5px 12px;">✕</button>
             </div>
             <div class="modal-body">
-                <p style="margin:0; font-size:15px; color:#334155;">いま かいた図形を どうしますか？</p>
-                <button onclick="resetToDefaultTriangle()" style="background:#eef6ff; border-color:#93c5fd; color:#1d4ed8; padding:12px;">🔺 さいしょの 三角形1つ に もどす</button>
-                <button onclick="clearAllShapes()" class="btn-reset" style="padding:12px;">🗑️ ぜんぶ けして まっさらにする</button>
+                <p style="margin:0; font-size:15px; color:#334155;">いま かいた図形を ぜんぶ けして、まっさらな 方眼紙に もどしますか？</p>
+                <button onclick="clearAllShapes(true)" class="btn-reset" style="padding:12px;">🗑️ ぜんぶ けして まっさらにする</button>
                 <button onclick="closeResetModal()" style="padding:10px;">もどる（けさない）</button>
             </div>
         </div>
@@ -1398,10 +1399,8 @@
             undoStack = [];
             viewState = { x: 0, y: 0, scale: 1 };
             updateTransform();
-            const pts = createPresetVertices('triangle_general');
-            addShapeObject(pts, 'rgba(74, 144, 226, 0.35)', false);
             selectedShapeId = -1;
-            setActiveMainBtn('triangle');
+            setActiveMainBtn('');
             updateUndoButton();
             updateView();
         }
@@ -1736,30 +1735,20 @@
         function closeResetModal() {
             document.getElementById('reset-modal').style.display = 'none';
         }
-        function resetToDefaultTriangle() {
-            closeResetModal();
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
-            pushUndoSnapshot();
-            shapes = [];
-            nextShapeId = 1;
-            const pts = createPresetVertices('triangle_general');
-            addShapeObject(pts, 'rgba(74, 144, 226, 0.35)', false);
-            selectedShapeId = -1;
-            viewState = { x: 0, y: 0, scale: 1 };
-            updateTransform();
-            updateView();
-            showMessage('さいしょの 三角形に もどしたよ');
-        }
-        function clearAllShapes() {
+        function clearAllShapes(resetZoom = false) {
             closeResetModal();
             if (isScissorsMode) toggleScissors();
             if (isAddPolyMode) toggleAddPolyMode();
             pushUndoSnapshot();
             shapes = [];
             selectedShapeId = -1;
+            setActiveMainBtn('');
+            if (resetZoom) {
+                viewState = { x: 0, y: 0, scale: 1 };
+                updateTransform();
+            }
             updateView();
-            showMessage('ぜんぶ けしたよ');
+            showMessage('まっさらな 方眼紙に もどしたよ');
         }
 
         // --- 角度・回転 ---
@@ -3669,6 +3658,9 @@
         }
 
         function showMessage(text) {
+            const panelRect = toolbarPanel.getBoundingClientRect();
+            const topY = panelRect.top < 150 ? Math.max(66, Math.ceil(panelRect.bottom) + 10) : 16;
+            messageBox.style.top = topY + 'px';
             messageBox.textContent = text;
             messageBox.style.opacity = 1;
             clearTimeout(window._msgTimer);
