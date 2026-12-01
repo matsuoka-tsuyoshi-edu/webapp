@@ -198,6 +198,7 @@
   const clearTitleEl = document.getElementById('clearModalTitle');
   const clearMsgEl = document.getElementById('clearModalMessage');
   const unlockBannerEl = document.getElementById('unlockBanner');
+  const clearExplainBtn = document.getElementById('clearExplainBtn');
   const nextStepBtn = document.getElementById('nextStepBtn');
   const closeClearBtn = document.getElementById('closeClearBtn');
 
@@ -210,6 +211,13 @@
   const resetProgressBtn = document.getElementById('resetProgressBtn');
   const netStatusLabel = document.getElementById('netStatusLabel');
 
+  const teacherPwdModal = document.getElementById('teacherPwdModal');
+  const teacherPwdInput = document.getElementById('teacherPwdInput');
+  const teacherPwdError = document.getElementById('teacherPwdError');
+  const closeTeacherPwdBtn = document.getElementById('closeTeacherPwdBtn');
+  const cancelTeacherPwdBtn = document.getElementById('cancelTeacherPwdBtn');
+  const submitTeacherPwdBtn = document.getElementById('submitTeacherPwdBtn');
+
   const infoModal = document.getElementById('infoModal');
   const infoTitleEl = document.getElementById('infoModalTitle');
   const infoBodyEl = document.getElementById('infoModalBody');
@@ -217,12 +225,14 @@
   const okInfoBtn = document.getElementById('okInfoBtn');
 
   // --- 4. 状態管理 ---
+  const TEACHER_PASSWORD = 'sensei';
   let progress = loadProgress();
   let currentStepId = progress.currentStepId || 1;
   let isRunning = false;
   let isInitialized = false;
   let feedbackTimer = null;
   let preferredAlwaysPenDown = true;
+  let failCounts = {};
 
   function loadProgress() {
     try {
@@ -298,6 +308,16 @@
 
   function getStepById(id) {
     return App.STEPS.find((s) => s.id === id) || App.STEPS[0];
+  }
+
+  function isExplainVisible(step) {
+    if (!step || !step.hasExplain) return false;
+    if (progress.teacherUnlock) return true;
+    if (progress.cleared.includes(step.id)) return true;
+    if (step.explainAfterTries) {
+      return (failCounts[step.id] || 0) >= step.explainAfterTries;
+    }
+    return true;
   }
 
   // --- 5. Blockly 初期化（子どもがつまみやすい大きめサイズ・テーマ） ---
@@ -604,8 +624,8 @@
       fastSpeedCheck.checked = false;
     }
 
-    explainBtn.style.display = step.hasExplain ? 'inline-flex' : 'none';
-    explainBtn.classList.toggle('pulse', !!step.explainPromptOnEnter);
+    explainBtn.style.display = isExplainVisible(step) ? 'inline-flex' : 'none';
+    explainBtn.classList.toggle('pulse', !!step.explainPromptOnEnter && isExplainVisible(step));
 
     showFeedback('', false);
     renderStepNav();
@@ -775,6 +795,13 @@
           return;
         }
       }
+      if (block.type === 'move_steps' && !block.getInputTargetBlock('STEPS')) {
+        showInfo(
+          '⚠️ 「歩うごかす」の 歩数が からっぽだよ！',
+          '「◯ 歩うごかす」ブロックの あなに、左から「100」などの数字ブロックを はめてみよう！'
+        );
+        return;
+      }
       if (block.type === 'turn_degrees' && !block.getInputTargetBlock('DEGREES')) {
         showInfo(
           '⚠️ 「度まわす」の 角度が からっぽだよ！',
@@ -844,11 +871,25 @@
         if (result.cleared) {
           handleStepClear(step, result.extraMessage);
         } else if (result.feedback) {
-          const outTip = tState.isOutOfView ? '（右下の「🎯 全体」やドラッグで、はみ出た絵も 見られるよ！）' : '';
-          showFeedback(result.feedback + (outTip ? ' ' + outTip : ''), result.warn, 8500);
-          if (result.suggestExplain && step.hasExplain) {
+          const wasExplainHidden = step.hasExplain && !isExplainVisible(step);
+          failCounts[step.id] = (failCounts[step.id] || 0) + 1;
+          const nowExplainVisible = isExplainVisible(step);
+
+          let msg = result.feedback;
+          if (step.explainAfterTries && !nowExplainVisible) {
+            const remain = step.explainAfterTries - (failCounts[step.id] || 0);
+            msg = msg.replace('「📖 かいせつ」を見て 外回りの角度を 考えよう！', 'まずは じぶんで むきと角度を もういちど かんがえてみよう！');
+            msg += `（あと ${remain} 回ためすと「📖 かいせつ」が見られるよ）`;
+          } else if (wasExplainHidden && nowExplainVisible) {
+            explainBtn.style.display = 'inline-flex';
+            explainBtn.classList.add('pulse');
+            msg += ' 右上に「📖 かいせつ」ボタンが あらわれたよ！';
+          } else if (result.suggestExplain && nowExplainVisible) {
             explainBtn.classList.add('pulse');
           }
+
+          const outTip = tState.isOutOfView ? '（右下の「🎯 全体」やドラッグで、はみ出た絵も 見られるよ！）' : '';
+          showFeedback(msg + (outTip ? ' ' + outTip : ''), result.warn, 9000);
         } else if (tState.isOutOfView) {
           showFeedback('枠から はみ出たときは、右下の「🎯 全体」ボタンや ドラッグで 絵の全体を見られるよ！', false, 6500);
         }
@@ -870,9 +911,21 @@
 
     renderStepNav();
     confetti.launch(true);
+    explainBtn.style.display = isExplainVisible(step) ? 'inline-flex' : 'none';
 
     clearTitleEl.textContent = `🎉 ${step.shortName} クリア！`;
     clearMsgEl.textContent = step.clearMessage + (extraMessage ? '\n' + extraMessage : '');
+
+    if (step.hasExplain) {
+      clearExplainBtn.style.display = 'inline-flex';
+      clearExplainBtn.onclick = () => {
+        clearModal.classList.remove('open');
+        confetti.stop();
+        explainMgr.openForStep(step);
+      };
+    } else {
+      clearExplainBtn.style.display = 'none';
+    }
 
     // 新しく解放された隠しステージがあるかチェック（複数同時解放対応）
     const newlyUnlockedList = App.STEPS.filter((s) => s.isSecret && s.unlockAfter === step.id);
@@ -912,6 +965,7 @@
     confetti.launch(true);
     clearTitleEl.textContent = `🏆 問題 ${ch.num} クリア！`;
     clearMsgEl.textContent = message;
+    clearExplainBtn.style.display = 'none';
     unlockBannerEl.style.display = 'none';
 
     if (idx < list.length - 1) {
@@ -985,12 +1039,58 @@
     }
   });
 
+  function closeTeacherPwdModal() {
+    teacherPwdModal.classList.remove('open');
+    teacherPwdInput.value = '';
+    teacherPwdError.style.display = 'none';
+  }
+
+  function submitTeacherPwd() {
+    const entered = String(teacherPwdInput.value || '').trim();
+    if (entered === TEACHER_PASSWORD) {
+      progress.teacherUnlock = true;
+      saveProgress();
+      renderStepNav();
+      explainBtn.style.display = isExplainVisible(getStepById(currentStepId)) ? 'inline-flex' : 'none';
+      teacherUnlockBtn.textContent = '🔒 ひみつを隠す（通常）';
+      closeTeacherPwdModal();
+      settingsModal.classList.remove('open');
+      showInfo('🔓 先生モード', 'すべてのステージと解説を解放しました。');
+    } else {
+      teacherPwdError.textContent = 'パスワードが ちがいます。';
+      teacherPwdError.style.display = 'block';
+      teacherPwdInput.focus();
+      teacherPwdInput.select();
+    }
+  }
+
+  closeTeacherPwdBtn.addEventListener('click', closeTeacherPwdModal);
+  cancelTeacherPwdBtn.addEventListener('click', closeTeacherPwdModal);
+  submitTeacherPwdBtn.addEventListener('click', submitTeacherPwd);
+  teacherPwdModal.addEventListener('click', (e) => {
+    if (e.target === teacherPwdModal) closeTeacherPwdModal();
+  });
+  teacherPwdInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitTeacherPwd();
+    }
+  });
+
   teacherUnlockBtn.addEventListener('click', () => {
-    progress.teacherUnlock = !progress.teacherUnlock;
-    saveProgress();
-    renderStepNav();
-    teacherUnlockBtn.textContent = progress.teacherUnlock ? '🔒 ひみつを隠す（通常）' : '🔓 全ステージを解放';
-    alert(progress.teacherUnlock ? '先生モード：すべてのステージを解放しました。' : '通常モードに戻しました。');
+    if (progress.teacherUnlock) {
+      progress.teacherUnlock = false;
+      saveProgress();
+      renderStepNav();
+      explainBtn.style.display = isExplainVisible(getStepById(currentStepId)) ? 'inline-flex' : 'none';
+      teacherUnlockBtn.textContent = '🔓 全ステージを解放';
+      showInfo('🔒 通常モード', 'ひみつステージを隠す通常モードに戻しました。');
+    } else {
+      teacherPwdInput.value = '';
+      teacherPwdError.style.display = 'none';
+      teacherPwdModal.classList.add('open');
+      setTimeout(() => teacherPwdInput.focus(), 60);
+    }
   });
 
   resetProgressBtn.addEventListener('click', () => {
@@ -1003,6 +1103,7 @@
         teacherUnlock: false,
         currentStepId: 1
       };
+      failCounts = {};
       saveProgress();
       teacherUnlockBtn.textContent = '🔓 全ステージを解放';
       settingsModal.classList.remove('open');

@@ -18,8 +18,8 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 
   <title>正多角形をかくプログラミング（小学5年算数）</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261201-1">
-  <script src="./vendor/blockly/blockly.min.js?v=20261201-1"></script>
+  <link rel="stylesheet" href="./css/style.css?v=20261201-2">
+  <script src="./vendor/blockly/blockly.min.js?v=20261201-2"></script>
 </head>
 <body>
   <div id="app-shell">
@@ -154,8 +154,9 @@
         <p class="clear-message" id="clearModalMessage"></p>
         <div class="unlock-banner" id="unlockBanner" style="display:none;"></div>
       </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-run" id="nextStepBtn">つぎのステップへ ▶</button>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" class="btn btn-explain" id="clearExplainBtn" style="display:none;">📖 かいせつを みる</button>
+        <button type="button" class="btn btn-run" id="nextStepBtn" style="margin-left:auto;">つぎのステップへ ▶</button>
       </div>
     </div>
   </div>
@@ -224,6 +225,25 @@
     </div>
   </div>
 
+  <!-- 先生用パスワード入力モーダル -->
+  <div class="modal-backdrop" id="teacherPwdModal" style="z-index:120;">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2>🔑 先生用パスワード</h2>
+        <button type="button" class="modal-close" id="closeTeacherPwdBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 10px 0;font-size:0.95rem;">全ステージを解放するには、先生用パスワードを入力してください。</p>
+        <input type="password" id="teacherPwdInput" placeholder="パスワードを入力" autocomplete="off" autocapitalize="none" autocorrect="off" style="width:100%;padding:10px 12px;font-size:1.05rem;border:2px solid #cbd5e1;border-radius:10px;">
+        <p id="teacherPwdError" style="margin:8px 0 0 0;color:#dc2626;font-size:0.86rem;font-weight:700;display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelTeacherPwdBtn">キャンセル</button>
+        <button type="button" class="btn btn-primary" id="submitTeacherPwdBtn">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 汎用情報・ヒントモーダル -->
   <div class="modal-backdrop" id="infoModal">
     <div class="modal-card compact">
@@ -240,13 +260,13 @@
     </div>
   </div>
 
-  <script defer src="./js/steps.js?v=20261201-1"></script>
-  <script defer src="./js/challenges.js?v=20261201-1"></script>
-  <script defer src="./js/turtle.js?v=20261201-1"></script>
-  <script defer src="./js/judge.js?v=20261201-1"></script>
-  <script defer src="./js/explain.js?v=20261201-1"></script>
-  <script defer src="./js/confetti.js?v=20261201-1"></script>
-  <script defer src="./js/pwa.js?v=20261201-1"></script>
-  <script defer src="./js/app.js?v=20261201-1"></script>
+  <script defer src="./js/steps.js?v=20261201-2"></script>
+  <script defer src="./js/challenges.js?v=20261201-2"></script>
+  <script defer src="./js/turtle.js?v=20261201-2"></script>
+  <script defer src="./js/judge.js?v=20261201-2"></script>
+  <script defer src="./js/explain.js?v=20261201-2"></script>
+  <script defer src="./js/confetti.js?v=20261201-2"></script>
+  <script defer src="./js/pwa.js?v=20261201-2"></script>
+  <script defer src="./js/app.js?v=20261201-2"></script>
 </body>
 </html>

@@ -13,9 +13,9 @@ window.TakakukeiApp.STEPS = [
     isSecret: false,
     forcePenOffStart: false,
     hasExplain: false,
-    desc: '「100 歩うごかす」ブロックを おいて、長さ 100 の まっすぐな線を かこう！',
-    hint: '左のリストから「100 歩うごかす」をおいて、右上の「▶ じっこう」をおしてみよう！（右下の「ペンを下ろしっぱなし」を外すと「ペンを下ろす」ブロックでもかけるよ）',
-    clearMessage: 'バッチリ！「100 歩うごかす」だけで まっすぐな線がかけたね！\n（※ 右下の「ペンを下ろしっぱなし」を外すと、「ペンを下ろす／上げる」ブロックもつかえるよ）',
+    desc: '「◯ 歩うごかす」ブロックの あなに「100」を はめて、まっすぐな線を かこう！',
+    hint: '左のリストから「歩うごかす」と「100」をおいて、パチンと合体させてみよう！できたら「▶ じっこう」をおしてね。',
+    clearMessage: 'バッチリ！「100 歩うごかす」で まっすぐな線がかけたね！\n（※ 右下の「ペンを下ろしっぱなし」を外すと、「ペンを下ろす／上げる」ブロックもつかえるよ）',
     goalType: 'line',
     drawScale: 2.4,
     startPos: { x: 210, y: 330, angle: -90 },
@@ -65,9 +65,10 @@ window.TakakukeiApp.STEPS = [
     isSecret: false,
     forcePenOffStart: false,
     hasExplain: true,
-    explainPromptOnEnter: true,
-    desc: '今のプログラムは「60度」になっていて、うまくかけないよ（バグ）。「📖 かいせつ」を見て、ただしい角度に なおそう！',
-    hint: 'キャラクターが「まっすぐすすむ方向」から 外回りに まわる角度を考えよう！ 180 − 60 ＝ ？（度）',
+    explainAfterTries: 2,
+    explainPromptOnEnter: false,
+    desc: '今のプログラムは「60度」になっていて、うまくかけないよ（バグ）。まずは「▶ じっこう」をおして、どこがちがうか かんがえよう！',
+    hint: 'キャラクターが まっすぐ進む むき（点線）から、外回りに どれくらい まがれば いいか かんがえてみよう！',
     clearMessage: 'やったね！デバッグ大せいこう！三角形の内側の 60度 ではなく、外回りの「120度」まわるのがポイントだね！',
     goalType: 'triangle',
     drawScale: 1.6,
@@ -209,11 +210,7 @@ window.TakakukeiApp.getToolboxXml = function (mode, alwaysPenDown) {
   if (mode === 'step1') {
     return `
       <xml id="toolbox">
-        <block type="move_steps">
-          <value name="STEPS">
-            <shadow type="math_number"><field name="NUM">100</field></shadow>
-          </value>
-        </block>
+        <block type="move_steps"></block>
         ${penBlocks}
         <block type="math_number"><field name="NUM">100</field></block>
       </xml>
