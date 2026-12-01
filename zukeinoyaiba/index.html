@@ -393,6 +393,19 @@
             color: #ffffff;
         }
 
+        .btn-add-poly {
+            border-color: #10b981;
+            color: #047857;
+            background: #ecfdf5;
+            height: 42px;
+        }
+
+        .btn-add-poly.active {
+            background-color: #10b981;
+            border-color: #059669;
+            color: #ffffff;
+        }
+
         .btn-collapse {
             background: #f1f5f9;
             border-color: #cbd5e1;
@@ -554,6 +567,87 @@
             background: #fef3c7;
             border-color: #f59e0b;
             color: #92400e;
+        }
+
+        /* --- つけたすモード案内バー・描画スタイル --- */
+        #add-poly-bar {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 18px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 130;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            background: rgba(236, 253, 245, 0.96);
+            border: 2px solid #10b981;
+            border-radius: 22px;
+            padding: 8px 14px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+            max-width: calc(100vw - 220px);
+            flex-wrap: wrap;
+            justify-content: center;
+            pointer-events: auto;
+        }
+
+        #add-poly-status-text {
+            font-size: 14px;
+            font-weight: bold;
+            color: #065f46;
+        }
+
+        .add-sub-btn {
+            font-size: 13px;
+            padding: 6px 11px;
+            border-radius: 14px;
+        }
+
+        .add-sub-btn.snap-on {
+            background: #d1fae5;
+            border-color: #10b981;
+            color: #065f46;
+        }
+
+        #add-preview-poly {
+            fill: rgba(16, 185, 129, 0.25);
+            stroke: #059669;
+            stroke-width: 3;
+            stroke-dasharray: 8, 6;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+
+        #add-preview-line {
+            stroke: #10b981;
+            stroke-width: 3;
+            stroke-dasharray: 6, 6;
+            stroke-linecap: round;
+            pointer-events: none;
+            opacity: 0;
+        }
+
+        #add-preview-dot {
+            fill: #10b981;
+            stroke: #ffffff;
+            stroke-width: 2;
+            pointer-events: none;
+            opacity: 0;
+        }
+
+        .add-node-marker {
+            fill: #10b981;
+            stroke: #ffffff;
+            stroke-width: 2.5;
+            cursor: grab;
+        }
+
+        .add-node-marker.start {
+            fill: #f59e0b;
+        }
+
+        .add-node-hit {
+            fill: transparent;
+            cursor: grab;
         }
 
         /* --- 右下コントロール（角表示・ズーム） --- */
@@ -864,6 +958,7 @@
             <div id="collapsed-bar">
                 <button onclick="toggleToolbarCollapse()" style="background:#eef6ff; border-color:#93c5fd; color:#1d4ed8;">▼ メニューをひらく</button>
                 <button onclick="toggleScissors()" id="btn-scissors-mini" class="btn-scissors">✂️ きる</button>
+                <button onclick="toggleAddPolyMode()" id="btn-add-poly-mini" class="btn-add-poly">➕ つけたす</button>
             </div>
 
             <div id="toolbar-scroll-area">
@@ -881,6 +976,7 @@
                 <div class="tool-divider"></div>
 
                 <button onclick="toggleScissors()" id="btn-scissors" class="btn-scissors">✂️ きる</button>
+                <button onclick="toggleAddPolyMode()" id="btn-add-poly" class="btn-add-poly">➕ つけたす</button>
                 <button onclick="toggleToolbarCollapse()" class="btn-collapse" title="メニューをたたむ">▲ たたむ</button>
             </div>
 
@@ -936,6 +1032,15 @@
         <button id="btn-cut-clear" class="scissors-sub-btn" onclick="cancelCut()" style="display:none; color:#dc2626; border-color:#fca5a5;">✕ やりなおす</button>
     </div>
 
+    <!-- つけたすモード案内バー -->
+    <div id="add-poly-bar">
+        <span id="add-poly-status-text">① つけたい ところの「ちょうてん」や 方眼の点を タッチしてね</span>
+        <button id="btn-add-snap" class="add-sub-btn snap-on" onclick="toggleCutGridSnap()">方眼スナップ: 実線＋点線</button>
+        <button id="btn-add-undo-pt" class="add-sub-btn" onclick="undoLastAddPolyPoint()" style="display:none;">↩ 1てんもどす</button>
+        <button id="btn-add-clear" class="add-sub-btn" onclick="cancelAddPoly()" style="display:none; color:#dc2626; border-color:#fca5a5;">✕ やりなおす</button>
+        <button id="btn-add-finish" class="add-sub-btn" onclick="confirmAddPoly()" style="display:none; background:#10b981; border-color:#059669; color:#ffffff;">✔ つくる！</button>
+    </div>
+
     <!-- 右下：角表示・ズーム -->
     <div id="bottom-controls">
         <button id="btn-toggle-angles" onclick="toggleAngles()">📐 かくをみる</button>
@@ -946,10 +1051,10 @@
         </div>
     </div>
 
-    <!-- 切断確認ボタン -->
+    <!-- 確認ボタン（切る・つけたす共通） -->
     <div id="confirm-ui">
-        <button id="btn-confirm-cut" onclick="confirmCut()" title="きる！">✔</button>
-        <button id="btn-cancel-cut" onclick="cancelCut()" title="やめる">✕</button>
+        <button id="btn-confirm-cut" onclick="handleConfirmUI()" title="けってい">✔</button>
+        <button id="btn-cancel-cut" onclick="handleCancelUI()" title="やめる">✕</button>
     </div>
 
     <div id="rotate-badge">0°</div>
@@ -1030,6 +1135,10 @@
                 <line id="cut-preview-line" x1="0" y1="0" x2="0" y2="0"></line>
                 <circle id="cut-preview-dot" r="6"></circle>
                 <g id="cut-markers-layer"></g>
+                <polygon id="add-preview-poly" points=""></polygon>
+                <line id="add-preview-line" x1="0" y1="0" x2="0" y2="0"></line>
+                <circle id="add-preview-dot" r="6"></circle>
+                <g id="add-markers-layer"></g>
             </g>
         </svg>
     </div>
@@ -1059,6 +1168,7 @@
         let currentMode = 'triangle';
         let openSubmenu = null;
         let isScissorsMode = false;
+        let isAddPolyMode = false;
         let isAngleVisible = false;
         let cutSnapMode = 'both'; // 'both' (実線＋点線:実線優先) | 'solid' (実線のみ) | 'free' (なし)
         let isPseudoFullscreen = false;
@@ -1071,6 +1181,13 @@
         let cutState = {
             points: [],       // [{x, y, onBoundary, shapeId}]
             targetShapeId: -1,
+            phase: 'idle',    // 'idle' | 'building' | 'confirm'
+            previewPoint: null
+        };
+
+        // つけたす（自由作図）パス状態
+        let addPolyState = {
+            points: [],       // [{x, y}]
             phase: 'idle',    // 'idle' | 'building' | 'confirm'
             previewPoint: null
         };
@@ -1110,6 +1227,10 @@
         const cutPreviewLineEl = document.getElementById('cut-preview-line');
         const cutPreviewDotEl = document.getElementById('cut-preview-dot');
         const cutMarkersLayer = document.getElementById('cut-markers-layer');
+        const addPreviewPolyEl = document.getElementById('add-preview-poly');
+        const addPreviewLineEl = document.getElementById('add-preview-line');
+        const addPreviewDotEl = document.getElementById('add-preview-dot');
+        const addMarkersLayer = document.getElementById('add-markers-layer');
         const btnFullscreen = document.getElementById('btn-fullscreen');
         const messageBox = document.getElementById('message-box');
         const confirmUi = document.getElementById('confirm-ui');
@@ -1121,6 +1242,8 @@
         const submenuQuadrilateral = document.getElementById('submenu-quadrilateral');
         const btnScissors = document.getElementById('btn-scissors');
         const btnScissorsMini = document.getElementById('btn-scissors-mini');
+        const btnAddPoly = document.getElementById('btn-add-poly');
+        const btnAddPolyMini = document.getElementById('btn-add-poly-mini');
         const btnUndo = document.getElementById('btn-undo');
         const btnToggleAngles = document.getElementById('btn-toggle-angles');
         const btnZoomReset = document.getElementById('btn-zoom-reset');
@@ -1130,6 +1253,12 @@
         const btnCutSnap = document.getElementById('btn-cut-snap');
         const btnCutUndoPt = document.getElementById('btn-cut-undo-pt');
         const btnCutClear = document.getElementById('btn-cut-clear');
+        const addPolyBar = document.getElementById('add-poly-bar');
+        const addPolyStatusText = document.getElementById('add-poly-status-text');
+        const btnAddSnap = document.getElementById('btn-add-snap');
+        const btnAddUndoPt = document.getElementById('btn-add-undo-pt');
+        const btnAddClear = document.getElementById('btn-add-clear');
+        const btnAddFinish = document.getElementById('btn-add-finish');
         const btnRotCcw = document.getElementById('btn-rot-ccw');
         const btnRotCw = document.getElementById('btn-rot-cw');
         const portraitOverlay = document.getElementById('portrait-overlay');
@@ -1389,6 +1518,7 @@
         function undoAction() {
             if (undoStack.length === 0) return;
             if (isScissorsMode) cancelCut();
+            if (isAddPolyMode) cancelAddPoly();
             const prev = undoStack.pop();
             shapes = prev.shapes;
             nextShapeId = prev.nextShapeId;
@@ -1435,9 +1565,12 @@
             btnZoomReset.textContent = Math.round(viewState.scale * 100) + '%';
             cutPolylineEl.style.strokeWidth = 4 / viewState.scale;
             cutPreviewLineEl.style.strokeWidth = 3 / viewState.scale;
-            if (cutState.phase === 'confirm') updateConfirmUIPosition();
+            addPreviewPolyEl.style.strokeWidth = 3 / viewState.scale;
+            addPreviewLineEl.style.strokeWidth = 3 / viewState.scale;
+            if (cutState.phase === 'confirm' || addPolyState.phase === 'confirm') updateConfirmUIPosition();
             updateViewStyles();
             renderCutOverlay();
+            renderAddPolyOverlay();
         }
 
         // --- 図形生成・複数配置 ---
@@ -1455,6 +1588,7 @@
 
         function onMainShapeClick(type) {
             if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
             currentMode = type;
             setActiveMainBtn(type);
 
@@ -1573,6 +1707,7 @@
 
         function addSubShape(subType) {
             if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
             hideAllSubmenus();
             const pts = offsetIfOverlapping(createPresetVertices(subType));
             addShapeObject(pts, null, true);
@@ -1604,6 +1739,7 @@
         function resetToDefaultTriangle() {
             closeResetModal();
             if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
             pushUndoSnapshot();
             shapes = [];
             nextShapeId = 1;
@@ -1618,6 +1754,7 @@
         function clearAllShapes() {
             closeResetModal();
             if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
             pushUndoSnapshot();
             shapes = [];
             selectedShapeId = -1;
@@ -1884,6 +2021,65 @@
             return { x, y, type: 'free', shapeId: preferredShapeId, onBoundary: false };
         }
 
+        function snapAddPoint(x, y) {
+            // つけたす用スナップ：頂点・辺上の50px実線交点・中点を優先し、それ以外は方眼交点へスナップ
+            const vRadius = 26 / viewState.scale;
+            const gridEdgeRadius = 18 / viewState.scale;
+            const midRadius = 16 / viewState.scale;
+            let bestVertex = null, bestVDist = vRadius;
+            let bestSolidEdge = null, bestSolidEDist = gridEdgeRadius;
+            let bestMid = null, bestMDist = midRadius;
+            let bestEdge = null, bestEDist = 18 / viewState.scale;
+
+            shapes.forEach(shape => {
+                const vs = shape.vertices;
+                const n = vs.length;
+                for (let i = 0; i < n; i++) {
+                    const p1 = vs[i];
+                    const p2 = vs[(i + 1) % n];
+
+                    const dv = Math.hypot(p1.x - x, p1.y - y);
+                    if (dv < bestVDist) {
+                        bestVDist = dv;
+                        bestVertex = { x: p1.x, y: p1.y, type: 'vertex' };
+                    }
+
+                    if (cutSnapMode !== 'free') {
+                        const solidCross = findEdgeGridCrossSnap(x, y, p1, p2, GRID_SIZE, bestSolidEDist);
+                        if (solidCross && solidCross.dist < bestSolidEDist) {
+                            bestSolidEDist = solidCross.dist;
+                            bestSolidEdge = { x: solidCross.x, y: solidCross.y, type: 'edge_solid' };
+                        }
+                    }
+
+                    const mx = (p1.x + p2.x) / 2;
+                    const my = (p1.y + p2.y) / 2;
+                    const dm = Math.hypot(mx - x, my - y);
+                    if (dm < bestMDist) {
+                        bestMDist = dm;
+                        bestMid = { x: mx, y: my, type: 'midpoint' };
+                    }
+
+                    if (cutSnapMode === 'free') {
+                        const seg = getClosestPointOnSegment({ x, y }, p1, p2);
+                        if (seg.dist < bestEDist) {
+                            bestEDist = seg.dist;
+                            bestEdge = { x: seg.x, y: seg.y, type: 'edge' };
+                        }
+                    }
+                }
+            });
+
+            if (bestVertex) return bestVertex;
+            if (bestSolidEdge) return bestSolidEdge;
+            if (bestMid) return bestMid;
+            if (cutSnapMode !== 'free') {
+                return { x: snapCoordWithPriority(x), y: snapCoordWithPriority(y), type: 'grid' };
+            }
+            if (bestEdge) return bestEdge;
+            return { x, y, type: 'free' };
+        }
+
         function isPointInPolygon(p, vertices) {
             let inside = false;
             for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
@@ -1934,7 +2130,7 @@
 
         // --- ポインタ & ピンチズーム処理 ---
         function handlePointerDown(e) {
-            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #confirm-ui, .modal-backdrop')) {
+            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
                 return;
             }
             e.preventDefault();
@@ -1967,6 +2163,12 @@
             // ハサミモード処理
             if (isScissorsMode) {
                 handleScissorsPointerDown(e, target, pt);
+                return;
+            }
+
+            // つけたすモード処理
+            if (isAddPolyMode) {
+                handleAddPolyPointerDown(e, target, pt);
                 return;
             }
 
@@ -2032,6 +2234,10 @@
                 cutState.previewPoint = null;
                 renderCutOverlay();
             }
+            if (interactionState.mode === 'add_drag') {
+                addPolyState.previewPoint = null;
+                renderAddPolyOverlay();
+            }
             interactionState.mode = null;
             interactionState.snapshotBeforeDrag = null;
             rotateBadge.style.display = 'none';
@@ -2093,6 +2299,10 @@
                         : snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
                     cutState.previewPoint = snap;
                     renderCutOverlay();
+                } else if (isAddPolyMode && addPolyState.phase !== 'confirm') {
+                    const pt = getSVGPoint(e.clientX, e.clientY);
+                    addPolyState.previewPoint = snapAddPoint(pt.x, pt.y);
+                    renderAddPolyOverlay();
                 }
                 return;
             }
@@ -2109,9 +2319,10 @@
                 updateTransform();
             }
             else if (interactionState.mode === 'vertex') {
-                const nx = snapToGrid(pt.x, GRID_SIZE);
-                const ny = snapToGrid(pt.y, GRID_SIZE);
                 const s = shapes.find(sh => sh.id === interactionState.targetShapeId);
+                const step = (s && s.isCustom) ? SUB_GRID_SIZE : GRID_SIZE;
+                const nx = snapToGrid(pt.x, step);
+                const ny = snapToGrid(pt.y, step);
                 if (s) {
                     const oldV = s.vertices[interactionState.targetVertexIndex];
                     if (oldV.x !== nx || oldV.y !== ny) interactionState.hasMoved = true;
@@ -2174,6 +2385,16 @@
                 renderCutOverlay();
                 if (cutState.phase === 'confirm') updateConfirmUIPosition();
             }
+            else if (interactionState.mode === 'add_drag') {
+                addPolyState.previewPoint = snapAddPoint(pt.x, pt.y);
+                renderAddPolyOverlay();
+            }
+            else if (interactionState.mode === 'add_adjust_node') {
+                const idx = interactionState.targetCutNodeIndex;
+                addPolyState.points[idx] = snapAddPoint(pt.x, pt.y);
+                renderAddPolyOverlay();
+                if (addPolyState.phase === 'confirm') updateConfirmUIPosition();
+            }
         }
 
         function handlePointerUp(e) {
@@ -2206,6 +2427,12 @@
             }
             else if (mode === 'cut_adjust_node') {
                 if (cutState.phase === 'confirm') updateConfirmUIPosition();
+            }
+            else if (mode === 'add_drag') {
+                handleAddPolyPointerUp(e, pt);
+            }
+            else if (mode === 'add_adjust_node') {
+                if (addPolyState.phase === 'confirm') updateConfirmUIPosition();
             }
 
             interactionState.mode = null;
@@ -2306,6 +2533,7 @@
 
         // --- ハサミモード（直線切り + カクカク折れ線切り） ---
         function toggleScissors() {
+            if (!isScissorsMode && isAddPolyMode) toggleAddPolyMode();
             isScissorsMode = !isScissorsMode;
             cancelCut();
             if (isScissorsMode) {
@@ -2339,6 +2567,8 @@
             };
             btnCutSnap.textContent = labels[cutSnapMode];
             btnCutSnap.classList.toggle('snap-on', cutSnapMode !== 'free');
+            btnAddSnap.textContent = labels[cutSnapMode];
+            btnAddSnap.classList.toggle('snap-on', cutSnapMode !== 'free');
         }
 
         function handleScissorsPointerDown(e, target, pt) {
@@ -2609,13 +2839,20 @@
         }
 
         function updateConfirmUIPosition() {
-            const pts = cutState.points;
+            const pts = isAddPolyMode ? addPolyState.points : cutState.points;
             if (pts.length < 2) return;
-            const midIdx = Math.floor((pts.length - 1) / 2);
-            const pA = pts[midIdx];
-            const pB = pts[Math.min(midIdx + 1, pts.length - 1)];
-            const targetX = (pA.x + pB.x) / 2;
-            const targetY = (pA.y + pB.y) / 2;
+            let targetX = 0, targetY = 0;
+            if (isAddPolyMode) {
+                const c = getCentroid(pts);
+                targetX = c.x;
+                targetY = Math.min(...pts.map(p => p.y));
+            } else {
+                const midIdx = Math.floor((pts.length - 1) / 2);
+                const pA = pts[midIdx];
+                const pB = pts[Math.min(midIdx + 1, pts.length - 1)];
+                targetX = (pA.x + pB.x) / 2;
+                targetY = (pA.y + pB.y) / 2;
+            }
 
             const pt = svg.createSVGPoint();
             pt.x = targetX;
@@ -2631,6 +2868,16 @@
             confirmUi.style.display = 'flex';
         }
 
+        function handleConfirmUI() {
+            if (isAddPolyMode) confirmAddPoly();
+            else confirmCut();
+        }
+
+        function handleCancelUI() {
+            if (isAddPolyMode) cancelAddPoly();
+            else cancelCut();
+        }
+
         function confirmCut() {
             executeCut();
         }
@@ -2640,6 +2887,273 @@
             cutState = { points: [], targetShapeId: -1, phase: 'idle', previewPoint: null };
             updateScissorsBarUI();
             renderCutOverlay();
+        }
+
+        // --- つけたすモード（点をタップして囲んだ内側に新図形を生成） ---
+        function toggleAddPolyMode() {
+            if (!isAddPolyMode && isScissorsMode) toggleScissors();
+            isAddPolyMode = !isAddPolyMode;
+            cancelAddPoly();
+            if (isAddPolyMode) {
+                hideAllSubmenus();
+                btnAddPoly.classList.add('active');
+                btnAddPoly.textContent = '➕ ON';
+                btnAddPolyMini.classList.add('active');
+                btnAddPolyMini.textContent = '➕ ON';
+                addPolyBar.style.display = 'flex';
+                selectedShapeId = -1;
+                updateView();
+                showMessage('点をつないで 新しい図形を つけたそう！');
+            } else {
+                btnAddPoly.classList.remove('active');
+                btnAddPoly.textContent = '➕ つけたす';
+                btnAddPolyMini.classList.remove('active');
+                btnAddPolyMini.textContent = '➕ つけたす';
+                addPolyBar.style.display = 'none';
+                updateView();
+            }
+        }
+
+        function handleAddPolyPointerDown(e, target, pt) {
+            if (target.classList.contains('add-node-hit')) {
+                const idx = parseInt(target.dataset.nodeIndex);
+                // 3点以上ある状態で最初のオレンジ点をタップしたら図形を閉じて確認へ
+                if (idx === 0 && addPolyState.points.length >= 3 && addPolyState.phase === 'building') {
+                    interactionState.mode = 'add_drag';
+                    interactionState.startClientX = e.clientX;
+                    interactionState.startClientY = e.clientY;
+                    interactionState.hasMoved = false;
+                    interactionState.targetCutNodeIndex = 0;
+                    return;
+                }
+                interactionState.mode = 'add_adjust_node';
+                interactionState.targetCutNodeIndex = idx;
+                if (addPolyState.phase === 'confirm') confirmUi.style.display = 'none';
+                return;
+            }
+
+            if (addPolyState.phase === 'confirm') return;
+
+            const snap = snapAddPoint(pt.x, pt.y);
+            addPolyState.previewPoint = snap;
+            interactionState.mode = 'add_drag';
+            interactionState.startClientX = e.clientX;
+            interactionState.startClientY = e.clientY;
+            interactionState.hasMoved = false;
+            interactionState.targetCutNodeIndex = -1;
+            renderAddPolyOverlay();
+        }
+
+        function handleAddPolyPointerUp(e, pt) {
+            const pts = addPolyState.points;
+
+            // 最初のオレンジ点をほぼ動かさずタップして閉じる操作
+            if (interactionState.targetCutNodeIndex === 0 && !interactionState.hasMoved && pts.length >= 3) {
+                const closedLoop = [...pts, pts[0]];
+                if (polylineSelfIntersects(closedLoop)) {
+                    showMessage('せん が かさなっているよ！');
+                    addPolyState.previewPoint = null;
+                    renderAddPolyOverlay();
+                    return;
+                }
+                addPolyState.previewPoint = null;
+                addPolyState.phase = 'confirm';
+                updateAddPolyBarUI();
+                renderAddPolyOverlay();
+                updateConfirmUIPosition();
+                return;
+            }
+
+            const snap = snapAddPoint(pt.x, pt.y);
+
+            if (pts.length === 0) {
+                addPolyState.points = [{ x: snap.x, y: snap.y }];
+                addPolyState.phase = 'building';
+                addPolyState.previewPoint = null;
+                updateAddPolyBarUI();
+                renderAddPolyOverlay();
+                return;
+            }
+
+            // 3点以上ある状態で最初の点の近くをタップしたら閉じて確認へ
+            if (pts.length >= 3 && Math.hypot(snap.x - pts[0].x, snap.y - pts[0].y) < 14 / viewState.scale) {
+                const closedLoop = [...pts, pts[0]];
+                if (polylineSelfIntersects(closedLoop)) {
+                    showMessage('せん が かさなっているよ！');
+                    addPolyState.previewPoint = null;
+                    renderAddPolyOverlay();
+                    return;
+                }
+                addPolyState.previewPoint = null;
+                addPolyState.phase = 'confirm';
+                updateAddPolyBarUI();
+                renderAddPolyOverlay();
+                updateConfirmUIPosition();
+                return;
+            }
+
+            const lastPt = pts[pts.length - 1];
+            if (Math.hypot(snap.x - lastPt.x, snap.y - lastPt.y) < 8) {
+                addPolyState.previewPoint = null;
+                renderAddPolyOverlay();
+                return;
+            }
+
+            const candidate = [...pts, { x: snap.x, y: snap.y }];
+            if (polylineSelfIntersects(candidate)) {
+                showMessage('せん が かさなっているよ！');
+                addPolyState.previewPoint = null;
+                renderAddPolyOverlay();
+                return;
+            }
+
+            addPolyState.points = candidate;
+            addPolyState.phase = 'building';
+            addPolyState.previewPoint = null;
+            updateAddPolyBarUI();
+            renderAddPolyOverlay();
+        }
+
+        function undoLastAddPolyPoint() {
+            if (addPolyState.points.length <= 1) {
+                cancelAddPoly();
+                return;
+            }
+            addPolyState.points.pop();
+            addPolyState.phase = 'building';
+            confirmUi.style.display = 'none';
+            updateAddPolyBarUI();
+            renderAddPolyOverlay();
+        }
+
+        function cancelAddPoly() {
+            confirmUi.style.display = 'none';
+            addPolyState = { points: [], phase: 'idle', previewPoint: null };
+            updateAddPolyBarUI();
+            renderAddPolyOverlay();
+        }
+
+        function confirmAddPoly() {
+            const pts = addPolyState.points;
+            if (pts.length < 3) {
+                showMessage('3つ 以上の 点を えらんでね！');
+                return;
+            }
+            if (polylineSelfIntersects([...pts, pts[0]])) {
+                showMessage('せん が かさなっていて 作れないよ');
+                return;
+            }
+            if (calcArea(pts) < 50) {
+                showMessage('もう少し おおきな 図形を 作ってね！');
+                return;
+            }
+
+            const verts = pts.map((p, i) => ({
+                x: p.x,
+                y: p.y,
+                angleColor: ANGLE_COLORS[i % ANGLE_COLORS.length]
+            }));
+
+            pushUndoSnapshot();
+            const newShape = {
+                id: nextShapeId++,
+                vertices: verts,
+                color: getRandomColor(),
+                isCut: false,
+                isCustom: true,
+                canRotate: true,
+                canFlip: true,
+                isClone: false,
+                rotationDeg: 0
+            };
+            shapes.push(newShape);
+            cancelAddPoly();
+            toggleAddPolyMode();
+            selectedShapeId = newShape.id;
+            updateView();
+            showMessage('図形を つけたしたよ！');
+        }
+
+        function updateAddPolyBarUI() {
+            const n = addPolyState.points.length;
+            if (n === 0) {
+                addPolyStatusText.textContent = '① つけたい ところの「ちょうてん」や 方眼の点を タッチしてね';
+                btnAddUndoPt.style.display = 'none';
+                btnAddClear.style.display = 'none';
+                btnAddFinish.style.display = 'none';
+            } else if (n < 3) {
+                addPolyStatusText.textContent = `② つぎの 点を タッチしよう！（あと ${3 - n}つ 以上）`;
+                btnAddUndoPt.style.display = 'inline-flex';
+                btnAddClear.style.display = 'inline-flex';
+                btnAddFinish.style.display = 'none';
+            } else if (addPolyState.phase === 'building') {
+                addPolyStatusText.textContent = '③ さいしょの点（オレンジ）か「✔ つくる！」を タッチしてね';
+                btnAddUndoPt.style.display = 'inline-flex';
+                btnAddClear.style.display = 'inline-flex';
+                btnAddFinish.style.display = 'inline-flex';
+            } else {
+                addPolyStatusText.textContent = '④ ✔ を おすと できるよ！（丸を うごかして なおせるよ）';
+                btnAddUndoPt.style.display = 'inline-flex';
+                btnAddClear.style.display = 'inline-flex';
+                btnAddFinish.style.display = 'none';
+            }
+        }
+
+        function renderAddPolyOverlay() {
+            const pts = addPolyState.points;
+
+            if (isAddPolyMode && addPolyState.previewPoint && addPolyState.phase !== 'confirm') {
+                addPreviewDotEl.setAttribute('cx', addPolyState.previewPoint.x);
+                addPreviewDotEl.setAttribute('cy', addPolyState.previewPoint.y);
+                addPreviewDotEl.setAttribute('r', 7 / viewState.scale);
+                addPreviewDotEl.setAttribute('stroke-width', 2 / viewState.scale);
+                addPreviewDotEl.style.opacity = 0.9;
+            } else {
+                addPreviewDotEl.style.opacity = 0;
+            }
+
+            if (pts.length === 0) {
+                addPreviewPolyEl.setAttribute('points', '');
+                addPreviewLineEl.style.opacity = 0;
+                addMarkersLayer.innerHTML = '';
+                return;
+            }
+
+            addPreviewPolyEl.setAttribute('points', pts.map(p => `${p.x},${p.y}`).join(' '));
+            addPreviewPolyEl.style.strokeWidth = 3 / viewState.scale;
+
+            if (addPolyState.previewPoint && addPolyState.phase === 'building') {
+                const last = pts[pts.length - 1];
+                addPreviewLineEl.setAttribute('x1', last.x);
+                addPreviewLineEl.setAttribute('y1', last.y);
+                addPreviewLineEl.setAttribute('x2', addPolyState.previewPoint.x);
+                addPreviewLineEl.setAttribute('y2', addPolyState.previewPoint.y);
+                addPreviewLineEl.style.opacity = 1;
+            } else {
+                addPreviewLineEl.style.opacity = 0;
+            }
+
+            addMarkersLayer.innerHTML = '';
+            const r = 11 / viewState.scale;
+            const hitR = 28 / viewState.scale;
+            pts.forEach((p, idx) => {
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('transform', `translate(${p.x}, ${p.y})`);
+
+                const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                c.setAttribute('r', r);
+                c.setAttribute('stroke-width', 2.5 / viewState.scale);
+                c.setAttribute('class', idx === 0 ? 'add-node-marker start' : 'add-node-marker');
+
+                const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                hit.setAttribute('r', hitR);
+                hit.setAttribute('class', 'add-node-hit');
+                hit.dataset.nodeIndex = idx;
+
+                g.appendChild(c);
+                g.appendChild(hit);
+                addMarkersLayer.appendChild(g);
+            });
         }
 
         // --- 多角形×折れ線 切断アルゴリズム ---
@@ -2932,7 +3446,7 @@
 
         // --- 複製・反転・削除 ---
         function updateActionButtons() {
-            if (selectedShapeId === -1 || isScissorsMode) {
+            if (selectedShapeId === -1 || isScissorsMode || isAddPolyMode) {
                 actionControls.style.display = 'none';
                 return;
             }
@@ -2958,6 +3472,7 @@
                 vertices: newVerts,
                 color: getRandomColor(),
                 isCut: original.isCut,
+                isCustom: Boolean(original.isCustom),
                 canRotate: true,
                 canFlip: true,
                 isClone: true,
@@ -3036,7 +3551,7 @@
                 });
             }
 
-            if (isScissorsMode) return;
+            if (isScissorsMode || isAddPolyMode) return;
 
             shapes.forEach(shape => {
                 const isSelected = (shape.id === selectedShapeId);
@@ -3337,6 +3852,7 @@
 
             pushUndoSnapshot();
             if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
 
             if (mode === 'replace') {
                 shapes = [];
@@ -3361,6 +3877,7 @@
                     })),
                     color: s.color || getNextNiceColor(),
                     isCut: Boolean(s.isCut),
+                    isCustom: Boolean(s.isCustom),
                     canRotate: s.canRotate !== undefined ? Boolean(s.canRotate) : true,
                     canFlip: s.canFlip !== undefined ? Boolean(s.canFlip) : true,
                     isClone: Boolean(s.isClone),
