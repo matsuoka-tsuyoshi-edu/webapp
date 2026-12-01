@@ -406,6 +406,32 @@
             color: #ffffff;
         }
 
+        .btn-pen {
+            border-color: #6366f1;
+            color: #4338ca;
+            background: #eef2ff;
+            height: 42px;
+        }
+
+        .btn-pen.active {
+            background-color: #6366f1;
+            border-color: #4f46e5;
+            color: #ffffff;
+        }
+
+        .btn-sheet {
+            border-color: #0ea5e9;
+            color: #0369a1;
+            background: #f0f9ff;
+            height: 42px;
+        }
+
+        .btn-sheet.active {
+            background-color: #0ea5e9;
+            border-color: #0284c7;
+            color: #ffffff;
+        }
+
         .btn-collapse {
             background: #f1f5f9;
             border-color: #cbd5e1;
@@ -648,6 +674,211 @@
         .add-node-hit {
             fill: transparent;
             cursor: grab;
+        }
+
+        /* --- ペンモード UI --- */
+        .pen-stroke {
+            fill: none;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+
+        #pen-bar {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 18px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 130;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            background: rgba(238, 242, 255, 0.96);
+            border: 2px solid #6366f1;
+            border-radius: 22px;
+            padding: 8px 14px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+            max-width: calc(100vw - 260px);
+            flex-wrap: wrap;
+            justify-content: center;
+            pointer-events: auto;
+        }
+
+        .pen-color-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            padding: 0;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 0 0 2px #cbd5e1;
+        }
+
+        .pen-color-btn.active {
+            box-shadow: 0 0 0 3px #4f46e5;
+            transform: scale(1.1);
+        }
+
+        .pen-sub-btn {
+            font-size: 13px;
+            padding: 6px 10px;
+            border-radius: 14px;
+        }
+
+        .pen-sub-btn.active {
+            background: #6366f1;
+            border-color: #4f46e5;
+            color: #ffffff;
+        }
+
+        /* --- シートモード UI & 比較ビュー --- */
+        #sheet-pill {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 18px);
+            left: calc(var(--safe-left) + 14px);
+            z-index: 120;
+            background: rgba(255, 255, 255, 0.94);
+            border: 2px solid #0ea5e9;
+            color: #0369a1;
+            border-radius: 999px;
+            padding: 8px 14px;
+            font-size: 14px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+            pointer-events: auto;
+        }
+
+        #sheet-panel {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 68px);
+            left: calc(var(--safe-left) + 14px);
+            z-index: 140;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid #38bdf8;
+            border-radius: 20px;
+            padding: 12px 14px;
+            box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
+            width: min(410px, calc(100vw - 28px));
+            pointer-events: auto;
+        }
+
+        .sheet-tabs-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .sheet-tab-btn {
+            font-size: 13px;
+            padding: 6px 12px;
+            border-radius: 14px;
+            background: #f8fafc;
+            border-color: #cbd5e1;
+            color: #334155;
+        }
+
+        .sheet-tab-btn.active {
+            background: #0ea5e9;
+            border-color: #0284c7;
+            color: #ffffff;
+        }
+
+        .sheet-actions-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .sheet-actions-grid button {
+            font-size: 13px;
+            padding: 8px 10px;
+            border-radius: 14px;
+        }
+
+        #compare-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 460;
+            background: #e2e8f0;
+            display: none;
+            flex-direction: column;
+            pointer-events: auto;
+        }
+
+        #compare-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 16px;
+            background: #ffffff;
+            border-bottom: 2px solid #cbd5e1;
+            flex-wrap: wrap;
+        }
+
+        #compare-header h2 {
+            margin: 0;
+            font-size: 17px;
+            color: #0f172a;
+        }
+
+        #compare-grid {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding: 10px;
+            min-height: 0;
+        }
+
+        .compare-pane {
+            background: #fafafa;
+            border: 2px solid #94a3b8;
+            border-radius: 18px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 0;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+
+        .compare-pane-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 8px 12px;
+            background: #f8fafc;
+            border-bottom: 1.5px solid #e2e8f0;
+            flex-wrap: wrap;
+        }
+
+        .compare-select {
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 14px;
+            padding: 5px 10px;
+            border-radius: 12px;
+            border: 2px solid #0ea5e9;
+            background: #ffffff;
+            color: #0369a1;
+        }
+
+        .compare-svg-wrap {
+            flex: 1;
+            position: relative;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .compare-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
         }
 
         /* --- 右下コントロール（角表示・ズーム） --- */
@@ -961,6 +1192,7 @@
                 <button onclick="toggleToolbarCollapse()" style="background:#eef6ff; border-color:#93c5fd; color:#1d4ed8;">▼ メニューをひらく</button>
                 <button onclick="toggleScissors()" id="btn-scissors-mini" class="btn-scissors">✂️ きる</button>
                 <button onclick="toggleAddPolyMode()" id="btn-add-poly-mini" class="btn-add-poly">➕ つけたす</button>
+                <button onclick="togglePenMode()" id="btn-pen-mini" class="btn-pen">✏️ ペン</button>
             </div>
 
             <div id="toolbar-scroll-area">
@@ -979,6 +1211,8 @@
 
                 <button onclick="toggleScissors()" id="btn-scissors" class="btn-scissors">✂️ きる</button>
                 <button onclick="toggleAddPolyMode()" id="btn-add-poly" class="btn-add-poly">➕ つけたす</button>
+                <button onclick="togglePenMode()" id="btn-pen" class="btn-pen">✏️ ペン</button>
+                <button onclick="toggleSheetPanel()" id="btn-sheet" class="btn-sheet">📑 シート</button>
                 <button onclick="toggleToolbarCollapse()" class="btn-collapse" title="メニューをたたむ">▲ たたむ</button>
             </div>
 
@@ -1041,6 +1275,92 @@
         <button id="btn-add-undo-pt" class="add-sub-btn" onclick="undoLastAddPolyPoint()" style="display:none;">↩ 1てんもどす</button>
         <button id="btn-add-clear" class="add-sub-btn" onclick="cancelAddPoly()" style="display:none; color:#dc2626; border-color:#fca5a5;">✕ やりなおす</button>
         <button id="btn-add-finish" class="add-sub-btn" onclick="confirmAddPoly()" style="display:none; background:#10b981; border-color:#059669; color:#ffffff;">✔ つくる！</button>
+    </div>
+
+    <!-- ペンモード案内バー -->
+    <div id="pen-bar">
+        <button class="pen-color-btn active" data-color="#1e293b" style="background:#1e293b;" onclick="setPenColor('#1e293b')" title="くろ"></button>
+        <button class="pen-color-btn" data-color="#ef4444" style="background:#ef4444;" onclick="setPenColor('#ef4444')" title="あか"></button>
+        <button class="pen-color-btn" data-color="#2563eb" style="background:#2563eb;" onclick="setPenColor('#2563eb')" title="あお"></button>
+        <button class="pen-color-btn" data-color="#16a34a" style="background:#16a34a;" onclick="setPenColor('#16a34a')" title="みどり"></button>
+        <button class="pen-color-btn" data-color="#f97316" style="background:#f97316;" onclick="setPenColor('#f97316')" title="オレンジ"></button>
+        <div class="tool-divider" style="height:22px;"></div>
+        <button class="pen-sub-btn" data-width="2.5" onclick="setPenWidth(2.5)">ほそ</button>
+        <button class="pen-sub-btn active" data-width="4.5" onclick="setPenWidth(4.5)">ふつう</button>
+        <button class="pen-sub-btn" data-width="8" onclick="setPenWidth(8)">ふと</button>
+        <button id="btn-pen-eraser" class="pen-sub-btn" onclick="togglePenEraser()">🧹 けしゴム</button>
+        <button class="pen-sub-btn" onclick="undoLastStroke()">↩ 1せんもどす</button>
+        <button class="pen-sub-btn" onclick="clearAllStrokes()" style="color:#dc2626; border-color:#fca5a5;">🗑️ せんをけす</button>
+    </div>
+
+    <!-- 左下：シート表示ピル & シート管理パネル -->
+    <button id="sheet-pill" onclick="toggleSheetPanel()">📑 シート 1 / 1</button>
+    <div id="sheet-panel">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+            <strong style="font-size:15px; color:#0369a1;">📑 シートをえらぶ・ふやす</strong>
+            <button onclick="toggleSheetPanel(false)" style="padding:4px 10px; font-size:13px;">✕</button>
+        </div>
+        <div class="sheet-tabs-row" id="sheet-tabs-row"></div>
+        <div class="sheet-actions-grid">
+            <button onclick="createNewSheet()" style="background:#f0f9ff; border-color:#7dd3fc; color:#0369a1;">＋ あたらしいシート</button>
+            <button onclick="copyCurrentSheet()" style="background:#f0fdf4; border-color:#86efac; color:#15803d;">📋 いまのシートをコピー</button>
+            <button onclick="openCompareView()" style="background:#fefce8; border-color:#fde047; color:#a16207; grid-column: span 2;">👀 シートを ならべてくらべる</button>
+            <button id="btn-delete-sheet" onclick="deleteCurrentSheet()" style="background:#fff1f2; border-color:#fda4af; color:#be123c; grid-column: span 2;">🗑️ このシートを けす</button>
+        </div>
+    </div>
+
+    <!-- シート比較オーバーレイ -->
+    <div id="compare-overlay">
+        <div id="compare-header">
+            <h2>👀 シートを ならべてくらべよう！</h2>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button id="btn-compare-angles" onclick="toggleAnglesFromCompare()" style="font-size:13px; padding:6px 12px;">📐 かくをみる</button>
+                <button onclick="fitBothComparePanes()" style="font-size:13px; padding:6px 12px; background:#f0f9ff; border-color:#7dd3fc; color:#0369a1;">🔍 ぜんたいに あわせる</button>
+                <button onclick="closeCompareView()" style="font-size:13px; padding:6px 14px; background:#1e293b; border-color:#0f172a; color:#ffffff;">✕ くらべるのを やめる</button>
+            </div>
+        </div>
+        <div id="compare-grid">
+            <div class="compare-pane" id="compare-pane-left">
+                <div class="compare-pane-bar">
+                    <select id="compare-select-left" class="compare-select" onchange="onCompareSelectChange('left')"></select>
+                    <button onclick="openSheetFromCompare('left')" style="font-size:12px; padding:5px 10px; background:#eef6ff; border-color:#93c5fd; color:#1d4ed8;">✏️ このシートをひらく</button>
+                </div>
+                <div class="compare-svg-wrap">
+                    <svg id="compare-svg-left" class="compare-svg">
+                        <defs>
+                            <pattern id="compare-grid-left" width="50" height="50" patternUnits="userSpaceOnUse">
+                                <path class="grid-sub" d="M 25 0 L 25 50 M 0 25 L 50 25" fill="none"/>
+                                <path class="grid-main" d="M 50 0 L 0 0 0 50" fill="none"/>
+                            </pattern>
+                        </defs>
+                        <g id="compare-world-left">
+                            <rect x="-8000" y="-8000" width="16000" height="16000" fill="url(#compare-grid-left)"/>
+                            <g id="compare-content-left"></g>
+                        </g>
+                    </svg>
+                </div>
+            </div>
+            <div class="compare-pane" id="compare-pane-right">
+                <div class="compare-pane-bar">
+                    <select id="compare-select-right" class="compare-select" onchange="onCompareSelectChange('right')"></select>
+                    <button onclick="openSheetFromCompare('right')" style="font-size:12px; padding:5px 10px; background:#eef6ff; border-color:#93c5fd; color:#1d4ed8;">✏️ このシートをひらく</button>
+                </div>
+                <div class="compare-svg-wrap">
+                    <svg id="compare-svg-right" class="compare-svg">
+                        <defs>
+                            <pattern id="compare-grid-right" width="50" height="50" patternUnits="userSpaceOnUse">
+                                <path class="grid-sub" d="M 25 0 L 25 50 M 0 25 L 50 25" fill="none"/>
+                                <path class="grid-main" d="M 50 0 L 0 0 0 50" fill="none"/>
+                            </pattern>
+                        </defs>
+                        <g id="compare-world-right">
+                            <rect x="-8000" y="-8000" width="16000" height="16000" fill="url(#compare-grid-right)"/>
+                            <g id="compare-content-right"></g>
+                        </g>
+                    </svg>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- 右下：角表示・ズーム -->
@@ -1132,6 +1452,7 @@
                 <rect id="grid-bg" x="-8000" y="-8000" width="16000" height="16000" fill="url(#grid-pattern)" />
                 <g id="shapes-layer"></g>
                 <g id="vertex-layer"></g>
+                <g id="pen-layer"></g>
                 <polyline id="cut-polyline" points=""></polyline>
                 <line id="cut-preview-line" x1="0" y1="0" x2="0" y2="0"></line>
                 <circle id="cut-preview-dot" r="6"></circle>
@@ -1165,11 +1486,18 @@
         // --- アプリ状態 ---
         let shapes = [];
         let nextShapeId = 1;
+        let strokes = [];
+        let nextStrokeId = 1;
         let undoStack = [];
+        let sheets = [];
+        let activeSheetIndex = 0;
+        let nextSheetId = 1;
         let currentMode = 'triangle';
         let openSubmenu = null;
         let isScissorsMode = false;
         let isAddPolyMode = false;
+        let isPenMode = false;
+        let isSheetPanelOpen = false;
         let isAngleVisible = false;
         let cutSnapMode = 'both'; // 'both' (実線＋点線:実線優先) | 'solid' (実線のみ) | 'free' (なし)
         let isPseudoFullscreen = false;
@@ -1177,6 +1505,27 @@
         let selectedShapeId = -1;
 
         let viewState = { x: 0, y: 0, scale: 1 };
+
+        // ペン設定
+        let penState = {
+            color: '#1e293b',
+            width: 4.5,
+            eraser: false,
+            activeStroke: null,
+            activePathEl: null,
+            eraseModified: false
+        };
+
+        // 比較ビュー状態
+        let compareState = {
+            open: false,
+            leftIdx: 0,
+            rightIdx: 1,
+            views: {
+                left: { x: 0, y: 0, scale: 1 },
+                right: { x: 0, y: 0, scale: 1 }
+            }
+        };
 
         // 切断パス状態
         let cutState = {
@@ -1224,6 +1573,7 @@
         const worldGroup = document.getElementById('world');
         const shapesLayer = document.getElementById('shapes-layer');
         const vertexLayer = document.getElementById('vertex-layer');
+        const penLayer = document.getElementById('pen-layer');
         const cutPolylineEl = document.getElementById('cut-polyline');
         const cutPreviewLineEl = document.getElementById('cut-preview-line');
         const cutPreviewDotEl = document.getElementById('cut-preview-dot');
@@ -1245,6 +1595,16 @@
         const btnScissorsMini = document.getElementById('btn-scissors-mini');
         const btnAddPoly = document.getElementById('btn-add-poly');
         const btnAddPolyMini = document.getElementById('btn-add-poly-mini');
+        const btnPen = document.getElementById('btn-pen');
+        const btnPenMini = document.getElementById('btn-pen-mini');
+        const btnSheet = document.getElementById('btn-sheet');
+        const penBar = document.getElementById('pen-bar');
+        const btnPenEraser = document.getElementById('btn-pen-eraser');
+        const sheetPill = document.getElementById('sheet-pill');
+        const sheetPanel = document.getElementById('sheet-panel');
+        const sheetTabsRow = document.getElementById('sheet-tabs-row');
+        const btnDeleteSheet = document.getElementById('btn-delete-sheet');
+        const compareOverlay = document.getElementById('compare-overlay');
         const btnUndo = document.getElementById('btn-undo');
         const btnToggleAngles = document.getElementById('btn-toggle-angles');
         const btnZoomReset = document.getElementById('btn-zoom-reset');
@@ -1268,6 +1628,7 @@
         window.addEventListener('load', () => {
             initDefaultCanvas();
             setupToolbarDragAndResize();
+            setupComparePanZoom();
             renderLocalSlots();
             checkOrientation();
 
@@ -1393,15 +1754,35 @@
             portraitOverlay.style.display = isPortrait ? 'flex' : 'none';
         }
 
+        function createSheetObject(name) {
+            return {
+                id: nextSheetId++,
+                name: name || `シート ${sheets.length + 1}`,
+                shapes: [],
+                nextShapeId: 1,
+                strokes: [],
+                nextStrokeId: 1,
+                viewState: { x: 0, y: 0, scale: 1 },
+                undoStack: []
+            };
+        }
+
         function initDefaultCanvas() {
             shapes = [];
             nextShapeId = 1;
+            strokes = [];
+            nextStrokeId = 1;
             undoStack = [];
+            sheets = [];
+            nextSheetId = 1;
+            sheets.push(createSheetObject('シート 1'));
+            activeSheetIndex = 0;
             viewState = { x: 0, y: 0, scale: 1 };
             updateTransform();
             selectedShapeId = -1;
             setActiveMainBtn('');
             updateUndoButton();
+            renderSheetUI();
             updateView();
         }
 
@@ -1505,10 +1886,12 @@
             return JSON.parse(JSON.stringify(list));
         }
 
-        function pushUndoSnapshot(snapshot = null) {
+        function pushUndoSnapshot(snapshot = null, strokesSnapshot = null) {
             undoStack.push({
                 shapes: snapshot ? snapshot : cloneShapesData(),
-                nextShapeId: nextShapeId
+                nextShapeId: nextShapeId,
+                strokes: strokesSnapshot ? strokesSnapshot : cloneShapesData(strokes),
+                nextStrokeId: nextStrokeId
             });
             if (undoStack.length > MAX_UNDO) undoStack.shift();
             updateUndoButton();
@@ -1521,6 +1904,8 @@
             const prev = undoStack.pop();
             shapes = prev.shapes;
             nextShapeId = prev.nextShapeId;
+            strokes = prev.strokes || [];
+            nextStrokeId = prev.nextStrokeId || 1;
             selectedShapeId = -1;
             updateUndoButton();
             updateView();
@@ -1588,6 +1973,8 @@
         function onMainShapeClick(type) {
             if (isScissorsMode) toggleScissors();
             if (isAddPolyMode) toggleAddPolyMode();
+            if (isPenMode) togglePenMode();
+            toggleSheetPanel(false);
             currentMode = type;
             setActiveMainBtn(type);
 
@@ -1707,6 +2094,7 @@
         function addSubShape(subType) {
             if (isScissorsMode) toggleScissors();
             if (isAddPolyMode) toggleAddPolyMode();
+            if (isPenMode) togglePenMode();
             hideAllSubmenus();
             const pts = offsetIfOverlapping(createPresetVertices(subType));
             addShapeObject(pts, null, true);
@@ -1739,8 +2127,10 @@
             closeResetModal();
             if (isScissorsMode) toggleScissors();
             if (isAddPolyMode) toggleAddPolyMode();
+            if (isPenMode) togglePenMode();
             pushUndoSnapshot();
             shapes = [];
+            strokes = [];
             selectedShapeId = -1;
             setActiveMainBtn('');
             if (resetZoom) {
@@ -2119,11 +2509,12 @@
 
         // --- ポインタ & ピンチズーム処理 ---
         function handlePointerDown(e) {
-            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
+            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #pen-bar, #sheet-pill, #sheet-panel, #compare-overlay, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
                 return;
             }
             e.preventDefault();
             hideAllSubmenus();
+            if (isSheetPanelOpen) toggleSheetPanel(false);
 
             activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -2158,6 +2549,12 @@
             // つけたすモード処理
             if (isAddPolyMode) {
                 handleAddPolyPointerDown(e, target, pt);
+                return;
+            }
+
+            // ペンモード処理
+            if (isPenMode) {
+                handlePenPointerDown(e, pt);
                 return;
             }
 
@@ -2226,6 +2623,18 @@
             if (interactionState.mode === 'add_drag') {
                 addPolyState.previewPoint = null;
                 renderAddPolyOverlay();
+            }
+            if (interactionState.mode === 'pen_draw') {
+                if (penState.activePathEl) penState.activePathEl.remove();
+                penState.activeStroke = null;
+                penState.activePathEl = null;
+            }
+            if (interactionState.mode === 'pen_erase') {
+                if (penState.eraseModified && interactionState.snapshotBeforeDrag) {
+                    strokes = interactionState.snapshotBeforeDrag;
+                    renderPenLayer();
+                }
+                penState.eraseModified = false;
             }
             interactionState.mode = null;
             interactionState.snapshotBeforeDrag = null;
@@ -2384,6 +2793,12 @@
                 renderAddPolyOverlay();
                 if (addPolyState.phase === 'confirm') updateConfirmUIPosition();
             }
+            else if (interactionState.mode === 'pen_draw') {
+                handlePenPointerMove(e);
+            }
+            else if (interactionState.mode === 'pen_erase') {
+                eraseStrokesAtPoint(pt);
+            }
         }
 
         function handlePointerUp(e) {
@@ -2423,6 +2838,15 @@
             else if (mode === 'add_adjust_node') {
                 if (addPolyState.phase === 'confirm') updateConfirmUIPosition();
             }
+            else if (mode === 'pen_draw') {
+                finishPenStroke();
+            }
+            else if (mode === 'pen_erase') {
+                if (penState.eraseModified && interactionState.snapshotBeforeDrag) {
+                    pushUndoSnapshot(null, interactionState.snapshotBeforeDrag);
+                }
+                penState.eraseModified = false;
+            }
 
             interactionState.mode = null;
             interactionState.snapshotBeforeDrag = null;
@@ -2434,6 +2858,11 @@
         function handlePointerCancel(e) {
             activePointers.delete(e.pointerId);
             if (activePointers.size < 2) pinchState.active = false;
+            if (interactionState.mode === 'pen_draw') {
+                if (penState.activePathEl) penState.activePathEl.remove();
+                penState.activeStroke = null;
+                penState.activePathEl = null;
+            }
             interactionState.mode = null;
             interactionState.snapshotBeforeDrag = null;
             rotateBadge.style.display = 'none';
@@ -2523,6 +2952,8 @@
         // --- ハサミモード（直線切り + カクカク折れ線切り） ---
         function toggleScissors() {
             if (!isScissorsMode && isAddPolyMode) toggleAddPolyMode();
+            if (!isScissorsMode && isPenMode) togglePenMode();
+            toggleSheetPanel(false);
             isScissorsMode = !isScissorsMode;
             cancelCut();
             if (isScissorsMode) {
@@ -2881,6 +3312,8 @@
         // --- つけたすモード（点をタップして囲んだ内側に新図形を生成） ---
         function toggleAddPolyMode() {
             if (!isAddPolyMode && isScissorsMode) toggleScissors();
+            if (!isAddPolyMode && isPenMode) togglePenMode();
+            toggleSheetPanel(false);
             isAddPolyMode = !isAddPolyMode;
             cancelAddPoly();
             if (isAddPolyMode) {
@@ -3142,6 +3575,520 @@
                 g.appendChild(c);
                 g.appendChild(hit);
                 addMarkersLayer.appendChild(g);
+            });
+        }
+
+        // --- ペンモード（なめらか手書き補助線・メモ） ---
+        function togglePenMode() {
+            if (!isPenMode && isScissorsMode) toggleScissors();
+            if (!isPenMode && isAddPolyMode) toggleAddPolyMode();
+            toggleSheetPanel(false);
+            isPenMode = !isPenMode;
+            if (isPenMode) {
+                hideAllSubmenus();
+                btnPen.classList.add('active');
+                btnPen.textContent = '✏️ ON';
+                btnPenMini.classList.add('active');
+                btnPenMini.textContent = '✏️ ON';
+                penBar.style.display = 'flex';
+                selectedShapeId = -1;
+                updateView();
+                showMessage('ゆびや ペンで じゆうに かけるよ！');
+            } else {
+                btnPen.classList.remove('active');
+                btnPen.textContent = '✏️ ペン';
+                btnPenMini.classList.remove('active');
+                btnPenMini.textContent = '✏️ ペン';
+                penBar.style.display = 'none';
+                updateView();
+            }
+        }
+
+        function setPenColor(color) {
+            penState.color = color;
+            penState.eraser = false;
+            btnPenEraser.classList.remove('active');
+            document.querySelectorAll('.pen-color-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.color === color);
+            });
+        }
+
+        function setPenWidth(w) {
+            penState.width = w;
+            penState.eraser = false;
+            btnPenEraser.classList.remove('active');
+            document.querySelectorAll('#pen-bar .pen-sub-btn[data-width]').forEach(btn => {
+                btn.classList.toggle('active', parseFloat(btn.dataset.width) === w);
+            });
+        }
+
+        function togglePenEraser() {
+            penState.eraser = !penState.eraser;
+            btnPenEraser.classList.toggle('active', penState.eraser);
+            if (penState.eraser) showMessage('けしたい せん を なぞってね');
+        }
+
+        function buildSmoothStrokePath(pts) {
+            if (!pts || pts.length === 0) return '';
+            if (pts.length === 1) {
+                return `M ${pts[0].x} ${pts[0].y} L ${pts[0].x + 0.01} ${pts[0].y}`;
+            }
+            if (pts.length === 2) {
+                return `M ${pts[0].x} ${pts[0].y} L ${pts[1].x} ${pts[1].y}`;
+            }
+            let d = `M ${pts[0].x} ${pts[0].y}`;
+            for (let i = 1; i < pts.length - 1; i++) {
+                const midX = (pts[i].x + pts[i + 1].x) / 2;
+                const midY = (pts[i].y + pts[i + 1].y) / 2;
+                d += ` Q ${pts[i].x} ${pts[i].y} ${midX} ${midY}`;
+            }
+            const last = pts[pts.length - 1];
+            d += ` L ${last.x} ${last.y}`;
+            return d;
+        }
+
+        function handlePenPointerDown(e, pt) {
+            if (penState.eraser) {
+                interactionState.mode = 'pen_erase';
+                interactionState.snapshotBeforeDrag = cloneShapesData(strokes);
+                penState.eraseModified = false;
+                eraseStrokesAtPoint(pt);
+                return;
+            }
+            interactionState.mode = 'pen_draw';
+            const stroke = {
+                id: nextStrokeId++,
+                color: penState.color,
+                width: penState.width,
+                points: [{ x: pt.x, y: pt.y }]
+            };
+            penState.activeStroke = stroke;
+            const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            pathEl.setAttribute('class', 'pen-stroke');
+            pathEl.setAttribute('stroke', stroke.color);
+            pathEl.setAttribute('stroke-width', stroke.width);
+            pathEl.setAttribute('d', buildSmoothStrokePath(stroke.points));
+            penLayer.appendChild(pathEl);
+            penState.activePathEl = pathEl;
+        }
+
+        function handlePenPointerMove(e) {
+            if (!penState.activeStroke || !penState.activePathEl) return;
+            const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+            const list = (events && events.length > 0) ? events : [e];
+            const pts = penState.activeStroke.points;
+            const minStep = 2 / viewState.scale;
+            let changed = false;
+            list.forEach(ev => {
+                const p = getSVGPoint(ev.clientX, ev.clientY);
+                const last = pts[pts.length - 1];
+                if (Math.hypot(p.x - last.x, p.y - last.y) >= minStep) {
+                    pts.push({ x: p.x, y: p.y });
+                    changed = true;
+                }
+            });
+            if (changed) {
+                penState.activePathEl.setAttribute('d', buildSmoothStrokePath(pts));
+            }
+        }
+
+        function finishPenStroke() {
+            if (!penState.activeStroke) return;
+            const prevStrokes = cloneShapesData(strokes);
+            strokes.push(penState.activeStroke);
+            pushUndoSnapshot(null, prevStrokes);
+            penState.activeStroke = null;
+            penState.activePathEl = null;
+        }
+
+        function eraseStrokesAtPoint(pt) {
+            const radius = 16 / viewState.scale;
+            const beforeLen = strokes.length;
+            strokes = strokes.filter(st => {
+                const pts = st.points;
+                if (!pts || pts.length === 0) return false;
+                if (pts.length === 1) {
+                    return Math.hypot(pt.x - pts[0].x, pt.y - pts[0].y) > radius + st.width / 2;
+                }
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const seg = getClosestPointOnSegment(pt, pts[i], pts[i + 1]);
+                    if (seg.dist <= radius + st.width / 2) return false;
+                }
+                return true;
+            });
+            if (strokes.length !== beforeLen) {
+                penState.eraseModified = true;
+                renderPenLayer();
+            }
+        }
+
+        function undoLastStroke() {
+            if (strokes.length === 0) {
+                showMessage('けせる せんが ないよ');
+                return;
+            }
+            pushUndoSnapshot();
+            strokes.pop();
+            renderPenLayer();
+            showMessage('1つの せんを もどしたよ');
+        }
+
+        function clearAllStrokes() {
+            if (strokes.length === 0) return;
+            pushUndoSnapshot();
+            strokes = [];
+            renderPenLayer();
+            showMessage('かいた せんを ぜんぶ けしたよ');
+        }
+
+        function renderPenLayer() {
+            penLayer.innerHTML = '';
+            strokes.forEach(st => {
+                const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pathEl.setAttribute('class', 'pen-stroke');
+                pathEl.setAttribute('stroke', st.color);
+                pathEl.setAttribute('stroke-width', st.width);
+                pathEl.setAttribute('d', buildSmoothStrokePath(st.points));
+                penLayer.appendChild(pathEl);
+            });
+        }
+
+        // --- シート管理 & ならべてくらべるモード ---
+        function saveCurrentToActiveSheet() {
+            const cur = sheets[activeSheetIndex];
+            if (!cur) return;
+            cur.shapes = cloneShapesData(shapes);
+            cur.nextShapeId = nextShapeId;
+            cur.strokes = cloneShapesData(strokes);
+            cur.nextStrokeId = nextStrokeId;
+            cur.viewState = { ...viewState };
+            cur.undoStack = cloneShapesData(undoStack);
+        }
+
+        function loadActiveSheet(idx) {
+            if (idx < 0 || idx >= sheets.length) return;
+            activeSheetIndex = idx;
+            const s = sheets[idx];
+            shapes = cloneShapesData(s.shapes);
+            nextShapeId = s.nextShapeId || 1;
+            strokes = cloneShapesData(s.strokes || []);
+            nextStrokeId = s.nextStrokeId || 1;
+            undoStack = cloneShapesData(s.undoStack || []);
+            viewState = s.viewState ? { ...s.viewState } : { x: 0, y: 0, scale: 1 };
+            selectedShapeId = -1;
+            updateUndoButton();
+            updateTransform();
+            updateView();
+            renderSheetUI();
+        }
+
+        function toggleSheetPanel(forceState) {
+            const next = typeof forceState === 'boolean' ? forceState : !isSheetPanelOpen;
+            isSheetPanelOpen = next;
+            sheetPanel.style.display = next ? 'flex' : 'none';
+            btnSheet.classList.toggle('active', next);
+            if (next) {
+                hideAllSubmenus();
+                renderSheetUI();
+            }
+        }
+
+        function renderSheetUI() {
+            const cur = sheets[activeSheetIndex];
+            const label = cur ? `${cur.name} (${activeSheetIndex + 1}/${sheets.length})` : 'シート 1';
+            sheetPill.textContent = `📑 ${label}`;
+            btnDeleteSheet.disabled = sheets.length <= 1;
+
+            sheetTabsRow.innerHTML = '';
+            sheets.forEach((sh, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'sheet-tab-btn' + (idx === activeSheetIndex ? ' active' : '');
+                btn.textContent = sh.name;
+                btn.onclick = () => switchSheet(idx);
+                sheetTabsRow.appendChild(btn);
+            });
+        }
+
+        function switchSheet(idx) {
+            if (idx === activeSheetIndex) {
+                toggleSheetPanel(false);
+                return;
+            }
+            if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
+            saveCurrentToActiveSheet();
+            loadActiveSheet(idx);
+            toggleSheetPanel(false);
+            showMessage(`${sheets[idx].name} を ひらいたよ！`);
+        }
+
+        function createNewSheet() {
+            if (sheets.length >= 8) {
+                showMessage('シートは 8こ まで つくれるよ');
+                return;
+            }
+            if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
+            saveCurrentToActiveSheet();
+            const newSheet = createSheetObject(`シート ${sheets.length + 1}`);
+            sheets.push(newSheet);
+            loadActiveSheet(sheets.length - 1);
+            toggleSheetPanel(false);
+            showMessage(`${newSheet.name} を つくったよ！`);
+        }
+
+        function copyCurrentSheet() {
+            if (sheets.length >= 8) {
+                showMessage('シートは 8こ まで つくれるよ');
+                return;
+            }
+            if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
+            saveCurrentToActiveSheet();
+            const src = sheets[activeSheetIndex];
+            const copy = {
+                id: nextSheetId++,
+                name: `${src.name}のコピー`,
+                shapes: cloneShapesData(src.shapes),
+                nextShapeId: src.nextShapeId,
+                strokes: cloneShapesData(src.strokes),
+                nextStrokeId: src.nextStrokeId,
+                viewState: { ...src.viewState },
+                undoStack: []
+            };
+            sheets.push(copy);
+            loadActiveSheet(sheets.length - 1);
+            toggleSheetPanel(false);
+            showMessage(`${copy.name} を つくったよ！`);
+        }
+
+        function deleteCurrentSheet() {
+            if (sheets.length <= 1) return;
+            if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
+            sheets.splice(activeSheetIndex, 1);
+            const nextIdx = Math.min(activeSheetIndex, sheets.length - 1);
+            loadActiveSheet(nextIdx);
+            showMessage('シートを けしたよ');
+        }
+
+        function openCompareView() {
+            if (sheets.length < 2) {
+                showMessage('シートを「コピー」や「あたらしいシート」で 2つ以上に してね！');
+                return;
+            }
+            saveCurrentToActiveSheet();
+            toggleSheetPanel(false);
+            if (isScissorsMode) toggleScissors();
+            if (isAddPolyMode) toggleAddPolyMode();
+            if (isPenMode) togglePenMode();
+
+            compareState.open = true;
+            compareState.leftIdx = activeSheetIndex;
+            compareState.rightIdx = activeSheetIndex === 0 ? 1 : 0;
+
+            const selL = document.getElementById('compare-select-left');
+            const selR = document.getElementById('compare-select-right');
+            [selL, selR].forEach(sel => {
+                sel.innerHTML = '';
+                sheets.forEach((sh, i) => {
+                    const opt = document.createElement('option');
+                    opt.value = i;
+                    opt.textContent = sh.name;
+                    sel.appendChild(opt);
+                });
+            });
+            selL.value = compareState.leftIdx;
+            selR.value = compareState.rightIdx;
+
+            document.getElementById('btn-compare-angles').classList.toggle('active', isAngleVisible);
+            compareOverlay.style.display = 'flex';
+            requestAnimationFrame(() => fitBothComparePanes());
+        }
+
+        function closeCompareView() {
+            compareState.open = false;
+            compareOverlay.style.display = 'none';
+        }
+
+        function toggleAnglesFromCompare() {
+            isAngleVisible = !isAngleVisible;
+            btnToggleAngles.classList.toggle('active', isAngleVisible);
+            document.getElementById('btn-compare-angles').classList.toggle('active', isAngleVisible);
+            updateView();
+            renderComparePane('left');
+            renderComparePane('right');
+        }
+
+        function onCompareSelectChange(side) {
+            const val = parseInt(document.getElementById(`compare-select-${side}`).value);
+            if (side === 'left') compareState.leftIdx = val;
+            else compareState.rightIdx = val;
+            fitComparePane(side);
+        }
+
+        function openSheetFromCompare(side) {
+            const idx = side === 'left' ? compareState.leftIdx : compareState.rightIdx;
+            closeCompareView();
+            switchSheet(idx);
+        }
+
+        function fitBothComparePanes() {
+            fitComparePane('left');
+            fitComparePane('right');
+        }
+
+        function fitComparePane(side) {
+            const idx = side === 'left' ? compareState.leftIdx : compareState.rightIdx;
+            const sheet = sheets[idx];
+            const svgEl = document.getElementById(`compare-svg-${side}`);
+            const rect = svgEl.getBoundingClientRect();
+            const w = Math.max(200, rect.width);
+            const h = Math.max(200, rect.height);
+
+            if (!sheet) return;
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            sheet.shapes.forEach(sh => sh.vertices.forEach(v => {
+                if (v.x < minX) minX = v.x;
+                if (v.y < minY) minY = v.y;
+                if (v.x > maxX) maxX = v.x;
+                if (v.y > maxY) maxY = v.y;
+            }));
+            (sheet.strokes || []).forEach(st => st.points.forEach(p => {
+                if (p.x < minX) minX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.x > maxX) maxX = p.x;
+                if (p.y > maxY) maxY = p.y;
+            }));
+
+            if (!isFinite(minX)) {
+                compareState.views[side] = { x: 0, y: 0, scale: Math.min(1, w / 900) };
+            } else {
+                const pad = 60;
+                const bw = Math.max(120, maxX - minX + pad * 2);
+                const bh = Math.max(120, maxY - minY + pad * 2);
+                const scale = Math.max(0.25, Math.min(2.0, Math.min(w / bw, h / bh)));
+                const cx = (minX + maxX) / 2;
+                const cy = (minY + maxY) / 2;
+                compareState.views[side] = {
+                    x: w / 2 - cx * scale,
+                    y: h / 2 - cy * scale,
+                    scale
+                };
+            }
+            renderComparePane(side);
+        }
+
+        function renderComparePane(side) {
+            const idx = side === 'left' ? compareState.leftIdx : compareState.rightIdx;
+            const sheet = sheets[idx];
+            const worldEl = document.getElementById(`compare-world-${side}`);
+            const contentEl = document.getElementById(`compare-content-${side}`);
+            const v = compareState.views[side];
+            worldEl.setAttribute('transform', `translate(${v.x}, ${v.y}) scale(${v.scale})`);
+            contentEl.innerHTML = '';
+            if (!sheet) return;
+
+            sheet.shapes.forEach(shape => {
+                const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                poly.setAttribute('points', shape.vertices.map(pt => `${pt.x},${pt.y}`).join(' '));
+                poly.setAttribute('class', 'polygon-shape');
+                poly.setAttribute('fill', shape.color);
+                contentEl.appendChild(poly);
+
+                if (isAngleVisible) {
+                    const isClockwise = getSignedArea(shape.vertices) > 0;
+                    const vs = shape.vertices;
+                    const n = vs.length;
+                    const radius = 25 / v.scale;
+                    for (let i = 0; i < n; i++) {
+                        if (!vs[i].angleColor) continue;
+                        const prev = vs[(i - 1 + n) % n];
+                        const next = vs[(i + 1) % n];
+                        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                        path.setAttribute('d', getAnglePath(vs[i].x, vs[i].y, prev.x, prev.y, next.x, next.y, radius, isClockwise));
+                        path.setAttribute('fill', vs[i].angleColor);
+                        path.setAttribute('class', 'angle-sector');
+                        contentEl.appendChild(path);
+                    }
+                }
+            });
+
+            (sheet.strokes || []).forEach(st => {
+                const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pathEl.setAttribute('class', 'pen-stroke');
+                pathEl.setAttribute('stroke', st.color);
+                pathEl.setAttribute('stroke-width', st.width);
+                pathEl.setAttribute('d', buildSmoothStrokePath(st.points));
+                contentEl.appendChild(pathEl);
+            });
+        }
+
+        function setupComparePanZoom() {
+            ['left', 'right'].forEach(side => {
+                const svgEl = document.getElementById(`compare-svg-${side}`);
+                const pointers = new Map();
+                let drag = null;
+                let pinch = null;
+
+                svgEl.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    svgEl.setPointerCapture(e.pointerId);
+                    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                    if (pointers.size === 2) {
+                        drag = null;
+                        const pts = Array.from(pointers.values());
+                        const rect = svgEl.getBoundingClientRect();
+                        const mx = (pts[0].x + pts[1].x) / 2 - rect.left;
+                        const my = (pts[0].y + pts[1].y) / 2 - rect.top;
+                        const cur = compareState.views[side];
+                        pinch = {
+                            dist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+                            scale: cur.scale,
+                            wx: (mx - cur.x) / cur.scale,
+                            wy: (my - cur.y) / cur.scale
+                        };
+                    } else if (pointers.size === 1) {
+                        drag = {
+                            sx: e.clientX,
+                            sy: e.clientY,
+                            vx: compareState.views[side].x,
+                            vy: compareState.views[side].y
+                        };
+                    }
+                });
+
+                svgEl.addEventListener('pointermove', (e) => {
+                    if (pointers.has(e.pointerId)) {
+                        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                    }
+                    if (pinch && pointers.size === 2) {
+                        const pts = Array.from(pointers.values());
+                        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+                        const rect = svgEl.getBoundingClientRect();
+                        const mx = (pts[0].x + pts[1].x) / 2 - rect.left;
+                        const my = (pts[0].y + pts[1].y) / 2 - rect.top;
+                        const ns = Math.max(0.2, Math.min(3.0, pinch.scale * (dist / pinch.dist)));
+                        compareState.views[side] = {
+                            x: mx - pinch.wx * ns,
+                            y: my - pinch.wy * ns,
+                            scale: ns
+                        };
+                        renderComparePane(side);
+                    } else if (drag && pointers.size === 1) {
+                        compareState.views[side].x = drag.vx + (e.clientX - drag.sx);
+                        compareState.views[side].y = drag.vy + (e.clientY - drag.sy);
+                        renderComparePane(side);
+                    }
+                });
+
+                const endFn = (e) => {
+                    pointers.delete(e.pointerId);
+                    if (pointers.size < 2) pinch = null;
+                    if (pointers.size === 0) drag = null;
+                };
+                svgEl.addEventListener('pointerup', endFn);
+                svgEl.addEventListener('pointercancel', endFn);
             });
         }
 
@@ -3435,7 +4382,7 @@
 
         // --- 複製・反転・削除 ---
         function updateActionButtons() {
-            if (selectedShapeId === -1 || isScissorsMode || isAddPolyMode) {
+            if (selectedShapeId === -1 || isScissorsMode || isAddPolyMode || isPenMode) {
                 actionControls.style.display = 'none';
                 return;
             }
@@ -3515,6 +4462,7 @@
 
             vertexLayer.innerHTML = '';
             updateActionButtons();
+            renderPenLayer();
 
             // 角の扇形表示
             if (isAngleVisible) {
@@ -3540,7 +4488,7 @@
                 });
             }
 
-            if (isScissorsMode || isAddPolyMode) return;
+            if (isScissorsMode || isAddPolyMode || isPenMode) return;
 
             shapes.forEach(shape => {
                 const isSelected = (shape.id === selectedShapeId);
@@ -3678,12 +4626,24 @@
         }
 
         function buildSavePayload() {
+            saveCurrentToActiveSheet();
             return {
                 app: 'zukeinoyaiba',
-                version: 2,
+                version: 3,
                 savedAt: new Date().toISOString(),
                 viewState: { ...viewState },
-                shapes: cloneShapesData()
+                shapes: cloneShapesData(),
+                strokes: cloneShapesData(strokes),
+                activeSheetIndex: activeSheetIndex,
+                sheets: sheets.map(sh => ({
+                    id: sh.id,
+                    name: sh.name,
+                    shapes: cloneShapesData(sh.shapes),
+                    nextShapeId: sh.nextShapeId,
+                    strokes: cloneShapesData(sh.strokes || []),
+                    nextStrokeId: sh.nextStrokeId || 1,
+                    viewState: { ...sh.viewState }
+                }))
             };
         }
 
@@ -3797,6 +4757,41 @@
                     }
                 }
             });
+
+            // ペン描画をPNGへ出力
+            strokes.forEach(st => {
+                const pts = st.points;
+                if (!pts || pts.length === 0) return;
+                ctx.save();
+                ctx.beginPath();
+                if (pts.length === 1) {
+                    ctx.arc(pts[0].x, pts[0].y, st.width / 2, 0, Math.PI * 2);
+                    ctx.fillStyle = st.color;
+                    ctx.fill();
+                } else if (pts.length === 2) {
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    ctx.lineTo(pts[1].x, pts[1].y);
+                    ctx.strokeStyle = st.color;
+                    ctx.lineWidth = st.width;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.stroke();
+                } else {
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    for (let i = 1; i < pts.length - 1; i++) {
+                        const mx = (pts[i].x + pts[i + 1].x) / 2;
+                        const my = (pts[i].y + pts[i + 1].y) / 2;
+                        ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+                    }
+                    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+                    ctx.strokeStyle = st.color;
+                    ctx.lineWidth = st.width;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.stroke();
+                }
+                ctx.restore();
+            });
             ctx.restore();
 
             canvas.toBlob((blob) => {
@@ -3845,10 +4840,30 @@
             pushUndoSnapshot();
             if (isScissorsMode) toggleScissors();
             if (isAddPolyMode) toggleAddPolyMode();
+            if (isPenMode) togglePenMode();
 
             if (mode === 'replace') {
+                if (Array.isArray(data.sheets) && data.sheets.length > 0) {
+                    sheets = data.sheets.map((sh, i) => ({
+                        id: sh.id || (i + 1),
+                        name: sh.name || `シート ${i + 1}`,
+                        shapes: Array.isArray(sh.shapes) ? sh.shapes : [],
+                        nextShapeId: sh.nextShapeId || 1,
+                        strokes: Array.isArray(sh.strokes) ? sh.strokes : [],
+                        nextStrokeId: sh.nextStrokeId || 1,
+                        viewState: sh.viewState || { x: 0, y: 0, scale: 1 },
+                        undoStack: []
+                    }));
+                    nextSheetId = sheets.length + 1;
+                    const idx = Math.max(0, Math.min(sheets.length - 1, Number(data.activeSheetIndex) || 0));
+                    loadActiveSheet(idx);
+                    showMessage('シートを ひらいたよ！');
+                    return;
+                }
                 shapes = [];
+                strokes = Array.isArray(data.strokes) ? cloneShapesData(data.strokes) : [];
                 nextShapeId = 1;
+                nextStrokeId = strokes.length + 1;
                 if (data.viewState && typeof data.viewState.scale === 'number') {
                     viewState = {
                         x: Number(data.viewState.x) || 0,
