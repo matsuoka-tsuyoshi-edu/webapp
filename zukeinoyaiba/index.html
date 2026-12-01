@@ -642,7 +642,7 @@
             flex-direction: column;
             align-items: stretch;
             gap: 5px;
-            width: 144px;
+            width: 152px;
             padding: 8px 8px;
             border-radius: 20px;
             backdrop-filter: blur(8px);
@@ -835,13 +835,13 @@
 
         .pen-straight-row {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 4px;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 3px;
         }
 
         .pen-straight-row .pen-sub-btn {
             font-size: 10.5px;
-            padding: 5px 2px;
+            padding: 5px 1px;
             white-space: nowrap;
         }
 
@@ -867,13 +867,13 @@
             z-index: 205;
             display: none;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
             flex-wrap: wrap;
             justify-content: center;
             background: rgba(240, 253, 250, 0.96);
             border: 2px solid #0d9488;
-            border-radius: 999px;
-            padding: 6px 12px;
+            border-radius: 24px;
+            padding: 6px 10px;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
             max-width: calc(100vw - 290px);
             pointer-events: auto;
@@ -934,10 +934,49 @@
             cursor: pointer;
         }
 
+        .ruler-scale-hit {
+            cursor: nwse-resize;
+        }
+
         .compass-preview-arm {
             stroke: #0284c7;
             stroke-dasharray: 6, 5;
             pointer-events: none;
+        }
+
+        /* --- 囲んだ線からの図形認識プレビュー & バナー --- */
+        #detected-poly-preview {
+            fill: rgba(16, 185, 129, 0.24);
+            stroke: #059669;
+            stroke-width: 3;
+            stroke-dasharray: 7, 5;
+            stroke-linejoin: round;
+            pointer-events: none;
+            display: none;
+        }
+
+        #detected-shape-banner {
+            position: absolute;
+            top: calc(var(--safe-top) + 64px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 215;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            background: rgba(236, 253, 245, 0.97);
+            border: 2px solid #10b981;
+            border-radius: 999px;
+            padding: 6px 12px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+            pointer-events: auto;
+            white-space: nowrap;
+        }
+
+        #detected-shape-banner span {
+            font-size: 13px;
+            font-weight: bold;
+            color: #065f46;
         }
 
         /* --- シートモード UI & 比較ビュー --- */
@@ -1515,8 +1554,9 @@
     <div id="pen-bar" class="vertical-mode-bar pen">
         <div class="mode-bar-title">✏️ ペン</div>
         <div class="pen-straight-row">
-            <button id="btn-pen-free" class="pen-sub-btn active" onclick="setPenStraight(false)">〰️ じゆう</button>
-            <button id="btn-pen-straight" class="pen-sub-btn" onclick="setPenStraight(true)">📏 ちょくせん</button>
+            <button id="btn-pen-free" class="pen-sub-btn active" onclick="setPenDrawMode('free')">じゆう</button>
+            <button id="btn-pen-straight" class="pen-sub-btn" onclick="setPenDrawMode('straight')">まっすぐ</button>
+            <button id="btn-pen-ruler" class="pen-sub-btn" onclick="setPenDrawMode('ruler')">定規だけ</button>
         </div>
         <div class="pen-color-grid">
             <button class="pen-color-btn active" data-color="#1e293b" style="background:#1e293b;" onclick="setPenColor('#1e293b')" title="くろ"></button>
@@ -1562,14 +1602,25 @@
     <div id="rulers-bar">
         <button id="btn-ruler-r45" class="ruler-bar-btn active" onclick="toggleSingleRuler('r45')">📐 45°</button>
         <button id="btn-ruler-r30" class="ruler-bar-btn active" onclick="toggleSingleRuler('r30')">📐 30°60°</button>
+        <button id="btn-ruler-snap" class="ruler-bar-btn active" onclick="toggleRulerGridSnap()">🧲 方眼: ON</button>
         <button class="ruler-bar-btn" onclick="nudgeActiveRuler(-15)">↺ -15°</button>
         <button class="ruler-bar-btn" onclick="nudgeActiveRuler(15)">↻ +15°</button>
+        <button id="btn-ruler-scale-down" class="ruler-bar-btn" onclick="scaleActiveRuler(-0.25)" title="ちいさくする">－</button>
+        <button id="btn-ruler-scale-reset" class="ruler-bar-btn" onclick="resetActiveRulerScale()" title="もとの大きさ">100%</button>
+        <button id="btn-ruler-scale-up" class="ruler-bar-btn" onclick="scaleActiveRuler(0.25)" title="おおきくする">＋</button>
         <button class="ruler-bar-btn" onclick="resetRulerPositions()">🔄 ならべ</button>
         <button class="ruler-bar-btn" onclick="toggleRulersMode()" style="color:#dc2626; border-color:#fca5a5;">✕</button>
     </div>
 
     <!-- 上中央：モード操作ガイドピル（きる・つけたす・コンパス用） -->
     <div id="mode-guide-pill"></div>
+
+    <!-- 囲んだ線→図形認識バナー -->
+    <div id="detected-shape-banner">
+        <span>✨ 囲んだ 形が できたよ！</span>
+        <button id="btn-convert-detected" onclick="confirmDetectedPolygon()" style="font-size:12.5px; padding:5px 12px; background:#10b981; border-color:#059669; color:#ffffff; border-radius:14px;">📐 図形にする！</button>
+        <button onclick="clearDetectedShapeBanner()" style="font-size:12px; padding:4px 9px; border-radius:12px;">✕</button>
+    </div>
 
     <!-- 左下：シート表示ピル & シート管理パネル -->
     <button id="sheet-pill" onclick="toggleSheetPanel()">📑 シート 1 / 1</button>
@@ -1772,6 +1823,7 @@
                 <g id="shapes-layer"></g>
                 <g id="vertex-layer"></g>
                 <g id="pen-layer"></g>
+                <polygon id="detected-poly-preview" points=""></polygon>
                 <g id="rulers-layer"></g>
                 <g id="compass-overlay-layer"></g>
                 <polyline id="cut-polyline" points=""></polyline>
@@ -1863,12 +1915,17 @@
             color: '#1e293b',
             width: 4.5,
             eraser: false,
+            drawMode: 'free', // 'free' | 'straight' | 'ruler'
             straight: false,
             lockedEdge: null,
+            rulerTMin: 0,
+            rulerTMax: 0,
+            lastRawPt: null,
             activeStroke: null,
             activePathEl: null,
             eraseModified: false
         };
+        let pendingDetectedPoly = null; // { vertices, strokeIds }
 
         // コンパス設定
         let compassState = {
@@ -1886,9 +1943,10 @@
         };
 
         // 三角定規データ（45-45-90 と 30-60-90）
+        let isRulerGridSnap = true;
         let rulers = {
-            r45: { id: 'r45', visible: true, x: 340, y: 360, angleDeg: 0, label: '45°・45°・90°' },
-            r30: { id: 'r30', visible: true, x: 640, y: 360, angleDeg: 0, label: '30°・60°・90°' }
+            r45: { id: 'r45', visible: true, x: 340, y: 360, angleDeg: 0, scale: 1, label: '45°・45°・90°' },
+            r30: { id: 'r30', visible: true, x: 640, y: 360, angleDeg: 0, scale: 1, label: '30°・60°・90°' }
         };
         const rulerPointerDrags = new Map();
 
@@ -1989,6 +2047,9 @@
         const btnCompassSnap = document.getElementById('btn-compass-snap');
         const btnPenFree = document.getElementById('btn-pen-free');
         const btnPenStraight = document.getElementById('btn-pen-straight');
+        const btnPenRuler = document.getElementById('btn-pen-ruler');
+        const detectedShapeBanner = document.getElementById('detected-shape-banner');
+        const detectedPolyPreview = document.getElementById('detected-poly-preview');
         const sheetPill = document.getElementById('sheet-pill');
         const sheetPanel = document.getElementById('sheet-panel');
         const sheetTabsRow = document.getElementById('sheet-tabs-row');
@@ -2200,7 +2261,7 @@
             const panelRect = toolbarPanel.getBoundingClientRect();
             const sheetRect = sheetPill.getBoundingClientRect();
             const isCollapsed = toolbarPanel.classList.contains('collapsed');
-            const barWidth = 144;
+            const barWidth = 152;
             const gap = 8;
 
             const spaceBelow = Math.floor(sheetRect.top - panelRect.bottom - gap - 10);
@@ -2225,16 +2286,26 @@
             }
         }
 
+        function isBarShown(el) {
+            return Boolean(el && getComputedStyle(el).display !== 'none');
+        }
+
         function positionTopBars() {
-            const rulersShown = isRulersVisible && rulersBar.style.display !== 'none';
-            const guideShown = modeGuidePill && modeGuidePill.style.display !== 'none';
+            const rulersShown = isRulersVisible && isBarShown(rulersBar);
+            const guideShown = isBarShown(modeGuidePill);
+            const bannerShown = isBarShown(detectedShapeBanner);
+            let nextY = 14;
+            if (rulersShown) {
+                const rRect = rulersBar.getBoundingClientRect();
+                nextY = Math.max(58, Math.ceil(rRect.bottom) + 8);
+            }
             if (guideShown) {
-                let guideTop = 14;
-                if (rulersShown) {
-                    const rRect = rulersBar.getBoundingClientRect();
-                    guideTop = Math.max(58, Math.ceil(rRect.bottom) + 8);
-                }
-                modeGuidePill.style.top = guideTop + 'px';
+                modeGuidePill.style.top = nextY + 'px';
+                const gRect = modeGuidePill.getBoundingClientRect();
+                nextY = Math.max(nextY + 42, Math.ceil(gRect.bottom) + 8);
+            }
+            if (bannerShown) {
+                detectedShapeBanner.style.top = nextY + 'px';
             }
         }
 
@@ -2449,6 +2520,7 @@
             cutPreviewLineEl.style.strokeWidth = 3 / viewState.scale;
             addPreviewPolyEl.style.strokeWidth = 3 / viewState.scale;
             addPreviewLineEl.style.strokeWidth = 3 / viewState.scale;
+            if (detectedPolyPreview) detectedPolyPreview.style.strokeWidth = 3 / viewState.scale;
             if (cutState.phase === 'confirm' || addPolyState.phase === 'confirm') updateConfirmUIPosition();
             updateViewStyles();
             renderCutOverlay();
@@ -2965,6 +3037,15 @@
             return false;
         }
 
+        function lineLineIntersection(a, b, c, d) {
+            const r = { x: b.x - a.x, y: b.y - a.y };
+            const s = { x: d.x - c.x, y: d.y - c.y };
+            const denom = r.x * s.y - r.y * s.x;
+            if (Math.abs(denom) < 1e-8) return null;
+            const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / denom;
+            return { x: a.x + t * r.x, y: a.y + t * r.y };
+        }
+
         function segmentSegmentIntersection(a, b, c, d) {
             const r = { x: b.x - a.x, y: b.y - a.y };
             const s = { x: d.x - c.x, y: d.y - c.y };
@@ -3004,7 +3085,7 @@
         }
 
         function handlePointerDown(e) {
-            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #pen-bar, #compass-bar, #rulers-bar, #sheet-pill, #sheet-panel, #compare-overlay, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
+            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #pen-bar, #compass-bar, #rulers-bar, #detected-shape-banner, #sheet-pill, #sheet-panel, #compare-overlay, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
                 return;
             }
             e.preventDefault();
@@ -3014,6 +3095,24 @@
             const target = e.target;
             const pt = getSVGPoint(e.clientX, e.clientY);
 
+            // 定規のサイズ変更つまみ（⤢）
+            if (isRulersVisible && target.classList.contains('ruler-scale-hit')) {
+                if (isCompassMode) toggleCompassMode();
+                svg.setPointerCapture(e.pointerId);
+                const rId = target.dataset.rulerId;
+                const r = rulers[rId];
+                if (r) {
+                    activeRulerId = rId;
+                    syncRulerScaleLabel();
+                    renderRulersLayer();
+                    interactionState.mode = 'ruler_scale';
+                    interactionState.targetRulerId = rId;
+                    interactionState.initialRulerScale = r.scale || 1;
+                    interactionState.startDist = Math.max(20, Math.hypot(pt.x - r.x, pt.y - r.y));
+                }
+                return;
+            }
+
             // 定規の回転ツマミ（全モード共通で常に操作可能。コンパス中はコンパス解除）
             if (isRulersVisible && target.classList.contains('ruler-rotate-hit')) {
                 if (isCompassMode) toggleCompassMode();
@@ -3022,6 +3121,7 @@
                 const r = rulers[rId];
                 if (r) {
                     activeRulerId = rId;
+                    syncRulerScaleLabel();
                     renderRulersLayer();
                     interactionState.mode = 'ruler_rotate';
                     interactionState.targetRulerId = rId;
@@ -3042,8 +3142,11 @@
                 const r = rulers[rId];
                 if (r) {
                     activeRulerId = rId;
+                    syncRulerScaleLabel();
                     rulerPointerDrags.set(e.pointerId, {
                         rulerId: rId,
+                        rawX: r.x,
+                        rawY: r.y,
                         lastWorldX: pt.x,
                         lastWorldY: pt.y
                     });
@@ -3225,7 +3328,9 @@
                 const dy = pt.y - info.lastWorldY;
                 info.lastWorldX = pt.x;
                 info.lastWorldY = pt.y;
-                moveRulerWithCollision(info.rulerId, dx, dy);
+                info.rawX += dx;
+                info.rawY += dy;
+                moveRulerFromRawWithCollision(info.rulerId, info.rawX, info.rawY);
                 return;
             }
 
@@ -3361,6 +3466,15 @@
                 addPolyState.points[idx] = snapAddPoint(pt.x, pt.y);
                 renderAddPolyOverlay();
                 if (addPolyState.phase === 'confirm') updateConfirmUIPosition();
+            }
+            else if (interactionState.mode === 'ruler_scale') {
+                const r = rulers[interactionState.targetRulerId];
+                if (r) {
+                    const curDist = Math.max(10, Math.hypot(pt.x - r.x, pt.y - r.y));
+                    const rawScale = interactionState.initialRulerScale * (curDist / interactionState.startDist);
+                    const snappedScale = Math.round(rawScale * 20) / 20;
+                    applyRulerScale(r.id, snappedScale);
+                }
             }
             else if (interactionState.mode === 'ruler_rotate') {
                 const r = rulers[interactionState.targetRulerId];
@@ -4202,7 +4316,7 @@
             });
         }
 
-        // --- ペンモード（なめらか手書き + 直線モード） ---
+        // --- ペンモード（なめらか手書き + 直線モード + 定規だけモード） ---
         function togglePenMode(skipRestore = false) {
             if (!isPenMode) exitAllDrawingModes('pen', true);
             toggleSheetPanel(false);
@@ -4218,7 +4332,12 @@
                 selectedShapeId = -1;
                 syncModeToolbarCollapse(false);
                 updateView();
-                showMessage(penState.straight ? '直線モード：定規のへんにも ピタッと引けるよ！' : 'ゆびや ペンで じゆうに かけるよ！');
+                const msgs = {
+                    free: 'ゆびや ペンで じゆうに かけるよ！',
+                    straight: '直線モード：定規のへんにも ピタッと引けるよ！',
+                    ruler: '📐 定規だけ：定規のふちに あたった所だけ まっすぐ線がかけるよ！'
+                };
+                showMessage(msgs[penState.drawMode] || msgs.free);
             } else {
                 btnPen.classList.remove('active');
                 btnPen.textContent = '✏️ ペン';
@@ -4226,18 +4345,29 @@
                 btnPenMini.textContent = '✏️ ペン';
                 penBar.style.display = 'none';
                 penState.lockedEdge = null;
+                clearDetectedShapeBanner();
                 syncModeToolbarCollapse(skipRestore);
                 updateView();
             }
         }
 
-        function setPenStraight(straight) {
-            penState.straight = straight;
+        function setPenDrawMode(mode) {
+            penState.drawMode = mode;
+            penState.straight = (mode === 'straight');
             penState.eraser = false;
             syncEraserButtonsUI();
-            btnPenFree.classList.toggle('active', !straight);
-            btnPenStraight.classList.toggle('active', straight);
-            showMessage(straight ? '📏 ちょくせん：ドラッグで まっすぐ 引けるよ！' : '〰️ じゆう：すきな 線や 文字を かけるよ！');
+            btnPenFree.classList.toggle('active', mode === 'free');
+            btnPenStraight.classList.toggle('active', mode === 'straight');
+            btnPenRuler.classList.toggle('active', mode === 'ruler');
+            if (mode === 'ruler' && !isRulersVisible) {
+                toggleRulersMode();
+            }
+            const msgs = {
+                free: '〰️ じゆう：すきな 線や 文字を かけるよ！',
+                straight: '📏 ちょくせん：ドラッグで まっすぐ 引けるよ！',
+                ruler: '📐 定規だけ：定規のふちを なぞると そこだけ線が引けるよ！'
+            };
+            showMessage(msgs[mode] || msgs.free);
         }
 
         function syncEraserButtonsUI() {
@@ -4314,6 +4444,84 @@
             return buildSmoothStrokePath(st ? st.points : []);
         }
 
+        function createPenStrokeElement(stroke) {
+            const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            pathEl.setAttribute('class', 'pen-stroke');
+            pathEl.setAttribute('stroke', stroke.color);
+            pathEl.setAttribute('stroke-width', stroke.width);
+            pathEl.setAttribute('d', buildStrokeSvgPath(stroke));
+            penLayer.appendChild(pathEl);
+            return pathEl;
+        }
+
+        function tryTrackRulerOnlyPoint(p, moveDir = null) {
+            const tol = 26 / viewState.scale;
+            if (!penState.lockedEdge) {
+                const edge = findSetSquareEdgeSnap(p, tol, moveDir);
+                if (!edge) return;
+                penState.lockedEdge = edge;
+                const rawT = (p.x - edge.pA.x) * edge.dx + (p.y - edge.pA.y) * edge.dy;
+                const t = Math.max(0, Math.min(edge.len, rawT));
+                penState.rulerTMin = t;
+                penState.rulerTMax = t;
+                const ptOnEdge = { x: edge.pA.x + edge.dx * t, y: edge.pA.y + edge.dy * t };
+                const stroke = {
+                    id: nextStrokeId++,
+                    color: penState.color,
+                    width: penState.width,
+                    points: [ptOnEdge, { ...ptOnEdge }]
+                };
+                penState.activeStroke = stroke;
+                penState.activePathEl = createPenStrokeElement(stroke);
+                return;
+            }
+
+            // 角付近で仮ロックした直後は、実際のドラッグ方向と一致する辺へ自動補正
+            if ((penState.rulerTMax - penState.rulerTMin) < 12 / viewState.scale && moveDir) {
+                const better = findSetSquareEdgeSnap(p, tol, moveDir);
+                if (better && (better.rulerId !== penState.lockedEdge.rulerId ||
+                    Math.abs(better.dx - penState.lockedEdge.dx) > 0.05 ||
+                    Math.abs(better.dy - penState.lockedEdge.dy) > 0.05)) {
+                    penState.lockedEdge = better;
+                    const rt = Math.max(0, Math.min(better.len, (p.x - better.pA.x) * better.dx + (p.y - better.pA.y) * better.dy));
+                    penState.rulerTMin = rt;
+                    penState.rulerTMax = rt;
+                }
+            }
+
+            const edge = penState.lockedEdge;
+            const seg = getClosestPointOnSegment(p, edge.pA, edge.pB);
+            if (seg.dist > tol) return;
+            const rawT = (p.x - edge.pA.x) * edge.dx + (p.y - edge.pA.y) * edge.dy;
+            const t = Math.max(0, Math.min(edge.len, rawT));
+            if (t < penState.rulerTMin) penState.rulerTMin = t;
+            if (t > penState.rulerTMax) penState.rulerTMax = t;
+            const p0 = { x: edge.pA.x + edge.dx * penState.rulerTMin, y: edge.pA.y + edge.dy * penState.rulerTMin };
+            const p1 = { x: edge.pA.x + edge.dx * penState.rulerTMax, y: edge.pA.y + edge.dy * penState.rulerTMax };
+            penState.activeStroke.points[0] = p0;
+            penState.activeStroke.points[1] = p1;
+            penState.activePathEl.setAttribute('d', buildStrokeSvgPath(penState.activeStroke));
+        }
+
+        function tryTrackRulerOnlySegment(fromPt, toPt) {
+            if (!fromPt) {
+                tryTrackRulerOnlyPoint(toPt, null);
+                return;
+            }
+            const dx = toPt.x - fromPt.x;
+            const dy = toPt.y - fromPt.y;
+            const dist = Math.hypot(dx, dy);
+            const moveDir = dist > 1 ? { x: dx / dist, y: dy / dist } : null;
+            const steps = Math.max(1, Math.ceil(dist / (12 / viewState.scale)));
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                tryTrackRulerOnlyPoint({
+                    x: fromPt.x + dx * t,
+                    y: fromPt.y + dy * t
+                }, moveDir);
+            }
+        }
+
         function handlePenPointerDown(e, pt) {
             if (penState.eraser) {
                 interactionState.mode = 'pen_erase';
@@ -4322,10 +4530,24 @@
                 eraseStrokesAtPoint(pt);
                 return;
             }
+            clearDetectedShapeBanner();
             interactionState.mode = 'pen_draw';
-            let startPt = { x: pt.x, y: pt.y };
             penState.lockedEdge = null;
-            if (penState.straight) {
+            penState.activeStroke = null;
+            penState.activePathEl = null;
+            penState.lastRawPt = { x: pt.x, y: pt.y };
+
+            if (penState.drawMode === 'ruler') {
+                if (!isRulersVisible) {
+                    showMessage('📏 じょうぎ を 出してから なぞってね！');
+                    return;
+                }
+                // 進行方向が分かってから正確な辺を判定できるよう移動開始を待つ
+                return;
+            }
+
+            let startPt = { x: pt.x, y: pt.y };
+            if (penState.drawMode === 'straight') {
                 const edgeSnap = findSetSquareEdgeSnap(pt);
                 if (edgeSnap) {
                     penState.lockedEdge = edgeSnap;
@@ -4336,22 +4558,26 @@
                 id: nextStrokeId++,
                 color: penState.color,
                 width: penState.width,
-                points: penState.straight ? [startPt, { ...startPt }] : [startPt]
+                points: penState.drawMode === 'straight' ? [startPt, { ...startPt }] : [startPt]
             };
             penState.activeStroke = stroke;
-            const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            pathEl.setAttribute('class', 'pen-stroke');
-            pathEl.setAttribute('stroke', stroke.color);
-            pathEl.setAttribute('stroke-width', stroke.width);
-            pathEl.setAttribute('d', buildStrokeSvgPath(stroke));
-            penLayer.appendChild(pathEl);
-            penState.activePathEl = pathEl;
+            penState.activePathEl = createPenStrokeElement(stroke);
         }
 
         function handlePenPointerMove(e) {
+            if (penState.drawMode === 'ruler') {
+                const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+                const list = (events && events.length > 0) ? events : [e];
+                list.forEach(ev => {
+                    const p = getSVGPoint(ev.clientX, ev.clientY);
+                    tryTrackRulerOnlySegment(penState.lastRawPt, p);
+                    penState.lastRawPt = p;
+                });
+                return;
+            }
             if (!penState.activeStroke || !penState.activePathEl) return;
             const pts = penState.activeStroke.points;
-            if (penState.straight) {
+            if (penState.drawMode === 'straight') {
                 const p = getSVGPoint(e.clientX, e.clientY);
                 let endPt = { x: p.x, y: p.y };
                 if (penState.lockedEdge) {
@@ -4381,13 +4607,241 @@
         }
 
         function finishPenStroke() {
-            if (!penState.activeStroke) return;
+            if (!penState.activeStroke) {
+                if (penState.drawMode === 'ruler' && isRulersVisible) {
+                    showMessage('定規の ふちに あてて なぞってね！');
+                }
+                penState.lockedEdge = null;
+                return;
+            }
+            if (penState.drawMode === 'ruler') {
+                const pts = penState.activeStroke.points;
+                const len = pts.length >= 2 ? Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) : 0;
+                if (len < 8 / viewState.scale) {
+                    if (penState.activePathEl) penState.activePathEl.remove();
+                    penState.activeStroke = null;
+                    penState.activePathEl = null;
+                    penState.lockedEdge = null;
+                    return;
+                }
+            }
+            const committed = penState.activeStroke;
             const prevStrokes = cloneShapesData(strokes);
-            strokes.push(penState.activeStroke);
+            strokes.push(committed);
             pushUndoSnapshot(null, prevStrokes);
             penState.activeStroke = null;
             penState.activePathEl = null;
             penState.lockedEdge = null;
+
+            if (!committed.type && committed.points && committed.points.length === 2) {
+                detectAndOfferClosedShape(committed.id);
+            }
+        }
+
+        // --- 直線・定規描画で囲んだ閉図形の認識 ---
+        function buildClosedFacesFromStraightStrokes(straightStrokes) {
+            const segs = straightStrokes
+                .filter(st => !st.type && st.points && st.points.length === 2 && Math.hypot(st.points[1].x - st.points[0].x, st.points[1].y - st.points[0].y) >= 10)
+                .map(st => ({ id: st.id, p0: { ...st.points[0] }, p1: { ...st.points[1] } }));
+            if (segs.length < 3) return [];
+
+            const SNAP_EPS = 15;
+            for (let i = 0; i < segs.length; i++) {
+                for (let j = i + 1; j < segs.length; j++) {
+                    const sA = segs[i], sB = segs[j];
+                    const pairs = [['p0', 'p0'], ['p0', 'p1'], ['p1', 'p0'], ['p1', 'p1']];
+                    pairs.forEach(([kA, kB]) => {
+                        const a = sA[kA], b = sB[kB];
+                        if (Math.hypot(a.x - b.x, a.y - b.y) <= SNAP_EPS) {
+                            const inter = lineLineIntersection(sA.p0, sA.p1, sB.p0, sB.p1);
+                            if (inter && Math.hypot(inter.x - a.x, inter.y - a.y) <= SNAP_EPS * 1.5 && Math.hypot(inter.x - b.x, inter.y - b.y) <= SNAP_EPS * 1.5) {
+                                sA[kA] = { x: inter.x, y: inter.y };
+                                sB[kB] = { x: inter.x, y: inter.y };
+                            } else {
+                                const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+                                sA[kA] = { x: mx, y: my };
+                                sB[kB] = { x: mx, y: my };
+                            }
+                        }
+                    });
+                }
+            }
+            for (let i = 0; i < segs.length; i++) {
+                ['p0', 'p1'].forEach(key => {
+                    const pt = segs[i][key];
+                    for (let j = 0; j < segs.length; j++) {
+                        if (i === j) continue;
+                        const onSeg = getClosestPointOnSegment(pt, segs[j].p0, segs[j].p1);
+                        if (onSeg.dist > 0.5 && onSeg.dist <= SNAP_EPS * 0.85) {
+                            segs[i][key] = { x: onSeg.x, y: onSeg.y };
+                        }
+                    }
+                });
+            }
+
+            const nodes = [];
+            const getOrAddNode = (x, y) => {
+                for (let k = 0; k < nodes.length; k++) {
+                    if (Math.hypot(nodes[k].x - x, nodes[k].y - y) <= 2.5) return k;
+                }
+                nodes.push({ x, y });
+                return nodes.length - 1;
+            };
+
+            const segPoints = segs.map(s => [{ t: 0, x: s.p0.x, y: s.p0.y }, { t: 1, x: s.p1.x, y: s.p1.y }]);
+            for (let i = 0; i < segs.length; i++) {
+                for (let j = i + 1; j < segs.length; j++) {
+                    const hit = segmentSegmentIntersection(segs[i].p0, segs[i].p1, segs[j].p0, segs[j].p1);
+                    if (hit) {
+                        segPoints[i].push({ t: hit.t, x: hit.x, y: hit.y });
+                        segPoints[j].push({ t: hit.u, x: hit.x, y: hit.y });
+                    }
+                }
+            }
+
+            const edgeMap = new Map();
+            const addEdge = (u, v, strokeId) => {
+                if (u === v) return;
+                const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+                if (!edgeMap.has(key)) {
+                    edgeMap.set(key, { u: Math.min(u, v), v: Math.max(u, v), strokeIds: new Set([strokeId]) });
+                } else {
+                    edgeMap.get(key).strokeIds.add(strokeId);
+                }
+            };
+            segs.forEach((s, idx) => {
+                const list = segPoints[idx].slice().sort((a, b) => a.t - b.t);
+                for (let k = 0; k < list.length - 1; k++) {
+                    addEdge(getOrAddNode(list[k].x, list[k].y), getOrAddNode(list[k + 1].x, list[k + 1].y), s.id);
+                }
+            });
+
+            const adj = Array.from({ length: nodes.length }, () => new Set());
+            edgeMap.forEach(e => { adj[e.u].add(e.v); adj[e.v].add(e.u); });
+            let pruned = true;
+            while (pruned) {
+                pruned = false;
+                for (let i = 0; i < nodes.length; i++) {
+                    if (adj[i].size === 1) {
+                        const nb = adj[i].values().next().value;
+                        adj[i].clear();
+                        adj[nb].delete(i);
+                        edgeMap.delete(i < nb ? `${i}_${nb}` : `${nb}_${i}`);
+                        pruned = true;
+                    }
+                }
+            }
+
+            const sortedAdj = adj.map((set, i) =>
+                Array.from(set).sort((a, b) =>
+                    Math.atan2(nodes[a].y - nodes[i].y, nodes[a].x - nodes[i].x) -
+                    Math.atan2(nodes[b].y - nodes[i].y, nodes[b].x - nodes[i].x)
+                )
+            );
+            const visitedHalf = new Set();
+            const faces = [];
+
+            sortedAdj.forEach((neighbors, u) => {
+                neighbors.forEach(v => {
+                    if (visitedHalf.has(`${u}->${v}`)) return;
+                    const cycleNodes = [];
+                    const cycleEdges = [];
+                    let curU = u, curV = v, steps = 0, closed = false;
+                    while (steps < 48) {
+                        const hk = `${curU}->${curV}`;
+                        if (visitedHalf.has(hk)) {
+                            if (curU === u && curV === v && cycleNodes.length >= 3) closed = true;
+                            break;
+                        }
+                        visitedHalf.add(hk);
+                        cycleNodes.push(curU);
+                        const edgeObj = edgeMap.get(curU < curV ? `${curU}_${curV}` : `${curV}_${curU}`);
+                        if (edgeObj) cycleEdges.push(edgeObj);
+                        const nbrs = sortedAdj[curV];
+                        const backIdx = nbrs.indexOf(curU);
+                        if (backIdx === -1 || nbrs.length < 2) break;
+                        curU = curV;
+                        curV = nbrs[(backIdx - 1 + nbrs.length) % nbrs.length];
+                        steps++;
+                    }
+                    if (!closed || new Set(cycleNodes).size !== cycleNodes.length) return;
+                    const rawPts = cycleNodes.map(idx => ({ x: nodes[idx].x, y: nodes[idx].y }));
+                    const signed = getSignedArea(rawPts);
+                    if (signed <= 150) return;
+                    const cleaned = cleanPolygonVertices(rawPts);
+                    if (cleaned.length < 3 || polylineSelfIntersects([...cleaned, cleaned[0]])) return;
+
+                    const strokeSet = new Set();
+                    cycleEdges.forEach(e => e.strokeIds.forEach(id => strokeSet.add(id)));
+                    faces.push({ vertices: cleaned, area: signed, strokeIds: Array.from(strokeSet) });
+                });
+            });
+            return faces;
+        }
+
+        function detectAndOfferClosedShape(latestStrokeId) {
+            const faces = buildClosedFacesFromStraightStrokes(strokes);
+            const candidates = faces.filter(f => {
+                if (!f.strokeIds.includes(latestStrokeId)) return false;
+                const fc = getCentroid(f.vertices);
+                const dup = shapes.some(sh => {
+                    const sc = getCentroid(sh.vertices);
+                    const sa = calcArea(sh.vertices);
+                    return Math.hypot(sc.x - fc.x, sc.y - fc.y) < 12 && Math.abs(sa - f.area) / Math.max(1, sa) < 0.08;
+                });
+                return !dup;
+            });
+            if (candidates.length === 0) return;
+
+            candidates.sort((a, b) => a.area - b.area);
+            const best = candidates[0];
+            pendingDetectedPoly = best;
+            detectedPolyPreview.setAttribute('points', best.vertices.map(v => `${v.x},${v.y}`).join(' '));
+            detectedPolyPreview.style.strokeWidth = 3 / viewState.scale;
+            detectedPolyPreview.style.display = 'block';
+            detectedShapeBanner.style.display = 'flex';
+            positionTopBars();
+        }
+
+        function clearDetectedShapeBanner() {
+            pendingDetectedPoly = null;
+            if (detectedPolyPreview) {
+                detectedPolyPreview.style.display = 'none';
+                detectedPolyPreview.setAttribute('points', '');
+            }
+            if (detectedShapeBanner) detectedShapeBanner.style.display = 'none';
+            positionTopBars();
+        }
+
+        function confirmDetectedPolygon() {
+            if (!pendingDetectedPoly) return;
+            const { vertices, strokeIds } = pendingDetectedPoly;
+            const consumedSet = new Set(strokeIds || []);
+            const verts = vertices.map((p, i) => ({
+                x: p.x,
+                y: p.y,
+                angleColor: ANGLE_COLORS[i % ANGLE_COLORS.length]
+            }));
+
+            pushUndoSnapshot();
+            strokes = strokes.filter(st => !consumedSet.has(st.id));
+            const newShape = {
+                id: nextShapeId++,
+                vertices: verts,
+                color: getRandomColor(),
+                isCut: false,
+                isCustom: true,
+                canRotate: true,
+                canFlip: true,
+                isClone: false,
+                rotationDeg: 0
+            };
+            shapes.push(newShape);
+            clearDetectedShapeBanner();
+            exitAllDrawingModes();
+            selectedShapeId = newShape.id;
+            updateView();
+            showMessage('囲んだ 線を 図形に したよ！');
         }
 
         function normalizeAnglePos(rad) {
@@ -4440,6 +4894,7 @@
                 showMessage('けせる せんが ないよ');
                 return;
             }
+            clearDetectedShapeBanner();
             pushUndoSnapshot();
             strokes.pop();
             renderPenLayer();
@@ -4462,6 +4917,7 @@
         function confirmClearAllStrokes() {
             closePenClearModal();
             if (strokes.length === 0) return;
+            clearDetectedShapeBanner();
             pushUndoSnapshot();
             strokes = [];
             renderPenLayer();
@@ -4740,10 +5196,11 @@
             compassOverlayLayer.appendChild(needle);
         }
 
-        // --- 三角定規モード（透明・45°と30°60°・重なり禁止＆スライド） ---
-        function getRulerLocalDef(id) {
+        // --- 三角定規モード（透明・45°と30°60°・重なり禁止＆スライド・方眼スナップ・拡大縮小） ---
+        function getRulerLocalDef(id, scale = 1) {
+            const sc = Math.max(0.5, Math.min(2.0, scale || 1));
             if (id === 'r45') {
-                const L = 300 / Math.SQRT2; // 斜辺300px（30°60°と同じ大きさ）
+                const L = (300 / Math.SQRT2) * sc; // 斜辺 300px * scale
                 const cx = L / 3;
                 const cy = -L / 3;
                 const verts = [
@@ -4753,8 +5210,8 @@
                 ];
                 return { verts };
             }
-            const a = 150;
-            const b = 150 * Math.sqrt(3); // 斜辺300px
+            const a = 150 * sc;
+            const b = 150 * Math.sqrt(3) * sc; // 斜辺 300px * scale
             const cx = b / 3;
             const cy = -a / 3;
             const verts = [
@@ -4765,14 +5222,30 @@
             return { verts };
         }
 
-        function getRulerWorldVertices(ruler) {
-            const def = getRulerLocalDef(ruler.id);
+        function getRulerWorldVertices(ruler, overrideX = null, overrideY = null) {
+            const def = getRulerLocalDef(ruler.id, ruler.scale || 1);
+            const rx = overrideX !== null ? overrideX : ruler.x;
+            const ry = overrideY !== null ? overrideY : ruler.y;
             const rad = (ruler.angleDeg || 0) * Math.PI / 180;
             const cos = Math.cos(rad), sin = Math.sin(rad);
             return def.verts.map(v => ({
-                x: ruler.x + v.x * cos - v.y * sin,
-                y: ruler.y + v.x * sin + v.y * cos
+                x: rx + v.x * cos - v.y * sin,
+                y: ry + v.x * sin + v.y * cos
             }));
+        }
+
+        function snapGridSolidPriority(val) {
+            const solid = Math.round(val / GRID_SIZE) * GRID_SIZE;
+            if (Math.abs(val - solid) <= 15 / viewState.scale) return solid;
+            return Math.round(val / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+        }
+
+        function getSnappedCenterForCorner(ruler, rawX, rawY) {
+            const vs = getRulerWorldVertices(ruler, rawX, rawY);
+            const v0 = vs[0]; // 90度の角を方眼交点へスナップ
+            const sx = snapGridSolidPriority(v0.x);
+            const sy = snapGridSolidPriority(v0.y);
+            return { x: rawX + (sx - v0.x), y: rawY + (sy - v0.y) };
         }
 
         function projectPolyOnAxis(verts, ax, ay) {
@@ -4822,25 +5295,57 @@
             const otherId = movedId === 'r45' ? 'r30' : 'r45';
             const moved = rulers[movedId];
             const other = rulers[otherId];
-            if (!moved || !other || !moved.visible || !other.visible) return;
+            if (!moved || !other || !moved.visible || !other.visible) return false;
+            let collided = false;
             for (let iter = 0; iter < 3; iter++) {
                 const mtv = computeTriangleSAT(getRulerWorldVertices(moved), getRulerWorldVertices(other));
                 if (!mtv) break;
+                collided = true;
                 moved.x += mtv.mtvX;
                 moved.y += mtv.mtvY;
             }
+            return collided;
+        }
+
+        function moveRulerStepwise(rulerId, targetX, targetY) {
+            const r = rulers[rulerId];
+            if (!r) return false;
+            const dx = targetX - r.x;
+            const dy = targetY - r.y;
+            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 8));
+            const sx = dx / steps, sy = dy / steps;
+            let collided = false;
+            for (let i = 0; i < steps; i++) {
+                r.x += sx;
+                r.y += sy;
+                if (resolveRulerCollision(rulerId)) collided = true;
+            }
+            return collided;
+        }
+
+        function moveRulerFromRawWithCollision(rulerId, rawX, rawY) {
+            const r = rulers[rulerId];
+            if (!r) return;
+            const savedX = r.x, savedY = r.y;
+            if (isRulerGridSnap) {
+                const snapped = getSnappedCenterForCorner(r, rawX, rawY);
+                const collidedSnap = moveRulerStepwise(rulerId, snapped.x, snapped.y);
+                if (collidedSnap) {
+                    // もう片方の定規と接触スライド中は生座標からスムーズに滑らせる
+                    r.x = savedX;
+                    r.y = savedY;
+                    moveRulerStepwise(rulerId, rawX, rawY);
+                }
+            } else {
+                moveRulerStepwise(rulerId, rawX, rawY);
+            }
+            renderRulersLayer();
         }
 
         function moveRulerWithCollision(rulerId, dx, dy) {
             const r = rulers[rulerId];
             if (!r) return;
-            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 8));
-            const sx = dx / steps, sy = dy / steps;
-            for (let i = 0; i < steps; i++) {
-                r.x += sx;
-                r.y += sy;
-                resolveRulerCollision(rulerId);
-            }
+            moveRulerStepwise(rulerId, r.x + dx, r.y + dy);
             renderRulersLayer();
         }
 
@@ -4859,10 +5364,10 @@
             renderRulersLayer();
         }
 
-        function findSetSquareEdgeSnap(pt) {
+        function findSetSquareEdgeSnap(pt, customTol = null, moveDir = null) {
             if (!isRulersVisible) return null;
-            const tol = 18 / viewState.scale;
-            let best = null, bestDist = tol;
+            const tol = customTol !== null ? customTol : (18 / viewState.scale);
+            let best = null, bestScore = Infinity;
             ['r45', 'r30'].forEach(id => {
                 const r = rulers[id];
                 if (!r || !r.visible) return;
@@ -4871,19 +5376,26 @@
                     const pA = vs[i];
                     const pB = vs[(i + 1) % vs.length];
                     const seg = getClosestPointOnSegment(pt, pA, pB);
-                    if (seg.dist < bestDist) {
+                    if (seg.dist < tol) {
                         const len = Math.hypot(pB.x - pA.x, pB.y - pA.y);
                         if (len > 1) {
-                            bestDist = seg.dist;
-                            best = {
-                                rulerId: id,
-                                pA,
-                                pB,
-                                dx: (pB.x - pA.x) / len,
-                                dy: (pB.y - pA.y) / len,
-                                projX: seg.x,
-                                projY: seg.y
-                            };
+                            const dx = (pB.x - pA.x) / len;
+                            const dy = (pB.y - pA.y) / len;
+                            const align = moveDir ? Math.abs(moveDir.x * dx + moveDir.y * dy) : 0;
+                            const score = seg.dist - align * (18 / viewState.scale);
+                            if (score < bestScore) {
+                                bestScore = score;
+                                best = {
+                                    rulerId: id,
+                                    pA,
+                                    pB,
+                                    len,
+                                    dx,
+                                    dy,
+                                    projX: seg.x,
+                                    projY: seg.y
+                                };
+                            }
                         }
                     }
                 }
@@ -4891,18 +5403,93 @@
             return best;
         }
 
+        function syncRulerScaleLabel() {
+            const r = getActiveRulerObj();
+            const btn = document.getElementById('btn-ruler-scale-reset');
+            if (btn && r) {
+                btn.textContent = Math.round((r.scale || 1) * 100) + '%';
+            }
+        }
+
+        function getActiveRulerObj() {
+            if (rulers[activeRulerId] && rulers[activeRulerId].visible) return rulers[activeRulerId];
+            return rulers.r45.visible ? rulers.r45 : rulers.r30;
+        }
+
+        function applyRulerScale(rulerId, nextScale) {
+            const r = rulers[rulerId];
+            if (!r) return;
+            const clamped = Math.max(0.5, Math.min(2.0, nextScale));
+            const oldCorner = getRulerWorldVertices(r)[0];
+            r.scale = clamped;
+            const newCorner = getRulerWorldVertices(r)[0];
+            // 拡大縮小時も90°の角をその場（方眼交点など）に固定
+            r.x += (oldCorner.x - newCorner.x);
+            r.y += (oldCorner.y - newCorner.y);
+            resolveRulerCollision(rulerId);
+            syncRulerScaleLabel();
+            renderRulersLayer();
+        }
+
+        function scaleActiveRuler(deltaScale) {
+            if (!isRulersVisible) return;
+            if (isCompassMode) toggleCompassMode();
+            const r = getActiveRulerObj();
+            if (!r) return;
+            activeRulerId = r.id;
+            const next = Math.round(((r.scale || 1) + deltaScale) * 100) / 100;
+            applyRulerScale(r.id, next);
+        }
+
+        function resetActiveRulerScale() {
+            if (!isRulersVisible) return;
+            if (isCompassMode) toggleCompassMode();
+            const r = getActiveRulerObj();
+            if (!r) return;
+            activeRulerId = r.id;
+            applyRulerScale(r.id, 1);
+            showMessage('定規の おおきさを 100%に もどしたよ');
+        }
+
+        function toggleRulerGridSnap() {
+            if (isCompassMode) toggleCompassMode();
+            isRulerGridSnap = !isRulerGridSnap;
+            const btn = document.getElementById('btn-ruler-snap');
+            if (btn) {
+                btn.classList.toggle('active', isRulerGridSnap);
+                btn.textContent = `🧲 方眼: ${isRulerGridSnap ? 'ON' : 'OFF'}`;
+            }
+            if (isRulerGridSnap && isRulersVisible) {
+                ['r45', 'r30'].forEach(id => {
+                    if (rulers[id].visible) moveRulerFromRawWithCollision(id, rulers[id].x, rulers[id].y);
+                });
+            }
+            showMessage(isRulerGridSnap ? '定規を 方眼に ピタッと 合わせるよ！' : '定規を すきな場所に うごかせるよ');
+        }
+
         function resetRulerPositions(showToast = true) {
             if (showToast && isCompassMode) toggleCompassMode();
             const cLeft = getSVGPoint(window.innerWidth * 0.42, window.innerHeight * 0.56);
             const cRight = getSVGPoint(window.innerWidth * 0.65, window.innerHeight * 0.56);
-            rulers.r45.x = snapToGrid(cLeft.x, SUB_GRID_SIZE);
-            rulers.r45.y = snapToGrid(cLeft.y, SUB_GRID_SIZE);
+            rulers.r45.scale = 1;
             rulers.r45.angleDeg = 0;
-            rulers.r30.x = snapToGrid(cRight.x, SUB_GRID_SIZE);
-            rulers.r30.y = snapToGrid(cRight.y, SUB_GRID_SIZE);
+            rulers.r45.x = cLeft.x;
+            rulers.r45.y = cLeft.y;
+            const snap45 = getSnappedCenterForCorner(rulers.r45, cLeft.x, cLeft.y);
+            rulers.r45.x = snap45.x;
+            rulers.r45.y = snap45.y;
+
+            rulers.r30.scale = 1;
             rulers.r30.angleDeg = 0;
+            rulers.r30.x = cRight.x;
+            rulers.r30.y = cRight.y;
+            const snap30 = getSnappedCenterForCorner(rulers.r30, cRight.x, cRight.y);
+            rulers.r30.x = snap30.x;
+            rulers.r30.y = snap30.y;
+
             resolveRulerCollision('r30');
             rulersInitialized = true;
+            syncRulerScaleLabel();
             renderRulersLayer();
             if (showToast) showMessage('三角定規を ならべなおしたよ！');
         }
@@ -4921,6 +5508,12 @@
                 rulers.r45.visible = rulers.r45.visible || !rulers.r30.visible;
                 document.getElementById('btn-ruler-r45').classList.toggle('active', rulers.r45.visible);
                 document.getElementById('btn-ruler-r30').classList.toggle('active', rulers.r30.visible);
+                const snapBtn = document.getElementById('btn-ruler-snap');
+                if (snapBtn) {
+                    snapBtn.classList.toggle('active', isRulerGridSnap);
+                    snapBtn.textContent = `🧲 方眼: ${isRulerGridSnap ? 'ON' : 'OFF'}`;
+                }
+                syncRulerScaleLabel();
                 rulersBar.style.display = 'flex';
                 renderRulersLayer();
                 positionTopBars();
@@ -4951,17 +5544,17 @@
             }
             document.getElementById('btn-ruler-r45').classList.toggle('active', rulers.r45.visible);
             document.getElementById('btn-ruler-r30').classList.toggle('active', rulers.r30.visible);
+            syncRulerScaleLabel();
             renderRulersLayer();
         }
 
         function nudgeActiveRuler(deltaDeg) {
             if (!isRulersVisible) return;
             if (isCompassMode) toggleCompassMode();
-            const r = rulers[activeRulerId] && rulers[activeRulerId].visible
-                ? rulers[activeRulerId]
-                : (rulers.r45.visible ? rulers.r45 : rulers.r30);
+            const r = getActiveRulerObj();
             if (!r) return;
             activeRulerId = r.id;
+            syncRulerScaleLabel();
             rotateRulerWithCollision(r.id, (r.angleDeg || 0) + deltaDeg);
             showRotateBadgeAtPoint(r.x, r.y, r.angleDeg);
             clearTimeout(window._rotBadgeTimer);
@@ -4973,11 +5566,12 @@
             if (!isRulersVisible) return;
             const sc = viewState.scale;
             const order = ['r45', 'r30'].sort((a, b) => (a === activeRulerId ? 1 : -1) - (b === activeRulerId ? 1 : -1));
+            const allowScaleKnob = !isPenMode && !isScissorsMode && !isAddPolyMode && !isCompassMode;
 
             order.forEach(id => {
                 const r = rulers[id];
                 if (!r || !r.visible) return;
-                const def = getRulerLocalDef(id);
+                const def = getRulerLocalDef(id, r.scale || 1);
                 const vs = def.verts;
                 const center = getCentroid(vs);
 
@@ -5016,7 +5610,7 @@
                 gripIcon.textContent = '✥';
                 g.appendChild(gripIcon);
 
-                // アクティブ定規には回転ツマミ（↻）を表示
+                // アクティブ定規には回転ツマミ（↻）と通常時サイズつまみ（⤢）を表示
                 if (id === activeRulerId) {
                     const topPt = vs[2];
                     const knobY = topPt.y - 26 / sc;
@@ -5052,6 +5646,44 @@
                     kTxt.dataset.rulerId = id;
                     kTxt.textContent = '↻';
                     g.appendChild(kTxt);
+
+                    if (allowScaleKnob) {
+                        const br = vs[1];
+                        const sx = br.x + 22 / sc;
+                        const sy = br.y + 18 / sc;
+                        const sStem = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        sStem.setAttribute('x1', br.x);
+                        sStem.setAttribute('y1', br.y);
+                        sStem.setAttribute('x2', sx);
+                        sStem.setAttribute('y2', sy);
+                        sStem.setAttribute('stroke', '#0284c7');
+                        sStem.setAttribute('stroke-width', 2 / sc);
+                        sStem.style.pointerEvents = 'none';
+                        g.appendChild(sStem);
+
+                        const sBg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                        sBg.setAttribute('cx', sx);
+                        sBg.setAttribute('cy', sy);
+                        sBg.setAttribute('r', 13 / sc);
+                        sBg.setAttribute('fill', '#0ea5e9');
+                        sBg.setAttribute('stroke', '#ffffff');
+                        sBg.setAttribute('stroke-width', 2 / sc);
+                        sBg.setAttribute('class', 'ruler-scale-hit');
+                        sBg.dataset.rulerId = id;
+                        g.appendChild(sBg);
+
+                        const sTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                        sTxt.setAttribute('x', sx);
+                        sTxt.setAttribute('y', sy + 4.5 / sc);
+                        sTxt.setAttribute('text-anchor', 'middle');
+                        sTxt.setAttribute('font-size', 13 / sc);
+                        sTxt.setAttribute('font-weight', 'bold');
+                        sTxt.setAttribute('fill', '#ffffff');
+                        sTxt.setAttribute('class', 'ruler-scale-hit');
+                        sTxt.dataset.rulerId = id;
+                        sTxt.textContent = '⤢';
+                        g.appendChild(sTxt);
+                    }
                 }
 
                 rulersLayer.appendChild(g);
@@ -5858,6 +6490,7 @@
             vertexLayer.innerHTML = '';
             updateActionButtons();
             renderPenLayer();
+            if (isRulersVisible) renderRulersLayer();
 
             // 角の扇形表示
             if (isAngleVisible) {
@@ -6001,10 +6634,14 @@
         }
 
         function showMessage(text) {
-            const hasGuide = modeGuidePill && modeGuidePill.style.display !== 'none';
-            const hasRulers = isRulersVisible && rulersBar.style.display !== 'none';
+            const hasGuide = isBarShown(modeGuidePill);
+            const hasRulers = isRulersVisible && isBarShown(rulersBar);
+            const hasBanner = isBarShown(detectedShapeBanner);
             let topY = 14;
-            if (hasGuide) {
+            if (hasBanner) {
+                const bRect = detectedShapeBanner.getBoundingClientRect();
+                topY = Math.max(topY, Math.ceil(bRect.bottom) + 8);
+            } else if (hasGuide) {
                 const gRect = modeGuidePill.getBoundingClientRect();
                 topY = Math.max(58, Math.ceil(gRect.bottom) + 8);
             } else if (hasRulers) {
