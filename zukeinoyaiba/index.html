@@ -2997,7 +2997,7 @@
         function isRulerDragTarget(target) {
             if (!isRulersVisible) return false;
             if (target.classList.contains('ruler-grip-hit')) return true;
-            if (!isPenMode && !isCompassMode && !isScissorsMode && !isAddPolyMode && target.classList.contains('ruler-body-hit')) {
+            if (!isPenMode && !isScissorsMode && !isAddPolyMode && target.classList.contains('ruler-body-hit')) {
                 return true;
             }
             return false;
@@ -3014,8 +3014,9 @@
             const target = e.target;
             const pt = getSVGPoint(e.clientX, e.clientY);
 
-            // 定規の回転ツマミ（全モード共通で常に操作可能）
+            // 定規の回転ツマミ（全モード共通で常に操作可能。コンパス中はコンパス解除）
             if (isRulersVisible && target.classList.contains('ruler-rotate-hit')) {
+                if (isCompassMode) toggleCompassMode();
                 svg.setPointerCapture(e.pointerId);
                 const rId = target.dataset.rulerId;
                 const r = rulers[rId];
@@ -3032,8 +3033,9 @@
                 return;
             }
 
-            // 定規の移動ドラッグ（2本同時タッチでの押さえ＋スライドにも対応）
+            // 定規の移動ドラッグ（2本同時タッチでの押さえ＋スライドにも対応。コンパス中はコンパス解除）
             if (isRulerDragTarget(target)) {
+                if (isCompassMode) toggleCompassMode();
                 svg.setPointerCapture(e.pointerId);
                 activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
                 const rId = target.dataset.rulerId;
@@ -4741,7 +4743,7 @@
         // --- 三角定規モード（透明・45°と30°60°・重なり禁止＆スライド） ---
         function getRulerLocalDef(id) {
             if (id === 'r45') {
-                const L = 250; // 5cm (5マス)
+                const L = 300 / Math.SQRT2; // 斜辺300px（30°60°と同じ大きさ）
                 const cx = L / 3;
                 const cy = -L / 3;
                 const verts = [
@@ -4749,10 +4751,10 @@
                     { x: L - cx, y: -cy },
                     { x: -cx, y: -L - cy }
                 ];
-                return { verts, legA: L, legB: L, angles: ['90°', '45°', '45°'] };
+                return { verts };
             }
-            const a = 150; // 3cm
-            const b = 150 * Math.sqrt(3); // ~259.81px (斜辺300px=6cm)
+            const a = 150;
+            const b = 150 * Math.sqrt(3); // 斜辺300px
             const cx = b / 3;
             const cy = -a / 3;
             const verts = [
@@ -4760,7 +4762,7 @@
                 { x: b - cx, y: -cy },
                 { x: -cx, y: -a - cy }
             ];
-            return { verts, legA: b, legB: a, angles: ['90°', '30°', '60°'] };
+            return { verts };
         }
 
         function getRulerWorldVertices(ruler) {
@@ -4890,6 +4892,7 @@
         }
 
         function resetRulerPositions(showToast = true) {
+            if (showToast && isCompassMode) toggleCompassMode();
             const cLeft = getSVGPoint(window.innerWidth * 0.42, window.innerHeight * 0.56);
             const cRight = getSVGPoint(window.innerWidth * 0.65, window.innerHeight * 0.56);
             rulers.r45.x = snapToGrid(cLeft.x, SUB_GRID_SIZE);
@@ -4905,6 +4908,10 @@
         }
 
         function toggleRulersMode() {
+            if (isCompassMode) {
+                toggleCompassMode();
+                if (isRulersVisible) return;
+            }
             isRulersVisible = !isRulersVisible;
             btnRulers.classList.toggle('active', isRulersVisible);
             btnRulersMini.classList.toggle('active', isRulersVisible);
@@ -4927,6 +4934,7 @@
         }
 
         function toggleSingleRuler(id) {
+            if (isCompassMode) toggleCompassMode();
             const r = rulers[id];
             if (!r) return;
             r.visible = !r.visible;
@@ -4948,6 +4956,7 @@
 
         function nudgeActiveRuler(deltaDeg) {
             if (!isRulersVisible) return;
+            if (isCompassMode) toggleCompassMode();
             const r = rulers[activeRulerId] && rulers[activeRulerId].visible
                 ? rulers[activeRulerId]
                 : (rulers.r45.visible ? rulers.r45 : rulers.r30);
@@ -4957,22 +4966,6 @@
             showRotateBadgeAtPoint(r.x, r.y, r.angleDeg);
             clearTimeout(window._rotBadgeTimer);
             window._rotBadgeTimer = setTimeout(() => { rotateBadge.style.display = 'none'; }, 900);
-        }
-
-        function computeIncenterCutout(verts, factor) {
-            const a = Math.hypot(verts[2].x - verts[1].x, verts[2].y - verts[1].y);
-            const b = Math.hypot(verts[0].x - verts[2].x, verts[0].y - verts[2].y);
-            const c = Math.hypot(verts[1].x - verts[0].x, verts[1].y - verts[0].y);
-            const perim = a + b + c;
-            const ix = (a * verts[0].x + b * verts[1].x + c * verts[2].x) / perim;
-            const iy = (a * verts[0].y + b * verts[1].y + c * verts[2].y) / perim;
-            return {
-                incenter: { x: ix, y: iy },
-                inner: verts.map(v => ({
-                    x: ix + (v.x - ix) * factor,
-                    y: iy + (v.y - iy) * factor
-                }))
-            };
         }
 
         function renderRulersLayer() {
@@ -4986,63 +4979,23 @@
                 if (!r || !r.visible) return;
                 const def = getRulerLocalDef(id);
                 const vs = def.verts;
-                const cutout = computeIncenterCutout(vs, id === 'r45' ? 0.45 : 0.42);
-                const inn = cutout.inner;
-                const inc = cutout.incenter;
+                const center = getCentroid(vs);
 
                 const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
                 g.setAttribute('transform', `translate(${r.x}, ${r.y}) rotate(${r.angleDeg || 0})`);
 
-                // 外枠と内側のくり抜きパス（fill-rule: evenodd で透明プラスチック定規を表現）
-                const outerD = `M ${vs[0].x} ${vs[0].y} L ${vs[1].x} ${vs[1].y} L ${vs[2].x} ${vs[2].y} Z`;
-                const innerD = `M ${inn[0].x} ${inn[0].y} L ${inn[1].x} ${inn[1].y} L ${inn[2].x} ${inn[2].y} Z`;
-                const body = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                body.setAttribute('d', `${outerD} ${innerD}`);
+                // 中の空白・目盛り・角度文字なしのシンプルな透明三角定規
+                const body = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                body.setAttribute('points', vs.map(v => `${v.x},${v.y}`).join(' '));
                 body.setAttribute('class', `ruler-body ${id} ruler-body-hit${id === activeRulerId ? ' active-ruler' : ''}`);
                 body.setAttribute('stroke-width', (id === activeRulerId ? 2.8 : 2) / sc);
                 body.dataset.rulerId = id;
                 g.appendChild(body);
 
-                // メモリ線（底辺：v0->v1 と 縦辺：v0->v2 に 25px / 50px 刻み）
-                const drawEdgeTicks = (p0, p1, inX, inY) => {
-                    const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-                    const ux = (p1.x - p0.x) / len, uy = (p1.y - p0.y) / len;
-                    for (let d = 25; d <= len - 15; d += 25) {
-                        const isMajor = (d % 50 === 0);
-                        const tickLen = isMajor ? 11 : 6;
-                        const tx = p0.x + ux * d;
-                        const ty = p0.y + uy * d;
-                        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-                        line.setAttribute('x1', tx);
-                        line.setAttribute('y1', ty);
-                        line.setAttribute('x2', tx + inX * tickLen);
-                        line.setAttribute('y2', ty + inY * tickLen);
-                        line.setAttribute('class', 'ruler-tick');
-                        line.setAttribute('stroke-width', (isMajor ? 1.6 : 1) / sc);
-                        g.appendChild(line);
-                    }
-                };
-                drawEdgeTicks(vs[0], vs[1], 0, -1);
-                drawEdgeTicks(vs[0], vs[2], 1, 0);
-
-                // 角度ラベル
-                def.angles.forEach((lbl, idx) => {
-                    const vx = vs[idx].x + (inc.x - vs[idx].x) * 0.28;
-                    const vy = vs[idx].y + (inc.y - vs[idx].y) * 0.28;
-                    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-                    t.setAttribute('x', vx);
-                    t.setAttribute('y', vy + 4 / sc);
-                    t.setAttribute('text-anchor', 'middle');
-                    t.setAttribute('class', 'ruler-label');
-                    t.setAttribute('font-size', 12 / sc);
-                    t.textContent = lbl;
-                    g.appendChild(t);
-                });
-
                 // ペンモード中でも動かせる中央グリップ（✥）
                 const gripCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                gripCircle.setAttribute('cx', inc.x);
-                gripCircle.setAttribute('cy', inc.y);
+                gripCircle.setAttribute('cx', center.x);
+                gripCircle.setAttribute('cy', center.y);
                 gripCircle.setAttribute('r', 15 / sc);
                 gripCircle.setAttribute('fill', 'rgba(255, 255, 255, 0.92)');
                 gripCircle.setAttribute('stroke', id === 'r45' ? '#0284c7' : '#0d9488');
@@ -5052,8 +5005,8 @@
                 g.appendChild(gripCircle);
 
                 const gripIcon = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-                gripIcon.setAttribute('x', inc.x);
-                gripIcon.setAttribute('y', inc.y + 5 / sc);
+                gripIcon.setAttribute('x', center.x);
+                gripIcon.setAttribute('y', center.y + 5 / sc);
                 gripIcon.setAttribute('text-anchor', 'middle');
                 gripIcon.setAttribute('font-size', 14 / sc);
                 gripIcon.setAttribute('font-weight', 'bold');
