@@ -202,55 +202,59 @@
             color: #ffffff;
         }
 
-        /* --- 伸縮・折りたたみ・移動可能な上部ツールバー --- */
-        /* iPad全画面の左上✕ボタン領域(0..72px)と右上全画面ボタン領域を避ける */
+        /* --- 伸縮・折りたたみ・移動可能な縦型左ツールバー --- */
+        /* iPad全画面の左上✕ボタン領域(0..72px, 0..62px)を避けるため top:64px, left:12px に配置 */
         #toolbar-wrapper {
             position: absolute;
-            top: calc(var(--safe-top) + 10px);
-            left: calc(var(--safe-left) + 76px);
+            top: calc(var(--safe-top) + 64px);
+            left: calc(var(--safe-left) + 12px);
             z-index: 120;
             display: flex;
-            flex-direction: column;
+            flex-direction: row;
+            align-items: flex-start;
             gap: 8px;
-            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 224px);
+            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px);
             pointer-events: none;
         }
 
         #toolbar-panel {
             pointer-events: auto;
             display: flex;
-            align-items: center;
-            gap: 8px;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
             background: rgba(255, 255, 255, 0.94);
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
             border: 2px solid #d7dee8;
             border-radius: 22px;
-            padding: 6px 8px;
+            padding: 8px 8px;
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-            width: min(796px, calc(100vw - var(--safe-left) - var(--safe-right) - 224px));
-            min-width: 280px;
-            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 224px);
+            width: 134px;
+            min-width: 112px;
+            max-width: 260px;
+            max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 134px);
             position: relative;
         }
 
         #toolbar-panel.collapsed {
             width: auto !important;
             min-width: 0;
-            padding: 5px 10px;
-            border-radius: 999px;
+            padding: 7px 8px;
+            border-radius: 20px;
         }
 
         #toolbar-drag-handle {
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 24px;
-            height: 38px;
+            width: 100%;
+            height: 22px;
             border-radius: 10px;
             background: #f1f4f9;
             color: #7a869a;
-            font-size: 16px;
+            font-size: 14px;
+            letter-spacing: 2px;
             cursor: grab;
             flex-shrink: 0;
             touch-action: none;
@@ -263,17 +267,30 @@
 
         #toolbar-scroll-area {
             display: flex;
-            align-items: center;
+            flex-direction: column;
+            align-items: stretch;
             gap: 5px;
-            flex-wrap: wrap;
             flex: 1;
-            min-width: 0;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            touch-action: pan-y;
+        }
+
+        .shape-btn-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
+            justify-items: center;
+            padding: 2px 4px;
         }
 
         #toolbar-scroll-area > button:not(.main-btn) {
-            padding: 5px 9px;
-            font-size: 13.5px;
-            height: 38px;
+            width: 100%;
+            padding: 5px 6px;
+            font-size: 12.5px;
+            height: 36px;
+            border-radius: 13px;
         }
 
         #toolbar-panel.collapsed #toolbar-scroll-area {
@@ -282,8 +299,16 @@
 
         #collapsed-bar {
             display: none;
-            align-items: center;
-            gap: 8px;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
+        }
+
+        #collapsed-bar button {
+            padding: 6px 10px;
+            font-size: 13px;
+            height: 36px;
+            border-radius: 14px;
         }
 
         #toolbar-panel.collapsed #collapsed-bar {
@@ -291,17 +316,17 @@
         }
 
         #toolbar-resize-handle {
-            width: 22px;
-            height: 38px;
+            width: 100%;
+            height: 20px;
             border-radius: 10px;
             background: #f1f4f9;
             color: #5c6b80;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: bold;
-            cursor: ew-resize;
+            cursor: nwse-resize;
             flex-shrink: 0;
             touch-action: none;
         }
@@ -354,10 +379,11 @@
         }
 
         .tool-divider {
-            width: 2px;
-            height: 28px;
+            width: 100%;
+            height: 2px;
             background: #e2e8f0;
             flex-shrink: 0;
+            margin: 1px 0;
         }
 
         .btn-undo {
@@ -440,21 +466,21 @@
             padding: 6px 11px;
         }
 
-        /* サブメニュー */
+        /* サブメニュー（縦ツールバーの右横に展開） */
         .submenu {
             pointer-events: auto;
             display: none;
+            flex-direction: column;
             background: rgba(255, 255, 255, 0.96);
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
             padding: 8px 10px;
             border-radius: 16px;
             border: 2px solid #cbd5e1;
-            gap: 8px;
+            gap: 6px;
             width: fit-content;
-            max-width: 100%;
+            max-width: 220px;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-            flex-wrap: wrap;
         }
 
         .submenu button {
@@ -1195,29 +1221,31 @@
     <!-- 右上：全画面モードボタン -->
     <button id="btn-fullscreen" onclick="toggleFullscreen()" title="がめんいっぱいに ひろげる">⛶ ぜんがめん</button>
 
-    <!-- 上部：折りたたみ・伸縮・移動可能ツールバー -->
+    <!-- 左側：折りたたみ・伸縮・移動可能 縦型ツールバー -->
     <div id="toolbar-wrapper">
         <div id="toolbar-panel">
-            <div id="toolbar-drag-handle" title="うごかす">⋮⋮</div>
+            <div id="toolbar-drag-handle" title="うごかす">⋯⋯</div>
 
             <div id="collapsed-bar">
-                <button onclick="toggleToolbarCollapse()" style="background:#eef6ff; border-color:#93c5fd; color:#1d4ed8;">▼ メニューをひらく</button>
+                <button onclick="toggleToolbarCollapse()" style="background:#eef6ff; border-color:#93c5fd; color:#1d4ed8;">▶ ひらく</button>
                 <button onclick="toggleScissors()" id="btn-scissors-mini" class="btn-scissors">✂️ きる</button>
                 <button onclick="toggleAddPolyMode()" id="btn-add-poly-mini" class="btn-add-poly">➕ つけたす</button>
                 <button onclick="togglePenMode()" id="btn-pen-mini" class="btn-pen">✏️ ペン</button>
             </div>
 
             <div id="toolbar-scroll-area">
-                <button onclick="onMainShapeClick('triangle')" id="btn-triangle" class="main-btn active" title="三角形をえらぶ・ふやす">3</button>
-                <button onclick="onMainShapeClick('quadrilateral')" id="btn-quadrilateral" class="main-btn" title="四角形をえらぶ・ふやす">4</button>
-                <button onclick="onMainShapeClick('pentagon')" id="btn-pentagon" class="main-btn" title="五角形をふやす">5</button>
-                <button onclick="onMainShapeClick('hexagon')" id="btn-hexagon" class="main-btn" title="六角形をふやす">6</button>
+                <div class="shape-btn-grid">
+                    <button onclick="onMainShapeClick('triangle')" id="btn-triangle" class="main-btn" title="三角形をえらぶ・ふやす">3</button>
+                    <button onclick="onMainShapeClick('quadrilateral')" id="btn-quadrilateral" class="main-btn" title="四角形をえらぶ・ふやす">4</button>
+                    <button onclick="onMainShapeClick('pentagon')" id="btn-pentagon" class="main-btn" title="五角形をふやす">5</button>
+                    <button onclick="onMainShapeClick('hexagon')" id="btn-hexagon" class="main-btn" title="六角形をふやす">6</button>
+                </div>
 
                 <div class="tool-divider"></div>
 
                 <button onclick="undoAction()" id="btn-undo" class="btn-undo" disabled>↺ 1つもどす</button>
                 <button onclick="openResetModal()" class="btn-reset">🔄 やりなおす</button>
-                <button onclick="openIOModal()" class="btn-io">💾 ほぞん・ひらく</button>
+                <button onclick="openIOModal()" class="btn-io">💾 ほぞん・開く</button>
 
                 <div class="tool-divider"></div>
 
@@ -1225,10 +1253,10 @@
                 <button onclick="toggleAddPolyMode()" id="btn-add-poly" class="btn-add-poly">➕ つけたす</button>
                 <button onclick="togglePenMode()" id="btn-pen" class="btn-pen">✏️ ペン</button>
                 <button onclick="toggleSheetPanel()" id="btn-sheet" class="btn-sheet">📑 シート</button>
-                <button onclick="toggleToolbarCollapse()" class="btn-collapse" title="メニューをたたむ">▲ たたむ</button>
+                <button onclick="toggleToolbarCollapse()" class="btn-collapse" title="メニューをたたむ">◀ たたむ</button>
             </div>
 
-            <div id="toolbar-resize-handle" title="よこはばをかえる">↔</div>
+            <div id="toolbar-resize-handle" title="おおきさをかえる">⤢</div>
         </div>
 
         <div class="submenu" id="submenu-triangle">
@@ -1656,7 +1684,7 @@
                 document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
             });
             document.addEventListener('touchmove', (e) => {
-                if (!e.target.closest('.modal-body') && !e.target.closest('#action-controls')) {
+                if (!e.target.closest('.modal-body') && !e.target.closest('#action-controls') && !e.target.closest('#toolbar-scroll-area')) {
                     e.preventDefault();
                 }
             }, { passive: false });
@@ -1814,8 +1842,8 @@
             const panelRect = toolbarPanel.getBoundingClientRect();
             const fsRect = btnFullscreen.getBoundingClientRect();
             const actionLeft = window.innerWidth - 210;
-            let topY = Math.max(72, Math.ceil(fsRect.bottom) + 10);
-            if (panelRect.right > actionLeft) {
+            let topY = Math.max(68, Math.ceil(fsRect.bottom) + 10);
+            if (panelRect.right > actionLeft && panelRect.top < 250) {
                 topY = Math.max(topY, Math.ceil(panelRect.bottom) + 10);
             }
             actionControls.style.top = topY + 'px';
@@ -1827,13 +1855,13 @@
             const safeTop = 8;
             let newLeft = rect.left;
             let newTop = rect.top;
-            const maxLeft = Math.max(safeLeft, window.innerWidth - Math.min(rect.width, 220) - 150);
-            const maxTop = Math.max(safeTop, window.innerHeight - 70);
+            const maxLeft = Math.max(safeLeft, window.innerWidth - Math.min(rect.width, 160) - 14);
+            const maxTop = Math.max(safeTop, window.innerHeight - 140);
             newLeft = Math.min(Math.max(safeLeft, newLeft), maxLeft);
             newTop = Math.min(Math.max(safeTop, newTop), maxTop);
             // 左上の全画面終了✕ゾーン(x<72, y<64)を避ける
-            if (newTop < 64 && newLeft < 72) {
-                newLeft = 74;
+            if (newLeft < 72 && newTop < 64) {
+                newTop = 64;
             }
             toolbarWrapper.style.left = newLeft + 'px';
             toolbarWrapper.style.top = newTop + 'px';
@@ -1846,7 +1874,7 @@
 
             let dragMode = null;
             let startX = 0, startY = 0;
-            let origLeft = 0, origTop = 0, origWidth = 0;
+            let origLeft = 0, origTop = 0, origWidth = 0, origHeight = 0;
 
             dragHandle.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
@@ -1866,7 +1894,10 @@
                 resizeHandle.setPointerCapture(e.pointerId);
                 dragMode = 'resize';
                 startX = e.clientX;
-                origWidth = toolbarPanel.getBoundingClientRect().width;
+                startY = e.clientY;
+                const r = toolbarPanel.getBoundingClientRect();
+                origWidth = r.width;
+                origHeight = r.height;
             });
 
             window.addEventListener('pointermove', (e) => {
@@ -1874,19 +1905,20 @@
                 if (dragMode === 'move') {
                     let nx = origLeft + (e.clientX - startX);
                     let ny = origTop + (e.clientY - startY);
-                    nx = Math.max(10, Math.min(window.innerWidth - 160, nx));
-                    ny = Math.max(8, Math.min(window.innerHeight - 80, ny));
-                    if (ny < 64 && nx < 72) nx = 74;
+                    nx = Math.max(10, Math.min(window.innerWidth - 150, nx));
+                    ny = Math.max(8, Math.min(window.innerHeight - 140, ny));
+                    if (nx < 72 && ny < 64) ny = 64;
                     toolbarWrapper.style.left = nx + 'px';
                     toolbarWrapper.style.top = ny + 'px';
-                    const availW = Math.max(280, window.innerWidth - nx - 14);
-                    toolbarPanel.style.maxWidth = availW + 'px';
                     positionActionControls();
                 } else if (dragMode === 'resize') {
-                    const wrapperLeft = toolbarWrapper.getBoundingClientRect().left;
-                    const maxW = Math.max(300, window.innerWidth - wrapperLeft - 14);
-                    const nw = Math.max(280, Math.min(maxW, origWidth + (e.clientX - startX)));
+                    const wrapperRect = toolbarWrapper.getBoundingClientRect();
+                    const maxW = Math.min(260, window.innerWidth - wrapperRect.left - 14);
+                    const maxH = Math.max(220, window.innerHeight - wrapperRect.top - 70);
+                    const nw = Math.max(112, Math.min(maxW, origWidth + (e.clientX - startX)));
+                    const nh = Math.max(210, Math.min(maxH, origHeight + (e.clientY - startY)));
                     toolbarPanel.style.width = nw + 'px';
+                    toolbarPanel.style.maxHeight = nh + 'px';
                     positionActionControls();
                 }
             });
@@ -1973,7 +2005,7 @@
 
         // --- 図形生成・複数配置 ---
         function setActiveMainBtn(type) {
-            document.querySelectorAll('#toolbar-scroll-area > button.main-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('#toolbar-scroll-area button.main-btn').forEach(btn => btn.classList.remove('active'));
             const el = document.getElementById('btn-' + type);
             if (el) el.classList.add('active');
         }
@@ -4635,9 +4667,7 @@
         }
 
         function showMessage(text) {
-            const panelRect = toolbarPanel.getBoundingClientRect();
-            const topY = panelRect.top < 150 ? Math.max(66, Math.ceil(panelRect.bottom) + 10) : 16;
-            messageBox.style.top = topY + 'px';
+            messageBox.style.top = '14px';
             messageBox.textContent = text;
             messageBox.style.opacity = 1;
             clearTimeout(window._msgTimer);
