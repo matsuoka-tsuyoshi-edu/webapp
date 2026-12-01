@@ -306,7 +306,7 @@ window.TakakukeiApp.createExplainManager = function () {
     } else if (mode === 'tri_good') {
       textBox.innerHTML = `
         <h3 style="margin-top:0;color:#1e3a8a;">「外回り」に 120° まわろう！</h3>
-        <p>まっすぐの線（180°）から、正三角形の うちの角（60°）を ひくと…</p>
+        <p>まっすぐの線（180°）から、正三角形の 内がわの角（60°）を ひくと…</p>
         <div class="explain-point">
           ⭕ <strong>180° − 60° ＝ 120°</strong><br>
           まっすぐ進む向きから <strong>外回りに 120°</strong> まわると、ピタッと 正三角形になるよ！
