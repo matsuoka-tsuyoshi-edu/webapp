@@ -58,13 +58,14 @@
             touch-action: none;
         }
 
-        #grid-pattern path {
-            stroke: #e2e6ec;
+        #grid-pattern .grid-sub {
+            stroke: #dce2eb;
             stroke-width: 1;
+            stroke-dasharray: 3, 3;
         }
 
-        #grid-major-pattern path {
-            stroke: #cbd3de;
+        #grid-pattern .grid-main {
+            stroke: #c3ccd9;
             stroke-width: 1.5;
         }
 
@@ -168,8 +169,41 @@
             cursor: grab;
         }
 
+        #cut-preview-dot {
+            fill: #ff9500;
+            stroke: #ffffff;
+            stroke-width: 2;
+            pointer-events: none;
+            opacity: 0;
+        }
+
+        /* --- 右上：全画面ボタン --- */
+        #btn-fullscreen {
+            position: absolute;
+            top: calc(var(--safe-top) + 12px);
+            right: calc(var(--safe-right) + 14px);
+            z-index: 125;
+            height: 44px;
+            padding: 6px 14px;
+            border-radius: 22px;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid #94a3b8;
+            color: #1e293b;
+            font-size: 14px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+            pointer-events: auto;
+        }
+
+        #btn-fullscreen.active {
+            background: #1e293b;
+            border-color: #0f172a;
+            color: #ffffff;
+        }
+
         /* --- 伸縮・折りたたみ・移動可能な上部ツールバー --- */
-        /* iPad全画面の左上✕ボタン領域(0..72px)を避けるため初期leftを76pxに配置 */
+        /* iPad全画面の左上✕ボタン領域(0..72px)と右上全画面ボタン領域を避ける */
         #toolbar-wrapper {
             position: absolute;
             top: calc(var(--safe-top) + 10px);
@@ -178,7 +212,7 @@
             display: flex;
             flex-direction: column;
             gap: 8px;
-            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 90px);
+            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 224px);
             pointer-events: none;
         }
 
@@ -194,9 +228,9 @@
             border-radius: 22px;
             padding: 6px 8px;
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-            width: min(920px, calc(100vw - var(--safe-left) - var(--safe-right) - 92px));
+            width: min(796px, calc(100vw - var(--safe-left) - var(--safe-right) - 224px));
             min-width: 280px;
-            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 92px);
+            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 224px);
             position: relative;
         }
 
@@ -230,16 +264,16 @@
         #toolbar-scroll-area {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
             flex-wrap: wrap;
             flex: 1;
             min-width: 0;
         }
 
         #toolbar-scroll-area > button:not(.main-btn) {
-            padding: 6px 11px;
-            font-size: 14px;
-            height: 40px;
+            padding: 5px 9px;
+            font-size: 13.5px;
+            height: 38px;
         }
 
         #toolbar-panel.collapsed #toolbar-scroll-area {
@@ -305,9 +339,9 @@
         }
 
         .main-btn {
-            font-size: 18px;
-            width: 44px;
-            height: 44px;
+            font-size: 17px;
+            width: 40px;
+            height: 40px;
             border-radius: 50%;
             padding: 0;
             flex-shrink: 0;
@@ -819,6 +853,9 @@
         <p>がめんを よこむき にすると つかえるようになるよ。</p>
     </div>
 
+    <!-- 右上：全画面モードボタン -->
+    <button id="btn-fullscreen" onclick="toggleFullscreen()" title="がめんいっぱいに ひろげる">⛶ ぜんがめん</button>
+
     <!-- 上部：折りたたみ・伸縮・移動可能ツールバー -->
     <div id="toolbar-wrapper">
         <div id="toolbar-panel">
@@ -894,7 +931,7 @@
     <!-- ハサミモード案内バー -->
     <div id="scissors-bar">
         <span id="scissors-status-text">① きりはじめる「へん」や「ちょうてん」を タッチしてね</span>
-        <button id="btn-cut-snap" class="scissors-sub-btn snap-on" onclick="toggleCutGridSnap()">方眼スナップ: ON</button>
+        <button id="btn-cut-snap" class="scissors-sub-btn snap-on" onclick="toggleCutGridSnap()">方眼スナップ: 実線＋点線</button>
         <button id="btn-cut-undo-pt" class="scissors-sub-btn" onclick="undoLastCutPoint()" style="display:none;">↩ 1てんもどす</button>
         <button id="btn-cut-clear" class="scissors-sub-btn" onclick="cancelCut()" style="display:none; color:#dc2626; border-color:#fca5a5;">✕ やりなおす</button>
     </div>
@@ -979,21 +1016,19 @@
     <div id="grid-container">
         <svg id="main-svg">
             <defs>
-                <pattern id="grid-pattern" width="25" height="25" patternUnits="userSpaceOnUse">
-                    <path d="M 25 0 L 0 0 0 25" fill="none"/>
-                </pattern>
-                <pattern id="grid-major-pattern" width="50" height="50" patternUnits="userSpaceOnUse">
-                    <rect width="50" height="50" fill="url(#grid-pattern)"/>
-                    <path d="M 50 0 L 0 0 0 50" fill="none"/>
+                <pattern id="grid-pattern" width="50" height="50" patternUnits="userSpaceOnUse">
+                    <path class="grid-sub" d="M 25 0 L 25 50 M 0 25 L 50 25" fill="none"/>
+                    <path class="grid-main" d="M 50 0 L 0 0 0 50" fill="none"/>
                 </pattern>
             </defs>
 
             <g id="world">
-                <rect id="grid-bg" x="-8000" y="-8000" width="16000" height="16000" fill="url(#grid-major-pattern)" />
+                <rect id="grid-bg" x="-8000" y="-8000" width="16000" height="16000" fill="url(#grid-pattern)" />
                 <g id="shapes-layer"></g>
                 <g id="vertex-layer"></g>
                 <polyline id="cut-polyline" points=""></polyline>
                 <line id="cut-preview-line" x1="0" y1="0" x2="0" y2="0"></line>
+                <circle id="cut-preview-dot" r="6"></circle>
                 <g id="cut-markers-layer"></g>
             </g>
         </svg>
@@ -1025,7 +1060,8 @@
         let openSubmenu = null;
         let isScissorsMode = false;
         let isAngleVisible = false;
-        let cutGridSnap = true;
+        let cutSnapMode = 'both'; // 'both' (実線＋点線:実線優先) | 'solid' (実線のみ) | 'free' (なし)
+        let isPseudoFullscreen = false;
         let rotateStepDeg = 15; // 15, 45, 90, or 0 (free)
         let selectedShapeId = -1;
 
@@ -1072,7 +1108,9 @@
         const vertexLayer = document.getElementById('vertex-layer');
         const cutPolylineEl = document.getElementById('cut-polyline');
         const cutPreviewLineEl = document.getElementById('cut-preview-line');
+        const cutPreviewDotEl = document.getElementById('cut-preview-dot');
         const cutMarkersLayer = document.getElementById('cut-markers-layer');
+        const btnFullscreen = document.getElementById('btn-fullscreen');
         const messageBox = document.getElementById('message-box');
         const confirmUi = document.getElementById('confirm-ui');
         const rotateBadge = document.getElementById('rotate-badge');
@@ -1128,7 +1166,97 @@
                     clampToolbarPosition();
                 }, 150);
             });
+            document.addEventListener('fullscreenchange', syncFullscreenUI);
+            document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+            syncFullscreenUI();
         });
+
+        function isNativeFullscreenActive() {
+            return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        }
+
+        function syncFullscreenUI() {
+            const active = isNativeFullscreenActive() || isPseudoFullscreen;
+            btnFullscreen.classList.toggle('active', active);
+            btnFullscreen.textContent = active ? '⛶ もどす' : '⛶ ぜんがめん';
+        }
+
+        function toggleFullscreen() {
+            hideAllSubmenus();
+            if (isNativeFullscreenActive()) {
+                const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+                if (exitFn) {
+                    try {
+                        const res = exitFn.call(document);
+                        if (res && typeof res.catch === 'function') res.catch(() => {});
+                    } catch (e) {}
+                }
+                isPseudoFullscreen = false;
+                syncFullscreenUI();
+                return;
+            }
+            if (isPseudoFullscreen) {
+                togglePseudoFullscreenFallback();
+                return;
+            }
+
+            const root = document.documentElement;
+            const fsEnabled = document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true;
+            const reqFn = fsEnabled ? (root.requestFullscreen || root.webkitRequestFullscreen) : null;
+            if (reqFn) {
+                let settled = false;
+                const fallbackTimer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    if (!isNativeFullscreenActive()) {
+                        togglePseudoFullscreenFallback();
+                    } else {
+                        syncFullscreenUI();
+                    }
+                }, 180);
+                try {
+                    const res = reqFn.call(root);
+                    if (res && typeof res.then === 'function') {
+                        res.then(() => {
+                            if (settled) return;
+                            settled = true;
+                            clearTimeout(fallbackTimer);
+                            if (isNativeFullscreenActive()) {
+                                isPseudoFullscreen = false;
+                                syncFullscreenUI();
+                            } else {
+                                togglePseudoFullscreenFallback();
+                            }
+                        }).catch(() => {
+                            if (settled) return;
+                            settled = true;
+                            clearTimeout(fallbackTimer);
+                            togglePseudoFullscreenFallback();
+                        });
+                    }
+                    return;
+                } catch (e) {
+                    settled = true;
+                    clearTimeout(fallbackTimer);
+                }
+            }
+            togglePseudoFullscreenFallback();
+        }
+
+        function togglePseudoFullscreenFallback() {
+            isPseudoFullscreen = !isPseudoFullscreen;
+            if (isPseudoFullscreen && !toolbarPanel.classList.contains('collapsed')) {
+                toolbarPanel.classList.add('collapsed');
+                positionActionControls();
+            } else if (!isPseudoFullscreen && toolbarPanel.classList.contains('collapsed')) {
+                toolbarPanel.classList.remove('collapsed');
+                positionActionControls();
+            }
+            syncFullscreenUI();
+            if (isPseudoFullscreen) {
+                showMessage('がめんを ひろく したよ！（Safariでは 上の「ぁあ」→ツールバー非表示 もつかえるよ）');
+            }
+        }
 
         function checkOrientation() {
             const isPortrait = window.innerHeight > window.innerWidth;
@@ -1161,12 +1289,13 @@
         function positionActionControls() {
             if (actionControls.style.display === 'none') return;
             const panelRect = toolbarPanel.getBoundingClientRect();
+            const fsRect = btnFullscreen.getBoundingClientRect();
             const actionLeft = window.innerWidth - 210;
+            let topY = Math.max(72, Math.ceil(fsRect.bottom) + 10);
             if (panelRect.right > actionLeft) {
-                actionControls.style.top = Math.max(78, Math.ceil(panelRect.bottom) + 10) + 'px';
-            } else {
-                actionControls.style.top = '78px';
+                topY = Math.max(topY, Math.ceil(panelRect.bottom) + 10);
             }
+            actionControls.style.top = topY + 'px';
         }
 
         function clampToolbarPosition() {
@@ -1175,7 +1304,7 @@
             const safeTop = 8;
             let newLeft = rect.left;
             let newTop = rect.top;
-            const maxLeft = Math.max(safeLeft, window.innerWidth - Math.min(rect.width, 220) - 10);
+            const maxLeft = Math.max(safeLeft, window.innerWidth - Math.min(rect.width, 220) - 150);
             const maxTop = Math.max(safeTop, window.innerHeight - 70);
             newLeft = Math.min(Math.max(safeLeft, newLeft), maxLeft);
             newTop = Math.min(Math.max(safeTop, newTop), maxTop);
@@ -1607,11 +1736,55 @@
             return { x: closest.x, y: closest.y, t, dist: Math.hypot(p.x - closest.x, p.y - closest.y) };
         }
 
+        function findEdgeGridCrossSnap(x, y, p1, p2, step, maxDist) {
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const seg = getClosestPointOnSegment({ x, y }, p1, p2);
+            if (seg.dist > maxDist) return null;
+
+            let best = null;
+            let bestDist = maxDist;
+
+            // 垂直方眼線 x = k * step との交点
+            if (Math.abs(dx) > 1e-3) {
+                const gx = Math.round(seg.x / step) * step;
+                const t = (gx - p1.x) / dx;
+                if (t >= 0 && t <= 1) {
+                    const cy = p1.y + t * dy;
+                    const d = Math.hypot(gx - x, cy - y);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = { x: gx, y: cy, dist: d };
+                    }
+                }
+            }
+            // 水平方眼線 y = k * step との交点
+            if (Math.abs(dy) > 1e-3) {
+                const gy = Math.round(seg.y / step) * step;
+                const t = (gy - p1.y) / dy;
+                if (t >= 0 && t <= 1) {
+                    const cx = p1.x + t * dx;
+                    const d = Math.hypot(cx - x, gy - y);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = { x: cx, y: gy, dist: d };
+                    }
+                }
+            }
+            return best;
+        }
+
         function findBoundarySnap(x, y, preferredShapeId = -1) {
-            const maxSnapDist = 36 / viewState.scale;
-            let bestVertex = null, bestVDist = maxSnapDist;
-            let bestMid = null, bestMDist = maxSnapDist;
-            let bestEdge = null, bestEDist = maxSnapDist * 0.75;
+            const vRadius = 26 / viewState.scale;
+            const gridEdgeRadius = 20 / viewState.scale;
+            const midRadius = 18 / viewState.scale;
+            const edgeRadius = 26 / viewState.scale;
+
+            let bestVertex = null, bestVDist = vRadius;
+            let bestSolidEdge = null, bestSolidEDist = gridEdgeRadius;
+            let bestMid = null, bestMDist = midRadius;
+            let bestSubEdge = null, bestSubEDist = gridEdgeRadius;
+            let bestEdge = null, bestEDist = edgeRadius;
 
             const candidateShapes = preferredShapeId !== -1
                 ? shapes.filter(s => s.id === preferredShapeId)
@@ -1630,6 +1803,14 @@
                         bestVertex = { x: p1.x, y: p1.y, type: 'vertex', shapeId: shape.id, onBoundary: true };
                     }
 
+                    if (cutSnapMode !== 'free') {
+                        const solidCross = findEdgeGridCrossSnap(x, y, p1, p2, GRID_SIZE, bestSolidEDist);
+                        if (solidCross && solidCross.dist < bestSolidEDist) {
+                            bestSolidEDist = solidCross.dist;
+                            bestSolidEdge = { x: solidCross.x, y: solidCross.y, type: 'edge_solid', shapeId: shape.id, onBoundary: true };
+                        }
+                    }
+
                     const mx = (p1.x + p2.x) / 2;
                     const my = (p1.y + p2.y) / 2;
                     const dm = Math.hypot(mx - x, my - y);
@@ -1638,17 +1819,26 @@
                         bestMid = { x: mx, y: my, type: 'midpoint', shapeId: shape.id, onBoundary: true };
                     }
 
+                    if (cutSnapMode === 'both') {
+                        const subCross = findEdgeGridCrossSnap(x, y, p1, p2, SUB_GRID_SIZE, bestSubEDist);
+                        if (subCross && subCross.dist < bestSubEDist) {
+                            bestSubEDist = subCross.dist;
+                            bestSubEdge = { x: subCross.x, y: subCross.y, type: 'edge_sub', shapeId: shape.id, onBoundary: true };
+                        }
+                    }
+
                     const seg = getClosestPointOnSegment({ x, y }, p1, p2);
                     if (seg.dist < bestEDist) {
                         bestEDist = seg.dist;
-                        // エッジ上でも25px単位に近いなら少し吸い付けるか、そのままエッジ上の点を返す
                         bestEdge = { x: seg.x, y: seg.y, type: 'edge', shapeId: shape.id, onBoundary: true };
                     }
                 }
             });
 
             if (bestVertex) return bestVertex;
+            if (bestSolidEdge) return bestSolidEdge;
             if (bestMid) return bestMid;
+            if (bestSubEdge) return bestSubEdge;
             if (bestEdge) return bestEdge;
             return null;
         }
@@ -1670,13 +1860,22 @@
             return best || { x, y, type: 'free', shapeId, onBoundary: false };
         }
 
+        function snapCoordWithPriority(val) {
+            const solid = Math.round(val / GRID_SIZE) * GRID_SIZE;
+            if (cutSnapMode === 'solid') return solid;
+            const sub = Math.round(val / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+            // 実線(50px)から15px以内なら点線ではなく実線を優先してスナップ
+            if (Math.abs(val - solid) <= 15 / viewState.scale) return solid;
+            return sub;
+        }
+
         function snapCutPoint(x, y, preferredShapeId = -1) {
             const bSnap = findBoundarySnap(x, y, preferredShapeId);
             if (bSnap) return bSnap;
-            if (cutGridSnap) {
+            if (cutSnapMode !== 'free') {
                 return {
-                    x: snapToGrid(x, SUB_GRID_SIZE),
-                    y: snapToGrid(y, SUB_GRID_SIZE),
+                    x: snapCoordWithPriority(x),
+                    y: snapCoordWithPriority(y),
                     type: 'grid',
                     shapeId: preferredShapeId,
                     onBoundary: false
@@ -1886,7 +2085,17 @@
                 return;
             }
 
-            if (!interactionState.mode) return;
+            if (!interactionState.mode) {
+                if (isScissorsMode && cutState.phase !== 'confirm') {
+                    const pt = getSVGPoint(e.clientX, e.clientY);
+                    const snap = cutState.phase === 'idle'
+                        ? findBoundarySnap(pt.x, pt.y)
+                        : snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
+                    cutState.previewPoint = snap;
+                    renderCutOverlay();
+                }
+                return;
+            }
             e.preventDefault();
             const pt = getSVGPoint(e.clientX, e.clientY);
 
@@ -2120,9 +2329,16 @@
         }
 
         function toggleCutGridSnap() {
-            cutGridSnap = !cutGridSnap;
-            btnCutSnap.textContent = `方眼スナップ: ${cutGridSnap ? 'ON' : 'OFF'}`;
-            btnCutSnap.classList.toggle('snap-on', cutGridSnap);
+            const order = ['both', 'solid', 'free'];
+            const nextIdx = (order.indexOf(cutSnapMode) + 1) % order.length;
+            cutSnapMode = order[nextIdx];
+            const labels = {
+                both: '方眼スナップ: 実線＋点線',
+                solid: '方眼スナップ: 実線のみ',
+                free: '方眼スナップ: なし'
+            };
+            btnCutSnap.textContent = labels[cutSnapMode];
+            btnCutSnap.classList.toggle('snap-on', cutSnapMode !== 'free');
         }
 
         function handleScissorsPointerDown(e, target, pt) {
@@ -2334,6 +2550,17 @@
 
         function renderCutOverlay() {
             const pts = cutState.points;
+
+            if (cutState.previewPoint && cutState.phase !== 'confirm') {
+                cutPreviewDotEl.setAttribute('cx', cutState.previewPoint.x);
+                cutPreviewDotEl.setAttribute('cy', cutState.previewPoint.y);
+                cutPreviewDotEl.setAttribute('r', 7 / viewState.scale);
+                cutPreviewDotEl.setAttribute('stroke-width', 2 / viewState.scale);
+                cutPreviewDotEl.style.opacity = 0.9;
+            } else {
+                cutPreviewDotEl.style.opacity = 0;
+            }
+
             if (pts.length === 0) {
                 cutPolylineEl.setAttribute('points', '');
                 cutPreviewLineEl.style.opacity = 0;
@@ -2998,20 +3225,28 @@
             const startY = Math.floor(top / SUB_GRID_SIZE) * SUB_GRID_SIZE;
 
             for (let gx = startX; gx <= right; gx += SUB_GRID_SIZE) {
+                const isMajor = (Math.round(gx) % GRID_SIZE === 0);
+                ctx.save();
                 ctx.beginPath();
                 ctx.moveTo(gx, top);
                 ctx.lineTo(gx, bottom);
-                ctx.strokeStyle = (Math.round(gx) % GRID_SIZE === 0) ? '#cbd3de' : '#e2e6ec';
-                ctx.lineWidth = (Math.round(gx) % GRID_SIZE === 0 ? 1.5 : 1) / viewState.scale;
+                if (!isMajor) ctx.setLineDash([3 / viewState.scale, 3 / viewState.scale]);
+                ctx.strokeStyle = isMajor ? '#c3ccd9' : '#dce2eb';
+                ctx.lineWidth = (isMajor ? 1.5 : 1) / viewState.scale;
                 ctx.stroke();
+                ctx.restore();
             }
             for (let gy = startY; gy <= bottom; gy += SUB_GRID_SIZE) {
+                const isMajor = (Math.round(gy) % GRID_SIZE === 0);
+                ctx.save();
                 ctx.beginPath();
                 ctx.moveTo(left, gy);
                 ctx.lineTo(right, gy);
-                ctx.strokeStyle = (Math.round(gy) % GRID_SIZE === 0) ? '#cbd3de' : '#e2e6ec';
-                ctx.lineWidth = (Math.round(gy) % GRID_SIZE === 0 ? 1.5 : 1) / viewState.scale;
+                if (!isMajor) ctx.setLineDash([3 / viewState.scale, 3 / viewState.scale]);
+                ctx.strokeStyle = isMajor ? '#c3ccd9' : '#dce2eb';
+                ctx.lineWidth = (isMajor ? 1.5 : 1) / viewState.scale;
                 ctx.stroke();
+                ctx.restore();
             }
 
             // 図形描画
