@@ -195,12 +195,13 @@
     <button id="btn-multi-clear" class="ui-btn" type="button">✖ <span data-i18n="multi_clear">解除</span></button>
   </div>
 
-  <!-- 左上寄せ：文字（手書き変換）モードバー -->
+  <!-- 左上寄せ：文字（手書き変換・手動確定中心）モードバー -->
   <div id="text-bar">
     <span class="tf-badge" id="text-status-badge">🔤 置く場所をタップ</span>
     <button id="btn-text-hw-mode" class="ui-btn" type="button"><span id="text-hw-mode-label" data-i18n="text_hw_all">すべて</span></button>
     <div id="text-candidates" class="cand-row"></div>
-    <button id="btn-text-commit" class="ui-btn active" type="button" style="display:none;">✔ <span data-i18n="tf_done">確定</span></button>
+    <button id="btn-text-commit" class="ui-btn commit-primary" type="button" style="display:none;">✔ <span data-i18n="text_commit">確定</span></button>
+    <button id="btn-text-hw-undo" class="ui-btn" type="button" style="display:none;">↩ <span data-i18n="text_hw_undo">1画もどす</span></button>
     <button id="btn-text-hw-clear" class="ui-btn" type="button" style="display:none;">↺ 書き直し</button>
     <button id="btn-text-keyboard" class="ui-btn" type="button">⌨ <span data-i18n="text_keyboard">直接入力</span></button>
     <button id="btn-text-done" class="ui-btn" type="button">✖ <span data-i18n="multi_clear">閉じる</span></button>

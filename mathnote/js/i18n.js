@@ -606,10 +606,22 @@ const DICT = {
     teacher: '全文字'
   },
   text_hw_digit: {
-    elem_low: 'すうじ',
-    elem_high: '<ruby>数字<rt>すうじ</rt></ruby>',
-    junior: '数字優先',
-    teacher: '数字(MNIST)'
+    elem_low: 'しき・すうじ',
+    elem_high: '<ruby>式<rt>しき</rt></ruby>・<ruby>数字<rt>すうじ</rt></ruby>',
+    junior: '数式・数字',
+    teacher: '式・数字'
+  },
+  text_hw_undo: {
+    elem_low: '1かくもどす',
+    elem_high: '1<ruby>画<rt>かく</rt></ruby>もどす',
+    junior: '1画戻す',
+    teacher: '1画戻す'
+  },
+  text_commit: {
+    elem_low: 'かくてい',
+    elem_high: '<ruby>確定<rt>かくてい</rt></ruby>',
+    junior: '確定',
+    teacher: '確定'
   },
   multi_clear: {
     elem_low: 'かいじょ',

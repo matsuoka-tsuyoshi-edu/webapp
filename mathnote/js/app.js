@@ -1,4 +1,4 @@
-import { recognizeHandwriting } from './handwriting.js';
+import { evaluateTrailingEquation, recognizeHandwriting } from './handwriting.js';
 import { AGE_LEVELS, applyI18nToDOM, t, tPlain } from './i18n.js';
 import {
   GRID_SIZE,
@@ -65,9 +65,11 @@ const state = {
   pasteCount: 0,
   textCursor: null,      // { x, y }
   hwStrokes: [],         // 手書き中のストローク配列
+  hwPreviewText: '',     // 確定前のリアルタイム認識プレビュー
   hwMode: 'all',         // 'all' | 'digit'
   lastPlacedTextId: null,
   lastHwCandidates: [],
+  selectedCandCharIdx: 0,
   transformTargetId: null,
   transformSubMode: 'both', // 'both' | 'rotate' | 'scale' | 'vertex'
   bgImage: null // { dataUrl, bytes, mime, ext, width, height, opacity, scale, x, y }
@@ -136,6 +138,10 @@ function loadPreferences() {
     if (savedLoupe === 'auto' || savedLoupe === 'always' || savedLoupe === 'off') {
       state.loupeMode = savedLoupe;
     }
+    const savedHwMode = localStorage.getItem('mathnote_hwmode');
+    if (savedHwMode === 'all' || savedHwMode === 'digit') {
+      state.hwMode = savedHwMode;
+    }
   } catch (_) {}
 }
 
@@ -145,6 +151,7 @@ function savePreferences() {
     localStorage.setItem('mathnote_grid', state.gridVisible ? '1' : '0');
     localStorage.setItem('mathnote_age', state.ageLevel);
     localStorage.setItem('mathnote_loupe', state.loupeMode);
+    localStorage.setItem('mathnote_hwmode', state.hwMode);
   } catch (_) {}
 }
 
@@ -626,17 +633,29 @@ function bindUIEvents() {
     renderAll();
   });
 
-  // 文字（手書き変換）モードバー
+  // 文字（手書き変換・手動確定中心）モードバー
   document.getElementById('btn-text-hw-mode').addEventListener('click', () => {
     state.hwMode = state.hwMode === 'all' ? 'digit' : 'all';
+    savePreferences();
+    refreshHwPreview();
     updateTextBarUI();
   });
   document.getElementById('btn-text-commit').addEventListener('click', () => {
     commitHandwriting();
   });
+  document.getElementById('btn-text-hw-undo').addEventListener('click', () => {
+    clearTimeout(hwCommitTimer);
+    if (state.hwStrokes.length > 0) {
+      state.hwStrokes.pop();
+      refreshHwPreview();
+      updateTextBarUI();
+      renderPreview();
+    }
+  });
   document.getElementById('btn-text-hw-clear').addEventListener('click', () => {
     clearTimeout(hwCommitTimer);
     state.hwStrokes = [];
+    state.hwPreviewText = '';
     updateTextBarUI();
     renderPreview();
   });
@@ -1012,8 +1031,10 @@ function setTool(tool) {
     clearTimeout(hwCommitTimer);
     state.textCursor = null;
     state.hwStrokes = [];
+    state.hwPreviewText = '';
     state.lastPlacedTextId = null;
     state.lastHwCandidates = [];
+    state.selectedCandCharIdx = 0;
   }
   updateToolbarState();
   updateTransformBarUI();
@@ -1148,9 +1169,11 @@ function updateTextBarUI() {
 
   const badge = document.getElementById('text-status-badge');
   if (state.hwStrokes.length > 0) {
-    badge.textContent = '✍ 書いています...';
+    badge.textContent = state.hwPreviewText
+      ? `✍ プレビュー: 「${state.hwPreviewText}」 (${state.hwStrokes.length}画)`
+      : `✍ 書いています... (${state.hwStrokes.length}画)`;
   } else if (state.textCursor) {
-    badge.textContent = '✍ 空き地に手書きOK';
+    badge.textContent = '✍ 空き地に書いて「確定」を押す';
   } else {
     badge.textContent = '🔤 置く場所をタップ';
   }
@@ -1164,26 +1187,92 @@ function updateTextBarUI() {
     modeLbl.innerHTML = t(key, state.ageLevel);
   }
 
-  document.getElementById('btn-text-commit').style.display = state.hwStrokes.length > 0 ? 'inline-flex' : 'none';
-  document.getElementById('btn-text-hw-clear').style.display = state.hwStrokes.length > 0 ? 'inline-flex' : 'none';
+  const hasStrokes = state.hwStrokes.length > 0;
+  document.getElementById('btn-text-commit').style.display = hasStrokes ? 'inline-flex' : 'none';
+  const undoBtn = document.getElementById('btn-text-hw-undo');
+  if (undoBtn) undoBtn.style.display = hasStrokes ? 'inline-flex' : 'none';
+  document.getElementById('btn-text-hw-clear').style.display = hasStrokes ? 'inline-flex' : 'none';
 
   const candBox = document.getElementById('text-candidates');
   candBox.innerHTML = '';
-  if (state.lastPlacedTextId && state.lastHwCandidates.length > 0) {
-    // 先頭文字または複数候補のうち異なるバリエーションを表示してワンタップ修正可能に
+  if (!hasStrokes && state.lastPlacedTextId && state.lastHwCandidates.length > 0) {
     const targetObj = state.objects.find((o) => o.id === state.lastPlacedTextId);
-    if (targetObj && state.lastHwCandidates.length === 1) {
-      for (const c of state.lastHwCandidates[0].slice(0, 4)) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'cand-btn';
-        b.textContent = c.char;
-        b.addEventListener('click', () => {
-          targetObj.text = c.char;
+    if (targetObj) {
+      const chars = Array.from(targetObj.text || '');
+      if (state.lastHwCandidates.length === 1 && chars.length === 1) {
+        for (const c of state.lastHwCandidates[0].slice(0, 4)) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'cand-btn';
+          b.textContent = c.char;
+          b.addEventListener('click', () => {
+            targetObj.text = c.char;
+            pushHistory();
+            updateTextBarUI();
+            renderAll();
+          });
+          candBox.appendChild(b);
+        }
+      } else {
+        // 複数文字・数式の文字別ワンタップ修正
+        const maxIdx = Math.min(chars.length, state.lastHwCandidates.length);
+        if (state.selectedCandCharIdx >= maxIdx) state.selectedCandCharIdx = 0;
+
+        for (let idx = 0; idx < maxIdx; idx++) {
+          const tok = document.createElement('button');
+          tok.type = 'button';
+          tok.className = 'cand-token-btn' + (idx === state.selectedCandCharIdx ? ' active' : '');
+          tok.textContent = chars[idx];
+          tok.title = `${idx + 1}文字目の候補を表示`;
+          tok.addEventListener('click', () => {
+            state.selectedCandCharIdx = idx;
+            updateTextBarUI();
+          });
+          candBox.appendChild(tok);
+        }
+
+        const selCands = state.lastHwCandidates[state.selectedCandCharIdx] || [];
+        if (selCands.length > 0) {
+          const sep = document.createElement('span');
+          sep.className = 'cand-sep';
+          sep.textContent = '→';
+          candBox.appendChild(sep);
+
+          for (const c of selCands.slice(0, 4)) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'cand-btn';
+            b.textContent = c.char;
+            b.addEventListener('click', () => {
+              const arr = Array.from(targetObj.text || '');
+              if (state.selectedCandCharIdx < arr.length) {
+                arr[state.selectedCandCharIdx] = c.char;
+                targetObj.text = arr.join('');
+                pushHistory();
+                updateTextBarUI();
+                renderAll();
+              }
+            });
+            candBox.appendChild(b);
+          }
+        }
+      }
+
+      // 末尾 '=' の横書き計算式なら自動で計算結果追加チップを提案
+      const eqAns = evaluateTrailingEquation(targetObj.text);
+      if (eqAns !== null) {
+        const eqBtn = document.createElement('button');
+        eqBtn.type = 'button';
+        eqBtn.className = 'cand-eq-btn';
+        eqBtn.textContent = `${eqAns} を追加`;
+        eqBtn.title = '計算結果を末尾につける';
+        eqBtn.addEventListener('click', () => {
+          targetObj.text = targetObj.text + eqAns;
           pushHistory();
+          updateTextBarUI();
           renderAll();
         });
-        candBox.appendChild(b);
+        candBox.appendChild(eqBtn);
       }
     }
   }
@@ -2106,22 +2195,30 @@ function onPointerUpOrCancel(e) {
   } else if (interaction.type === 'angle_resize') {
     if (dragSnapshotDirty) pushHistory();
   } else if (interaction.type === 'text_input') {
+    const w = clientToWorld(e.clientX, e.clientY);
     if (!interaction.moved) {
-      if (state.hwStrokes.length > 0) {
-        commitHandwriting();
+      // 書きかけの文字・式があるときに近くをタップした場合は '.' や '÷' の点として記録
+      if (state.hwStrokes.length > 0 && isNearActiveHandwriting(w.x, w.y)) {
+        const dp = interaction.startWorld;
+        state.hwStrokes.push([dp, { x: dp.x + 2 / state.view.scale, y: dp.y + 2 / state.view.scale }]);
+        refreshHwPreview();
+        updateTextBarUI();
+      } else {
+        state.textCursor = snapWorldPoint(w.x, w.y);
+        if (state.hwStrokes.length === 0) {
+          state.lastPlacedTextId = null;
+          state.lastHwCandidates = [];
+          state.selectedCandCharIdx = 0;
+        }
+        updateTextBarUI();
       }
-      const w = clientToWorld(e.clientX, e.clientY);
-      state.textCursor = snapWorldPoint(w.x, w.y);
+    } else if (interaction.points.length >= 2) {
       state.lastPlacedTextId = null;
       state.lastHwCandidates = [];
-      updateTextBarUI();
-    } else if (interaction.points.length >= 2) {
+      state.selectedCandCharIdx = 0;
       state.hwStrokes.push(interaction.points);
+      refreshHwPreview();
       updateTextBarUI();
-      clearTimeout(hwCommitTimer);
-      hwCommitTimer = setTimeout(() => {
-        commitHandwriting();
-      }, 850);
     }
   } else if (interaction.type === 'tap_right_angle') {
     if (!interaction.moved) {
@@ -2376,17 +2473,46 @@ function restoreObjectFromBase(target, base) {
   }
 }
 
+function isNearActiveHandwriting(wx, wy) {
+  if (state.hwStrokes.length === 0) return false;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const s of state.hwStrokes) {
+    for (const p of s) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+  }
+  const spanY = Math.max(40, maxY - minY);
+  const padRight = Math.max(130 / state.view.scale, spanY * 1.4);
+  const padLeft = Math.max(50 / state.view.scale, spanY * 0.6);
+  const padY = Math.max(70 / state.view.scale, spanY * 0.9);
+  return wx >= minX - padLeft && wx <= maxX + padRight && wy >= minY - padY && wy <= maxY + padY;
+}
+
+function refreshHwPreview() {
+  if (state.hwStrokes.length === 0) {
+    state.hwPreviewText = '';
+    return;
+  }
+  const res = recognizeHandwriting(state.hwStrokes, state.hwMode);
+  state.hwPreviewText = res.text || '';
+}
+
 function commitHandwriting() {
   clearTimeout(hwCommitTimer);
   if (state.hwStrokes.length === 0) return;
   const pos = state.textCursor || clientToWorld(window.innerWidth / 2, window.innerHeight / 2);
   const res = recognizeHandwriting(state.hwStrokes, state.hwMode);
   state.hwStrokes = [];
+  state.hwPreviewText = '';
   if (res.text) {
     const txtObj = createTextObject(res.text, pos.x, pos.y);
     state.objects.push(txtObj);
     state.lastPlacedTextId = txtObj.id;
     state.lastHwCandidates = res.candidatesList || [];
+    state.selectedCandCharIdx = 0;
     pushHistory();
     showToast(`「${res.text}」に変換しました`);
   }
