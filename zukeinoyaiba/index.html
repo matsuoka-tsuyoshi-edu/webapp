@@ -269,7 +269,7 @@
             display: flex;
             flex-direction: column;
             align-items: stretch;
-            gap: 5px;
+            gap: 4px;
             flex: 1;
             min-height: 0;
             overflow-y: auto;
@@ -287,10 +287,10 @@
 
         #toolbar-scroll-area > button:not(.main-btn) {
             width: 100%;
-            padding: 5px 6px;
-            font-size: 12.5px;
-            height: 36px;
-            border-radius: 13px;
+            padding: 4px 6px;
+            font-size: 12px;
+            height: 31px;
+            border-radius: 12px;
         }
 
         #toolbar-panel.collapsed #toolbar-scroll-area {
@@ -301,14 +301,14 @@
             display: none;
             flex-direction: column;
             align-items: stretch;
-            gap: 6px;
+            gap: 5px;
         }
 
         #collapsed-bar button {
-            padding: 6px 10px;
-            font-size: 13px;
-            height: 36px;
-            border-radius: 14px;
+            padding: 4px 8px;
+            font-size: 12px;
+            height: 31px;
+            border-radius: 12px;
         }
 
         #toolbar-panel.collapsed #collapsed-bar {
@@ -442,6 +442,32 @@
         .btn-pen.active {
             background-color: #6366f1;
             border-color: #4f46e5;
+            color: #ffffff;
+        }
+
+        .btn-compass {
+            border-color: #0284c7;
+            color: #0369a1;
+            background: #f0f9ff;
+            height: 42px;
+        }
+
+        .btn-compass.active {
+            background-color: #0284c7;
+            border-color: #0369a1;
+            color: #ffffff;
+        }
+
+        .btn-rulers {
+            border-color: #0d9488;
+            color: #0f766e;
+            background: #f0fdfa;
+            height: 42px;
+        }
+
+        .btn-rulers.active {
+            background-color: #0d9488;
+            border-color: #0f766e;
             color: #ffffff;
         }
 
@@ -615,9 +641,9 @@
             display: none;
             flex-direction: column;
             align-items: stretch;
-            gap: 6px;
-            width: 138px;
-            padding: 9px 8px;
+            gap: 5px;
+            width: 144px;
+            padding: 8px 8px;
             border-radius: 20px;
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
@@ -640,10 +666,10 @@
             width: 100%;
             min-width: 0;
             white-space: normal;
-            line-height: 1.25;
-            font-size: 12px;
-            padding: 6px 6px;
-            border-radius: 13px;
+            line-height: 1.2;
+            font-size: 11.5px;
+            padding: 5px 5px;
+            border-radius: 12px;
         }
 
         /* --- ハサミモード案内バー・ガイド --- */
@@ -705,6 +731,12 @@
             color: #065f46;
         }
 
+        #mode-guide-pill.compass {
+            background: rgba(240, 249, 255, 0.96);
+            border: 2px solid #0284c7;
+            color: #075985;
+        }
+
         #add-preview-poly {
             fill: rgba(16, 185, 129, 0.25);
             stroke: #059669;
@@ -763,23 +795,23 @@
 
         .pen-color-grid {
             display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 6px;
-            padding: 2px 0;
+            flex-wrap: nowrap;
+            justify-content: space-between;
+            gap: 3px;
+            padding: 2px 1px;
         }
 
         .pen-color-btn {
-            width: 28px;
-            height: 28px;
+            width: 22px;
+            height: 22px;
             border-radius: 50%;
             padding: 0;
-            border: 2.5px solid #ffffff;
-            box-shadow: 0 0 0 2px #cbd5e1;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 0 1.5px #cbd5e1;
         }
 
         .pen-color-btn.active {
-            box-shadow: 0 0 0 3px #4f46e5;
+            box-shadow: 0 0 0 2.5px #4f46e5;
             transform: scale(1.1);
         }
 
@@ -790,14 +822,122 @@
         }
 
         .pen-width-row .pen-sub-btn {
-            font-size: 11px;
-            padding: 5px 2px;
+            font-size: 10.5px;
+            padding: 5px 1px;
+            white-space: nowrap;
         }
 
         .pen-sub-btn.active {
             background: #6366f1;
             border-color: #4f46e5;
             color: #ffffff;
+        }
+
+        .pen-straight-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+        }
+
+        .pen-straight-row .pen-sub-btn {
+            font-size: 10.5px;
+            padding: 5px 2px;
+            white-space: nowrap;
+        }
+
+        /* --- コンパスモード UI --- */
+        #compass-bar {
+            background: rgba(240, 249, 255, 0.96);
+            border: 2px solid #0284c7;
+        }
+        #compass-bar .mode-bar-title { color: #0369a1; }
+
+        .compass-snap-btn.snap-on {
+            background: #e0f2fe;
+            border-color: #0284c7;
+            color: #0369a1;
+        }
+
+        /* --- 三角定規モード UI & SVG描画 --- */
+        #rulers-bar {
+            position: absolute;
+            top: calc(var(--safe-top) + 12px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 205;
+            display: none;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: center;
+            background: rgba(240, 253, 250, 0.96);
+            border: 2px solid #0d9488;
+            border-radius: 999px;
+            padding: 6px 12px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+            max-width: calc(100vw - 290px);
+            pointer-events: auto;
+        }
+
+        .ruler-bar-btn {
+            font-size: 12px;
+            padding: 5px 9px;
+            border-radius: 14px;
+        }
+
+        .ruler-bar-btn.active {
+            background: #0d9488;
+            border-color: #0f766e;
+            color: #ffffff;
+        }
+
+        .ruler-body {
+            fill-rule: evenodd;
+            stroke-linejoin: round;
+            cursor: grab;
+        }
+
+        .ruler-body.r45 {
+            fill: rgba(56, 189, 248, 0.20);
+            stroke: #0284c7;
+        }
+
+        .ruler-body.r30 {
+            fill: rgba(20, 184, 166, 0.20);
+            stroke: #0f766e;
+        }
+
+        .ruler-body.active-ruler {
+            stroke-width: 3;
+            filter: drop-shadow(0 3px 8px rgba(13, 148, 136, 0.28));
+        }
+
+        .ruler-tick {
+            stroke: rgba(15, 23, 42, 0.55);
+            pointer-events: none;
+        }
+
+        .ruler-label {
+            font-size: 13px;
+            font-weight: bold;
+            fill: #0f172a;
+            opacity: 0.72;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .ruler-grip-hit {
+            cursor: grab;
+        }
+
+        .ruler-rotate-hit {
+            cursor: pointer;
+        }
+
+        .compass-preview-arm {
+            stroke: #0284c7;
+            stroke-dasharray: 6, 5;
+            pointer-events: none;
         }
 
         /* --- シートモード UI & 比較ビュー --- */
@@ -1278,6 +1418,8 @@
                 <button onclick="toggleScissors()" id="btn-scissors-mini" class="btn-scissors">✂️ きる</button>
                 <button onclick="toggleAddPolyMode()" id="btn-add-poly-mini" class="btn-add-poly">➕ つけたす</button>
                 <button onclick="togglePenMode()" id="btn-pen-mini" class="btn-pen">✏️ ペン</button>
+                <button onclick="toggleCompassMode()" id="btn-compass-mini" class="btn-compass">🧭 コンパス</button>
+                <button onclick="toggleRulersMode()" id="btn-rulers-mini" class="btn-rulers">📏 じょうぎ</button>
             </div>
 
             <div id="toolbar-scroll-area">
@@ -1299,6 +1441,8 @@
                 <button onclick="toggleScissors()" id="btn-scissors" class="btn-scissors">✂️ きる</button>
                 <button onclick="toggleAddPolyMode()" id="btn-add-poly" class="btn-add-poly">➕ つけたす</button>
                 <button onclick="togglePenMode()" id="btn-pen" class="btn-pen">✏️ ペン</button>
+                <button onclick="toggleCompassMode()" id="btn-compass" class="btn-compass">🧭 コンパス</button>
+                <button onclick="toggleRulersMode()" id="btn-rulers" class="btn-rulers">📏 じょうぎ</button>
                 <button onclick="toggleSheetPanel()" id="btn-sheet" class="btn-sheet">📑 シート</button>
                 <button onclick="toggleToolbarCollapse()" class="btn-collapse" title="メニューをたたむ">◀ たたむ</button>
             </div>
@@ -1370,6 +1514,10 @@
     <!-- ペンモード 縦型操作パネル -->
     <div id="pen-bar" class="vertical-mode-bar pen">
         <div class="mode-bar-title">✏️ ペン</div>
+        <div class="pen-straight-row">
+            <button id="btn-pen-free" class="pen-sub-btn active" onclick="setPenStraight(false)">〰️ じゆう</button>
+            <button id="btn-pen-straight" class="pen-sub-btn" onclick="setPenStraight(true)">📏 ちょくせん</button>
+        </div>
         <div class="pen-color-grid">
             <button class="pen-color-btn active" data-color="#1e293b" style="background:#1e293b;" onclick="setPenColor('#1e293b')" title="くろ"></button>
             <button class="pen-color-btn" data-color="#ef4444" style="background:#ef4444;" onclick="setPenColor('#ef4444')" title="あか"></button>
@@ -1388,7 +1536,39 @@
         <button id="btn-pen-clear-all" class="pen-sub-btn" onclick="openPenClearModal()" style="color:#dc2626; border-color:#fca5a5;">🗑️ すべて消す</button>
     </div>
 
-    <!-- 上中央：モード操作ガイドピル（きる・つけたす用） -->
+    <!-- コンパスモード 縦型操作パネル -->
+    <div id="compass-bar" class="vertical-mode-bar compass">
+        <div class="mode-bar-title">🧭 コンパス</div>
+        <button id="btn-compass-snap" class="compass-snap-btn snap-on" onclick="toggleCompassGridSnap()">方眼に沿う: ON</button>
+        <div class="pen-color-grid">
+            <button class="pen-color-btn active" data-color="#1e293b" style="background:#1e293b;" onclick="setPenColor('#1e293b')" title="くろ"></button>
+            <button class="pen-color-btn" data-color="#ef4444" style="background:#ef4444;" onclick="setPenColor('#ef4444')" title="あか"></button>
+            <button class="pen-color-btn" data-color="#2563eb" style="background:#2563eb;" onclick="setPenColor('#2563eb')" title="あお"></button>
+            <button class="pen-color-btn" data-color="#16a34a" style="background:#16a34a;" onclick="setPenColor('#16a34a')" title="みどり"></button>
+            <button class="pen-color-btn" data-color="#f97316" style="background:#f97316;" onclick="setPenColor('#f97316')" title="オレンジ"></button>
+        </div>
+        <div class="tool-divider" style="margin:2px 0;"></div>
+        <div class="pen-width-row">
+            <button class="pen-sub-btn" data-width="2.5" onclick="setPenWidth(2.5)">ほそ</button>
+            <button class="pen-sub-btn active" data-width="4.5" onclick="setPenWidth(4.5)">ふつう</button>
+            <button class="pen-sub-btn" data-width="8" onclick="setPenWidth(8)">ふと</button>
+        </div>
+        <button id="btn-compass-eraser" class="pen-sub-btn" onclick="togglePenEraser()">🧹 けしゴム</button>
+        <button class="pen-sub-btn" onclick="undoLastStroke()">↩ 1せんもどす</button>
+        <button id="btn-compass-clear-all" class="pen-sub-btn" onclick="openPenClearModal()" style="color:#dc2626; border-color:#fca5a5;">🗑️ すべて消す</button>
+    </div>
+
+    <!-- 上中央：三角定規クイック操作バー -->
+    <div id="rulers-bar">
+        <button id="btn-ruler-r45" class="ruler-bar-btn active" onclick="toggleSingleRuler('r45')">📐 45°</button>
+        <button id="btn-ruler-r30" class="ruler-bar-btn active" onclick="toggleSingleRuler('r30')">📐 30°60°</button>
+        <button class="ruler-bar-btn" onclick="nudgeActiveRuler(-15)">↺ -15°</button>
+        <button class="ruler-bar-btn" onclick="nudgeActiveRuler(15)">↻ +15°</button>
+        <button class="ruler-bar-btn" onclick="resetRulerPositions()">🔄 ならべ</button>
+        <button class="ruler-bar-btn" onclick="toggleRulersMode()" style="color:#dc2626; border-color:#fca5a5;">✕</button>
+    </div>
+
+    <!-- 上中央：モード操作ガイドピル（きる・つけたす・コンパス用） -->
     <div id="mode-guide-pill"></div>
 
     <!-- 左下：シート表示ピル & シート管理パネル -->
@@ -1592,6 +1772,8 @@
                 <g id="shapes-layer"></g>
                 <g id="vertex-layer"></g>
                 <g id="pen-layer"></g>
+                <g id="rulers-layer"></g>
+                <g id="compass-overlay-layer"></g>
                 <polyline id="cut-polyline" points=""></polyline>
                 <line id="cut-preview-line" x1="0" y1="0" x2="0" y2="0"></line>
                 <circle id="cut-preview-dot" r="6"></circle>
@@ -1662,6 +1844,10 @@
         let isScissorsMode = false;
         let isAddPolyMode = false;
         let isPenMode = false;
+        let isCompassMode = false;
+        let isRulersVisible = false;
+        let activeRulerId = 'r45';
+        let rulersInitialized = false;
         let isSheetPanelOpen = false;
         let isAngleVisible = false;
         let cutSnapMode = 'both'; // 'both' (実線＋点線:実線優先) | 'solid' (実線のみ) | 'free' (なし)
@@ -1677,10 +1863,34 @@
             color: '#1e293b',
             width: 4.5,
             eraser: false,
+            straight: false,
+            lockedEdge: null,
             activeStroke: null,
             activePathEl: null,
             eraseModified: false
         };
+
+        // コンパス設定
+        let compassState = {
+            gridSnap: true,
+            pivotPointerId: null,
+            sweepPointerId: null,
+            pivot: null,
+            radius: 0,
+            startAngle: 0,
+            lastRawAngle: 0,
+            sweepAngle: 0,
+            activeStroke: null,
+            activePathEl: null,
+            mouseLockedPivot: false
+        };
+
+        // 三角定規データ（45-45-90 と 30-60-90）
+        let rulers = {
+            r45: { id: 'r45', visible: true, x: 340, y: 360, angleDeg: 0, label: '45°・45°・90°' },
+            r30: { id: 'r30', visible: true, x: 640, y: 360, angleDeg: 0, label: '30°・60°・90°' }
+        };
+        const rulerPointerDrags = new Map();
 
         // 比較ビュー状態
         let compareState = {
@@ -1741,6 +1951,8 @@
         const shapesLayer = document.getElementById('shapes-layer');
         const vertexLayer = document.getElementById('vertex-layer');
         const penLayer = document.getElementById('pen-layer');
+        const rulersLayer = document.getElementById('rulers-layer');
+        const compassOverlayLayer = document.getElementById('compass-overlay-layer');
         const cutPolylineEl = document.getElementById('cut-polyline');
         const cutPreviewLineEl = document.getElementById('cut-preview-line');
         const cutPreviewDotEl = document.getElementById('cut-preview-dot');
@@ -1764,9 +1976,19 @@
         const btnAddPolyMini = document.getElementById('btn-add-poly-mini');
         const btnPen = document.getElementById('btn-pen');
         const btnPenMini = document.getElementById('btn-pen-mini');
+        const btnCompass = document.getElementById('btn-compass');
+        const btnCompassMini = document.getElementById('btn-compass-mini');
+        const btnRulers = document.getElementById('btn-rulers');
+        const btnRulersMini = document.getElementById('btn-rulers-mini');
         const btnSheet = document.getElementById('btn-sheet');
         const penBar = document.getElementById('pen-bar');
+        const compassBar = document.getElementById('compass-bar');
+        const rulersBar = document.getElementById('rulers-bar');
         const btnPenEraser = document.getElementById('btn-pen-eraser');
+        const btnCompassEraser = document.getElementById('btn-compass-eraser');
+        const btnCompassSnap = document.getElementById('btn-compass-snap');
+        const btnPenFree = document.getElementById('btn-pen-free');
+        const btnPenStraight = document.getElementById('btn-pen-straight');
         const sheetPill = document.getElementById('sheet-pill');
         const sheetPanel = document.getElementById('sheet-panel');
         const sheetTabsRow = document.getElementById('sheet-tabs-row');
@@ -1803,6 +2025,7 @@
             svg.addEventListener('pointermove', handlePointerMove);
             svg.addEventListener('pointerup', handlePointerUp);
             svg.addEventListener('pointercancel', handlePointerCancel);
+            svg.addEventListener('contextmenu', (e) => { if (isCompassMode) e.preventDefault(); });
 
             // Safari標準のピンチ拡大・ページスクロールを抑止
             ['gesturestart', 'gesturechange', 'gestureend'].forEach(evt => {
@@ -1967,6 +2190,7 @@
             if (isScissorsMode) return scissorsBar;
             if (isAddPolyMode) return addPolyBar;
             if (isPenMode) return penBar;
+            if (isCompassMode) return compassBar;
             return null;
         }
 
@@ -1976,11 +2200,11 @@
             const panelRect = toolbarPanel.getBoundingClientRect();
             const sheetRect = sheetPill.getBoundingClientRect();
             const isCollapsed = toolbarPanel.classList.contains('collapsed');
-            const barWidth = 138;
+            const barWidth = 144;
             const gap = 8;
 
             const spaceBelow = Math.floor(sheetRect.top - panelRect.bottom - gap - 10);
-            const minBelowNeeded = isPenMode ? 245 : 140;
+            const minBelowNeeded = (isPenMode || isCompassMode) ? 245 : 140;
             const placeBelow = isCollapsed && spaceBelow >= minBelowNeeded;
 
             if (placeBelow) {
@@ -2001,8 +2225,21 @@
             }
         }
 
+        function positionTopBars() {
+            const rulersShown = isRulersVisible && rulersBar.style.display !== 'none';
+            const guideShown = modeGuidePill && modeGuidePill.style.display !== 'none';
+            if (guideShown) {
+                let guideTop = 14;
+                if (rulersShown) {
+                    const rRect = rulersBar.getBoundingClientRect();
+                    guideTop = Math.max(58, Math.ceil(rRect.bottom) + 8);
+                }
+                modeGuidePill.style.top = guideTop + 'px';
+            }
+        }
+
         function syncModeToolbarCollapse(skipRestore = false) {
-            const anyMode = isScissorsMode || isAddPolyMode || isPenMode;
+            const anyMode = isScissorsMode || isAddPolyMode || isPenMode || isCompassMode;
             if (anyMode) {
                 if (toolbarCollapsedBeforeMode === null) {
                     toolbarCollapsedBeforeMode = toolbarPanel.classList.contains('collapsed');
@@ -2019,6 +2256,14 @@
             }
             positionActionControls();
             positionModeSubBars();
+            positionTopBars();
+        }
+
+        function exitAllDrawingModes(except = null, skipRestore = false) {
+            if (except !== 'scissors' && isScissorsMode) toggleScissors(skipRestore || except !== null);
+            if (except !== 'addPoly' && isAddPolyMode) toggleAddPolyMode(skipRestore || except !== null);
+            if (except !== 'pen' && isPenMode) togglePenMode(skipRestore || except !== null);
+            if (except !== 'compass' && isCompassMode) toggleCompassMode(skipRestore || except !== null);
         }
 
         function updateModeGuidePill(text = '', modeClass = '') {
@@ -2026,11 +2271,13 @@
                 modeGuidePill.style.display = 'none';
                 modeGuidePill.className = '';
                 modeGuidePill.textContent = '';
+                positionTopBars();
                 return;
             }
             modeGuidePill.className = modeClass;
             modeGuidePill.textContent = text;
             modeGuidePill.style.display = 'flex';
+            positionTopBars();
         }
 
         function positionActionControls() {
@@ -2206,6 +2453,8 @@
             updateViewStyles();
             renderCutOverlay();
             renderAddPolyOverlay();
+            renderRulersLayer();
+            renderCompassOverlay();
         }
 
         // --- 図形生成・複数配置 ---
@@ -2222,9 +2471,7 @@
         }
 
         function onMainShapeClick(type) {
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
-            if (isPenMode) togglePenMode();
+            exitAllDrawingModes();
             toggleSheetPanel(false);
             currentMode = type;
             setActiveMainBtn(type);
@@ -2343,9 +2590,7 @@
         }
 
         function addSubShape(subType) {
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
-            if (isPenMode) togglePenMode();
+            exitAllDrawingModes();
             hideAllSubmenus();
             const pts = offsetIfOverlapping(createPresetVertices(subType));
             addShapeObject(pts, null, true);
@@ -2376,9 +2621,7 @@
         }
         function clearAllShapes(resetZoom = false) {
             closeResetModal();
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
-            if (isPenMode) togglePenMode();
+            exitAllDrawingModes();
             pushUndoSnapshot();
             shapes = [];
             strokes = [];
@@ -2436,16 +2679,8 @@
 
         function showRotateBadgeAtShape(shape) {
             const c = getCentroid(shape.vertices);
-            const pt = svg.createSVGPoint();
-            pt.x = c.x;
-            pt.y = Math.min(...shape.vertices.map(v => v.y)) - 42 / viewState.scale;
-            const sPt = pt.matrixTransform(worldGroup.getScreenCTM());
-            const deg = Math.round(shape.rotationDeg || 0);
-            rotateBadge.textContent = `${deg}°`;
-            rotateBadge.style.left = `${sPt.x}px`;
-            rotateBadge.style.top = `${Math.max(56, sPt.y)}px`;
-            rotateBadge.style.transform = 'translate(-50%, -100%)';
-            rotateBadge.style.display = 'block';
+            const minY = Math.min(...shape.vertices.map(v => v.y)) - 42 / viewState.scale;
+            showRotateBadgeAtPoint(c.x, minY, shape.rotationDeg || 0);
         }
 
         // --- 角の表示 ---
@@ -2759,18 +2994,74 @@
         }
 
         // --- ポインタ & ピンチズーム処理 ---
+        function isRulerDragTarget(target) {
+            if (!isRulersVisible) return false;
+            if (target.classList.contains('ruler-grip-hit')) return true;
+            if (!isPenMode && !isCompassMode && !isScissorsMode && !isAddPolyMode && target.classList.contains('ruler-body-hit')) {
+                return true;
+            }
+            return false;
+        }
+
         function handlePointerDown(e) {
-            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #pen-bar, #sheet-pill, #sheet-panel, #compare-overlay, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
+            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #pen-bar, #compass-bar, #rulers-bar, #sheet-pill, #sheet-panel, #compare-overlay, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
                 return;
             }
             e.preventDefault();
             hideAllSubmenus();
             if (isSheetPanelOpen) toggleSheetPanel(false);
 
+            const target = e.target;
+            const pt = getSVGPoint(e.clientX, e.clientY);
+
+            // 定規の回転ツマミ（全モード共通で常に操作可能）
+            if (isRulersVisible && target.classList.contains('ruler-rotate-hit')) {
+                svg.setPointerCapture(e.pointerId);
+                const rId = target.dataset.rulerId;
+                const r = rulers[rId];
+                if (r) {
+                    activeRulerId = rId;
+                    renderRulersLayer();
+                    interactionState.mode = 'ruler_rotate';
+                    interactionState.targetRulerId = rId;
+                    interactionState.rotateCenter = { x: r.x, y: r.y };
+                    interactionState.startAngle = Math.atan2(pt.y - r.y, pt.x - r.x);
+                    interactionState.initialRotationDeg = r.angleDeg || 0;
+                    showRotateBadgeAtPoint(r.x, r.y, r.angleDeg);
+                }
+                return;
+            }
+
+            // 定規の移動ドラッグ（2本同時タッチでの押さえ＋スライドにも対応）
+            if (isRulerDragTarget(target)) {
+                svg.setPointerCapture(e.pointerId);
+                activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                const rId = target.dataset.rulerId;
+                const r = rulers[rId];
+                if (r) {
+                    activeRulerId = rId;
+                    rulerPointerDrags.set(e.pointerId, {
+                        rulerId: rId,
+                        lastWorldX: pt.x,
+                        lastWorldY: pt.y
+                    });
+                    renderRulersLayer();
+                }
+                return;
+            }
+
+            // コンパスモードは2本指で「支点＋描く」を行うためピンチズームに入らない
+            if (isCompassMode) {
+                activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                svg.setPointerCapture(e.pointerId);
+                handleCompassPointerDown(e, pt);
+                return;
+            }
+
             activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-            // 2本指ピンチズーム開始
-            if (activePointers.size === 2) {
+            // 2本指ピンチズーム開始（定規ドラッグ中でないとき）
+            if (activePointers.size === 2 && rulerPointerDrags.size === 0) {
                 cancelActiveSingleDragForPinch();
                 const pts = Array.from(activePointers.values());
                 const dx = pts[1].x - pts[0].x;
@@ -2787,9 +3078,7 @@
             }
             if (activePointers.size > 2) return;
 
-            const target = e.target;
             svg.setPointerCapture(e.pointerId);
-            const pt = getSVGPoint(e.clientX, e.clientY);
 
             // ハサミモード処理
             if (isScissorsMode) {
@@ -2925,6 +3214,33 @@
                 activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             }
 
+            // 定規移動ドラッグ（単指／両手押し保持対応）
+            if (rulerPointerDrags.has(e.pointerId)) {
+                e.preventDefault();
+                const info = rulerPointerDrags.get(e.pointerId);
+                const pt = getSVGPoint(e.clientX, e.clientY);
+                const dx = pt.x - info.lastWorldX;
+                const dy = pt.y - info.lastWorldY;
+                info.lastWorldX = pt.x;
+                info.lastWorldY = pt.y;
+                moveRulerWithCollision(info.rulerId, dx, dy);
+                return;
+            }
+
+            // コンパスモード処理
+            if (isCompassMode) {
+                if (interactionState.mode === 'pen_erase' && activePointers.has(e.pointerId)) {
+                    e.preventDefault();
+                    eraseStrokesAtPoint(getSVGPoint(e.clientX, e.clientY));
+                    return;
+                }
+                if (compassState.sweepPointerId === e.pointerId || compassState.mouseLockedPivot) {
+                    e.preventDefault();
+                    handleCompassPointerMove(e);
+                }
+                return;
+            }
+
             // ピンチズーム処理
             if (pinchState.active && activePointers.size === 2) {
                 e.preventDefault();
@@ -3044,6 +3360,18 @@
                 renderAddPolyOverlay();
                 if (addPolyState.phase === 'confirm') updateConfirmUIPosition();
             }
+            else if (interactionState.mode === 'ruler_rotate') {
+                const r = rulers[interactionState.targetRulerId];
+                if (r) {
+                    const currentAngle = Math.atan2(pt.y - interactionState.rotateCenter.y, pt.x - interactionState.rotateCenter.x);
+                    let deltaDeg = (currentAngle - interactionState.startAngle) * 180 / Math.PI;
+                    const step = rotateStepDeg > 0 ? rotateStepDeg : 0;
+                    let targetDeg = interactionState.initialRotationDeg + deltaDeg;
+                    if (step > 0) targetDeg = Math.round(targetDeg / step) * step;
+                    rotateRulerWithCollision(r.id, targetDeg);
+                    showRotateBadgeAtPoint(r.x, r.y, r.angleDeg);
+                }
+            }
             else if (interactionState.mode === 'pen_draw') {
                 handlePenPointerMove(e);
             }
@@ -3054,6 +3382,20 @@
 
         function handlePointerUp(e) {
             activePointers.delete(e.pointerId);
+            if (rulerPointerDrags.has(e.pointerId)) {
+                rulerPointerDrags.delete(e.pointerId);
+                if (svg.hasPointerCapture && svg.hasPointerCapture(e.pointerId)) {
+                    svg.releasePointerCapture(e.pointerId);
+                }
+                return;
+            }
+            if (isCompassMode) {
+                handleCompassPointerUp(e);
+                if (svg.hasPointerCapture && svg.hasPointerCapture(e.pointerId)) {
+                    svg.releasePointerCapture(e.pointerId);
+                }
+                return;
+            }
             if (pinchState.active) {
                 if (activePointers.size < 2) pinchState.active = false;
                 return;
@@ -3076,6 +3418,9 @@
                 if (interactionState.hasMoved && interactionState.snapshotBeforeDrag) {
                     pushUndoSnapshot(interactionState.snapshotBeforeDrag);
                 }
+            }
+            else if (mode === 'ruler_rotate') {
+                rotateBadge.style.display = 'none';
             }
             else if (mode === 'cut_drag') {
                 handleScissorsPointerUp(e, pt);
@@ -3108,11 +3453,16 @@
 
         function handlePointerCancel(e) {
             activePointers.delete(e.pointerId);
+            rulerPointerDrags.delete(e.pointerId);
+            if (isCompassMode) {
+                handleCompassPointerUp(e);
+            }
             if (activePointers.size < 2) pinchState.active = false;
             if (interactionState.mode === 'pen_draw') {
                 if (penState.activePathEl) penState.activePathEl.remove();
                 penState.activeStroke = null;
                 penState.activePathEl = null;
+                penState.lockedEdge = null;
             }
             interactionState.mode = null;
             interactionState.snapshotBeforeDrag = null;
@@ -3200,10 +3550,22 @@
             }
         }
 
+        function showRotateBadgeAtPoint(wx, wy, deg) {
+            const pt = svg.createSVGPoint();
+            pt.x = wx;
+            pt.y = wy;
+            const sPt = pt.matrixTransform(worldGroup.getScreenCTM());
+            const normalized = Math.round((((deg || 0) % 360) + 360) % 360);
+            rotateBadge.textContent = `${normalized}°`;
+            rotateBadge.style.left = `${sPt.x}px`;
+            rotateBadge.style.top = `${Math.max(56, sPt.y)}px`;
+            rotateBadge.style.transform = 'translate(-50%, -100%)';
+            rotateBadge.style.display = 'block';
+        }
+
         // --- ハサミモード（直線切り + カクカク折れ線切り） ---
         function toggleScissors(skipRestore = false) {
-            if (!isScissorsMode && isAddPolyMode) toggleAddPolyMode(true);
-            if (!isScissorsMode && isPenMode) togglePenMode(true);
+            if (!isScissorsMode) exitAllDrawingModes('scissors', true);
             toggleSheetPanel(false);
             isScissorsMode = !isScissorsMode;
             cancelCut();
@@ -3567,8 +3929,7 @@
 
         // --- つけたすモード（点をタップして囲んだ内側に新図形を生成） ---
         function toggleAddPolyMode(skipRestore = false) {
-            if (!isAddPolyMode && isScissorsMode) toggleScissors(true);
-            if (!isAddPolyMode && isPenMode) togglePenMode(true);
+            if (!isAddPolyMode) exitAllDrawingModes('addPoly', true);
             toggleSheetPanel(false);
             isAddPolyMode = !isAddPolyMode;
             cancelAddPoly();
@@ -3839,10 +4200,9 @@
             });
         }
 
-        // --- ペンモード（なめらか手書き補助線・メモ） ---
+        // --- ペンモード（なめらか手書き + 直線モード） ---
         function togglePenMode(skipRestore = false) {
-            if (!isPenMode && isScissorsMode) toggleScissors(true);
-            if (!isPenMode && isAddPolyMode) toggleAddPolyMode(true);
+            if (!isPenMode) exitAllDrawingModes('pen', true);
             toggleSheetPanel(false);
             isPenMode = !isPenMode;
             if (isPenMode) {
@@ -3856,22 +4216,37 @@
                 selectedShapeId = -1;
                 syncModeToolbarCollapse(false);
                 updateView();
-                showMessage('ゆびや ペンで じゆうに かけるよ！');
+                showMessage(penState.straight ? '直線モード：定規のへんにも ピタッと引けるよ！' : 'ゆびや ペンで じゆうに かけるよ！');
             } else {
                 btnPen.classList.remove('active');
                 btnPen.textContent = '✏️ ペン';
                 btnPenMini.classList.remove('active');
                 btnPenMini.textContent = '✏️ ペン';
                 penBar.style.display = 'none';
+                penState.lockedEdge = null;
                 syncModeToolbarCollapse(skipRestore);
                 updateView();
             }
         }
 
+        function setPenStraight(straight) {
+            penState.straight = straight;
+            penState.eraser = false;
+            syncEraserButtonsUI();
+            btnPenFree.classList.toggle('active', !straight);
+            btnPenStraight.classList.toggle('active', straight);
+            showMessage(straight ? '📏 ちょくせん：ドラッグで まっすぐ 引けるよ！' : '〰️ じゆう：すきな 線や 文字を かけるよ！');
+        }
+
+        function syncEraserButtonsUI() {
+            btnPenEraser.classList.toggle('active', penState.eraser);
+            btnCompassEraser.classList.toggle('active', penState.eraser);
+        }
+
         function setPenColor(color) {
             penState.color = color;
             penState.eraser = false;
-            btnPenEraser.classList.remove('active');
+            syncEraserButtonsUI();
             document.querySelectorAll('.pen-color-btn').forEach(btn => {
                 btn.classList.toggle('active', btn.dataset.color === color);
             });
@@ -3880,16 +4255,35 @@
         function setPenWidth(w) {
             penState.width = w;
             penState.eraser = false;
-            btnPenEraser.classList.remove('active');
-            document.querySelectorAll('#pen-bar .pen-sub-btn[data-width]').forEach(btn => {
+            syncEraserButtonsUI();
+            document.querySelectorAll('.pen-width-row .pen-sub-btn[data-width]').forEach(btn => {
                 btn.classList.toggle('active', parseFloat(btn.dataset.width) === w);
             });
         }
 
         function togglePenEraser() {
             penState.eraser = !penState.eraser;
-            btnPenEraser.classList.toggle('active', penState.eraser);
-            if (penState.eraser) showMessage('けしたい せん を なぞってね');
+            syncEraserButtonsUI();
+            if (penState.eraser) showMessage('けしたい せん や 円 を なぞってね');
+        }
+
+        function buildArcSvgPath(cx, cy, r, startAngle, sweepAngle) {
+            if (!r || r <= 0) return '';
+            const clamped = Math.max(-Math.PI * 2, Math.min(Math.PI * 2, sweepAngle));
+            if (Math.abs(clamped) >= Math.PI * 2 - 0.02) {
+                return `M ${cx + r} ${cy} A ${r} ${r} 0 1 0 ${cx - r} ${cy} A ${r} ${r} 0 1 0 ${cx + r} ${cy} Z`;
+            }
+            const sx = cx + r * Math.cos(startAngle);
+            const sy = cy + r * Math.sin(startAngle);
+            const endA = startAngle + clamped;
+            const ex = cx + r * Math.cos(endA);
+            const ey = cy + r * Math.sin(endA);
+            if (Math.abs(clamped) < 0.005) {
+                return `M ${sx} ${sy} L ${sx + 0.01} ${sy}`;
+            }
+            const largeArc = Math.abs(clamped) > Math.PI ? 1 : 0;
+            const sweepFlag = clamped >= 0 ? 1 : 0;
+            return `M ${sx} ${sy} A ${r} ${r} 0 ${largeArc} ${sweepFlag} ${ex} ${ey}`;
         }
 
         function buildSmoothStrokePath(pts) {
@@ -3911,6 +4305,13 @@
             return d;
         }
 
+        function buildStrokeSvgPath(st) {
+            if (st && st.type === 'arc') {
+                return buildArcSvgPath(st.cx, st.cy, st.r, st.startAngle, st.sweepAngle);
+            }
+            return buildSmoothStrokePath(st ? st.points : []);
+        }
+
         function handlePenPointerDown(e, pt) {
             if (penState.eraser) {
                 interactionState.mode = 'pen_erase';
@@ -3920,27 +4321,48 @@
                 return;
             }
             interactionState.mode = 'pen_draw';
+            let startPt = { x: pt.x, y: pt.y };
+            penState.lockedEdge = null;
+            if (penState.straight) {
+                const edgeSnap = findSetSquareEdgeSnap(pt);
+                if (edgeSnap) {
+                    penState.lockedEdge = edgeSnap;
+                    startPt = { x: edgeSnap.projX, y: edgeSnap.projY };
+                }
+            }
             const stroke = {
                 id: nextStrokeId++,
                 color: penState.color,
                 width: penState.width,
-                points: [{ x: pt.x, y: pt.y }]
+                points: penState.straight ? [startPt, { ...startPt }] : [startPt]
             };
             penState.activeStroke = stroke;
             const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             pathEl.setAttribute('class', 'pen-stroke');
             pathEl.setAttribute('stroke', stroke.color);
             pathEl.setAttribute('stroke-width', stroke.width);
-            pathEl.setAttribute('d', buildSmoothStrokePath(stroke.points));
+            pathEl.setAttribute('d', buildStrokeSvgPath(stroke));
             penLayer.appendChild(pathEl);
             penState.activePathEl = pathEl;
         }
 
         function handlePenPointerMove(e) {
             if (!penState.activeStroke || !penState.activePathEl) return;
+            const pts = penState.activeStroke.points;
+            if (penState.straight) {
+                const p = getSVGPoint(e.clientX, e.clientY);
+                let endPt = { x: p.x, y: p.y };
+                if (penState.lockedEdge) {
+                    const edge = penState.lockedEdge;
+                    const t = (p.x - edge.pA.x) * edge.dx + (p.y - edge.pA.y) * edge.dy;
+                    endPt = { x: edge.pA.x + edge.dx * t, y: edge.pA.y + edge.dy * t };
+                }
+                pts[1] = endPt;
+                penState.activePathEl.setAttribute('d', buildStrokeSvgPath(penState.activeStroke));
+                return;
+            }
             const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
             const list = (events && events.length > 0) ? events : [e];
-            const pts = penState.activeStroke.points;
             const minStep = 2 / viewState.scale;
             let changed = false;
             list.forEach(ev => {
@@ -3952,7 +4374,7 @@
                 }
             });
             if (changed) {
-                penState.activePathEl.setAttribute('d', buildSmoothStrokePath(pts));
+                penState.activePathEl.setAttribute('d', buildStrokeSvgPath(penState.activeStroke));
             }
         }
 
@@ -3963,12 +4385,37 @@
             pushUndoSnapshot(null, prevStrokes);
             penState.activeStroke = null;
             penState.activePathEl = null;
+            penState.lockedEdge = null;
+        }
+
+        function normalizeAnglePos(rad) {
+            let a = rad % (Math.PI * 2);
+            if (a < 0) a += Math.PI * 2;
+            return a;
+        }
+
+        function isPointNearArc(pt, st, tol) {
+            const dist = Math.hypot(pt.x - st.cx, pt.y - st.cy);
+            if (Math.abs(dist - st.r) > tol) return false;
+            if (Math.abs(st.sweepAngle) >= Math.PI * 2 - 0.03) return true;
+            const pAng = normalizeAnglePos(Math.atan2(pt.y - st.cy, pt.x - st.cx));
+            const sAng = normalizeAnglePos(st.startAngle);
+            if (st.sweepAngle >= 0) {
+                const diff = normalizeAnglePos(pAng - sAng);
+                return diff <= st.sweepAngle + 0.08;
+            } else {
+                const diff = normalizeAnglePos(sAng - pAng);
+                return diff <= -st.sweepAngle + 0.08;
+            }
         }
 
         function eraseStrokesAtPoint(pt) {
             const radius = 16 / viewState.scale;
             const beforeLen = strokes.length;
             strokes = strokes.filter(st => {
+                if (st.type === 'arc') {
+                    return !isPointNearArc(pt, st, radius + st.width / 2);
+                }
                 const pts = st.points;
                 if (!pts || pts.length === 0) return false;
                 if (pts.length === 1) {
@@ -4026,8 +4473,635 @@
                 pathEl.setAttribute('class', 'pen-stroke');
                 pathEl.setAttribute('stroke', st.color);
                 pathEl.setAttribute('stroke-width', st.width);
-                pathEl.setAttribute('d', buildSmoothStrokePath(st.points));
+                pathEl.setAttribute('d', buildStrokeSvgPath(st));
                 penLayer.appendChild(pathEl);
+            });
+        }
+
+        // --- コンパスモード（支点ホールド + 円弧作図） ---
+        function resetCompassGesture() {
+            if (compassState.activePathEl) compassState.activePathEl.remove();
+            compassState.pivotPointerId = null;
+            compassState.sweepPointerId = null;
+            compassState.pivot = null;
+            compassState.radius = 0;
+            compassState.sweepAngle = 0;
+            compassState.activeStroke = null;
+            compassState.activePathEl = null;
+            compassState.mouseLockedPivot = false;
+            renderCompassOverlay();
+        }
+
+        function toggleCompassMode(skipRestore = false) {
+            if (!isCompassMode) exitAllDrawingModes('compass', true);
+            toggleSheetPanel(false);
+            isCompassMode = !isCompassMode;
+            resetCompassGesture();
+            if (isCompassMode) {
+                hideAllSubmenus();
+                btnCompass.classList.add('active');
+                btnCompass.textContent = '🧭 ON';
+                btnCompassMini.classList.add('active');
+                btnCompassMini.textContent = '🧭 ON';
+                compassBar.style.display = 'flex';
+                selectedShapeId = -1;
+                syncModeToolbarCollapse(false);
+                updateModeGuidePill('① 親指で 支点（針）をおさえたまま、もう1本の指で 円を かこう！', 'compass');
+                updateView();
+            } else {
+                btnCompass.classList.remove('active');
+                btnCompass.textContent = '🧭 コンパス';
+                btnCompassMini.classList.remove('active');
+                btnCompassMini.textContent = '🧭 コンパス';
+                compassBar.style.display = 'none';
+                updateModeGuidePill();
+                syncModeToolbarCollapse(skipRestore);
+                updateView();
+            }
+        }
+
+        function toggleCompassGridSnap() {
+            compassState.gridSnap = !compassState.gridSnap;
+            btnCompassSnap.textContent = `方眼に沿う: ${compassState.gridSnap ? 'ON' : 'OFF'}`;
+            btnCompassSnap.classList.toggle('snap-on', compassState.gridSnap);
+            showMessage(compassState.gridSnap ? 'さいしょの点を 方眼の点に 合わせるよ！' : '方眼にとらわれず 好きな所から かけるよ！');
+        }
+
+        function snapCompassPoint(pt) {
+            if (!compassState.gridSnap) return { x: pt.x, y: pt.y };
+            // 頂点に近ければ頂点へ、そうでなければ方眼交点（実線優先）へスナップ
+            const vRadius = 22 / viewState.scale;
+            let bestV = null, bestD = vRadius;
+            shapes.forEach(s => s.vertices.forEach(v => {
+                const d = Math.hypot(v.x - pt.x, v.y - pt.y);
+                if (d < bestD) { bestD = d; bestV = { x: v.x, y: v.y }; }
+            }));
+            if (bestV) return bestV;
+            const prevMode = cutSnapMode;
+            cutSnapMode = 'both';
+            const sx = snapCoordWithPriority(pt.x);
+            const sy = snapCoordWithPriority(pt.y);
+            cutSnapMode = prevMode;
+            return { x: sx, y: sy };
+        }
+
+        function startCompassSweepAt(pointerId, pt) {
+            const pivot = compassState.pivot;
+            if (!pivot) return;
+            let startPt = snapCompassPoint(pt);
+            let r = Math.hypot(startPt.x - pivot.x, startPt.y - pivot.y);
+            if (r < 6 / viewState.scale) {
+                r = Math.hypot(pt.x - pivot.x, pt.y - pivot.y);
+                startPt = { x: pt.x, y: pt.y };
+            }
+            if (r < 8 / viewState.scale) {
+                showMessage('支点から すこし はなした所を タッチしてね！');
+                return;
+            }
+            const a0 = Math.atan2(startPt.y - pivot.y, startPt.x - pivot.x);
+            compassState.sweepPointerId = pointerId;
+            compassState.radius = r;
+            compassState.startAngle = a0;
+            compassState.lastRawAngle = a0;
+            compassState.sweepAngle = 0.002;
+            const stroke = {
+                id: nextStrokeId++,
+                type: 'arc',
+                color: penState.color,
+                width: penState.width,
+                cx: pivot.x,
+                cy: pivot.y,
+                r: r,
+                startAngle: a0,
+                sweepAngle: 0.002,
+                points: []
+            };
+            compassState.activeStroke = stroke;
+            const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            pathEl.setAttribute('class', 'pen-stroke');
+            pathEl.setAttribute('stroke', stroke.color);
+            pathEl.setAttribute('stroke-width', stroke.width);
+            pathEl.setAttribute('d', buildStrokeSvgPath(stroke));
+            penLayer.appendChild(pathEl);
+            compassState.activePathEl = pathEl;
+            renderCompassOverlay();
+            const masu = (r / GRID_SIZE).toFixed(1);
+            updateModeGuidePill(`半径 ${masu}マス（0°）— 支点の指は おさえたまま！`, 'compass');
+        }
+
+        function handleCompassPointerDown(e, pt) {
+            if (penState.eraser) {
+                interactionState.mode = 'pen_erase';
+                interactionState.snapshotBeforeDrag = cloneShapesData(strokes);
+                penState.eraseModified = false;
+                eraseStrokesAtPoint(pt);
+                return;
+            }
+
+            // マウス（1ポインタ環境）用補助：未設置時はクリックで支点配置、既設置時はドラッグで円弧作図
+            if (e.pointerType === 'mouse') {
+                if (!compassState.pivot || e.button === 2) {
+                    compassState.pivot = snapCompassPoint(pt);
+                    compassState.mouseLockedPivot = true;
+                    compassState.pivotPointerId = 'mouse';
+                    renderCompassOverlay();
+                    updateModeGuidePill('② ドラッグして 円を かこう！（右クリックで 支点やりなおし）', 'compass');
+                    return;
+                }
+                startCompassSweepAt(e.pointerId, pt);
+                return;
+            }
+
+            // タッチ／スタイラス：本当のコンパスのように1本目の指（支点）を押し続けたまま2本目で描く
+            if (compassState.pivotPointerId === null) {
+                compassState.mouseLockedPivot = false;
+                compassState.pivotPointerId = e.pointerId;
+                compassState.pivot = snapCompassPoint(pt);
+                renderCompassOverlay();
+                updateModeGuidePill('② もう1本の指を つけて、ぐるっと まわそう！', 'compass');
+                return;
+            }
+            if (compassState.sweepPointerId === null && e.pointerId !== compassState.pivotPointerId) {
+                startCompassSweepAt(e.pointerId, pt);
+            }
+        }
+
+        function handleCompassPointerMove(e) {
+            if (!compassState.pivot || compassState.sweepPointerId !== e.pointerId || !compassState.activeStroke) return;
+            const pt = getSVGPoint(e.clientX, e.clientY);
+            const raw = Math.atan2(pt.y - compassState.pivot.y, pt.x - compassState.pivot.x);
+            let delta = raw - compassState.lastRawAngle;
+            while (delta <= -Math.PI) delta += Math.PI * 2;
+            while (delta > Math.PI) delta -= Math.PI * 2;
+            compassState.lastRawAngle = raw;
+            compassState.sweepAngle = Math.max(-Math.PI * 2, Math.min(Math.PI * 2, compassState.sweepAngle + delta));
+            compassState.activeStroke.sweepAngle = compassState.sweepAngle;
+            if (compassState.activePathEl) {
+                compassState.activePathEl.setAttribute('d', buildStrokeSvgPath(compassState.activeStroke));
+            }
+            renderCompassOverlay();
+            const deg = Math.round(Math.abs(compassState.sweepAngle) * 180 / Math.PI);
+            const masu = (compassState.radius / GRID_SIZE).toFixed(1);
+            updateModeGuidePill(`半径 ${masu}マス（${deg}°）— 支点の指は おさえたまま！`, 'compass');
+        }
+
+        function finishCompassStroke() {
+            if (!compassState.activeStroke) return;
+            if (Math.abs(compassState.activeStroke.sweepAngle) >= 0.04) {
+                const prevStrokes = cloneShapesData(strokes);
+                strokes.push(compassState.activeStroke);
+                pushUndoSnapshot(null, prevStrokes);
+            } else if (compassState.activePathEl) {
+                compassState.activePathEl.remove();
+            }
+            compassState.activeStroke = null;
+            compassState.activePathEl = null;
+            compassState.sweepPointerId = null;
+        }
+
+        function handleCompassPointerUp(e) {
+            if (interactionState.mode === 'pen_erase') {
+                if (penState.eraseModified && interactionState.snapshotBeforeDrag) {
+                    pushUndoSnapshot(null, interactionState.snapshotBeforeDrag);
+                }
+                penState.eraseModified = false;
+                interactionState.mode = null;
+                interactionState.snapshotBeforeDrag = null;
+                return;
+            }
+            if (e.pointerId === compassState.sweepPointerId) {
+                finishCompassStroke();
+                if (compassState.pivotPointerId !== null && compassState.pivot) {
+                    updateModeGuidePill('② もう1本の指を つけて、ぐるっと まわそう！', 'compass');
+                }
+                renderCompassOverlay();
+                return;
+            }
+            if (e.pointerId === compassState.pivotPointerId) {
+                // 支点の指を離したら即座に作図を終了（針が離れた挙動）
+                finishCompassStroke();
+                compassState.pivotPointerId = null;
+                compassState.pivot = null;
+                compassState.radius = 0;
+                compassState.mouseLockedPivot = false;
+                renderCompassOverlay();
+                if (isCompassMode) {
+                    updateModeGuidePill('① 親指で 支点（針）をおさえたまま、もう1本の指で 円を かこう！', 'compass');
+                }
+            }
+        }
+
+        function renderCompassOverlay() {
+            compassOverlayLayer.innerHTML = '';
+            if (!isCompassMode || !compassState.pivot) return;
+            const c = compassState.pivot;
+            const sc = viewState.scale;
+
+            if (compassState.activeStroke && compassState.radius > 0) {
+                const endA = compassState.startAngle + compassState.sweepAngle;
+                const ex = c.x + compassState.radius * Math.cos(endA);
+                const ey = c.y + compassState.radius * Math.sin(endA);
+
+                const arm = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                arm.setAttribute('x1', c.x);
+                arm.setAttribute('y1', c.y);
+                arm.setAttribute('x2', ex);
+                arm.setAttribute('y2', ey);
+                arm.setAttribute('class', 'compass-preview-arm');
+                arm.setAttribute('stroke-width', 2 / sc);
+                compassOverlayLayer.appendChild(arm);
+
+                const tip = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                tip.setAttribute('cx', ex);
+                tip.setAttribute('cy', ey);
+                tip.setAttribute('r', 6 / sc);
+                tip.setAttribute('fill', penState.color);
+                tip.setAttribute('stroke', '#ffffff');
+                tip.setAttribute('stroke-width', 2 / sc);
+                compassOverlayLayer.appendChild(tip);
+            }
+
+            const outer = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            outer.setAttribute('cx', c.x);
+            outer.setAttribute('cy', c.y);
+            outer.setAttribute('r', 12 / sc);
+            outer.setAttribute('fill', 'rgba(2, 132, 199, 0.18)');
+            outer.setAttribute('stroke', '#0284c7');
+            outer.setAttribute('stroke-width', 2.5 / sc);
+            compassOverlayLayer.appendChild(outer);
+
+            const needle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            needle.setAttribute('cx', c.x);
+            needle.setAttribute('cy', c.y);
+            needle.setAttribute('r', 4 / sc);
+            needle.setAttribute('fill', '#0284c7');
+            compassOverlayLayer.appendChild(needle);
+        }
+
+        // --- 三角定規モード（透明・45°と30°60°・重なり禁止＆スライド） ---
+        function getRulerLocalDef(id) {
+            if (id === 'r45') {
+                const L = 250; // 5cm (5マス)
+                const cx = L / 3;
+                const cy = -L / 3;
+                const verts = [
+                    { x: -cx, y: -cy },
+                    { x: L - cx, y: -cy },
+                    { x: -cx, y: -L - cy }
+                ];
+                return { verts, legA: L, legB: L, angles: ['90°', '45°', '45°'] };
+            }
+            const a = 150; // 3cm
+            const b = 150 * Math.sqrt(3); // ~259.81px (斜辺300px=6cm)
+            const cx = b / 3;
+            const cy = -a / 3;
+            const verts = [
+                { x: -cx, y: -cy },
+                { x: b - cx, y: -cy },
+                { x: -cx, y: -a - cy }
+            ];
+            return { verts, legA: b, legB: a, angles: ['90°', '30°', '60°'] };
+        }
+
+        function getRulerWorldVertices(ruler) {
+            const def = getRulerLocalDef(ruler.id);
+            const rad = (ruler.angleDeg || 0) * Math.PI / 180;
+            const cos = Math.cos(rad), sin = Math.sin(rad);
+            return def.verts.map(v => ({
+                x: ruler.x + v.x * cos - v.y * sin,
+                y: ruler.y + v.x * sin + v.y * cos
+            }));
+        }
+
+        function projectPolyOnAxis(verts, ax, ay) {
+            let min = Infinity, max = -Infinity;
+            for (let i = 0; i < verts.length; i++) {
+                const p = verts[i].x * ax + verts[i].y * ay;
+                if (p < min) min = p;
+                if (p > max) max = p;
+            }
+            return { min, max };
+        }
+
+        function computeTriangleSAT(polyA, polyB) {
+            let minOverlap = Infinity;
+            let bestNx = 0, bestNy = 0;
+            const polys = [polyA, polyB];
+            for (let pIdx = 0; pIdx < 2; pIdx++) {
+                const pts = polys[pIdx];
+                for (let i = 0; i < pts.length; i++) {
+                    const p1 = pts[i];
+                    const p2 = pts[(i + 1) % pts.length];
+                    const ex = p2.x - p1.x, ey = p2.y - p1.y;
+                    const len = Math.hypot(ex, ey);
+                    if (len < 1e-6) continue;
+                    const nx = -ey / len, ny = ex / len;
+                    const projA = projectPolyOnAxis(polyA, nx, ny);
+                    const projB = projectPolyOnAxis(polyB, nx, ny);
+                    const overlap = Math.min(projA.max, projB.max) - Math.max(projA.min, projB.min);
+                    if (overlap <= 0.01) return null; // 分離している（接触含め重なりなし）
+                    if (overlap < minOverlap) {
+                        minOverlap = overlap;
+                        bestNx = nx;
+                        bestNy = ny;
+                    }
+                }
+            }
+            const cA = getCentroid(polyA);
+            const cB = getCentroid(polyB);
+            if ((cA.x - cB.x) * bestNx + (cA.y - cB.y) * bestNy < 0) {
+                bestNx = -bestNx;
+                bestNy = -bestNy;
+            }
+            return { mtvX: bestNx * minOverlap, mtvY: bestNy * minOverlap };
+        }
+
+        function resolveRulerCollision(movedId) {
+            const otherId = movedId === 'r45' ? 'r30' : 'r45';
+            const moved = rulers[movedId];
+            const other = rulers[otherId];
+            if (!moved || !other || !moved.visible || !other.visible) return;
+            for (let iter = 0; iter < 3; iter++) {
+                const mtv = computeTriangleSAT(getRulerWorldVertices(moved), getRulerWorldVertices(other));
+                if (!mtv) break;
+                moved.x += mtv.mtvX;
+                moved.y += mtv.mtvY;
+            }
+        }
+
+        function moveRulerWithCollision(rulerId, dx, dy) {
+            const r = rulers[rulerId];
+            if (!r) return;
+            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 8));
+            const sx = dx / steps, sy = dy / steps;
+            for (let i = 0; i < steps; i++) {
+                r.x += sx;
+                r.y += sy;
+                resolveRulerCollision(rulerId);
+            }
+            renderRulersLayer();
+        }
+
+        function rotateRulerWithCollision(rulerId, targetAngleDeg) {
+            const r = rulers[rulerId];
+            if (!r) return;
+            const prev = r.angleDeg || 0;
+            const diff = targetAngleDeg - prev;
+            const steps = Math.max(1, Math.ceil(Math.abs(diff) / 5));
+            for (let i = 1; i <= steps; i++) {
+                r.angleDeg = prev + diff * (i / steps);
+                resolveRulerCollision(rulerId);
+            }
+            r.angleDeg = targetAngleDeg;
+            resolveRulerCollision(rulerId);
+            renderRulersLayer();
+        }
+
+        function findSetSquareEdgeSnap(pt) {
+            if (!isRulersVisible) return null;
+            const tol = 18 / viewState.scale;
+            let best = null, bestDist = tol;
+            ['r45', 'r30'].forEach(id => {
+                const r = rulers[id];
+                if (!r || !r.visible) return;
+                const vs = getRulerWorldVertices(r);
+                for (let i = 0; i < vs.length; i++) {
+                    const pA = vs[i];
+                    const pB = vs[(i + 1) % vs.length];
+                    const seg = getClosestPointOnSegment(pt, pA, pB);
+                    if (seg.dist < bestDist) {
+                        const len = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+                        if (len > 1) {
+                            bestDist = seg.dist;
+                            best = {
+                                rulerId: id,
+                                pA,
+                                pB,
+                                dx: (pB.x - pA.x) / len,
+                                dy: (pB.y - pA.y) / len,
+                                projX: seg.x,
+                                projY: seg.y
+                            };
+                        }
+                    }
+                }
+            });
+            return best;
+        }
+
+        function resetRulerPositions(showToast = true) {
+            const cLeft = getSVGPoint(window.innerWidth * 0.42, window.innerHeight * 0.56);
+            const cRight = getSVGPoint(window.innerWidth * 0.65, window.innerHeight * 0.56);
+            rulers.r45.x = snapToGrid(cLeft.x, SUB_GRID_SIZE);
+            rulers.r45.y = snapToGrid(cLeft.y, SUB_GRID_SIZE);
+            rulers.r45.angleDeg = 0;
+            rulers.r30.x = snapToGrid(cRight.x, SUB_GRID_SIZE);
+            rulers.r30.y = snapToGrid(cRight.y, SUB_GRID_SIZE);
+            rulers.r30.angleDeg = 0;
+            resolveRulerCollision('r30');
+            rulersInitialized = true;
+            renderRulersLayer();
+            if (showToast) showMessage('三角定規を ならべなおしたよ！');
+        }
+
+        function toggleRulersMode() {
+            isRulersVisible = !isRulersVisible;
+            btnRulers.classList.toggle('active', isRulersVisible);
+            btnRulersMini.classList.toggle('active', isRulersVisible);
+            if (isRulersVisible) {
+                hideAllSubmenus();
+                if (!rulersInitialized) resetRulerPositions(false);
+                rulers.r45.visible = rulers.r45.visible || !rulers.r30.visible;
+                document.getElementById('btn-ruler-r45').classList.toggle('active', rulers.r45.visible);
+                document.getElementById('btn-ruler-r30').classList.toggle('active', rulers.r30.visible);
+                rulersBar.style.display = 'flex';
+                renderRulersLayer();
+                positionTopBars();
+                showMessage('三角定規を 出したよ！ 重ならずに スライドできるよ');
+            } else {
+                rulersBar.style.display = 'none';
+                rulerPointerDrags.clear();
+                renderRulersLayer();
+                positionTopBars();
+            }
+        }
+
+        function toggleSingleRuler(id) {
+            const r = rulers[id];
+            if (!r) return;
+            r.visible = !r.visible;
+            if (!rulers.r45.visible && !rulers.r30.visible) {
+                r.visible = true;
+                showMessage('どちらか 1つは 表示しておいてね');
+                return;
+            }
+            if (r.visible) {
+                activeRulerId = id;
+                resolveRulerCollision(id);
+            } else if (activeRulerId === id) {
+                activeRulerId = id === 'r45' ? 'r30' : 'r45';
+            }
+            document.getElementById('btn-ruler-r45').classList.toggle('active', rulers.r45.visible);
+            document.getElementById('btn-ruler-r30').classList.toggle('active', rulers.r30.visible);
+            renderRulersLayer();
+        }
+
+        function nudgeActiveRuler(deltaDeg) {
+            if (!isRulersVisible) return;
+            const r = rulers[activeRulerId] && rulers[activeRulerId].visible
+                ? rulers[activeRulerId]
+                : (rulers.r45.visible ? rulers.r45 : rulers.r30);
+            if (!r) return;
+            activeRulerId = r.id;
+            rotateRulerWithCollision(r.id, (r.angleDeg || 0) + deltaDeg);
+            showRotateBadgeAtPoint(r.x, r.y, r.angleDeg);
+            clearTimeout(window._rotBadgeTimer);
+            window._rotBadgeTimer = setTimeout(() => { rotateBadge.style.display = 'none'; }, 900);
+        }
+
+        function computeIncenterCutout(verts, factor) {
+            const a = Math.hypot(verts[2].x - verts[1].x, verts[2].y - verts[1].y);
+            const b = Math.hypot(verts[0].x - verts[2].x, verts[0].y - verts[2].y);
+            const c = Math.hypot(verts[1].x - verts[0].x, verts[1].y - verts[0].y);
+            const perim = a + b + c;
+            const ix = (a * verts[0].x + b * verts[1].x + c * verts[2].x) / perim;
+            const iy = (a * verts[0].y + b * verts[1].y + c * verts[2].y) / perim;
+            return {
+                incenter: { x: ix, y: iy },
+                inner: verts.map(v => ({
+                    x: ix + (v.x - ix) * factor,
+                    y: iy + (v.y - iy) * factor
+                }))
+            };
+        }
+
+        function renderRulersLayer() {
+            rulersLayer.innerHTML = '';
+            if (!isRulersVisible) return;
+            const sc = viewState.scale;
+            const order = ['r45', 'r30'].sort((a, b) => (a === activeRulerId ? 1 : -1) - (b === activeRulerId ? 1 : -1));
+
+            order.forEach(id => {
+                const r = rulers[id];
+                if (!r || !r.visible) return;
+                const def = getRulerLocalDef(id);
+                const vs = def.verts;
+                const cutout = computeIncenterCutout(vs, id === 'r45' ? 0.45 : 0.42);
+                const inn = cutout.inner;
+                const inc = cutout.incenter;
+
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('transform', `translate(${r.x}, ${r.y}) rotate(${r.angleDeg || 0})`);
+
+                // 外枠と内側のくり抜きパス（fill-rule: evenodd で透明プラスチック定規を表現）
+                const outerD = `M ${vs[0].x} ${vs[0].y} L ${vs[1].x} ${vs[1].y} L ${vs[2].x} ${vs[2].y} Z`;
+                const innerD = `M ${inn[0].x} ${inn[0].y} L ${inn[1].x} ${inn[1].y} L ${inn[2].x} ${inn[2].y} Z`;
+                const body = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                body.setAttribute('d', `${outerD} ${innerD}`);
+                body.setAttribute('class', `ruler-body ${id} ruler-body-hit${id === activeRulerId ? ' active-ruler' : ''}`);
+                body.setAttribute('stroke-width', (id === activeRulerId ? 2.8 : 2) / sc);
+                body.dataset.rulerId = id;
+                g.appendChild(body);
+
+                // メモリ線（底辺：v0->v1 と 縦辺：v0->v2 に 25px / 50px 刻み）
+                const drawEdgeTicks = (p0, p1, inX, inY) => {
+                    const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+                    const ux = (p1.x - p0.x) / len, uy = (p1.y - p0.y) / len;
+                    for (let d = 25; d <= len - 15; d += 25) {
+                        const isMajor = (d % 50 === 0);
+                        const tickLen = isMajor ? 11 : 6;
+                        const tx = p0.x + ux * d;
+                        const ty = p0.y + uy * d;
+                        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        line.setAttribute('x1', tx);
+                        line.setAttribute('y1', ty);
+                        line.setAttribute('x2', tx + inX * tickLen);
+                        line.setAttribute('y2', ty + inY * tickLen);
+                        line.setAttribute('class', 'ruler-tick');
+                        line.setAttribute('stroke-width', (isMajor ? 1.6 : 1) / sc);
+                        g.appendChild(line);
+                    }
+                };
+                drawEdgeTicks(vs[0], vs[1], 0, -1);
+                drawEdgeTicks(vs[0], vs[2], 1, 0);
+
+                // 角度ラベル
+                def.angles.forEach((lbl, idx) => {
+                    const vx = vs[idx].x + (inc.x - vs[idx].x) * 0.28;
+                    const vy = vs[idx].y + (inc.y - vs[idx].y) * 0.28;
+                    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                    t.setAttribute('x', vx);
+                    t.setAttribute('y', vy + 4 / sc);
+                    t.setAttribute('text-anchor', 'middle');
+                    t.setAttribute('class', 'ruler-label');
+                    t.setAttribute('font-size', 12 / sc);
+                    t.textContent = lbl;
+                    g.appendChild(t);
+                });
+
+                // ペンモード中でも動かせる中央グリップ（✥）
+                const gripCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                gripCircle.setAttribute('cx', inc.x);
+                gripCircle.setAttribute('cy', inc.y);
+                gripCircle.setAttribute('r', 15 / sc);
+                gripCircle.setAttribute('fill', 'rgba(255, 255, 255, 0.92)');
+                gripCircle.setAttribute('stroke', id === 'r45' ? '#0284c7' : '#0d9488');
+                gripCircle.setAttribute('stroke-width', 2 / sc);
+                gripCircle.setAttribute('class', 'ruler-grip-hit');
+                gripCircle.dataset.rulerId = id;
+                g.appendChild(gripCircle);
+
+                const gripIcon = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                gripIcon.setAttribute('x', inc.x);
+                gripIcon.setAttribute('y', inc.y + 5 / sc);
+                gripIcon.setAttribute('text-anchor', 'middle');
+                gripIcon.setAttribute('font-size', 14 / sc);
+                gripIcon.setAttribute('font-weight', 'bold');
+                gripIcon.setAttribute('fill', id === 'r45' ? '#0369a1' : '#0f766e');
+                gripIcon.setAttribute('class', 'ruler-grip-hit');
+                gripIcon.dataset.rulerId = id;
+                gripIcon.textContent = '✥';
+                g.appendChild(gripIcon);
+
+                // アクティブ定規には回転ツマミ（↻）を表示
+                if (id === activeRulerId) {
+                    const topPt = vs[2];
+                    const knobY = topPt.y - 26 / sc;
+                    const stem = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                    stem.setAttribute('x1', topPt.x);
+                    stem.setAttribute('y1', topPt.y);
+                    stem.setAttribute('x2', topPt.x);
+                    stem.setAttribute('y2', knobY);
+                    stem.setAttribute('stroke', '#16a34a');
+                    stem.setAttribute('stroke-width', 2 / sc);
+                    stem.style.pointerEvents = 'none';
+                    g.appendChild(stem);
+
+                    const kBg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    kBg.setAttribute('cx', topPt.x);
+                    kBg.setAttribute('cy', knobY);
+                    kBg.setAttribute('r', 14 / sc);
+                    kBg.setAttribute('fill', '#22c55e');
+                    kBg.setAttribute('stroke', '#ffffff');
+                    kBg.setAttribute('stroke-width', 2 / sc);
+                    kBg.setAttribute('class', 'ruler-rotate-hit');
+                    kBg.dataset.rulerId = id;
+                    g.appendChild(kBg);
+
+                    const kTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                    kTxt.setAttribute('x', topPt.x);
+                    kTxt.setAttribute('y', knobY + 5 / sc);
+                    kTxt.setAttribute('text-anchor', 'middle');
+                    kTxt.setAttribute('font-size', 14 / sc);
+                    kTxt.setAttribute('font-weight', 'bold');
+                    kTxt.setAttribute('fill', '#ffffff');
+                    kTxt.setAttribute('class', 'ruler-rotate-hit');
+                    kTxt.dataset.rulerId = id;
+                    kTxt.textContent = '↻';
+                    g.appendChild(kTxt);
+                }
+
+                rulersLayer.appendChild(g);
             });
         }
 
@@ -4092,8 +5166,7 @@
                 toggleSheetPanel(false);
                 return;
             }
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
+            exitAllDrawingModes();
             saveCurrentToActiveSheet();
             loadActiveSheet(idx);
             toggleSheetPanel(false);
@@ -4105,8 +5178,7 @@
                 showMessage('シートは 8こ まで つくれるよ');
                 return;
             }
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
+            exitAllDrawingModes();
             saveCurrentToActiveSheet();
             const newSheet = createSheetObject(`シート ${sheets.length + 1}`);
             sheets.push(newSheet);
@@ -4120,8 +5192,7 @@
                 showMessage('シートは 8こ まで つくれるよ');
                 return;
             }
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
+            exitAllDrawingModes();
             saveCurrentToActiveSheet();
             const src = sheets[activeSheetIndex];
             const copy = {
@@ -4142,8 +5213,7 @@
 
         function deleteCurrentSheet() {
             if (sheets.length <= 1) return;
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
+            exitAllDrawingModes();
             sheets.splice(activeSheetIndex, 1);
             const nextIdx = Math.min(activeSheetIndex, sheets.length - 1);
             loadActiveSheet(nextIdx);
@@ -4195,9 +5265,7 @@
             }
             saveCurrentToActiveSheet();
             toggleSheetPanel(false);
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
-            if (isPenMode) togglePenMode();
+            exitAllDrawingModes();
 
             compareState.open = true;
             compareState.leftIdx = activeSheetIndex;
@@ -4285,12 +5353,21 @@
                 if (v.x > maxX) maxX = v.x;
                 if (v.y > maxY) maxY = v.y;
             }));
-            (sheet.strokes || []).forEach(st => st.points.forEach(p => {
-                if (p.x < minX) minX = p.x;
-                if (p.y < minY) minY = p.y;
-                if (p.x > maxX) maxX = p.x;
-                if (p.y > maxY) maxY = p.y;
-            }));
+            (sheet.strokes || []).forEach(st => {
+                if (st.type === 'arc') {
+                    minX = Math.min(minX, st.cx - st.r);
+                    minY = Math.min(minY, st.cy - st.r);
+                    maxX = Math.max(maxX, st.cx + st.r);
+                    maxY = Math.max(maxY, st.cy + st.r);
+                } else {
+                    (st.points || []).forEach(p => {
+                        if (p.x < minX) minX = p.x;
+                        if (p.y < minY) minY = p.y;
+                        if (p.x > maxX) maxX = p.x;
+                        if (p.y > maxY) maxY = p.y;
+                    });
+                }
+            });
 
             if (!isFinite(minX)) {
                 compareState.views[side] = { x: 0, y: 0, scale: Math.min(1, w / 900) };
@@ -4351,7 +5428,7 @@
                 pathEl.setAttribute('class', 'pen-stroke');
                 pathEl.setAttribute('stroke', st.color);
                 pathEl.setAttribute('stroke-width', st.width);
-                pathEl.setAttribute('d', buildSmoothStrokePath(st.points));
+                pathEl.setAttribute('d', buildStrokeSvgPath(st));
                 contentEl.appendChild(pathEl);
             });
         }
@@ -4742,7 +5819,7 @@
         }
 
         function updateActionButtons() {
-            if (selectedShapeId === -1 || isScissorsMode || isAddPolyMode || isPenMode) {
+            if (selectedShapeId === -1 || isScissorsMode || isAddPolyMode || isPenMode || isCompassMode) {
                 actionControls.style.display = 'none';
                 return;
             }
@@ -4853,7 +5930,7 @@
                 });
             }
 
-            if (isScissorsMode || isAddPolyMode || isPenMode) return;
+            if (isScissorsMode || isAddPolyMode || isPenMode || isCompassMode) return;
 
             shapes.forEach(shape => {
                 const isSelected = (shape.id === selectedShapeId);
@@ -4972,7 +6049,16 @@
 
         function showMessage(text) {
             const hasGuide = modeGuidePill && modeGuidePill.style.display !== 'none';
-            messageBox.style.top = hasGuide ? '58px' : '14px';
+            const hasRulers = isRulersVisible && rulersBar.style.display !== 'none';
+            let topY = 14;
+            if (hasGuide) {
+                const gRect = modeGuidePill.getBoundingClientRect();
+                topY = Math.max(58, Math.ceil(gRect.bottom) + 8);
+            } else if (hasRulers) {
+                const rRect = rulersBar.getBoundingClientRect();
+                topY = Math.max(58, Math.ceil(rRect.bottom) + 8);
+            }
+            messageBox.style.top = topY + 'px';
             messageBox.textContent = text;
             messageBox.style.opacity = 1;
             clearTimeout(window._msgTimer);
@@ -5122,12 +6208,31 @@
                 }
             });
 
-            // ペン描画をPNGへ出力
+            // ペン・コンパス描画をPNGへ出力
             strokes.forEach(st => {
-                const pts = st.points;
-                if (!pts || pts.length === 0) return;
                 ctx.save();
                 ctx.beginPath();
+                if (st.type === 'arc') {
+                    const anticlockwise = st.sweepAngle < 0;
+                    const endA = st.startAngle + st.sweepAngle;
+                    if (Math.abs(st.sweepAngle) >= Math.PI * 2 - 0.02) {
+                        ctx.arc(st.cx, st.cy, st.r, 0, Math.PI * 2);
+                    } else {
+                        ctx.arc(st.cx, st.cy, st.r, st.startAngle, endA, anticlockwise);
+                    }
+                    ctx.strokeStyle = st.color;
+                    ctx.lineWidth = st.width;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.stroke();
+                    ctx.restore();
+                    return;
+                }
+                const pts = st.points;
+                if (!pts || pts.length === 0) {
+                    ctx.restore();
+                    return;
+                }
                 if (pts.length === 1) {
                     ctx.arc(pts[0].x, pts[0].y, st.width / 2, 0, Math.PI * 2);
                     ctx.fillStyle = st.color;
@@ -5202,9 +6307,7 @@
             }
 
             pushUndoSnapshot();
-            if (isScissorsMode) toggleScissors();
-            if (isAddPolyMode) toggleAddPolyMode();
-            if (isPenMode) togglePenMode();
+            exitAllDrawingModes();
 
             if (mode === 'replace') {
                 if (Array.isArray(data.sheets) && data.sheets.length > 0) {
