@@ -2,460 +2,1278 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>図形のヤイバ～むげんふくせいへん～ Ver.31</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>図形のヤイバ～むげんふくせいへん～ Ver.40</title>
     <style>
-        /* --- 基本設定 --- */
-        body {
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-right: env(safe-area-inset-right, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --safe-left: env(safe-area-inset-left, 0px);
+            --primary: #4a90e2;
+            --primary-dark: #357abd;
+            --accent: #ff9900;
+            --danger: #e74c3c;
+            --success: #2ecc71;
+            --purple: #9b59b6;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
             margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
             background-color: #fdfdfd;
-            font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+            font-family: "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
             -webkit-user-select: none;
             user-select: none;
+            -webkit-touch-callout: none;
             touch-action: none;
             overscroll-behavior: none;
+            position: fixed;
+            inset: 0;
         }
 
-        /* --- UIパーツ --- */
-        #ui-container {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            padding: 15px;
-            box-sizing: border-box;
-            pointer-events: none;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            z-index: 100;
-        }
-
-        .button-group {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            pointer-events: auto;
-        }
-
-        button {
-            background: white;
-            border: 2px solid #ccc;
-            padding: 8px 16px;
-            font-size: 16px;
-            border-radius: 20px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-            cursor: pointer;
-            font-weight: bold;
-            color: #555;
-            transition: all 0.2s;
-        }
-
-        .main-btn {
-            font-size: 20px;
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            padding: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        button.active {
-            background: #4a90e2;
-            color: white;
-            border-color: #357abd;
-        }
-
-        /* ハサミボタン */
-        #btn-scissors {
-            margin-left: auto;
-            border-color: #ff9900;
-            color: #ff9900;
-        }
-        #btn-scissors.active {
-            background-color: #ff9900;
-            color: white;
-        }
-
-        button:active {
-            transform: scale(0.95);
-        }
-
-        .submenu {
-            display: none;
-            background: rgba(255, 255, 255, 0.95);
-            padding: 8px 12px;
-            border-radius: 12px;
-            gap: 8px;
-            pointer-events: auto;
-            width: fit-content;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-            flex-wrap: wrap;
-        }
-
-        /* 選択時アクションボタン群 */
-        #action-controls {
-            position: absolute;
-            top: 80px; 
-            right: 15px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            align-items: flex-end;
-            pointer-events: auto;
-            z-index: 110;
-        }
-
-        .action-btn {
-            background: #fff;
-            border: 2px solid #666;
-            color: #333;
-            min-width: 90px;
-            text-align: center;
-            display: none; 
-        }
-        
-        .action-btn.clone {
-            border-color: #9b59b6;
-            color: #9b59b6;
-        }
-        
-        .action-btn.flip {
-            border-color: #2ecc71;
-            color: #2ecc71;
-        }
-
-        .action-btn.delete {
-            border-color: #e74c3c;
-            color: #e74c3c;
-        }
-
-        /* ズームコントロール & 角表示 */
-        #bottom-controls {
-            position: absolute;
-            bottom: 30px;
-            right: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 15px;
-            z-index: 100;
-            pointer-events: auto;
-            align-items: flex-end;
-        }
-
-        .zoom-btn {
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            background: white;
-            border: 2px solid #ccc;
-            font-size: 24px;
-            color: #555;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
-            cursor: pointer;
-        }
-        .zoom-btn:active {
-            background-color: #f0f0f0;
-            transform: scale(0.95);
-        }
-
-        #btn-toggle-angles {
-            background: white;
-            border: 2px solid #666;
-            border-radius: 20px;
-            padding: 10px 16px;
-            font-size: 16px;
-            margin-bottom: 10px;
-        }
-        #btn-toggle-angles.active {
-            background: #666;
-            color: white;
-        }
-
-        /* --- SVG Canvas --- */
+        /* --- Canvas --- */
         #grid-container {
             width: 100vw;
             height: 100dvh;
             background-color: #fafafa;
             overflow: hidden;
+            position: relative;
         }
 
-        svg {
+        svg#main-svg {
             width: 100%;
             height: 100%;
             display: block;
             touch-action: none;
         }
 
-        /* 方眼紙パターン */
         #grid-pattern path {
-            stroke: #e0e0e0;
+            stroke: #e2e6ec;
             stroke-width: 1;
         }
 
-        /* 図形スタイル */
+        #grid-major-pattern path {
+            stroke: #cbd3de;
+            stroke-width: 1.5;
+        }
+
+        /* --- 図形・頂点・ハンドル --- */
         .polygon-shape {
             stroke: #4a90e2;
             stroke-width: 3;
             stroke-linejoin: round;
             cursor: pointer;
-            transition: fill 0.2s;
-        }
-        
-        .polygon-shape.selected {
-            fill: rgba(255, 140, 0, 0.7) !important;
-            stroke: #d35400;
+            transition: filter 0.15s;
         }
 
-        /* 頂点スタイル */
+        .polygon-shape.selected {
+            stroke: #e67e22;
+            stroke-width: 4;
+            filter: drop-shadow(0 0 6px rgba(230, 126, 34, 0.35));
+        }
+
         .vertex {
             pointer-events: none;
             fill: #fff;
             stroke: #4a90e2;
-            stroke-width: 2;
-        }
-        
-        /* 回転ハンドル */
-        .rotate-handle {
-            pointer-events: none;
-            fill: #4cd964; 
-            stroke: #fff;
-            stroke-width: 2;
+            stroke-width: 2.5;
         }
 
-        /* 角の扇形 */
+        .rotate-handle {
+            pointer-events: none;
+            fill: #34c759;
+            stroke: #fff;
+            stroke-width: 2.5;
+        }
+
+        .rotate-stem {
+            stroke: #34c759;
+            stroke-dasharray: 4, 3;
+            pointer-events: none;
+        }
+
+        .rotate-knob-bg {
+            fill: #34c759;
+            stroke: #ffffff;
+            cursor: grab;
+        }
+
+        .rotate-knob-icon {
+            fill: #ffffff;
+            font-weight: bold;
+            text-anchor: middle;
+            dominant-baseline: central;
+            pointer-events: none;
+        }
+
         .angle-sector {
             pointer-events: none;
-            opacity: 0.8;
+            opacity: 0.82;
             stroke: none;
         }
 
-        .vertex-hit {
+        .vertex-hit, .rotate-knob-hit {
             fill: transparent;
             cursor: grab;
         }
 
-        /* 切断線 */
-        #cut-line {
-            stroke: #ff4444;
+        /* --- 切断UI --- */
+        #cut-polyline {
+            fill: none;
+            stroke: #ff3b30;
             stroke-width: 4;
-            stroke-dasharray: 10, 10;
-            opacity: 0;
-            pointer-events: none;
+            stroke-dasharray: 10, 8;
             stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
         }
 
-        /* スナップポイントマーカー */
-        .snap-marker {
-            fill: #ff4444;
-            stroke: white;
-            stroke-width: 2;
-            cursor: grab;
+        #cut-preview-line {
+            stroke: #ff9500;
+            stroke-width: 3;
+            stroke-dasharray: 6, 6;
+            stroke-linecap: round;
+            pointer-events: none;
             opacity: 0;
-            transition: opacity 0.1s;
         }
 
-        /* メッセージボックス */
+        .cut-node-marker {
+            fill: #ff3b30;
+            stroke: #ffffff;
+            stroke-width: 2.5;
+            cursor: grab;
+        }
+
+        .cut-node-marker.start {
+            fill: #ff9500;
+        }
+
+        .cut-node-marker.end {
+            fill: #34c759;
+        }
+
+        .cut-node-hit {
+            fill: transparent;
+            cursor: grab;
+        }
+
+        /* --- 伸縮・折りたたみ・移動可能な上部ツールバー --- */
+        /* iPad全画面の左上✕ボタン領域(0..72px)を避けるため初期leftを76pxに配置 */
+        #toolbar-wrapper {
+            position: absolute;
+            top: calc(var(--safe-top) + 10px);
+            left: calc(var(--safe-left) + 76px);
+            z-index: 120;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 90px);
+            pointer-events: none;
+        }
+
+        #toolbar-panel {
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid #d7dee8;
+            border-radius: 22px;
+            padding: 6px 8px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+            width: min(920px, calc(100vw - var(--safe-left) - var(--safe-right) - 92px));
+            min-width: 280px;
+            max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 92px);
+            position: relative;
+        }
+
+        #toolbar-panel.collapsed {
+            width: auto !important;
+            min-width: 0;
+            padding: 5px 10px;
+            border-radius: 999px;
+        }
+
+        #toolbar-drag-handle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 38px;
+            border-radius: 10px;
+            background: #f1f4f9;
+            color: #7a869a;
+            font-size: 16px;
+            cursor: grab;
+            flex-shrink: 0;
+            touch-action: none;
+        }
+
+        #toolbar-drag-handle:active {
+            cursor: grabbing;
+            background: #e2e8f0;
+        }
+
+        #toolbar-scroll-area {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            flex: 1;
+            min-width: 0;
+        }
+
+        #toolbar-scroll-area > button:not(.main-btn) {
+            padding: 6px 11px;
+            font-size: 14px;
+            height: 40px;
+        }
+
+        #toolbar-panel.collapsed #toolbar-scroll-area {
+            display: none;
+        }
+
+        #collapsed-bar {
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #toolbar-panel.collapsed #collapsed-bar {
+            display: flex;
+        }
+
+        #toolbar-resize-handle {
+            width: 22px;
+            height: 38px;
+            border-radius: 10px;
+            background: #f1f4f9;
+            color: #5c6b80;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: ew-resize;
+            flex-shrink: 0;
+            touch-action: none;
+        }
+
+        #toolbar-panel.collapsed #toolbar-resize-handle {
+            display: none;
+        }
+
+        button {
+            background: #ffffff;
+            border: 2px solid #cbd5e1;
+            padding: 7px 13px;
+            font-size: 15px;
+            border-radius: 18px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+            cursor: pointer;
+            font-weight: bold;
+            color: #334155;
+            transition: transform 0.1s, background-color 0.15s, border-color 0.15s;
+            font-family: inherit;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .main-btn {
+            font-size: 18px;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            padding: 0;
+            flex-shrink: 0;
+        }
+
+        .main-btn.active {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: var(--primary-dark);
+        }
+
+        .tool-divider {
+            width: 2px;
+            height: 28px;
+            background: #e2e8f0;
+            flex-shrink: 0;
+        }
+
+        .btn-undo {
+            background: #f8fafc;
+            border-color: #94a3b8;
+            height: 42px;
+        }
+
+        .btn-reset {
+            background: #fff1f2;
+            border-color: #fda4af;
+            color: #be123c;
+            height: 42px;
+        }
+
+        .btn-io {
+            background: #eef6ff;
+            border-color: #93c5fd;
+            color: #1d4ed8;
+            height: 42px;
+        }
+
+        .btn-scissors {
+            border-color: var(--accent);
+            color: #d97706;
+            background: #fffbeb;
+            height: 42px;
+        }
+
+        .btn-scissors.active {
+            background-color: var(--accent);
+            border-color: #d97706;
+            color: #ffffff;
+        }
+
+        .btn-collapse {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+            color: #475569;
+            height: 42px;
+            padding: 6px 11px;
+        }
+
+        /* サブメニュー */
+        .submenu {
+            pointer-events: auto;
+            display: none;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 8px 10px;
+            border-radius: 16px;
+            border: 2px solid #cbd5e1;
+            gap: 8px;
+            width: fit-content;
+            max-width: 100%;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+            flex-wrap: wrap;
+        }
+
+        .submenu button {
+            font-size: 14px;
+            padding: 7px 12px;
+            border-color: #93c5fd;
+            background: #f8fbff;
+            color: #1e40af;
+        }
+
+        /* --- 右側：選択図形アクションパネル --- */
+        #action-controls {
+            position: absolute;
+            top: calc(var(--safe-top) + 78px);
+            right: calc(var(--safe-right) + 14px);
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            align-items: stretch;
+            pointer-events: auto;
+            z-index: 110;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid #fed7aa;
+            border-radius: 18px;
+            padding: 10px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+            width: 192px;
+            max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 245px);
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .action-section-title {
+            font-size: 12px;
+            font-weight: bold;
+            color: #64748b;
+            text-align: center;
+            margin-bottom: 2px;
+        }
+
+        .action-btn {
+            background: #fff;
+            border: 2px solid #64748b;
+            color: #334155;
+            width: 100%;
+            min-width: 0;
+            padding: 7px 8px;
+            font-size: 13.5px;
+            border-radius: 14px;
+        }
+
+        .action-btn.clone { border-color: var(--purple); color: #7e22ce; background: #faf5ff; }
+        .action-btn.flip { border-color: var(--success); color: #15803d; background: #f0fdf4; }
+        .action-btn.delete { border-color: var(--danger); color: #b91c1c; background: #fef2f2; }
+
+        .row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .row-2 .action-btn {
+            padding: 7px 4px;
+            font-size: 13px;
+        }
+
+        .step-chips {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 4px;
+        }
+
+        .step-chip {
+            min-width: 0;
+            padding: 5px 2px;
+            font-size: 12px;
+            border-radius: 10px;
+            border: 1.5px solid #cbd5e1;
+            background: #f8fafc;
+            color: #475569;
+            box-shadow: none;
+        }
+
+        .step-chip.active {
+            background: #22c55e;
+            border-color: #16a34a;
+            color: #ffffff;
+        }
+
+        .rotate-nudge-btn {
+            min-width: 0;
+            border-color: #22c55e;
+            color: #15803d;
+            background: #f0fdf4;
+            padding: 7px 4px;
+            font-size: 13px;
+            border-radius: 12px;
+        }
+
+        /* --- ハサミモード案内バー --- */
+        #scissors-bar {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 18px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 130;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            background: rgba(255, 251, 235, 0.96);
+            border: 2px solid #f59e0b;
+            border-radius: 22px;
+            padding: 8px 14px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+            max-width: calc(100vw - 220px);
+            flex-wrap: wrap;
+            justify-content: center;
+            pointer-events: auto;
+        }
+
+        #scissors-status-text {
+            font-size: 14px;
+            font-weight: bold;
+            color: #92400e;
+        }
+
+        .scissors-sub-btn {
+            font-size: 13px;
+            padding: 6px 11px;
+            border-radius: 14px;
+        }
+
+        .scissors-sub-btn.snap-on {
+            background: #fef3c7;
+            border-color: #f59e0b;
+            color: #92400e;
+        }
+
+        /* --- 右下コントロール（角表示・ズーム） --- */
+        #bottom-controls {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 18px);
+            right: calc(var(--safe-right) + 14px);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 100;
+            pointer-events: auto;
+            align-items: flex-end;
+        }
+
+        #btn-toggle-angles {
+            background: white;
+            border: 2px solid #475569;
+            border-radius: 18px;
+            padding: 8px 14px;
+            font-size: 14px;
+        }
+
+        #btn-toggle-angles.active {
+            background: #475569;
+            color: white;
+        }
+
+        .zoom-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 2px solid #cbd5e1;
+            border-radius: 999px;
+            padding: 4px 6px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.12);
+        }
+
+        .zoom-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: white;
+            border: 1.5px solid #cbd5e1;
+            font-size: 20px;
+            color: #334155;
+            padding: 0;
+            box-shadow: none;
+        }
+
+        #btn-zoom-reset {
+            font-size: 13px;
+            padding: 6px 10px;
+            border-radius: 14px;
+            border: 1.5px solid #cbd5e1;
+            background: #f8fafc;
+            box-shadow: none;
+            min-width: 58px;
+        }
+
+        /* --- 切断確定UI --- */
+        #confirm-ui {
+            position: absolute;
+            display: none;
+            gap: 14px;
+            z-index: 300;
+            pointer-events: auto;
+        }
+
+        #confirm-ui button {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            font-size: 22px;
+            border: 3px solid white;
+            color: white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            padding: 0;
+        }
+
+        #btn-confirm-cut { background-color: #34c759; }
+        #btn-cancel-cut { background-color: #ff3b30; }
+
+        /* --- 回転角度バッジ & トースト --- */
+        #rotate-badge {
+            position: absolute;
+            display: none;
+            background: rgba(22, 163, 74, 0.92);
+            color: #ffffff;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 15px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 220;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
         #message-box {
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            background: rgba(0,0,0,0.7);
+            background: rgba(15, 23, 42, 0.84);
             color: white;
-            padding: 20px;
-            border-radius: 10px;
+            padding: 14px 24px;
+            border-radius: 16px;
             font-size: 18px;
+            font-weight: bold;
             pointer-events: none;
             opacity: 0;
-            transition: opacity 0.3s;
+            transition: opacity 0.25s;
             text-align: center;
-            z-index: 200;
+            z-index: 400;
+            max-width: 80vw;
         }
 
-        /* 切断確認UI */
-        #confirm-ui {
-            position: absolute;
+        /* --- モーダル（保存・読み込み・確認） --- */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            z-index: 500;
             display: none;
-            gap: 15px;
-            z-index: 300;
-            background: transparent; 
-            padding: 0;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
             pointer-events: auto;
         }
-        
-        #confirm-ui button {
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            font-size: 24px;
-            border: 2px solid white;
-            color: white;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+
+        .modal-card {
+            background: #ffffff;
+            border-radius: 24px;
+            border: 2px solid #cbd5e1;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+            width: min(520px, 92vw);
+            max-height: 86dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 18px;
+            background: #f8fafc;
+            border-bottom: 1.5px solid #e2e8f0;
+        }
+
+        .modal-header h2 {
+            margin: 0;
+            font-size: 18px;
+            color: #1e293b;
+        }
+
+        .modal-body {
+            padding: 16px 18px;
+            overflow-y: auto;
+            touch-action: pan-y;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .io-box {
+            border: 2px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 12px 14px;
+            background: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .io-box h3 {
+            margin: 0;
+            font-size: 15px;
+            color: #334155;
+        }
+
+        .io-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .text-input {
+            flex: 1;
+            min-width: 150px;
+            padding: 8px 12px;
+            border: 2px solid #cbd5e1;
+            border-radius: 12px;
+            font-size: 15px;
+            font-family: inherit;
+        }
+
+        .slot-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .slot-card {
+            border: 1.5px solid #cbd5e1;
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            text-align: center;
+            font-size: 12px;
+            color: #475569;
+        }
+
+        .radio-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 13px;
+            font-weight: bold;
+            color: #334155;
+            background: #fff;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 12px;
+            padding: 5px 10px;
+            cursor: pointer;
+        }
+
+        /* --- 縦向きロックオーバーレイ --- */
+        #portrait-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(30, 35, 44, 0.9);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            color: #ffffff;
+            text-align: center;
+            padding: 32px;
+            pointer-events: auto;
+        }
+
+        .rotate-device-icon {
+            width: 84px;
+            height: 64px;
+            border: 4px solid #ffffff;
+            border-radius: 12px;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 0;
-            transition: transform 0.1s;
+            font-size: 32px;
+            animation: tiltToLandscape 1.8s ease-in-out infinite;
         }
-        
-        #confirm-ui button:active {
-            transform: scale(0.9);
-        }
-        
-        #btn-confirm-cut { background-color: #34c759; }
-        #btn-cancel-cut { background-color: #ff3b30; }
 
+        @keyframes tiltToLandscape {
+            0%, 20% { transform: rotate(90deg); }
+            55%, 100% { transform: rotate(0deg); }
+        }
+
+        #portrait-overlay h2 {
+            margin: 0;
+            font-size: 24px;
+            line-height: 1.5;
+        }
+
+        #portrait-overlay p {
+            margin: 0;
+            font-size: 16px;
+            color: #cbd5e1;
+        }
+
+        @media (orientation: portrait) {
+            #portrait-overlay {
+                display: flex;
+            }
+        }
     </style>
 </head>
 <body>
 
-    <div id="ui-container">
-        <div class="button-group">
-            <button onclick="setShapeMode('triangle')" id="btn-triangle" class="main-btn active">3</button>
-            <button onclick="setShapeMode('quadrilateral')" id="btn-quadrilateral" class="main-btn">4</button>
-            <button onclick="setShapeMode('pentagon')" id="btn-pentagon" class="main-btn">5</button>
-            <button onclick="setShapeMode('hexagon')" id="btn-hexagon" class="main-btn">6</button>
-            
-            <button onclick="resetCanvas()" style="margin-left: 20px; border-radius: 20px; height: 50px; background-color: #ffcccc; border-color: #ff9999;">元に戻す</button>
-            
-            <button onclick="toggleScissors()" id="btn-scissors" style="border-radius: 20px; height: 50px;">✂️ 切る</button>
+    <!-- 縦向き警告オーバーレイ -->
+    <div id="portrait-overlay" aria-live="polite">
+        <div class="rotate-device-icon">📱</div>
+        <h2>iPad を よこむき にして<br>つかってね！</h2>
+        <p>がめんを よこむき にすると つかえるようになるよ。</p>
+    </div>
+
+    <!-- 上部：折りたたみ・伸縮・移動可能ツールバー -->
+    <div id="toolbar-wrapper">
+        <div id="toolbar-panel">
+            <div id="toolbar-drag-handle" title="うごかす">⋮⋮</div>
+
+            <div id="collapsed-bar">
+                <button onclick="toggleToolbarCollapse()" style="background:#eef6ff; border-color:#93c5fd; color:#1d4ed8;">▼ メニューをひらく</button>
+                <button onclick="toggleScissors()" id="btn-scissors-mini" class="btn-scissors">✂️ きる</button>
+            </div>
+
+            <div id="toolbar-scroll-area">
+                <button onclick="onMainShapeClick('triangle')" id="btn-triangle" class="main-btn active" title="三角形をえらぶ・ふやす">3</button>
+                <button onclick="onMainShapeClick('quadrilateral')" id="btn-quadrilateral" class="main-btn" title="四角形をえらぶ・ふやす">4</button>
+                <button onclick="onMainShapeClick('pentagon')" id="btn-pentagon" class="main-btn" title="五角形をふやす">5</button>
+                <button onclick="onMainShapeClick('hexagon')" id="btn-hexagon" class="main-btn" title="六角形をふやす">6</button>
+
+                <div class="tool-divider"></div>
+
+                <button onclick="undoAction()" id="btn-undo" class="btn-undo" disabled>↺ 1つもどす</button>
+                <button onclick="openResetModal()" class="btn-reset">🔄 やりなおす</button>
+                <button onclick="openIOModal()" class="btn-io">💾 ほぞん・ひらく</button>
+
+                <div class="tool-divider"></div>
+
+                <button onclick="toggleScissors()" id="btn-scissors" class="btn-scissors">✂️ きる</button>
+                <button onclick="toggleToolbarCollapse()" class="btn-collapse" title="メニューをたたむ">▲ たたむ</button>
+            </div>
+
+            <div id="toolbar-resize-handle" title="よこはばをかえる">↔</div>
         </div>
 
-        <div class="button-group submenu" id="submenu-triangle">
-            <button onclick="setSubShape('triangle_general')">三角形</button>
-            <button onclick="setSubShape('triangle_regular')">正三角形</button>
-            <button onclick="setSubShape('triangle_isosceles')">二等辺三角形</button>
-            <button onclick="setSubShape('triangle_right')">直角三角形</button>
+        <div class="submenu" id="submenu-triangle">
+            <button onclick="addSubShape('triangle_general')">＋ 三角形</button>
+            <button onclick="addSubShape('triangle_regular')">＋ 正三角形</button>
+            <button onclick="addSubShape('triangle_isosceles')">＋ 二等辺三角形</button>
+            <button onclick="addSubShape('triangle_right')">＋ 直角三角形</button>
         </div>
 
-        <div class="button-group submenu" id="submenu-quadrilateral">
-            <button onclick="setSubShape('quadrilateral_general')">四角形</button>
-            <button onclick="setSubShape('quadrilateral_square')">正方形</button>
-            <button onclick="setSubShape('quadrilateral_rectangle')">長方形</button>
-            <button onclick="setSubShape('quadrilateral_parallelogram')">平行四辺形</button>
-            <button onclick="setSubShape('quadrilateral_trapezoid')">台形</button>
-            <button onclick="setSubShape('quadrilateral_rhombus')">ひし形</button>
+        <div class="submenu" id="submenu-quadrilateral">
+            <button onclick="addSubShape('quadrilateral_general')">＋ 四角形</button>
+            <button onclick="addSubShape('quadrilateral_square')">＋ 正方形</button>
+            <button onclick="addSubShape('quadrilateral_rectangle')">＋ 長方形</button>
+            <button onclick="addSubShape('quadrilateral_parallelogram')">＋ 平行四辺形</button>
+            <button onclick="addSubShape('quadrilateral_trapezoid')">＋ 台形</button>
+            <button onclick="addSubShape('quadrilateral_rhombus')">＋ ひし形</button>
         </div>
     </div>
 
-    <!-- 選択時アクションボタン -->
+    <!-- 右側：選択時の図形アクションパネル -->
     <div id="action-controls">
+        <div class="action-section-title">えらんだ図形</div>
         <button id="btn-clone" class="action-btn clone" onclick="cloneSelectedShape()">＋ ふやす</button>
-        <button id="btn-delete" class="action-btn delete" onclick="deleteSelectedShape()">🗑️ 削除</button>
-        <button id="btn-flip-h" class="action-btn flip" onclick="flipSelectedShape('h')">左右</button>
-        <button id="btn-flip-v" class="action-btn flip" onclick="flipSelectedShape('v')">上下</button>
+        <div class="row-2">
+            <button id="btn-flip-h" class="action-btn flip" onclick="flipSelectedShape('h')">↔ さゆう</button>
+            <button id="btn-flip-v" class="action-btn flip" onclick="flipSelectedShape('v')">↕ じょうげ</button>
+        </div>
+
+        <div class="action-section-title" style="margin-top:4px;">↻ かいてん（きざみ）</div>
+        <div class="step-chips" id="rotate-step-chips">
+            <button class="step-chip active" data-step="15" onclick="setRotateStep(15)">15°</button>
+            <button class="step-chip" data-step="45" onclick="setRotateStep(45)">45°</button>
+            <button class="step-chip" data-step="90" onclick="setRotateStep(90)">90°</button>
+            <button class="step-chip" data-step="0" onclick="setRotateStep(0)">じゆう</button>
+        </div>
+        <div class="row-2">
+            <button class="rotate-nudge-btn" id="btn-rot-ccw" onclick="nudgeRotateSelected(-1)">↺ -15°</button>
+            <button class="rotate-nudge-btn" id="btn-rot-cw" onclick="nudgeRotateSelected(1)">↻ +15°</button>
+        </div>
+
+        <button id="btn-delete" class="action-btn delete" style="margin-top:4px;" onclick="deleteSelectedShape()">🗑️ けす</button>
     </div>
 
+    <!-- ハサミモード案内バー -->
+    <div id="scissors-bar">
+        <span id="scissors-status-text">① きりはじめる「へん」や「ちょうてん」を タッチしてね</span>
+        <button id="btn-cut-snap" class="scissors-sub-btn snap-on" onclick="toggleCutGridSnap()">方眼スナップ: ON</button>
+        <button id="btn-cut-undo-pt" class="scissors-sub-btn" onclick="undoLastCutPoint()" style="display:none;">↩ 1てんもどす</button>
+        <button id="btn-cut-clear" class="scissors-sub-btn" onclick="cancelCut()" style="display:none; color:#dc2626; border-color:#fca5a5;">✕ やりなおす</button>
+    </div>
+
+    <!-- 右下：角表示・ズーム -->
     <div id="bottom-controls">
-        <button id="btn-toggle-angles" onclick="toggleAngles()">角の表示</button>
-        <button class="zoom-btn" onclick="handleZoom(1)">＋</button>
-        <button class="zoom-btn" onclick="handleZoom(-1)">－</button>
+        <button id="btn-toggle-angles" onclick="toggleAngles()">📐 かくをみる</button>
+        <div class="zoom-group">
+            <button class="zoom-btn" onclick="handleZoom(-1)" title="ちいさくする">－</button>
+            <button id="btn-zoom-reset" onclick="resetViewZoom()" title="もとの大きさにもどす">100%</button>
+            <button class="zoom-btn" onclick="handleZoom(1)" title="おおきくする">＋</button>
+        </div>
     </div>
 
+    <!-- 切断確認ボタン -->
     <div id="confirm-ui">
-        <button id="btn-confirm-cut" onclick="confirmCut()">✔</button>
-        <button id="btn-cancel-cut" onclick="cancelCut()">✕</button>
+        <button id="btn-confirm-cut" onclick="confirmCut()" title="きる！">✔</button>
+        <button id="btn-cancel-cut" onclick="cancelCut()" title="やめる">✕</button>
     </div>
 
+    <div id="rotate-badge">0°</div>
     <div id="message-box"></div>
 
+    <!-- 保存・読み込みモーダル -->
+    <div id="io-modal" class="modal-backdrop" onclick="if(event.target===this) closeIOModal()">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2>💾 図形のほぞん・ひらく</h2>
+                <button onclick="closeIOModal()" style="padding:5px 12px;">✕ とじる</button>
+            </div>
+            <div class="modal-body">
+                <div class="io-box">
+                    <h3>📤 ファイルに ほぞんする（書き出し）</h3>
+                    <div class="io-row">
+                        <input id="export-filename" class="text-input" type="text" value="zukei_sakuzu" placeholder="ファイル名">
+                        <button onclick="exportToJSON()" class="btn-io">📄 データ保存 (.json)</button>
+                        <button onclick="exportToPNG()" style="background:#f0fdf4; border-color:#86efac; color:#15803d;">🖼️ 画像保存 (.png)</button>
+                    </div>
+                </div>
+
+                <div class="io-box">
+                    <h3>📥 ファイルから ひらく（読み込み）</h3>
+                    <div class="io-row">
+                        <label class="radio-pill">
+                            <input type="radio" name="import-mode" value="replace" checked> いまの図形と いれかえる
+                        </label>
+                        <label class="radio-pill">
+                            <input type="radio" name="import-mode" value="append"> いまの図形に ついかする
+                        </label>
+                    </div>
+                    <div class="io-row">
+                        <input id="import-file-input" type="file" accept=".json,application/json" style="display:none" onchange="handleImportFile(event)">
+                        <button onclick="document.getElementById('import-file-input').click()" class="btn-io" style="width:100%;">📂 .json ファイルをえらぶ</button>
+                    </div>
+                </div>
+
+                <div class="io-box">
+                    <h3>📦 このiPadに ちょっとほぞん（3つまで）</h3>
+                    <div class="slot-grid" id="local-slots-grid"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- やりなおす確認モーダル -->
+    <div id="reset-modal" class="modal-backdrop" onclick="if(event.target===this) closeResetModal()">
+        <div class="modal-card" style="width:min(420px, 90vw);">
+            <div class="modal-header">
+                <h2>🔄 やりなおしますか？</h2>
+                <button onclick="closeResetModal()" style="padding:5px 12px;">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0; font-size:15px; color:#334155;">いま かいた図形を どうしますか？</p>
+                <button onclick="resetToDefaultTriangle()" style="background:#eef6ff; border-color:#93c5fd; color:#1d4ed8; padding:12px;">🔺 さいしょの 三角形1つ に もどす</button>
+                <button onclick="clearAllShapes()" class="btn-reset" style="padding:12px;">🗑️ ぜんぶ けして まっさらにする</button>
+                <button onclick="closeResetModal()" style="padding:10px;">もどる（けさない）</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 方眼紙SVGキャンバス -->
     <div id="grid-container">
         <svg id="main-svg">
             <defs>
-                <pattern id="grid-pattern" width="50" height="50" patternUnits="userSpaceOnUse">
+                <pattern id="grid-pattern" width="25" height="25" patternUnits="userSpaceOnUse">
+                    <path d="M 25 0 L 0 0 0 25" fill="none"/>
+                </pattern>
+                <pattern id="grid-major-pattern" width="50" height="50" patternUnits="userSpaceOnUse">
+                    <rect width="50" height="50" fill="url(#grid-pattern)"/>
                     <path d="M 50 0 L 0 0 0 50" fill="none"/>
                 </pattern>
             </defs>
-            
+
             <g id="world">
-                <rect x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid-pattern)" />
+                <rect id="grid-bg" x="-8000" y="-8000" width="16000" height="16000" fill="url(#grid-major-pattern)" />
                 <g id="shapes-layer"></g>
                 <g id="vertex-layer"></g>
-                <line id="cut-line" x1="0" y1="0" x2="0" y2="0"></line>
-                <circle id="snap-start-marker" class="snap-marker" r="8" style="pointer-events:auto;"></circle>
-                <circle id="snap-end-marker" class="snap-marker" r="8" style="pointer-events:auto;"></circle>
+                <polyline id="cut-polyline" points=""></polyline>
+                <line id="cut-preview-line" x1="0" y1="0" x2="0" y2="0"></line>
+                <g id="cut-markers-layer"></g>
             </g>
         </svg>
     </div>
 
     <script>
-        // --- 設定 ---
-        const GRID_SIZE = 50; 
+        // --- 基本定数 ---
+        const GRID_SIZE = 50;
+        const SUB_GRID_SIZE = 25;
+        const MAX_UNDO = 40;
         const COLORS = [
-            'rgba(74, 144, 226, 0.5)',  // 青
-            'rgba(231, 76, 60, 0.5)',   // 赤
-            'rgba(46, 204, 113, 0.5)',  // 緑
-            'rgba(241, 196, 15, 0.5)',  // 黄
-            'rgba(155, 89, 182, 0.5)',  // 紫
-            'rgba(230, 126, 34, 0.5)',  // オレンジ
-            'rgba(26, 188, 156, 0.5)',  // ターコイズ
-            'rgba(52, 73, 94, 0.5)',    // 紺
-            'rgba(149, 165, 166, 0.5)'  // グレー
+            'rgba(74, 144, 226, 0.45)',  // 青
+            'rgba(231, 76, 60, 0.45)',   // 赤
+            'rgba(46, 204, 113, 0.45)',  // 緑
+            'rgba(241, 196, 15, 0.45)',  // 黄
+            'rgba(155, 89, 182, 0.45)',  // 紫
+            'rgba(230, 126, 34, 0.45)',  // オレンジ
+            'rgba(26, 188, 156, 0.45)',  // ターコイズ
+            'rgba(52, 73, 94, 0.45)',    // 紺
+            'rgba(149, 165, 166, 0.45)'  // グレー
         ];
-        
         const ANGLE_COLORS = ['#FF5252', '#448AFF', '#69F0AE', '#FFD740', '#E040FB', '#00E5FF'];
 
-        // --- 状態管理 ---
-        let shapes = []; 
+        // --- アプリ状態 ---
+        let shapes = [];
         let nextShapeId = 1;
-        let currentMode = 'triangle'; 
-        let currentSubMode = ''; 
+        let undoStack = [];
+        let currentMode = 'triangle';
+        let openSubmenu = null;
         let isScissorsMode = false;
         let isAngleVisible = false;
-        
+        let cutGridSnap = true;
+        let rotateStepDeg = 15; // 15, 45, 90, or 0 (free)
+        let selectedShapeId = -1;
+
         let viewState = { x: 0, y: 0, scale: 1 };
-        let selectedShapeId = -1; 
+
+        // 切断パス状態
+        let cutState = {
+            points: [],       // [{x, y, onBoundary, shapeId}]
+            targetShapeId: -1,
+            phase: 'idle',    // 'idle' | 'building' | 'confirm'
+            previewPoint: null
+        };
+
+        // ポインタ・マルチタッチ管理
+        const activePointers = new Map();
+        let pinchState = {
+            active: false,
+            initialDist: 0,
+            initialScale: 1,
+            worldMid: { x: 0, y: 0 }
+        };
 
         let interactionState = {
-            mode: null, 
+            mode: null, // 'pan' | 'vertex' | 'shape' | 'rotate' | 'cut_drag' | 'cut_adjust_node'
             targetShapeId: -1,
             targetVertexIndex: -1,
-            startX: 0, startY: 0, 
-            initialVertices: [], 
-            rotateCenter: {x:0, y:0},
+            targetCutNodeIndex: -1,
+            startX: 0, startY: 0,
+            startClientX: 0, startClientY: 0,
+            hasMoved: false,
+            initialVertices: [],
+            snapshotBeforeDrag: null,
+            rotateCenter: { x: 0, y: 0 },
             startAngle: 0,
-            snapStart: null, 
-            snapEnd: null,
+            initialRotationDeg: 0,
             panStartX: 0, panStartY: 0,
             initialViewX: 0, initialViewY: 0
         };
 
+        // DOM要素
         const svg = document.getElementById('main-svg');
         const worldGroup = document.getElementById('world');
         const shapesLayer = document.getElementById('shapes-layer');
         const vertexLayer = document.getElementById('vertex-layer');
-        const cutLineElement = document.getElementById('cut-line');
-        const snapStartMarker = document.getElementById('snap-start-marker');
-        const snapEndMarker = document.getElementById('snap-end-marker');
+        const cutPolylineEl = document.getElementById('cut-polyline');
+        const cutPreviewLineEl = document.getElementById('cut-preview-line');
+        const cutMarkersLayer = document.getElementById('cut-markers-layer');
         const messageBox = document.getElementById('message-box');
         const confirmUi = document.getElementById('confirm-ui');
-        
+        const rotateBadge = document.getElementById('rotate-badge');
+
+        const toolbarWrapper = document.getElementById('toolbar-wrapper');
+        const toolbarPanel = document.getElementById('toolbar-panel');
         const submenuTriangle = document.getElementById('submenu-triangle');
         const submenuQuadrilateral = document.getElementById('submenu-quadrilateral');
         const btnScissors = document.getElementById('btn-scissors');
+        const btnScissorsMini = document.getElementById('btn-scissors-mini');
+        const btnUndo = document.getElementById('btn-undo');
         const btnToggleAngles = document.getElementById('btn-toggle-angles');
-        
-        const btnClone = document.getElementById('btn-clone');
-        const btnDelete = document.getElementById('btn-delete');
-        const btnFlipH = document.getElementById('btn-flip-h');
-        const btnFlipV = document.getElementById('btn-flip-v');
+        const btnZoomReset = document.getElementById('btn-zoom-reset');
+        const actionControls = document.getElementById('action-controls');
+        const scissorsBar = document.getElementById('scissors-bar');
+        const scissorsStatusText = document.getElementById('scissors-status-text');
+        const btnCutSnap = document.getElementById('btn-cut-snap');
+        const btnCutUndoPt = document.getElementById('btn-cut-undo-pt');
+        const btnCutClear = document.getElementById('btn-cut-clear');
+        const btnRotCcw = document.getElementById('btn-rot-ccw');
+        const btnRotCw = document.getElementById('btn-rot-cw');
+        const portraitOverlay = document.getElementById('portrait-overlay');
 
-        window.onload = () => {
-            setShapeMode('triangle');
+        // --- 初期化 & iPad Safari 制御 ---
+        window.addEventListener('load', () => {
+            initDefaultCanvas();
+            setupToolbarDragAndResize();
+            renderLocalSlots();
+            checkOrientation();
+
             svg.addEventListener('pointerdown', handlePointerDown);
             svg.addEventListener('pointermove', handlePointerMove);
             svg.addEventListener('pointerup', handlePointerUp);
-            svg.addEventListener('pointercancel', handlePointerUp);
-            document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
-        };
+            svg.addEventListener('pointercancel', handlePointerCancel);
 
+            // Safari標準のピンチ拡大・ページスクロールを抑止
+            ['gesturestart', 'gesturechange', 'gestureend'].forEach(evt => {
+                document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+            });
+            document.addEventListener('touchmove', (e) => {
+                if (!e.target.closest('.modal-body') && !e.target.closest('#action-controls')) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+
+            window.addEventListener('resize', () => {
+                checkOrientation();
+                clampToolbarPosition();
+            });
+            window.addEventListener('orientationchange', () => {
+                setTimeout(() => {
+                    checkOrientation();
+                    clampToolbarPosition();
+                }, 150);
+            });
+        });
+
+        function checkOrientation() {
+            const isPortrait = window.innerHeight > window.innerWidth;
+            portraitOverlay.style.display = isPortrait ? 'flex' : 'none';
+        }
+
+        function initDefaultCanvas() {
+            shapes = [];
+            nextShapeId = 1;
+            undoStack = [];
+            viewState = { x: 0, y: 0, scale: 1 };
+            updateTransform();
+            const pts = createPresetVertices('triangle_general');
+            addShapeObject(pts, 'rgba(74, 144, 226, 0.35)', false);
+            selectedShapeId = -1;
+            setActiveMainBtn('triangle');
+            updateUndoButton();
+            updateView();
+        }
+
+        // --- ツールバーの折りたたみ・伸縮・移動 ---
+        function toggleToolbarCollapse() {
+            toolbarPanel.classList.toggle('collapsed');
+            if (toolbarPanel.classList.contains('collapsed')) {
+                hideAllSubmenus();
+            }
+            positionActionControls();
+        }
+
+        function positionActionControls() {
+            if (actionControls.style.display === 'none') return;
+            const panelRect = toolbarPanel.getBoundingClientRect();
+            const actionLeft = window.innerWidth - 210;
+            if (panelRect.right > actionLeft) {
+                actionControls.style.top = Math.max(78, Math.ceil(panelRect.bottom) + 10) + 'px';
+            } else {
+                actionControls.style.top = '78px';
+            }
+        }
+
+        function clampToolbarPosition() {
+            const rect = toolbarWrapper.getBoundingClientRect();
+            const safeLeft = 10;
+            const safeTop = 8;
+            let newLeft = rect.left;
+            let newTop = rect.top;
+            const maxLeft = Math.max(safeLeft, window.innerWidth - Math.min(rect.width, 220) - 10);
+            const maxTop = Math.max(safeTop, window.innerHeight - 70);
+            newLeft = Math.min(Math.max(safeLeft, newLeft), maxLeft);
+            newTop = Math.min(Math.max(safeTop, newTop), maxTop);
+            // 左上の全画面終了✕ゾーン(x<72, y<64)を避ける
+            if (newTop < 64 && newLeft < 72) {
+                newLeft = 74;
+            }
+            toolbarWrapper.style.left = newLeft + 'px';
+            toolbarWrapper.style.top = newTop + 'px';
+            positionActionControls();
+        }
+
+        function setupToolbarDragAndResize() {
+            const dragHandle = document.getElementById('toolbar-drag-handle');
+            const resizeHandle = document.getElementById('toolbar-resize-handle');
+
+            let dragMode = null;
+            let startX = 0, startY = 0;
+            let origLeft = 0, origTop = 0, origWidth = 0;
+
+            dragHandle.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragHandle.setPointerCapture(e.pointerId);
+                dragMode = 'move';
+                const rect = toolbarWrapper.getBoundingClientRect();
+                startX = e.clientX;
+                startY = e.clientY;
+                origLeft = rect.left;
+                origTop = rect.top;
+            });
+
+            resizeHandle.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                resizeHandle.setPointerCapture(e.pointerId);
+                dragMode = 'resize';
+                startX = e.clientX;
+                origWidth = toolbarPanel.getBoundingClientRect().width;
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!dragMode) return;
+                if (dragMode === 'move') {
+                    let nx = origLeft + (e.clientX - startX);
+                    let ny = origTop + (e.clientY - startY);
+                    nx = Math.max(10, Math.min(window.innerWidth - 160, nx));
+                    ny = Math.max(8, Math.min(window.innerHeight - 80, ny));
+                    if (ny < 64 && nx < 72) nx = 74;
+                    toolbarWrapper.style.left = nx + 'px';
+                    toolbarWrapper.style.top = ny + 'px';
+                    const availW = Math.max(280, window.innerWidth - nx - 14);
+                    toolbarPanel.style.maxWidth = availW + 'px';
+                    positionActionControls();
+                } else if (dragMode === 'resize') {
+                    const wrapperLeft = toolbarWrapper.getBoundingClientRect().left;
+                    const maxW = Math.max(300, window.innerWidth - wrapperLeft - 14);
+                    const nw = Math.max(280, Math.min(maxW, origWidth + (e.clientX - startX)));
+                    toolbarPanel.style.width = nw + 'px';
+                    positionActionControls();
+                }
+            });
+
+            window.addEventListener('pointerup', () => { dragMode = null; });
+            window.addEventListener('pointercancel', () => { dragMode = null; });
+        }
+
+        // --- Undo履歴 ---
+        function cloneShapesData(list = shapes) {
+            return JSON.parse(JSON.stringify(list));
+        }
+
+        function pushUndoSnapshot(snapshot = null) {
+            undoStack.push({
+                shapes: snapshot ? snapshot : cloneShapesData(),
+                nextShapeId: nextShapeId
+            });
+            if (undoStack.length > MAX_UNDO) undoStack.shift();
+            updateUndoButton();
+        }
+
+        function undoAction() {
+            if (undoStack.length === 0) return;
+            if (isScissorsMode) cancelCut();
+            const prev = undoStack.pop();
+            shapes = prev.shapes;
+            nextShapeId = prev.nextShapeId;
+            selectedShapeId = -1;
+            updateUndoButton();
+            updateView();
+            showMessage('1つ もどしたよ');
+        }
+
+        function updateUndoButton() {
+            btnUndo.disabled = undoStack.length === 0;
+        }
+
+        // --- 座標変換・ズーム ---
         function getSVGPoint(clientX, clientY) {
             const pt = svg.createSVGPoint();
             pt.x = clientX;
@@ -465,34 +1283,279 @@
 
         function handleZoom(direction) {
             const factor = direction > 0 ? 1.25 : 0.8;
-            const newScale = viewState.scale * factor;
-            if (newScale < 0.2 || newScale > 5) return;
-            const cx = window.innerWidth / 2;
-            const cy = window.innerHeight / 2;
-            const pt = getSVGPoint(cx, cy);
-            viewState.x = cx - pt.x * newScale;
-            viewState.y = cy - pt.y * newScale;
+            zoomAtClientPoint(viewState.scale * factor, window.innerWidth / 2, window.innerHeight / 2);
+        }
+
+        function zoomAtClientPoint(targetScale, clientX, clientY) {
+            const newScale = Math.max(0.25, Math.min(4.0, targetScale));
+            const pt = getSVGPoint(clientX, clientY);
+            viewState.x = clientX - pt.x * newScale;
+            viewState.y = clientY - pt.y * newScale;
             viewState.scale = newScale;
             updateTransform();
         }
 
-        function updateTransform() {
-            worldGroup.setAttribute('transform', `translate(${viewState.x}, ${viewState.y}) scale(${viewState.scale})`);
-            const strokeW = 4 / viewState.scale;
-            cutLineElement.style.strokeWidth = strokeW;
-            const r = 12 / viewState.scale;
-            if (snapStartMarker.style.opacity == 1) snapStartMarker.setAttribute('r', r);
-            if (snapEndMarker.style.opacity == 1) snapEndMarker.setAttribute('r', r);
-            updateViewStyles();
+        function resetViewZoom() {
+            viewState = { x: 0, y: 0, scale: 1 };
+            updateTransform();
+            showMessage('もとの おおきさ に もどしたよ');
         }
 
+        function updateTransform() {
+            worldGroup.setAttribute('transform', `translate(${viewState.x}, ${viewState.y}) scale(${viewState.scale})`);
+            btnZoomReset.textContent = Math.round(viewState.scale * 100) + '%';
+            cutPolylineEl.style.strokeWidth = 4 / viewState.scale;
+            cutPreviewLineEl.style.strokeWidth = 3 / viewState.scale;
+            if (cutState.phase === 'confirm') updateConfirmUIPosition();
+            updateViewStyles();
+            renderCutOverlay();
+        }
+
+        // --- 図形生成・複数配置 ---
+        function setActiveMainBtn(type) {
+            document.querySelectorAll('#toolbar-scroll-area > button.main-btn').forEach(btn => btn.classList.remove('active'));
+            const el = document.getElementById('btn-' + type);
+            if (el) el.classList.add('active');
+        }
+
+        function hideAllSubmenus() {
+            submenuTriangle.style.display = 'none';
+            submenuQuadrilateral.style.display = 'none';
+            openSubmenu = null;
+        }
+
+        function onMainShapeClick(type) {
+            if (isScissorsMode) toggleScissors();
+            currentMode = type;
+            setActiveMainBtn(type);
+
+            if (type === 'triangle') {
+                const show = openSubmenu !== 'triangle';
+                hideAllSubmenus();
+                if (show) {
+                    submenuTriangle.style.display = 'flex';
+                    openSubmenu = 'triangle';
+                }
+            } else if (type === 'quadrilateral') {
+                const show = openSubmenu !== 'quadrilateral';
+                hideAllSubmenus();
+                if (show) {
+                    submenuQuadrilateral.style.display = 'flex';
+                    openSubmenu = 'quadrilateral';
+                }
+            } else if (type === 'pentagon') {
+                hideAllSubmenus();
+                addSubShape('pentagon');
+            } else if (type === 'hexagon') {
+                hideAllSubmenus();
+                addSubShape('hexagon');
+            }
+        }
+
+        function createPresetVertices(subType) {
+            const centerWorld = getSVGPoint(window.innerWidth / 2, window.innerHeight * 0.54);
+            const cx = snapToGrid(centerWorld.x);
+            const baseY = snapToGrid(centerWorld.y + GRID_SIZE * 2);
+
+            const assignColors = (pts) => pts.map((pt, i) => ({
+                x: pt.x,
+                y: pt.y,
+                angleColor: ANGLE_COLORS[i % ANGLE_COLORS.length]
+            }));
+
+            let pts = [];
+            if (subType.startsWith('triangle')) {
+                const h = GRID_SIZE * 5;
+                const w = GRID_SIZE * 3;
+                if (subType === 'triangle_general') pts = [{x: cx - GRID_SIZE, y: baseY - h}, {x: cx + w + GRID_SIZE, y: baseY}, {x: cx - w, y: baseY}];
+                else if (subType === 'triangle_regular') pts = [{x: cx, y: baseY - h}, {x: cx + w, y: baseY}, {x: cx - w, y: baseY}];
+                else if (subType === 'triangle_isosceles') { const s = GRID_SIZE * 4; pts = [{x: cx, y: baseY - s}, {x: cx + s, y: baseY}, {x: cx - s, y: baseY}]; }
+                else if (subType === 'triangle_right') pts = [{x: cx - w, y: baseY - h}, {x: cx + w, y: baseY}, {x: cx - w, y: baseY}];
+            } else if (subType.startsWith('quadrilateral')) {
+                if (subType === 'quadrilateral_general') pts = [{x: cx - GRID_SIZE*2, y: baseY - GRID_SIZE*5}, {x: cx + GRID_SIZE*3, y: baseY - GRID_SIZE*4}, {x: cx + GRID_SIZE*4, y: baseY}, {x: cx - GRID_SIZE*3, y: baseY}];
+                else if (subType === 'quadrilateral_square') { const s = GRID_SIZE * 3; pts = [{x: cx - s, y: baseY - s*2}, {x: cx + s, y: baseY - s*2}, {x: cx + s, y: baseY}, {x: cx - s, y: baseY}]; }
+                else if (subType === 'quadrilateral_rectangle') { const w = GRID_SIZE * 4; const h = GRID_SIZE * 3; pts = [{x: cx - w, y: baseY - h*2}, {x: cx + w, y: baseY - h*2}, {x: cx + w, y: baseY}, {x: cx - w, y: baseY}]; }
+                else if (subType === 'quadrilateral_parallelogram') { const w = GRID_SIZE * 3; const h = GRID_SIZE * 4; const sh = GRID_SIZE * 2; pts = [{x: cx - w + sh, y: baseY - h}, {x: cx + w + sh, y: baseY - h}, {x: cx + w, y: baseY}, {x: cx - w, y: baseY}]; }
+                else if (subType === 'quadrilateral_trapezoid') { const tw = GRID_SIZE * 2; const bw = GRID_SIZE * 4; const h = GRID_SIZE * 4; pts = [{x: cx - tw, y: baseY - h}, {x: cx + tw, y: baseY - h}, {x: cx + bw, y: baseY}, {x: cx - bw, y: baseY}]; }
+                else if (subType === 'quadrilateral_rhombus') { const s = GRID_SIZE * 3; const cy = baseY - s * 1.5; pts = [{x: cx, y: cy - s*1.5}, {x: cx + s, y: cy}, {x: cx, y: cy + s*1.5}, {x: cx - s, y: cy}]; }
+            } else if (subType === 'pentagon') {
+                const radius = GRID_SIZE * 3.5;
+                const angleOffset = -Math.PI / 2;
+                let vs = [], maxY = -Infinity;
+                for (let i = 0; i < 5; i++) {
+                    const a = (i * 2 * Math.PI / 5) + angleOffset;
+                    const vx = cx + radius * Math.cos(a);
+                    const vy = radius * Math.sin(a);
+                    vs.push({ x: vx, y: vy });
+                    if (vy > maxY) maxY = vy;
+                }
+                pts = vs.map(v => ({ x: v.x, y: v.y - maxY + baseY }));
+            } else if (subType === 'hexagon') {
+                const radius = GRID_SIZE * 3.5;
+                let vs = [], maxY = -Infinity;
+                for (let i = 0; i < 6; i++) {
+                    const a = (i * 60) * (Math.PI / 180);
+                    const vx = cx + radius * Math.cos(a);
+                    const vy = radius * Math.sin(a);
+                    vs.push({ x: vx, y: vy });
+                    if (vy > maxY) maxY = vy;
+                }
+                pts = vs.map(v => ({ x: v.x, y: v.y - maxY + baseY }));
+            }
+            return assignColors(pts);
+        }
+
+        function offsetIfOverlapping(verts) {
+            // 既存の図形とまったく同じ位置に重ならないようにずらす
+            let offsetSteps = 0;
+            let testVerts = verts.map(v => ({ ...v }));
+            while (offsetSteps < 8) {
+                const c = getCentroid(testVerts);
+                const tooClose = shapes.some(s => {
+                    const sc = getCentroid(s.vertices);
+                    return Math.hypot(sc.x - c.x, sc.y - c.y) < 30;
+                });
+                if (!tooClose) break;
+                offsetSteps++;
+                const dx = (offsetSteps % 2 === 1 ? 1 : -1) * Math.ceil(offsetSteps / 2) * GRID_SIZE;
+                const dy = (offsetSteps % 3 - 1) * SUB_GRID_SIZE;
+                testVerts = verts.map(v => ({ ...v, x: v.x + dx, y: v.y + dy }));
+            }
+            return testVerts;
+        }
+
+        function addShapeObject(verts, color, recordUndo = true) {
+            if (recordUndo) pushUndoSnapshot();
+            const shape = {
+                id: nextShapeId++,
+                vertices: verts,
+                color: color || (shapes.length === 0 ? 'rgba(74, 144, 226, 0.35)' : getNextNiceColor()),
+                isCut: false,
+                canRotate: true,
+                canFlip: true,
+                isClone: false,
+                rotationDeg: 0
+            };
+            shapes.push(shape);
+            selectedShapeId = shape.id;
+            updateView();
+            return shape;
+        }
+
+        function addSubShape(subType) {
+            if (isScissorsMode) toggleScissors();
+            hideAllSubmenus();
+            const pts = offsetIfOverlapping(createPresetVertices(subType));
+            addShapeObject(pts, null, true);
+            showMessage('図形を いれたよ！');
+        }
+
+        function getNextNiceColor() {
+            return COLORS[shapes.length % COLORS.length];
+        }
+
+        function getRandomColor() {
+            return COLORS[Math.floor(Math.random() * COLORS.length)];
+        }
+
+        function getCentroid(verts) {
+            let cx = 0, cy = 0;
+            verts.forEach(v => { cx += v.x; cy += v.y; });
+            return { x: cx / verts.length, y: cy / verts.length };
+        }
+
+        // --- やりなおしモーダル ---
+        function openResetModal() {
+            hideAllSubmenus();
+            document.getElementById('reset-modal').style.display = 'flex';
+        }
+        function closeResetModal() {
+            document.getElementById('reset-modal').style.display = 'none';
+        }
+        function resetToDefaultTriangle() {
+            closeResetModal();
+            if (isScissorsMode) toggleScissors();
+            pushUndoSnapshot();
+            shapes = [];
+            nextShapeId = 1;
+            const pts = createPresetVertices('triangle_general');
+            addShapeObject(pts, 'rgba(74, 144, 226, 0.35)', false);
+            selectedShapeId = -1;
+            viewState = { x: 0, y: 0, scale: 1 };
+            updateTransform();
+            updateView();
+            showMessage('さいしょの 三角形に もどしたよ');
+        }
+        function clearAllShapes() {
+            closeResetModal();
+            if (isScissorsMode) toggleScissors();
+            pushUndoSnapshot();
+            shapes = [];
+            selectedShapeId = -1;
+            updateView();
+            showMessage('ぜんぶ けしたよ');
+        }
+
+        // --- 角度・回転 ---
+        function setRotateStep(step) {
+            rotateStepDeg = step;
+            document.querySelectorAll('.step-chip').forEach(ch => {
+                ch.classList.toggle('active', parseInt(ch.dataset.step) === step);
+            });
+            const nudge = step > 0 ? step : 15;
+            btnRotCcw.textContent = `↺ -${nudge}°`;
+            btnRotCw.textContent = `↻ +${nudge}°`;
+        }
+
+        function nudgeRotateSelected(dir) {
+            if (selectedShapeId === -1) return;
+            const shape = shapes.find(s => s.id === selectedShapeId);
+            if (!shape) return;
+            pushUndoSnapshot();
+            const step = rotateStepDeg > 0 ? rotateStepDeg : 15;
+            const deltaDeg = dir * step;
+            rotateShapeByDeg(shape, deltaDeg);
+            updateView();
+            showRotateBadgeAtShape(shape);
+            clearTimeout(window._rotBadgeTimer);
+            window._rotBadgeTimer = setTimeout(() => { rotateBadge.style.display = 'none'; }, 900);
+        }
+
+        function rotateShapeByDeg(shape, deltaDeg) {
+            const rad = deltaDeg * Math.PI / 180;
+            const c = getCentroid(shape.vertices);
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            shape.vertices = shape.vertices.map(v => {
+                const dx = v.x - c.x;
+                const dy = v.y - c.y;
+                return {
+                    ...v,
+                    x: c.x + dx * cos - dy * sin,
+                    y: c.y + dx * sin + dy * cos
+                };
+            });
+            shape.rotationDeg = (((shape.rotationDeg || 0) + deltaDeg) % 360 + 360) % 360;
+        }
+
+        function showRotateBadgeAtShape(shape) {
+            const c = getCentroid(shape.vertices);
+            const pt = svg.createSVGPoint();
+            pt.x = c.x;
+            pt.y = Math.min(...shape.vertices.map(v => v.y)) - 42 / viewState.scale;
+            const sPt = pt.matrixTransform(worldGroup.getScreenCTM());
+            const deg = Math.round(shape.rotationDeg || 0);
+            rotateBadge.textContent = `${deg}°`;
+            rotateBadge.style.left = `${sPt.x}px`;
+            rotateBadge.style.top = `${Math.max(56, sPt.y)}px`;
+            rotateBadge.style.transform = 'translate(-50%, -100%)';
+            rotateBadge.style.display = 'block';
+        }
+
+        // --- 角の表示 ---
         function toggleAngles() {
             isAngleVisible = !isAngleVisible;
-            if (isAngleVisible) {
-                btnToggleAngles.classList.add('active');
-            } else {
-                btnToggleAngles.classList.remove('active');
-            }
+            btnToggleAngles.classList.toggle('active', isAngleVisible);
             updateView();
         }
 
@@ -503,16 +1566,15 @@
             const sy = cy + radius * Math.sin(thetaNext);
             const ex = cx + radius * Math.cos(thetaPrev);
             const ey = cy + radius * Math.sin(thetaPrev);
-            let diff;
-            let sweepFlag;
+            let diff, sweepFlag;
             if (isClockwise) {
                 diff = thetaPrev - thetaNext;
                 while (diff < 0) diff += 2 * Math.PI;
-                sweepFlag = 1; 
+                sweepFlag = 1;
             } else {
-                diff = thetaNext - thetaPrev; 
+                diff = thetaNext - thetaPrev;
                 while (diff < 0) diff += 2 * Math.PI;
-                sweepFlag = 0; 
+                sweepFlag = 0;
             }
             const largeArcFlag = diff > Math.PI ? 1 : 0;
             return `M ${cx},${cy} L ${sx},${sy} A ${radius},${radius} 0 ${largeArcFlag},${sweepFlag} ${ex},${ey} Z`;
@@ -522,67 +1584,105 @@
             let area = 0;
             for (let i = 0; i < vertices.length; i++) {
                 const j = (i + 1) % vertices.length;
-                area += vertices[i].x * vertices[j].y;
-                area -= vertices[j].x * vertices[i].y;
+                area += vertices[i].x * vertices[j].y - vertices[j].x * vertices[i].y;
             }
             return area / 2;
         }
 
-        function findNearestVertexOrMidpoint(x, y) {
-            let nearest = null;
-            let minDist = 45 / viewState.scale; 
-            shapes.forEach(shape => {
+        // --- スナップ・幾何ユーティリティ ---
+        function snapToGrid(val, step = GRID_SIZE) {
+            return Math.round(val / step) * step;
+        }
+
+        function getClosestPointOnSegment(p, a, b) {
+            const atob = { x: b.x - a.x, y: b.y - a.y };
+            const atop = { x: p.x - a.x, y: p.y - a.y };
+            const len2 = atob.x * atob.x + atob.y * atob.y;
+            if (len2 < 1e-9) {
+                return { x: a.x, y: a.y, t: 0, dist: Math.hypot(p.x - a.x, p.y - a.y) };
+            }
+            let t = (atop.x * atob.x + atop.y * atob.y) / len2;
+            t = Math.max(0, Math.min(1, t));
+            const closest = { x: a.x + t * atob.x, y: a.y + t * atob.y };
+            return { x: closest.x, y: closest.y, t, dist: Math.hypot(p.x - closest.x, p.y - closest.y) };
+        }
+
+        function findBoundarySnap(x, y, preferredShapeId = -1) {
+            const maxSnapDist = 36 / viewState.scale;
+            let bestVertex = null, bestVDist = maxSnapDist;
+            let bestMid = null, bestMDist = maxSnapDist;
+            let bestEdge = null, bestEDist = maxSnapDist * 0.75;
+
+            const candidateShapes = preferredShapeId !== -1
+                ? shapes.filter(s => s.id === preferredShapeId)
+                : shapes;
+
+            candidateShapes.forEach(shape => {
                 const vs = shape.vertices;
                 const n = vs.length;
                 for (let i = 0; i < n; i++) {
                     const p1 = vs[i];
                     const p2 = vs[(i + 1) % n];
-                    let d = Math.hypot(p1.x - x, p1.y - y);
-                    if (d < minDist) {
-                        minDist = d;
-                        nearest = { x: p1.x, y: p1.y, type: 'vertex', shapeId: shape.id };
+
+                    const dv = Math.hypot(p1.x - x, p1.y - y);
+                    if (dv < bestVDist) {
+                        bestVDist = dv;
+                        bestVertex = { x: p1.x, y: p1.y, type: 'vertex', shapeId: shape.id, onBoundary: true };
                     }
-                    const midX = (p1.x + p2.x) / 2;
-                    const midY = (p1.y + p2.y) / 2;
-                    d = Math.hypot(midX - x, midY - y);
-                    if (d < minDist) {
-                        minDist = d;
-                        nearest = { x: midX, y: midY, type: 'midpoint', shapeId: shape.id };
+
+                    const mx = (p1.x + p2.x) / 2;
+                    const my = (p1.y + p2.y) / 2;
+                    const dm = Math.hypot(mx - x, my - y);
+                    if (dm < bestMDist) {
+                        bestMDist = dm;
+                        bestMid = { x: mx, y: my, type: 'midpoint', shapeId: shape.id, onBoundary: true };
+                    }
+
+                    const seg = getClosestPointOnSegment({ x, y }, p1, p2);
+                    if (seg.dist < bestEDist) {
+                        bestEDist = seg.dist;
+                        // エッジ上でも25px単位に近いなら少し吸い付けるか、そのままエッジ上の点を返す
+                        bestEdge = { x: seg.x, y: seg.y, type: 'edge', shapeId: shape.id, onBoundary: true };
                     }
                 }
             });
-            return nearest;
+
+            if (bestVertex) return bestVertex;
+            if (bestMid) return bestMid;
+            if (bestEdge) return bestEdge;
+            return null;
         }
 
-        function findNearestGridOrFeature(x, y, onlyGrid = false) {
-            const snappedX = Math.round(x / 25) * 25;
-            const snappedY = Math.round(y / 25) * 25;
-            if (onlyGrid) return { x: snappedX, y: snappedY, type: 'grid' };
-            if (Math.hypot(snappedX - x, snappedY - y) < 20 / viewState.scale) return { x: snappedX, y: snappedY, type: 'grid' };
-            return { x: snappedX, y: snappedY, type: 'grid' };
-        }
-
-        // --- 交差・包含判定 ---
-        function onSegment(p, a, b) {
-            return p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) &&
-                   p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y);
-        }
-
-        function linesIntersect(a, b, c, d) {
-            const det = (b.x - a.x) * (d.y - c.y) - (d.x - c.x) * (b.y - a.y);
-            if (det === 0) return false;
-            const lambda = ((d.y - c.y) * (d.x - a.x) + (c.x - d.x) * (d.y - a.y)) / det;
-            const gamma = ((a.y - b.y) * (d.x - a.x) + (b.x - a.x) * (d.y - a.y)) / det;
-            return (0 < lambda && lambda < 1) && (0 < gamma && gamma < 1);
-        }
-
-        function polygonIntersectsLineSegment(vertices, p1, p2) {
-            for (let i = 0; i < vertices.length; i++) {
-                const v1 = vertices[i];
-                const v2 = vertices[(i + 1) % vertices.length];
-                if (linesIntersect(p1, p2, v1, v2)) return true;
+        function findClosestBoundaryPointOnShape(x, y, shapeId) {
+            const snap = findBoundarySnap(x, y, shapeId);
+            if (snap) return snap;
+            const shape = shapes.find(s => s.id === shapeId);
+            if (!shape) return { x, y, type: 'free', shapeId, onBoundary: false };
+            let best = null, minD = Infinity;
+            const vs = shape.vertices;
+            for (let i = 0; i < vs.length; i++) {
+                const seg = getClosestPointOnSegment({ x, y }, vs[i], vs[(i + 1) % vs.length]);
+                if (seg.dist < minD) {
+                    minD = seg.dist;
+                    best = { x: seg.x, y: seg.y, type: 'edge', shapeId, onBoundary: true };
+                }
             }
-            return false;
+            return best || { x, y, type: 'free', shapeId, onBoundary: false };
+        }
+
+        function snapCutPoint(x, y, preferredShapeId = -1) {
+            const bSnap = findBoundarySnap(x, y, preferredShapeId);
+            if (bSnap) return bSnap;
+            if (cutGridSnap) {
+                return {
+                    x: snapToGrid(x, SUB_GRID_SIZE),
+                    y: snapToGrid(y, SUB_GRID_SIZE),
+                    type: 'grid',
+                    shapeId: preferredShapeId,
+                    onBoundary: false
+                };
+            }
+            return { x, y, type: 'free', shapeId: preferredShapeId, onBoundary: false };
         }
 
         function isPointInPolygon(p, vertices) {
@@ -597,256 +1697,337 @@
             return inside;
         }
 
-        function isPointOnPolyEdge(p, vertices) {
+        function isPointOnPolyEdge(p, vertices, tol = 1.5) {
             for (let i = 0; i < vertices.length; i++) {
-                const p1 = vertices[i];
-                const p2 = vertices[(i+1)%vertices.length];
-                const res = getClosestPointOnSegment(p, p1, p2);
-                if (res.dist < 1.0) return true; // Close enough
+                const res = getClosestPointOnSegment(p, vertices[i], vertices[(i + 1) % vertices.length]);
+                if (res.dist <= tol) return true;
             }
             return false;
         }
 
-        function getClosestPointOnSegment(p, a, b) {
-            const atob = { x: b.x - a.x, y: b.y - a.y };
-            const atop = { x: p.x - a.x, y: p.y - a.y };
-            const len2 = atob.x * atob.x + atob.y * atob.y;
-            let t = (atop.x * atob.x + atop.y * atob.y) / len2;
-            t = Math.max(0, Math.min(1, t));
-            const closest = { x: a.x + t * atob.x, y: a.y + t * atob.y };
-            const dist = Math.hypot(p.x - closest.x, p.y - closest.y);
-            return { x: closest.x, y: closest.y, dist: dist };
+        function segmentSegmentIntersection(a, b, c, d) {
+            const r = { x: b.x - a.x, y: b.y - a.y };
+            const s = { x: d.x - c.x, y: d.y - c.y };
+            const denom = r.x * s.y - r.y * s.x;
+            if (Math.abs(denom) < 1e-8) return null;
+            const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / denom;
+            const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / denom;
+            if (t >= -1e-6 && t <= 1 + 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
+                const tc = Math.max(0, Math.min(1, t));
+                const uc = Math.max(0, Math.min(1, u));
+                return { t: tc, u: uc, x: a.x + tc * r.x, y: a.y + tc * r.y };
+            }
+            return null;
         }
 
-        // --- イベントハンドラ ---
-        function handlePointerDown(e) {
-            e.preventDefault();
-            const target = e.target;
-            
-            if (interactionState.mode === 'confirm') {
-                if (target.id === 'snap-start-marker') {
-                    interactionState.mode = 'adjust_start';
-                    confirmUi.style.display = 'none';
-                } else if (target.id === 'snap-end-marker') {
-                    interactionState.mode = 'adjust_end';
-                    confirmUi.style.display = 'none';
+        function polylineSelfIntersects(pts) {
+            if (pts.length < 4) return false;
+            for (let i = 0; i < pts.length - 1; i++) {
+                for (let j = i + 2; j < pts.length - 1; j++) {
+                    const hit = segmentSegmentIntersection(pts[i], pts[i + 1], pts[j], pts[j + 1]);
+                    if (hit && hit.t > 1e-4 && hit.t < 1 - 1e-4 && hit.u > 1e-4 && hit.u < 1 - 1e-4) {
+                        return true;
+                    }
                 }
+            }
+            return false;
+        }
+
+        // --- ポインタ & ピンチズーム処理 ---
+        function handlePointerDown(e) {
+            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #confirm-ui, .modal-backdrop')) {
                 return;
             }
+            e.preventDefault();
+            hideAllSubmenus();
 
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            // 2本指ピンチズーム開始
+            if (activePointers.size === 2) {
+                cancelActiveSingleDragForPinch();
+                const pts = Array.from(activePointers.values());
+                const dx = pts[1].x - pts[0].x;
+                const dy = pts[1].y - pts[0].y;
+                const midClientX = (pts[0].x + pts[1].x) / 2;
+                const midClientY = (pts[0].y + pts[1].y) / 2;
+                pinchState = {
+                    active: true,
+                    initialDist: Math.max(10, Math.hypot(dx, dy)),
+                    initialScale: viewState.scale,
+                    worldMid: getSVGPoint(midClientX, midClientY)
+                };
+                return;
+            }
+            if (activePointers.size > 2) return;
+
+            const target = e.target;
             svg.setPointerCapture(e.pointerId);
             const pt = getSVGPoint(e.clientX, e.clientY);
 
+            // ハサミモード処理
             if (isScissorsMode) {
-                const snap = findNearestVertexOrMidpoint(pt.x, pt.y);
-                if (snap) startCutInteraction(snap);
+                handleScissorsPointerDown(e, target, pt);
                 return;
             }
 
-            if (e.target === svg || e.target.tagName === 'rect') {
-                if (selectedShapeId !== -1) {
-                    selectedShapeId = -1;
-                    updateView();
-                } else {
-                    interactionState.mode = 'pan';
-                    interactionState.panStartX = e.clientX;
-                    interactionState.panStartY = e.clientY;
-                    interactionState.initialViewX = viewState.x;
-                    interactionState.initialViewY = viewState.y;
-                }
+            // 回転ツマミ（↻）
+            if (target.classList.contains('rotate-knob-hit')) {
+                const shapeId = parseInt(target.dataset.shapeId);
+                const shape = shapes.find(s => s.id === shapeId);
+                if (shape) startRotateInteraction(shape, pt);
                 return;
             }
 
+            // 頂点ハンドル
             if (target.classList.contains('vertex-hit')) {
                 const shapeId = parseInt(target.dataset.shapeId);
                 const vIndex = parseInt(target.dataset.vIndex);
                 const shape = shapes.find(s => s.id === shapeId);
-                
+                if (!shape) return;
                 if (shape.isCut) {
                     if (shape.canRotate && shapeId === selectedShapeId) {
                         startRotateInteraction(shape, pt);
                     }
                 } else {
-                    startInteraction('vertex', shapeId, vIndex, pt);
+                    interactionState.snapshotBeforeDrag = cloneShapesData();
+                    startInteraction('vertex', shapeId, vIndex, pt, e);
                 }
                 return;
             }
-            
+
+            // 図形本体
             if (target.classList.contains('polygon-shape')) {
                 const shapeId = parseInt(target.dataset.shapeId);
                 if (selectedShapeId !== shapeId) {
                     selectedShapeId = shapeId;
-                    updateView(); 
+                    updateView();
                 }
-                startInteraction('shape', shapeId, -1, pt);
+                interactionState.snapshotBeforeDrag = cloneShapesData();
+                startInteraction('shape', shapeId, -1, pt, e);
+                return;
+            }
+
+            // 背景ドラッグ（選択解除 or キャンバス移動）
+            if (target === svg || target.id === 'grid-bg') {
+                if (selectedShapeId !== -1) {
+                    selectedShapeId = -1;
+                    updateView();
+                }
+                interactionState.mode = 'pan';
+                interactionState.panStartX = e.clientX;
+                interactionState.panStartY = e.clientY;
+                interactionState.initialViewX = viewState.x;
+                interactionState.initialViewY = viewState.y;
             }
         }
 
-        function startInteraction(mode, shapeId, vIndex, pt) {
+        function cancelActiveSingleDragForPinch() {
+            if (interactionState.mode === 'vertex' || interactionState.mode === 'shape' || interactionState.mode === 'rotate') {
+                if (interactionState.snapshotBeforeDrag) {
+                    shapes = interactionState.snapshotBeforeDrag;
+                    updateView();
+                }
+            }
+            if (interactionState.mode === 'cut_drag') {
+                cutState.previewPoint = null;
+                renderCutOverlay();
+            }
+            interactionState.mode = null;
+            interactionState.snapshotBeforeDrag = null;
+            rotateBadge.style.display = 'none';
+        }
+
+        function startInteraction(mode, shapeId, vIndex, pt, e) {
             interactionState.mode = mode;
             interactionState.targetShapeId = shapeId;
             interactionState.targetVertexIndex = vIndex;
             interactionState.startX = pt.x;
             interactionState.startY = pt.y;
+            interactionState.startClientX = e.clientX;
+            interactionState.startClientY = e.clientY;
+            interactionState.hasMoved = false;
 
             if (mode === 'shape') {
                 const s = shapes.find(sh => sh.id === shapeId);
-                interactionState.initialVertices = JSON.parse(JSON.stringify(s.vertices));
+                interactionState.initialVertices = cloneShapesData(s.vertices);
             }
         }
 
         function startRotateInteraction(shape, pt) {
+            interactionState.snapshotBeforeDrag = cloneShapesData();
             interactionState.mode = 'rotate';
             interactionState.targetShapeId = shape.id;
-            interactionState.initialVertices = JSON.parse(JSON.stringify(shape.vertices));
-            let cx = 0, cy = 0, n = shape.vertices.length;
-            shape.vertices.forEach(v => { cx += v.x; cy += v.y; });
-            interactionState.rotateCenter = { x: cx / n, y: cy / n };
+            interactionState.initialVertices = cloneShapesData(shape.vertices);
+            interactionState.rotateCenter = getCentroid(shape.vertices);
             interactionState.startAngle = Math.atan2(pt.y - interactionState.rotateCenter.y, pt.x - interactionState.rotateCenter.x);
-        }
-
-        function startCutInteraction(snapPoint) {
-            interactionState.mode = 'cut';
-            interactionState.snapStart = { ...snapPoint };
-            interactionState.snapEnd = { ...snapPoint };
-            confirmUi.style.display = 'none';
-            const r = 12 / viewState.scale;
-            snapStartMarker.setAttribute('cx', snapPoint.x);
-            snapStartMarker.setAttribute('cy', snapPoint.y);
-            snapStartMarker.setAttribute('r', r);
-            snapStartMarker.style.opacity = 1;
-            cutLineElement.setAttribute('x1', snapPoint.x);
-            cutLineElement.setAttribute('y1', snapPoint.y);
-            cutLineElement.setAttribute('x2', snapPoint.x);
-            cutLineElement.setAttribute('y2', snapPoint.y);
-            cutLineElement.style.opacity = 1;
+            interactionState.initialRotationDeg = shape.rotationDeg || 0;
+            interactionState.hasMoved = false;
+            showRotateBadgeAtShape(shape);
         }
 
         function handlePointerMove(e) {
+            if (activePointers.has(e.pointerId)) {
+                activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            }
+
+            // ピンチズーム処理
+            if (pinchState.active && activePointers.size === 2) {
+                e.preventDefault();
+                const pts = Array.from(activePointers.values());
+                const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+                const midClientX = (pts[0].x + pts[1].x) / 2;
+                const midClientY = (pts[0].y + pts[1].y) / 2;
+                const newScale = Math.max(0.25, Math.min(4.0, pinchState.initialScale * (dist / pinchState.initialDist)));
+                viewState.scale = newScale;
+                viewState.x = midClientX - pinchState.worldMid.x * newScale;
+                viewState.y = midClientY - pinchState.worldMid.y * newScale;
+                updateTransform();
+                return;
+            }
+
             if (!interactionState.mode) return;
             e.preventDefault();
             const pt = getSVGPoint(e.clientX, e.clientY);
 
+            if (Math.hypot(e.clientX - interactionState.startClientX, e.clientY - interactionState.startClientY) > 6) {
+                interactionState.hasMoved = true;
+            }
+
             if (interactionState.mode === 'pan') {
-                const dx = e.clientX - interactionState.panStartX;
-                const dy = e.clientY - interactionState.panStartY;
-                viewState.x = interactionState.initialViewX + dx;
-                viewState.y = interactionState.initialViewY + dy;
+                viewState.x = interactionState.initialViewX + (e.clientX - interactionState.panStartX);
+                viewState.y = interactionState.initialViewY + (e.clientY - interactionState.panStartY);
                 updateTransform();
             }
-            else if (interactionState.mode === 'cut') {
-                const snap = findNearestGridOrFeature(pt.x, pt.y);
-                interactionState.snapEnd = snap;
-                const r = 12 / viewState.scale;
-                snapEndMarker.setAttribute('cx', snap.x);
-                snapEndMarker.setAttribute('cy', snap.y);
-                snapEndMarker.setAttribute('r', r);
-                snapEndMarker.style.opacity = 1;
-                cutLineElement.setAttribute('x2', snap.x);
-                cutLineElement.setAttribute('y2', snap.y);
-            }
-            else if (interactionState.mode === 'adjust_start' || interactionState.mode === 'adjust_end') {
-                const snap = findNearestGridOrFeature(pt.x, pt.y, true);
-                if(interactionState.mode === 'adjust_start') {
-                    interactionState.snapStart = snap;
-                    snapStartMarker.setAttribute('cx', snap.x);
-                    snapStartMarker.setAttribute('cy', snap.y);
-                    cutLineElement.setAttribute('x1', snap.x);
-                    cutLineElement.setAttribute('y1', snap.y);
-                } else {
-                    interactionState.snapEnd = snap;
-                    snapEndMarker.setAttribute('cx', snap.x);
-                    snapEndMarker.setAttribute('cy', snap.y);
-                    cutLineElement.setAttribute('x2', snap.x);
-                    cutLineElement.setAttribute('y2', snap.y);
-                }
-            }
             else if (interactionState.mode === 'vertex') {
-                const nx = snapToGrid(pt.x);
-                const ny = snapToGrid(pt.y);
+                const nx = snapToGrid(pt.x, GRID_SIZE);
+                const ny = snapToGrid(pt.y, GRID_SIZE);
                 const s = shapes.find(sh => sh.id === interactionState.targetShapeId);
                 if (s) {
                     const oldV = s.vertices[interactionState.targetVertexIndex];
+                    if (oldV.x !== nx || oldV.y !== ny) interactionState.hasMoved = true;
                     s.vertices[interactionState.targetVertexIndex] = { ...oldV, x: nx, y: ny };
                     updateView();
                 }
             }
             else if (interactionState.mode === 'shape') {
-                const step = 25;
-                const dx = Math.round((pt.x - interactionState.startX) / step) * step;
-                const dy = Math.round((pt.y - interactionState.startY) / step) * step;
+                const dx = Math.round((pt.x - interactionState.startX) / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+                const dy = Math.round((pt.y - interactionState.startY) / SUB_GRID_SIZE) * SUB_GRID_SIZE;
                 const s = shapes.find(sh => sh.id === interactionState.targetShapeId);
                 if (s) {
+                    if (dx !== 0 || dy !== 0) interactionState.hasMoved = true;
                     s.vertices = interactionState.initialVertices.map(v => ({
-                        ...v, 
-                        x: v.x + dx, y: v.y + dy
+                        ...v,
+                        x: v.x + dx,
+                        y: v.y + dy
                     }));
                     updateView();
                 }
             }
             else if (interactionState.mode === 'rotate') {
                 const currentAngle = Math.atan2(pt.y - interactionState.rotateCenter.y, pt.x - interactionState.rotateCenter.x);
-                const deltaAngle = currentAngle - interactionState.startAngle;
+                let deltaDeg = (currentAngle - interactionState.startAngle) * 180 / Math.PI;
+                if (rotateStepDeg > 0) {
+                    const targetDeg = Math.round((interactionState.initialRotationDeg + deltaDeg) / rotateStepDeg) * rotateStepDeg;
+                    deltaDeg = targetDeg - interactionState.initialRotationDeg;
+                }
+                const deltaRad = deltaDeg * Math.PI / 180;
                 const s = shapes.find(sh => sh.id === interactionState.targetShapeId);
                 if (s) {
                     const cx = interactionState.rotateCenter.x;
                     const cy = interactionState.rotateCenter.y;
+                    const cos = Math.cos(deltaRad), sin = Math.sin(deltaRad);
                     s.vertices = interactionState.initialVertices.map(v => {
-                        const x = v.x - cx;
-                        const y = v.y - cy;
-                        const rx = x * Math.cos(deltaAngle) - y * Math.sin(deltaAngle);
-                        const ry = x * Math.sin(deltaAngle) + y * Math.cos(deltaAngle);
-                        return { ...v, x: rx + cx, y: ry + cy }; 
+                        const x = v.x - cx, y = v.y - cy;
+                        return { ...v, x: x * cos - y * sin + cx, y: x * sin + y * cos + cy };
                     });
+                    s.rotationDeg = (((interactionState.initialRotationDeg + deltaDeg) % 360) + 360) % 360;
+                    interactionState.hasMoved = true;
                     updateView();
+                    showRotateBadgeAtShape(s);
                 }
+            }
+            else if (interactionState.mode === 'cut_drag') {
+                const snap = snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
+                cutState.previewPoint = snap;
+                renderCutOverlay();
+            }
+            else if (interactionState.mode === 'cut_adjust_node') {
+                const idx = interactionState.targetCutNodeIndex;
+                const isEndpoint = (idx === 0 || idx === cutState.points.length - 1);
+                let snap;
+                if (isEndpoint && cutState.points.length >= 2) {
+                    snap = findClosestBoundaryPointOnShape(pt.x, pt.y, cutState.targetShapeId);
+                } else {
+                    snap = snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
+                }
+                cutState.points[idx] = snap;
+                renderCutOverlay();
+                if (cutState.phase === 'confirm') updateConfirmUIPosition();
             }
         }
 
         function handlePointerUp(e) {
+            activePointers.delete(e.pointerId);
+            if (pinchState.active) {
+                if (activePointers.size < 2) pinchState.active = false;
+                return;
+            }
             if (!interactionState.mode) return;
             e.preventDefault();
-            
-            if (interactionState.mode === 'cut' || interactionState.mode.startsWith('adjust_')) {
-                const start = interactionState.snapStart;
-                const end = interactionState.snapEnd;
-                if (Math.hypot(end.x - start.x, end.y - start.y) >= 10) {
-                    updateConfirmUIPosition();
-                    interactionState.mode = 'confirm';
-                } else {
-                    cancelCut();
-                    interactionState.mode = null;
+
+            const mode = interactionState.mode;
+            const pt = getSVGPoint(e.clientX, e.clientY);
+
+            if (mode === 'vertex' || mode === 'shape' || mode === 'rotate') {
+                if (mode === 'shape') {
+                    applyMagnetSnap(interactionState.targetShapeId, 0.35);
+                } else if (mode === 'rotate') {
+                    // 刻み回転のときは細かいズレ防止のため磁力角度スナップしきい値を狭める
+                    const angleTol = rotateStepDeg === 0 ? 0.32 : 0.08;
+                    applyMagnetSnap(interactionState.targetShapeId, angleTol);
+                    rotateBadge.style.display = 'none';
                 }
-            } 
-            else if (interactionState.mode === 'shape' || interactionState.mode === 'rotate') {
-                applyMagnetSnap(interactionState.targetShapeId);
-                interactionState.mode = null;
+                if (interactionState.hasMoved && interactionState.snapshotBeforeDrag) {
+                    pushUndoSnapshot(interactionState.snapshotBeforeDrag);
+                }
             }
-            else {
-                interactionState.mode = null;
+            else if (mode === 'cut_drag') {
+                handleScissorsPointerUp(e, pt);
+            }
+            else if (mode === 'cut_adjust_node') {
+                if (cutState.phase === 'confirm') updateConfirmUIPosition();
             }
 
-            if(svg.hasPointerCapture && svg.hasPointerCapture(e.pointerId)) {
+            interactionState.mode = null;
+            interactionState.snapshotBeforeDrag = null;
+            if (svg.hasPointerCapture && svg.hasPointerCapture(e.pointerId)) {
                 svg.releasePointerCapture(e.pointerId);
             }
         }
 
-        function applyMagnetSnap(movingShapeId) {
+        function handlePointerCancel(e) {
+            activePointers.delete(e.pointerId);
+            if (activePointers.size < 2) pinchState.active = false;
+            interactionState.mode = null;
+            interactionState.snapshotBeforeDrag = null;
+            rotateBadge.style.display = 'none';
+        }
+
+        // --- 磁力スナップ ---
+        function applyMagnetSnap(movingShapeId, angleTolerance = 0.35) {
             const movingShape = shapes.find(s => s.id === movingShapeId);
             if (!movingShape) return;
             let bestMatch = null;
-            let minDistance = 30; 
+            let minDistance = 28;
 
             shapes.forEach(otherShape => {
                 if (otherShape.id === movingShapeId) return;
-                
                 movingShape.vertices.forEach((mv, mi) => {
                     const mvNext = movingShape.vertices[(mi + 1) % movingShape.vertices.length];
                     const mvPrev = movingShape.vertices[(mi - 1 + movingShape.vertices.length) % movingShape.vertices.length];
-
                     otherShape.vertices.forEach((ov, oi) => {
                         const dist = Math.hypot(ov.x - mv.x, ov.y - mv.y);
-                        
                         if (dist < minDistance) {
                             const ovNext = otherShape.vertices[(oi + 1) % otherShape.vertices.length];
                             const ovPrev = otherShape.vertices[(oi - 1 + otherShape.vertices.length) % otherShape.vertices.length];
@@ -861,47 +2042,44 @@
                 const angle1 = Math.atan2(p2.y - p1.y, p2.x - p1.x);
                 const angle2 = Math.atan2(q2.y - q1.y, q2.x - q1.x);
                 let diff = angle2 - angle1;
-                while (diff <= -Math.PI) diff += 2*Math.PI;
-                while (diff > Math.PI) diff -= 2*Math.PI;
+                while (diff <= -Math.PI) diff += 2 * Math.PI;
+                while (diff > Math.PI) diff -= 2 * Math.PI;
                 const error = Math.abs(Math.abs(diff) - Math.PI);
-                
-                if (error < 0.43) {
+                if (error < angleTolerance) {
                     if (!bestMatch || dist < bestMatch.dist) {
-                        bestMatch = { shape: shape, pivot: p1, target: q1, rotation: diff + Math.PI, dist: dist };
+                        bestMatch = { shape, pivot: p1, target: q1, rotation: diff + Math.PI, dist };
                     }
                 }
             }
 
             if (bestMatch && movingShape.canRotate) {
                 const s = bestMatch.shape;
-                const cx = bestMatch.pivot.x;
-                const cy = bestMatch.pivot.y;
-                const rot = bestMatch.rotation; 
+                const cx = bestMatch.pivot.x, cy = bestMatch.pivot.y;
+                const rot = bestMatch.rotation;
+                const cos = Math.cos(rot), sin = Math.sin(rot);
                 s.vertices = s.vertices.map(v => {
-                    const x = v.x - cx;
-                    const y = v.y - cy;
-                    const rx = x * Math.cos(rot) - y * Math.sin(rot);
-                    const ry = x * Math.sin(rot) + y * Math.cos(rot);
-                    return { ...v, x: rx + cx, y: ry + cy };
+                    const x = v.x - cx, y = v.y - cy;
+                    return { ...v, x: x * cos - y * sin + cx, y: x * sin + y * cos + cy };
                 });
                 const dx = bestMatch.target.x - cx;
                 const dy = bestMatch.target.y - cy;
                 s.vertices = s.vertices.map(v => ({ ...v, x: v.x + dx, y: v.y + dy }));
+                s.rotationDeg = (((s.rotationDeg || 0) + rot * 180 / Math.PI) % 360 + 360) % 360;
                 updateView();
             } else {
                 applySimpleMagnetSnap(movingShapeId);
             }
         }
-        
+
         function applySimpleMagnetSnap(movingShapeId) {
             const movingShape = shapes.find(s => s.id === movingShapeId);
-            let bestDx = 0, bestDy = 0, minDistance = 25;
+            if (!movingShape) return;
+            let bestDx = 0, bestDy = 0, minDistance = 24;
             shapes.forEach(otherShape => {
                 if (otherShape.id === movingShapeId) return;
                 movingShape.vertices.forEach(mv => {
                     otherShape.vertices.forEach(ov => {
-                        const dx = ov.x - mv.x;
-                        const dy = ov.y - mv.y;
+                        const dx = ov.x - mv.x, dy = ov.y - mv.y;
                         const dist = Math.hypot(dx, dy);
                         if (dist < minDistance) {
                             minDistance = dist;
@@ -911,229 +2089,720 @@
                     });
                 });
             });
-            if (minDistance < 25) {
+            if (minDistance < 24) {
                 movingShape.vertices = movingShape.vertices.map(v => ({ ...v, x: v.x + bestDx, y: v.y + bestDy }));
                 updateView();
             }
         }
 
+        // --- ハサミモード（直線切り + カクカク折れ線切り） ---
+        function toggleScissors() {
+            isScissorsMode = !isScissorsMode;
+            cancelCut();
+            if (isScissorsMode) {
+                hideAllSubmenus();
+                btnScissors.classList.add('active');
+                btnScissors.textContent = '✂️ ON';
+                btnScissorsMini.classList.add('active');
+                btnScissorsMini.textContent = '✂️ ON';
+                scissorsBar.style.display = 'flex';
+                selectedShapeId = -1;
+                updateView();
+                showMessage('切りたい へん や ちょうてん を タッチしよう！');
+            } else {
+                btnScissors.classList.remove('active');
+                btnScissors.textContent = '✂️ きる';
+                btnScissorsMini.classList.remove('active');
+                btnScissorsMini.textContent = '✂️ きる';
+                scissorsBar.style.display = 'none';
+                updateView();
+            }
+        }
+
+        function toggleCutGridSnap() {
+            cutGridSnap = !cutGridSnap;
+            btnCutSnap.textContent = `方眼スナップ: ${cutGridSnap ? 'ON' : 'OFF'}`;
+            btnCutSnap.classList.toggle('snap-on', cutGridSnap);
+        }
+
+        function handleScissorsPointerDown(e, target, pt) {
+            if (target.classList.contains('cut-node-hit')) {
+                const idx = parseInt(target.dataset.nodeIndex);
+                interactionState.mode = 'cut_adjust_node';
+                interactionState.targetCutNodeIndex = idx;
+                if (cutState.phase === 'confirm') confirmUi.style.display = 'none';
+                return;
+            }
+
+            if (cutState.phase === 'confirm') {
+                // 確定待ち中に別の場所を押しても、まずはやり直すか確認させる
+                return;
+            }
+
+            if (cutState.phase === 'idle') {
+                const snap = findBoundarySnap(pt.x, pt.y);
+                if (!snap) {
+                    showMessage('さいしょは 図形の「へん」や「ちょうてん」を タッチしてね！');
+                    return;
+                }
+                cutState.points = [snap];
+                cutState.targetShapeId = snap.shapeId;
+                cutState.phase = 'building';
+                cutState.previewPoint = snap;
+                interactionState.mode = 'cut_drag';
+                interactionState.startClientX = e.clientX;
+                interactionState.startClientY = e.clientY;
+                interactionState.hasMoved = false;
+                updateScissorsBarUI();
+                renderCutOverlay();
+            } else if (cutState.phase === 'building') {
+                const snap = snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
+                cutState.previewPoint = snap;
+                interactionState.mode = 'cut_drag';
+                interactionState.startClientX = e.clientX;
+                interactionState.startClientY = e.clientY;
+                interactionState.hasMoved = false;
+                renderCutOverlay();
+            }
+        }
+
+        function handleScissorsPointerUp(e, pt) {
+            const snap = snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
+            const lastPt = cutState.points[cutState.points.length - 1];
+            const distFromLast = Math.hypot(snap.x - lastPt.x, snap.y - lastPt.y);
+
+            // 開始直後の単なるタップ（ドラッグほぼなし）なら、最初の1点を確定して次のタッチを待つ
+            if (cutState.points.length === 1 && !interactionState.hasMoved && distFromLast < 12) {
+                cutState.previewPoint = null;
+                updateScissorsBarUI();
+                renderCutOverlay();
+                return;
+            }
+
+            if (distFromLast < 10) {
+                cutState.previewPoint = null;
+                renderCutOverlay();
+                return;
+            }
+
+            const targetShape = shapes.find(s => s.id === cutState.targetShapeId);
+            if (!targetShape) {
+                cancelCut();
+                return;
+            }
+
+            // 1) 境界（へん・ちょうてん）にスナップした場合
+            if (snap.onBoundary) {
+                // 2点しかなく同じ位置に近い場合を除外
+                if (cutState.points.length === 1 && Math.hypot(snap.x - cutState.points[0].x, snap.y - cutState.points[0].y) < 10) {
+                    cutState.previewPoint = null;
+                    renderCutOverlay();
+                    return;
+                }
+                const candidate = [...cutState.points, snap];
+                if (polylineSelfIntersects(candidate)) {
+                    showMessage('せん が かさなっているよ！');
+                    cutState.previewPoint = null;
+                    renderCutOverlay();
+                    return;
+                }
+                // 直線2点だけで同じ辺の上を結んで中身を通っていない場合チェック
+                if (candidate.length === 2) {
+                    const mid = { x: (candidate[0].x + candidate[1].x) / 2, y: (candidate[0].y + candidate[1].y) / 2 };
+                    if (!isPointInPolygon(mid, targetShape.vertices) && !doesSegmentCrossPolygon(candidate[0], candidate[1], targetShape.vertices)) {
+                        showMessage('図形の 中を とおるように 切ってね！');
+                        cutState.previewPoint = null;
+                        renderCutOverlay();
+                        return;
+                    }
+                }
+                cutState.points = candidate;
+                cutState.previewPoint = null;
+                cutState.phase = 'confirm';
+                updateScissorsBarUI();
+                renderCutOverlay();
+                updateConfirmUIPosition();
+                return;
+            }
+
+            // 2) 外に出た場合：手前の点からの線分が図形の境界を横切っていれば、交点で切り終わる！
+            const exitHit = findFirstBoundaryCrossing(lastPt, snap, targetShape.vertices, cutState.points.length === 1);
+            if (exitHit) {
+                const endPt = { x: exitHit.x, y: exitHit.y, type: 'edge', shapeId: targetShape.id, onBoundary: true };
+                const candidate = [...cutState.points, endPt];
+                if (polylineSelfIntersects(candidate)) {
+                    showMessage('せん が かさなっているよ！');
+                    cutState.previewPoint = null;
+                    renderCutOverlay();
+                    return;
+                }
+                cutState.points = candidate;
+                cutState.previewPoint = null;
+                cutState.phase = 'confirm';
+                updateScissorsBarUI();
+                renderCutOverlay();
+                updateConfirmUIPosition();
+                return;
+            }
+
+            // 3) 図形の内部にある点なら「カクカク」の中継点として追加！
+            if (isPointInPolygon(snap, targetShape.vertices)) {
+                const candidate = [...cutState.points, snap];
+                if (polylineSelfIntersects(candidate)) {
+                    showMessage('せん が かさなっているよ！');
+                    cutState.previewPoint = null;
+                    renderCutOverlay();
+                    return;
+                }
+                cutState.points = candidate;
+                cutState.previewPoint = null;
+                updateScissorsBarUI();
+                renderCutOverlay();
+                return;
+            }
+
+            // 4) 1本だけの直線で別図形まで大きくドラッグした場合の救済（従来互換）
+            if (cutState.points.length === 1) {
+                const anyHit = shapes.some(sh => doesSegmentCrossPolygon(lastPt, snap, sh.vertices));
+                if (anyHit) {
+                    cutState.points = [lastPt, snap];
+                    cutState.previewPoint = null;
+                    cutState.phase = 'confirm';
+                    updateScissorsBarUI();
+                    renderCutOverlay();
+                    updateConfirmUIPosition();
+                    return;
+                }
+            }
+
+            showMessage('図形の 中 や「へん・ちょうてん」を タッチしてね！');
+            cutState.previewPoint = null;
+            renderCutOverlay();
+        }
+
+        function doesSegmentCrossPolygon(a, b, verts) {
+            for (let i = 0; i < verts.length; i++) {
+                const hit = segmentSegmentIntersection(a, b, verts[i], verts[(i + 1) % verts.length]);
+                if (hit && hit.t > 1e-3 && hit.t < 1 - 1e-3) return true;
+            }
+            return false;
+        }
+
+        function findFirstBoundaryCrossing(a, b, verts, skipNearStart) {
+            let bestHit = null;
+            let bestT = Infinity;
+            for (let i = 0; i < verts.length; i++) {
+                const hit = segmentSegmentIntersection(a, b, verts[i], verts[(i + 1) % verts.length]);
+                if (hit) {
+                    if (skipNearStart && hit.t < 0.02) continue;
+                    if (hit.t > 1e-4 && hit.t < bestT) {
+                        bestT = hit.t;
+                        bestHit = hit;
+                    }
+                }
+            }
+            return bestHit;
+        }
+
+        function undoLastCutPoint() {
+            if (cutState.points.length <= 1) {
+                cancelCut();
+                return;
+            }
+            cutState.points.pop();
+            cutState.phase = 'building';
+            confirmUi.style.display = 'none';
+            updateScissorsBarUI();
+            renderCutOverlay();
+        }
+
+        function updateScissorsBarUI() {
+            if (cutState.phase === 'idle') {
+                scissorsStatusText.textContent = '① きりはじめる「へん」や「ちょうてん」を タッチしてね';
+                btnCutUndoPt.style.display = 'none';
+                btnCutClear.style.display = 'none';
+            } else if (cutState.phase === 'building') {
+                scissorsStatusText.textContent = '② 図形の中を カクカク タッチするか、べつの「へん」へ つなげてね！';
+                btnCutUndoPt.style.display = 'inline-flex';
+                btnCutClear.style.display = 'inline-flex';
+            } else if (cutState.phase === 'confirm') {
+                scissorsStatusText.textContent = '③ ✔ を おすと 切れるよ！（赤い丸を うごかして なおせるよ）';
+                btnCutUndoPt.style.display = 'inline-flex';
+                btnCutClear.style.display = 'inline-flex';
+            }
+        }
+
+        function renderCutOverlay() {
+            const pts = cutState.points;
+            if (pts.length === 0) {
+                cutPolylineEl.setAttribute('points', '');
+                cutPreviewLineEl.style.opacity = 0;
+                cutMarkersLayer.innerHTML = '';
+                return;
+            }
+
+            cutPolylineEl.setAttribute('points', pts.map(p => `${p.x},${p.y}`).join(' '));
+            cutPolylineEl.style.strokeWidth = 4 / viewState.scale;
+
+            if (cutState.previewPoint && cutState.phase === 'building') {
+                const last = pts[pts.length - 1];
+                cutPreviewLineEl.setAttribute('x1', last.x);
+                cutPreviewLineEl.setAttribute('y1', last.y);
+                cutPreviewLineEl.setAttribute('x2', cutState.previewPoint.x);
+                cutPreviewLineEl.setAttribute('y2', cutState.previewPoint.y);
+                cutPreviewLineEl.style.opacity = 1;
+            } else {
+                cutPreviewLineEl.style.opacity = 0;
+            }
+
+            cutMarkersLayer.innerHTML = '';
+            const r = 11 / viewState.scale;
+            const hitR = 28 / viewState.scale;
+            pts.forEach((p, idx) => {
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('transform', `translate(${p.x}, ${p.y})`);
+
+                const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                c.setAttribute('r', r);
+                c.setAttribute('stroke-width', 2.5 / viewState.scale);
+                let cls = 'cut-node-marker';
+                if (idx === 0) cls += ' start';
+                else if (cutState.phase === 'confirm' && idx === pts.length - 1) cls += ' end';
+                c.setAttribute('class', cls);
+
+                const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                hit.setAttribute('r', hitR);
+                hit.setAttribute('class', 'cut-node-hit');
+                hit.dataset.nodeIndex = idx;
+
+                g.appendChild(c);
+                g.appendChild(hit);
+                cutMarkersLayer.appendChild(g);
+            });
+        }
+
         function updateConfirmUIPosition() {
-            const start = interactionState.snapStart;
-            const end = interactionState.snapEnd;
-            const targetX = (start.x + end.x) / 2;
-            const targetY = (start.y + end.y) / 2;
-            
+            const pts = cutState.points;
+            if (pts.length < 2) return;
+            const midIdx = Math.floor((pts.length - 1) / 2);
+            const pA = pts[midIdx];
+            const pB = pts[Math.min(midIdx + 1, pts.length - 1)];
+            const targetX = (pA.x + pB.x) / 2;
+            const targetY = (pA.y + pB.y) / 2;
+
             const pt = svg.createSVGPoint();
-            pt.x = targetX; pt.y = targetY;
+            pt.x = targetX;
+            pt.y = targetY;
             const screenPt = pt.matrixTransform(worldGroup.getScreenCTM());
-            
-            confirmUi.style.left = screenPt.x + 'px';
-            confirmUi.style.top = screenPt.y + 'px';
-            confirmUi.style.transform = 'translate(-50%, -60px)';
+
+            const left = Math.max(70, Math.min(window.innerWidth - 130, screenPt.x));
+            const top = Math.max(80, Math.min(window.innerHeight - 130, screenPt.y));
+
+            confirmUi.style.left = left + 'px';
+            confirmUi.style.top = top + 'px';
+            confirmUi.style.transform = 'translate(-50%, -62px)';
             confirmUi.style.display = 'flex';
         }
 
-        function confirmCut() { executeCut(); confirmUi.style.display = 'none'; interactionState.mode = null; }
-        function cancelCut() {
-            confirmUi.style.display = 'none';
-            interactionState.mode = null;
-            cutLineElement.style.opacity = 0;
-            snapStartMarker.style.opacity = 0;
-            snapEndMarker.style.opacity = 0;
+        function confirmCut() {
+            executeCut();
         }
 
+        function cancelCut() {
+            confirmUi.style.display = 'none';
+            cutState = { points: [], targetShapeId: -1, phase: 'idle', previewPoint: null };
+            updateScissorsBarUI();
+            renderCutOverlay();
+        }
+
+        // --- 多角形×折れ線 切断アルゴリズム ---
         function executeCut() {
-            const start = interactionState.snapStart;
-            const end = interactionState.snapEnd;
-            let p1 = { x: start.x, y: start.y };
-            let p2 = { x: end.x, y: end.y };
-            
-            if (Math.abs(p1.y - p2.y) < 5) { p1.y = p2.y = (p1.y + p2.y)/2; }
-            if (Math.abs(p1.x - p2.x) < 5) { p1.x = p2.x = (p1.x + p2.x)/2; }
+            const pts = cutState.points;
+            if (pts.length < 2) {
+                showMessage('もう少し 長く 切ってね！');
+                return;
+            }
+            if (polylineSelfIntersects(pts)) {
+                showMessage('せん が かさなっていて 切れないよ');
+                return;
+            }
 
-            const dx = p2.x - p1.x;
-            const dy = p2.y - p1.y;
-            const EXTEND = 50000;
-            
-            const lineStart = { x: p1.x - dx * EXTEND, y: p1.y - dy * EXTEND };
-            const lineEnd = { x: p2.x + dx * EXTEND, y: p2.y + dy * EXTEND };
-
+            const snapshot = cloneShapesData();
             let newShapesList = [];
             let cutOccurred = false;
 
             shapes.forEach(shape => {
-                // Check if segment interacts with shape
-                let interact = false;
-                if (polygonIntersectsLineSegment(shape.vertices, p1, p2)) interact = true;
-                else if (isPointInPolygon(p1, shape.vertices) || isPointInPolygon(p2, shape.vertices)) interact = true;
-                else if (isPointOnPolyEdge(p1, shape.vertices) || isPointOnPolyEdge(p2, shape.vertices)) interact = true;
-
-                if (interact) {
-                    const result = splitPolygon(shape.vertices, lineStart, lineEnd);
-                    if (result.length > 1) {
-                        cutOccurred = true;
-                        let areas = result.map(vs => ({ verts: vs, area: calcArea(vs) }));
-                        areas.sort((a,b) => b.area - a.area); 
-                        
-                        areas.forEach((item, idx) => {
-                            let newColor;
-                            let canRot = true;
-                            let canFlip = true;
-                            if (idx === 0) {
-                                newColor = shape.color; 
-                                canRot = shape.isCut ? true : false;
-                            } else {
-                                newColor = getRandomColor(); 
-                                canRot = true;
-                            }
-                            newShapesList.push({ 
-                                id: nextShapeId++, 
-                                vertices: item.verts,
-                                color: newColor,
-                                isCut: true,
-                                canRotate: canRot,
-                                canFlip: true,
-                                isClone: shape.isClone || false
-                            });
-                        });
-                    } else {
-                        newShapesList.push(shape);
+                // 折れ線（3点以上）の場合は、基本はその図形を対象に折れ線分割
+                let pieces = null;
+                if (pts.length >= 3) {
+                    if (shape.id === cutState.targetShapeId || isPolylineTouchingShape(pts, shape.vertices)) {
+                        pieces = splitPolygonByPolyline(shape.vertices, pts);
                     }
+                } else {
+                    // 直線（2点）：図形と交差するか、端点が境界/内部にあれば直線切断（凹多角形対応）
+                    const p1 = pts[0], p2 = pts[1];
+                    const touches = doesSegmentCrossPolygon(p1, p2, shape.vertices) ||
+                        isPointInPolygon(p1, shape.vertices) || isPointInPolygon(p2, shape.vertices) ||
+                        isPointOnPolyEdge(p1, shape.vertices, 3) || isPointOnPolyEdge(p2, shape.vertices, 3);
+                    if (touches) {
+                        // 直線が辺から辺を少しはみ出している・途中で止まっている場合は延長して切断を試みる
+                        pieces = splitPolygonByPolyline(shape.vertices, pts);
+                        if (!pieces || pieces.length <= 1) {
+                            const dx = p2.x - p1.x, dy = p2.y - p1.y;
+                            const len = Math.hypot(dx, dy);
+                            if (len > 1) {
+                                const EXT = 5000 / len;
+                                const extPts = [
+                                    { x: p1.x - dx * EXT, y: p1.y - dy * EXT },
+                                    { x: p2.x + dx * EXT, y: p2.y + dy * EXT }
+                                ];
+                                pieces = splitPolygonByPolyline(shape.vertices, extPts);
+                            }
+                        }
+                    }
+                }
+
+                if (pieces && pieces.length > 1) {
+                    cutOccurred = true;
+                    const sorted = pieces
+                        .map(vs => ({ verts: vs, area: calcArea(vs) }))
+                        .sort((a, b) => b.area - a.area);
+
+                    sorted.forEach((item, idx) => {
+                        newShapesList.push({
+                            id: nextShapeId++,
+                            vertices: item.verts,
+                            color: idx === 0 ? shape.color : getRandomColor(),
+                            isCut: true,
+                            canRotate: true,
+                            canFlip: true,
+                            isClone: shape.isClone || false,
+                            rotationDeg: shape.rotationDeg || 0
+                        });
+                    });
                 } else {
                     newShapesList.push(shape);
                 }
             });
 
             if (cutOccurred) {
+                pushUndoSnapshot(snapshot);
                 shapes = newShapesList;
-                selectedShapeId = -1; 
-                updateView();
-                toggleScissors(); 
-                showMessage("切れました！");
-            } else {
-                showMessage("切断できませんでした");
+                selectedShapeId = -1;
                 cancelCut();
+                toggleScissors();
+                showMessage('きれいに 切れたよ！');
+            } else {
+                showMessage('へん や ちょうてん を つないで 切ってね！');
             }
         }
 
-        // --- 複製 & 反転 & 削除 ---
-        function updateActionButtons() {
-            btnClone.style.display = 'none';
-            btnFlipH.style.display = 'none';
-            btnFlipV.style.display = 'none';
-            btnDelete.style.display = 'none';
+        function isPolylineTouchingShape(pts, verts) {
+            return pts.some(p => isPointInPolygon(p, verts) || isPointOnPolyEdge(p, verts, 3));
+        }
 
-            if (selectedShapeId === -1 || isScissorsMode) return;
+        function normalizePerimeterParam(edgeIdx, t, n) {
+            if (t >= 1 - 1e-5) {
+                return ((edgeIdx + 1) % n);
+            }
+            if (t <= 1e-5) {
+                return edgeIdx % n;
+            }
+            return (edgeIdx % n) + t;
+        }
 
-            const shape = shapes.find(s => s.id === selectedShapeId);
-            if (!shape) return;
-
-            btnClone.style.display = 'block';
-
-            if (shape.isCut) {
-                if (shape.canFlip) {
-                    btnFlipH.style.display = 'block';
-                    btnFlipV.style.display = 'block';
-                }
-                if (shape.isClone) {
-                    btnDelete.style.display = 'block';
+        function findBoundaryParam(pt, vertices, tol = 2.0) {
+            const n = vertices.length;
+            let bestDist = Infinity;
+            let bestU = null;
+            for (let i = 0; i < n; i++) {
+                const res = getClosestPointOnSegment(pt, vertices[i], vertices[(i + 1) % n]);
+                if (res.dist < bestDist) {
+                    bestDist = res.dist;
+                    bestU = normalizePerimeterParam(i, res.t, n);
                 }
             }
+            return bestDist <= tol ? bestU : null;
+        }
+
+        function pointAtPerimeterParam(u, vertices) {
+            const n = vertices.length;
+            const normU = ((u % n) + n) % n;
+            const edgeIdx = Math.floor(normU);
+            const t = normU - edgeIdx;
+            if (t < 1e-5) {
+                return { ...vertices[edgeIdx % n] };
+            }
+            if (t > 1 - 1e-5) {
+                return { ...vertices[(edgeIdx + 1) % n] };
+            }
+            const a = vertices[edgeIdx % n];
+            const b = vertices[(edgeIdx + 1) % n];
+            return {
+                x: a.x + t * (b.x - a.x),
+                y: a.y + t * (b.y - a.y)
+            };
+        }
+
+        // 折れ線と多角形の交差から「内部を通る有効なコード」を抽出し、順次分割する
+        function splitPolygonByPolyline(vertices, rawPolyline) {
+            // 重複点を除去
+            const polyline = [];
+            rawPolyline.forEach(p => {
+                if (polyline.length === 0 || Math.hypot(p.x - polyline[polyline.length - 1].x, p.y - polyline[polyline.length - 1].y) > 0.5) {
+                    polyline.push({ x: p.x, y: p.y });
+                }
+            });
+            if (polyline.length < 2) return [vertices];
+
+            // 各線分を多角形の辺との交点で細かく分割し、多角形内部の連続チェイン（コード）に分解
+            const chords = extractInteriorChords(vertices, polyline);
+            if (chords.length === 0) return [vertices];
+
+            let currentPolys = [vertices];
+            chords.forEach(chord => {
+                const nextPolys = [];
+                currentPolys.forEach(poly => {
+                    const splitRes = splitSimplePolygonByChord(poly, chord);
+                    splitRes.forEach(p => nextPolys.push(p));
+                });
+                currentPolys = nextPolys;
+            });
+
+            return currentPolys;
+        }
+
+        function extractInteriorChords(vertices, polyline) {
+            const subdivided = [];
+            for (let k = 0; k < polyline.length - 1; k++) {
+                const a = polyline[k];
+                const b = polyline[k + 1];
+                const ts = [0, 1];
+
+                for (let i = 0; i < vertices.length; i++) {
+                    const c = vertices[i];
+                    const d = vertices[(i + 1) % vertices.length];
+                    const hit = segmentSegmentIntersection(a, b, c, d);
+                    if (hit) {
+                        ts.push(hit.t);
+                    }
+                }
+
+                ts.sort((x, y) => x - y);
+                const uniqTs = [];
+                ts.forEach(t => {
+                    if (uniqTs.length === 0 || Math.abs(t - uniqTs[uniqTs.length - 1]) > 1e-4) {
+                        uniqTs.push(t);
+                    }
+                });
+
+                for (let j = 0; j < uniqTs.length - 1; j++) {
+                    const t0 = uniqTs[j], t1 = uniqTs[j + 1];
+                    const p0 = { x: a.x + t0 * (b.x - a.x), y: a.y + t0 * (b.y - a.y) };
+                    const p1 = { x: a.x + t1 * (b.x - a.x), y: a.y + t1 * (b.y - a.y) };
+                    if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 0.5) continue;
+                    const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+                    const inside = isPointInPolygon(mid, vertices) && !isPointOnPolyEdge(mid, vertices, 0.5);
+                    subdivided.push({ p0, p1, inside });
+                }
+            }
+
+            // 連続する inside 区間をまとめる（境界上の点で一度区切る）
+            const chords = [];
+            let current = null;
+            subdivided.forEach(seg => {
+                if (seg.inside) {
+                    if (!current) {
+                        current = [seg.p0, seg.p1];
+                    } else if (isPointOnPolyEdge(seg.p0, vertices, 0.5)) {
+                        chords.push(current);
+                        current = [seg.p0, seg.p1];
+                    } else {
+                        current.push(seg.p1);
+                    }
+                } else {
+                    if (current) {
+                        chords.push(current);
+                        current = null;
+                    }
+                }
+            });
+            if (current) chords.push(current);
+            return chords;
+        }
+
+        function splitSimplePolygonByChord(vertices, chord) {
+            if (chord.length < 2) return [vertices];
+            const n = vertices.length;
+            const uA = findBoundaryParam(chord[0], vertices, 2.5);
+            const uB = findBoundaryParam(chord[chord.length - 1], vertices, 2.5);
+            if (uA === null || uB === null) return [vertices];
+
+            // 始点と終点が同じ場所なら切れない
+            const cyclicDiff = Math.min((uA - uB + n) % n, (uB - uA + n) % n);
+            if (cyclicDiff < 1e-4) return [vertices];
+
+            function walkBoundary(startU, endU) {
+                const res = [pointAtPerimeterParam(startU, vertices)];
+                const span = (endU - startU + n) % n;
+                const startEdge = Math.floor(startU);
+                for (let k = 1; k <= n; k++) {
+                    const vIdx = (startEdge + k) % n;
+                    const distFromStart = (vIdx - startU + n) % n;
+                    if (distFromStart > 1e-5 && distFromStart < span - 1e-5) {
+                        res.push({ ...vertices[vIdx] });
+                    }
+                }
+                res.push(pointAtPerimeterParam(endU, vertices));
+                return res;
+            }
+
+            const interior = chord.slice(1, -1).map(p => ({ x: p.x, y: p.y }));
+            const arc1 = walkBoundary(uA, uB);
+            const arc2 = walkBoundary(uB, uA);
+
+            const poly1 = cleanPolygonVertices(arc1.concat([...interior].reverse()));
+            const poly2 = cleanPolygonVertices(arc2.concat(interior));
+
+            if (poly1.length < 3 || poly2.length < 3) return [vertices];
+            if (calcArea(poly1) < 50 || calcArea(poly2) < 50) return [vertices];
+            return [poly1, poly2];
+        }
+
+        function cleanPolygonVertices(verts) {
+            const cleaned = [];
+            verts.forEach(v => {
+                if (cleaned.length === 0) {
+                    cleaned.push(v);
+                } else {
+                    const prev = cleaned[cleaned.length - 1];
+                    if (Math.hypot(v.x - prev.x, v.y - prev.y) > 0.5) {
+                        cleaned.push(v);
+                    } else if (v.angleColor && !prev.angleColor) {
+                        prev.angleColor = v.angleColor;
+                    }
+                }
+            });
+            if (cleaned.length >= 2) {
+                const first = cleaned[0];
+                const last = cleaned[cleaned.length - 1];
+                if (Math.hypot(first.x - last.x, first.y - last.y) <= 0.5) {
+                    if (last.angleColor && !first.angleColor) first.angleColor = last.angleColor;
+                    cleaned.pop();
+                }
+            }
+            return cleaned;
+        }
+
+        function calcArea(verts) {
+            let area = 0;
+            for (let i = 0; i < verts.length; i++) {
+                const j = (i + 1) % verts.length;
+                area += verts[i].x * verts[j].y - verts[j].x * verts[i].y;
+            }
+            return Math.abs(area) / 2;
+        }
+
+        // --- 複製・反転・削除 ---
+        function updateActionButtons() {
+            if (selectedShapeId === -1 || isScissorsMode) {
+                actionControls.style.display = 'none';
+                return;
+            }
+            const shape = shapes.find(s => s.id === selectedShapeId);
+            if (!shape) {
+                actionControls.style.display = 'none';
+                return;
+            }
+            actionControls.style.display = 'flex';
+            positionActionControls();
         }
 
         function cloneSelectedShape() {
             if (selectedShapeId === -1) return;
             const original = shapes.find(s => s.id === selectedShapeId);
             if (!original) return;
+            pushUndoSnapshot();
 
-            const offset = 25;
+            const offset = SUB_GRID_SIZE;
             const newVerts = original.vertices.map(v => ({ ...v, x: v.x + offset, y: v.y + offset }));
-            
-            shapes.push({
+            const cloned = {
                 id: nextShapeId++,
                 vertices: newVerts,
                 color: getRandomColor(),
-                isCut: true,      
+                isCut: original.isCut,
                 canRotate: true,
-                canFlip: true, 
-                isClone: true 
-            });
-            
-            selectedShapeId = -1;
+                canFlip: true,
+                isClone: true,
+                rotationDeg: original.rotationDeg || 0
+            };
+            shapes.push(cloned);
+            selectedShapeId = cloned.id;
             updateView();
-            showMessage("複製しました");
+            showMessage('ふやしたよ！');
         }
 
         function flipSelectedShape(axis) {
             if (selectedShapeId === -1) return;
             const shape = shapes.find(s => s.id === selectedShapeId);
             if (!shape) return;
+            pushUndoSnapshot();
 
-            let cx = 0, cy = 0, n = shape.vertices.length;
-            shape.vertices.forEach(v => { cx += v.x; cy += v.y; });
-            cx /= n; cy /= n;
-
-            shape.vertices = shape.vertices.map(v => {
-                let x = v.x, y = v.y;
-                if (axis === 'h') {
-                    x = cx - (x - cx);
-                } else {
-                    y = cy - (y - cy);
-                }
-                return { ...v, x: x, y: y }; 
-            });
-            
+            const c = getCentroid(shape.vertices);
+            shape.vertices = shape.vertices.map(v => ({
+                ...v,
+                x: axis === 'h' ? c.x - (v.x - c.x) : v.x,
+                y: axis === 'v' ? c.y - (v.y - c.y) : v.y
+            }));
             updateView();
         }
 
         function deleteSelectedShape() {
             if (selectedShapeId === -1) return;
-            
             const idx = shapes.findIndex(s => s.id === selectedShapeId);
-            if (idx >= 0 && shapes[idx].isClone) {
+            if (idx >= 0) {
+                pushUndoSnapshot();
                 shapes.splice(idx, 1);
                 selectedShapeId = -1;
                 updateView();
-                showMessage("削除しました");
+                showMessage('図形を けしたよ');
             }
         }
 
+        // --- 描画更新 ---
         function updateView() {
             shapesLayer.innerHTML = '';
             shapes.forEach(shape => {
-                const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-                poly.setAttribute("points", shape.vertices.map(v => `${v.x},${v.y}`).join(' '));
-                poly.setAttribute("class", "polygon-shape");
+                const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                poly.setAttribute('points', shape.vertices.map(v => `${v.x},${v.y}`).join(' '));
+                poly.setAttribute('class', 'polygon-shape');
                 if (shape.id === selectedShapeId) poly.classList.add('selected');
-                poly.setAttribute("fill", shape.color);
+                poly.setAttribute('fill', shape.color);
                 poly.dataset.shapeId = shape.id;
                 shapesLayer.appendChild(poly);
             });
 
             vertexLayer.innerHTML = '';
-            
             updateActionButtons();
 
+            // 角の扇形表示
             if (isAngleVisible) {
                 shapes.forEach(shape => {
                     const signedArea = getSignedArea(shape.vertices);
                     const isClockwise = signedArea > 0;
                     const vs = shape.vertices;
                     const n = vs.length;
-                    
                     for (let i = 0; i < n; i++) {
                         const v = vs[i];
                         if (v.angleColor) {
                             const prev = vs[(i - 1 + n) % n];
                             const next = vs[(i + 1) % n];
                             const radius = 25 / viewState.scale;
-                            
                             const d = getAnglePath(v.x, v.y, prev.x, prev.y, next.x, next.y, radius, isClockwise);
-                            
-                            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-                            path.setAttribute("d", d);
-                            path.setAttribute("fill", v.angleColor);
-                            path.setAttribute("class", "angle-sector");
+                            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                            path.setAttribute('d', d);
+                            path.setAttribute('fill', v.angleColor);
+                            path.setAttribute('class', 'angle-sector');
                             vertexLayer.appendChild(path);
                         }
                     }
@@ -1144,195 +2813,389 @@
 
             shapes.forEach(shape => {
                 const isSelected = (shape.id === selectedShapeId);
-                
                 if (!shape.isCut) {
                     shape.vertices.forEach((v, vIndex) => {
                         createVertexHandle(v.x, v.y, shape.id, vIndex, false);
                     });
-                } 
-                else if (isSelected && shape.canRotate) {
+                } else if (isSelected && shape.canRotate) {
                     shape.vertices.forEach((v, vIndex) => {
                         createVertexHandle(v.x, v.y, shape.id, vIndex, true);
                     });
                 }
+
+                // 選択中の図形にはすべて専用の回転ハンドル（↻）を表示
+                if (isSelected) {
+                    createTopRotateHandle(shape);
+                }
             });
+
             updateViewStyles();
         }
 
         function createVertexHandle(x, y, shapeId, vIndex, isRotate) {
-            const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-            g.setAttribute("transform", `translate(${x}, ${y})`);
-            const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-            circle.setAttribute("r", 10 / viewState.scale);
-            circle.setAttribute("class", isRotate ? "rotate-handle" : "vertex");
-            circle.setAttribute("stroke-width", 2 / viewState.scale);
-            const hit = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-            hit.setAttribute("r", 30 / viewState.scale);
-            hit.setAttribute("class", "vertex-hit");
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('transform', `translate(${x}, ${y})`);
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            circle.setAttribute('r', 10 / viewState.scale);
+            circle.setAttribute('class', isRotate ? 'rotate-handle' : 'vertex');
+            circle.setAttribute('stroke-width', 2 / viewState.scale);
+            const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            hit.setAttribute('r', 28 / viewState.scale);
+            hit.setAttribute('class', 'vertex-hit');
             hit.dataset.shapeId = shapeId;
             hit.dataset.vIndex = vIndex;
             g.appendChild(circle);
             g.appendChild(hit);
             vertexLayer.appendChild(g);
         }
-        
-        function updateViewStyles() {
-            const circles = vertexLayer.querySelectorAll('circle:not(.vertex-hit):not(.angle-marker)');
-            const hits = vertexLayer.querySelectorAll('.vertex-hit');
-            const r = 10 / viewState.scale;
-            const hitR = 30 / viewState.scale;
-            circles.forEach(c => { c.setAttribute('r', r); c.setAttribute('stroke-width', 2/viewState.scale); });
-            hits.forEach(h => h.setAttribute('r', hitR));
+
+        function createTopRotateHandle(shape) {
+            const c = getCentroid(shape.vertices);
+            const minY = Math.min(...shape.vertices.map(v => v.y));
+            const stemLen = 42 / viewState.scale;
+            const knobY = minY - stemLen;
+
+            const stem = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            stem.setAttribute('x1', c.x);
+            stem.setAttribute('y1', minY);
+            stem.setAttribute('x2', c.x);
+            stem.setAttribute('y2', knobY);
+            stem.setAttribute('class', 'rotate-stem');
+            stem.setAttribute('stroke-width', 2.5 / viewState.scale);
+            vertexLayer.appendChild(stem);
+
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('transform', `translate(${c.x}, ${knobY})`);
+            g.setAttribute('class', 'rotate-knob-group');
+            g.dataset.shapeId = shape.id;
+
+            const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            bg.setAttribute('r', 16 / viewState.scale);
+            bg.setAttribute('stroke-width', 2.5 / viewState.scale);
+            bg.setAttribute('class', 'rotate-knob-bg');
+
+            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            icon.textContent = '↻';
+            icon.setAttribute('font-size', 18 / viewState.scale);
+            icon.setAttribute('class', 'rotate-knob-icon');
+
+            const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            hit.setAttribute('r', 32 / viewState.scale);
+            hit.setAttribute('class', 'rotate-knob-hit');
+            hit.dataset.shapeId = shape.id;
+
+            g.appendChild(bg);
+            g.appendChild(icon);
+            g.appendChild(hit);
+            vertexLayer.appendChild(g);
         }
 
-        function snapToGrid(val, step = GRID_SIZE) { return Math.round(val / step) * step; }
-        
-        function getRandomColor() {
-            return COLORS[Math.floor(Math.random() * COLORS.length)];
+        function updateViewStyles() {
+            const r = 10 / viewState.scale;
+            const hitR = 28 / viewState.scale;
+            vertexLayer.querySelectorAll('.vertex, .rotate-handle').forEach(c => {
+                c.setAttribute('r', r);
+                c.setAttribute('stroke-width', 2 / viewState.scale);
+            });
+            vertexLayer.querySelectorAll('.vertex-hit').forEach(h => h.setAttribute('r', hitR));
+
+            // 選択図形の回転ハンドル位置も倍率に合わせて再計算
+            if (selectedShapeId !== -1 && !isScissorsMode) {
+                const s = shapes.find(sh => sh.id === selectedShapeId);
+                if (s) {
+                    const c = getCentroid(s.vertices);
+                    const minY = Math.min(...s.vertices.map(v => v.y));
+                    const knobY = minY - 42 / viewState.scale;
+                    const stem = vertexLayer.querySelector('.rotate-stem');
+                    const knobG = vertexLayer.querySelector('.rotate-knob-group');
+                    if (stem && knobG) {
+                        stem.setAttribute('x1', c.x);
+                        stem.setAttribute('y1', minY);
+                        stem.setAttribute('x2', c.x);
+                        stem.setAttribute('y2', knobY);
+                        stem.setAttribute('stroke-width', 2.5 / viewState.scale);
+                        knobG.setAttribute('transform', `translate(${c.x}, ${knobY})`);
+                        knobG.querySelector('.rotate-knob-bg').setAttribute('r', 16 / viewState.scale);
+                        knobG.querySelector('.rotate-knob-bg').setAttribute('stroke-width', 2.5 / viewState.scale);
+                        knobG.querySelector('.rotate-knob-icon').setAttribute('font-size', 18 / viewState.scale);
+                        knobG.querySelector('.rotate-knob-hit').setAttribute('r', 32 / viewState.scale);
+                    }
+                }
+            }
+
+            vertexLayer.querySelectorAll('.angle-sector').forEach(() => {});
         }
 
         function showMessage(text) {
             messageBox.textContent = text;
             messageBox.style.opacity = 1;
-            setTimeout(() => { messageBox.style.opacity = 0; }, 1500);
+            clearTimeout(window._msgTimer);
+            window._msgTimer = setTimeout(() => { messageBox.style.opacity = 0; }, 1700);
         }
 
-        function toggleScissors() {
-            isScissorsMode = !isScissorsMode;
-            cancelCut();
-            if (isScissorsMode) {
-                btnScissors.classList.add('active');
-                btnScissors.textContent = "✂️ ON";
-                vertexLayer.style.display = 'none';
-                showMessage("辺または頂点をなぞって切る");
-                selectedShapeId = -1;
-                updateView();
-            } else {
-                btnScissors.classList.remove('active');
-                btnScissors.textContent = "✂️ 切る";
-                vertexLayer.style.display = 'block';
-                updateView();
-            }
+        // --- 書き出し・読み込み (JSON / PNG / LocalStorage) ---
+        function openIOModal() {
+            hideAllSubmenus();
+            renderLocalSlots();
+            document.getElementById('io-modal').style.display = 'flex';
+        }
+        function closeIOModal() {
+            document.getElementById('io-modal').style.display = 'none';
         }
 
-        function resetCanvas() { 
-            if (currentSubMode) {
-                setSubShape(currentSubMode);
-            } else {
-                setShapeMode(currentMode); 
-            }
-            viewState = { x: 0, y: 0, scale: 1 };
-            updateTransform();
-            selectedShapeId = -1;
-        }
-
-        function setShapeMode(type) {
-            if(isScissorsMode) toggleScissors();
-            currentMode = type;
-            updateUI(type);
-            viewState = { x: 0, y: 0, scale: 1 };
-            updateTransform();
-            
-            selectedShapeId = -1;
-
-            if (type === 'triangle') setSubShape('triangle_general');
-            else if (type === 'quadrilateral') setSubShape('quadrilateral_general');
-            else if (type === 'pentagon') setSubShape('pentagon');
-            else if (type === 'hexagon') setSubShape('hexagon');
-        }
-
-        function updateUI(activeType) {
-            document.querySelectorAll('#ui-container > .button-group > button.main-btn').forEach(btn => btn.classList.remove('active'));
-            const activeBtn = document.getElementById('btn-' + activeType);
-            if (activeBtn) activeBtn.classList.add('active');
-            submenuTriangle.style.display = 'none';
-            submenuQuadrilateral.style.display = 'none';
-            if (activeType === 'triangle') submenuTriangle.style.display = 'flex';
-            if (activeType === 'quadrilateral') submenuQuadrilateral.style.display = 'flex';
-        }
-
-        function addShape(verts) {
-             shapes.push({ 
-                 id: nextShapeId++, 
-                 vertices: verts, 
-                 color: 'rgba(74, 144, 226, 0.3)',
-                 isCut: false,
-                 canRotate: false,
-                 isClone: false
-             });
-             updateView();
-        }
-
-        function setSubShape(subType) {
-            currentSubMode = subType; 
-            shapes = []; nextShapeId = 1;
-            const vw = window.innerWidth; const vh = window.innerHeight;
-            const cx = snapToGrid(vw / 2); const bottomGridY = snapToGrid(vh) - GRID_SIZE * 2; 
-            let newVertices = [];
-            // ...(形状定義)...
-            const assignColors = (pts) => {
-                return pts.map((pt, i) => ({ ...pt, angleColor: ANGLE_COLORS[i % ANGLE_COLORS.length] }));
+        function buildSavePayload() {
+            return {
+                app: 'zukeinoyaiba',
+                version: 2,
+                savedAt: new Date().toISOString(),
+                viewState: { ...viewState },
+                shapes: cloneShapesData()
             };
-
-            if (subType.startsWith('triangle')) {
-                const baseY = bottomGridY; const h = GRID_SIZE * 5; const w = GRID_SIZE * 3;
-                let pts = [];
-                if (subType === 'triangle_general') pts = [{x:cx-GRID_SIZE,y:baseY-h}, {x:cx+w+GRID_SIZE,y:baseY}, {x:cx-w,y:baseY}];
-                else if (subType === 'triangle_regular') pts = [{x:cx,y:baseY-h}, {x:cx+w,y:baseY}, {x:cx-w,y:baseY}];
-                else if (subType === 'triangle_isosceles') { const size = GRID_SIZE * 4; pts = [{x:cx,y:baseY-size}, {x:cx+size,y:baseY}, {x:cx-size,y:baseY}]; }
-                else if (subType === 'triangle_right') pts = [{x:cx-w,y:baseY-h}, {x:cx+w,y:baseY}, {x:cx-w,y:baseY}];
-                newVertices = assignColors(pts);
-            } else if (subType.startsWith('quadrilateral')) {
-                const baseY = bottomGridY;
-                let pts = [];
-                if (subType === 'quadrilateral_general') pts = [{x:cx-GRID_SIZE*2,y:baseY-GRID_SIZE*5}, {x:cx+GRID_SIZE*3,y:baseY-GRID_SIZE*4}, {x:cx+GRID_SIZE*4,y:baseY}, {x:cx-GRID_SIZE*3,y:baseY}];
-                else if (subType === 'quadrilateral_square') { const s = GRID_SIZE * 3; pts = [{x:cx-s,y:baseY-s*2}, {x:cx+s,y:baseY-s*2}, {x:cx+s,y:baseY}, {x:cx-s,y:baseY}]; }
-                else if (subType === 'quadrilateral_rectangle') { const w = GRID_SIZE * 4; const h = GRID_SIZE * 3; pts = [{x:cx-w,y:baseY-h*2}, {x:cx+w,y:baseY-h*2}, {x:cx+w,y:baseY}, {x:cx-w,y:baseY}]; }
-                else if (subType === 'quadrilateral_parallelogram') { const w = GRID_SIZE * 3; const h = GRID_SIZE * 4; const shift = GRID_SIZE * 2; pts = [{x:cx-w+shift,y:baseY-h}, {x:cx+w+shift,y:baseY-h}, {x:cx+w,y:baseY}, {x:cx-w,y:baseY}]; }
-                else if (subType === 'quadrilateral_trapezoid') { const topW = GRID_SIZE * 2; const botW = GRID_SIZE * 4; const h = GRID_SIZE * 4; pts = [{x:cx-topW,y:baseY-h}, {x:cx+topW,y:baseY-h}, {x:cx+botW,y:baseY}, {x:cx-botW,y:baseY}]; }
-                else if (subType === 'quadrilateral_rhombus') { const s = GRID_SIZE * 3; const cy = baseY - s; pts = [{x:cx,y:cy-s*1.5}, {x:cx+s,y:cy}, {x:cx,y:cy+s*1.5}, {x:cx-s,y:cy}]; }
-                newVertices = assignColors(pts);
-            } else if (subType === 'pentagon') {
-                const radius = GRID_SIZE * 4; const angleOffset = -Math.PI / 2; let vs = [], maxY = -Infinity;
-                for (let i = 0; i < 5; i++) { const angle = (i * 2 * Math.PI / 5) + angleOffset; let vx = cx + radius * Math.cos(angle), vy = radius * Math.sin(angle); vs.push({x:vx, y:vy}); if(vy>maxY) maxY=vy; }
-                let pts = vs.map(v => ({x:v.x, y:v.y-maxY+bottomGridY}));
-                newVertices = assignColors(pts);
-            } else if (subType === 'hexagon') {
-                const radius = GRID_SIZE * 4; let vs = [], maxY = -Infinity;
-                for (let i = 0; i < 6; i++) { const angle = (i * 60) * (Math.PI / 180); let vx = cx + radius * Math.cos(angle), vy = radius * Math.sin(angle); vs.push({x:vx, y:vy}); if(vy>maxY) maxY=vy; }
-                let pts = vs.map(v => ({x:v.x, y:v.y-maxY+bottomGridY}));
-                newVertices = assignColors(pts);
-            }
-            addShape(newVertices);
         }
 
-        function splitPolygon(vertices, lineStart, lineEnd) {
-            const A = lineStart.y - lineEnd.y; const B = lineEnd.x - lineStart.x; const C = -A * lineStart.x - B * lineStart.y;
-            function dist(p) { return A * p.x + B * p.y + C; }
-            let poly1 = [], poly2 = []; const EPSILON = 0.001;
-            for (let i = 0; i < vertices.length; i++) {
-                const p1 = vertices[i], p2 = vertices[(i + 1) % vertices.length];
-                const d1 = dist(p1), d2 = dist(p2);
-                if (d1 >= -EPSILON) poly1.push(p1);
-                if (d1 <= EPSILON) poly2.push(p1);
-                if (d1 * d2 < -EPSILON * EPSILON) {
-                    const t = d1 / (d1 - d2);
-                    const intX = p1.x + t * (p2.x - p1.x), intY = p1.y + t * (p2.y - p1.y);
-                    const intersection = {x: intX, y: intY};
-                    // 交点には色をつけない (undefined)
-                    poly1.push(intersection); poly2.push(intersection);
+        function exportToJSON() {
+            const rawName = (document.getElementById('export-filename').value || 'zukei_sakuzu').trim();
+            const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_') || 'zukei_sakuzu';
+            const payload = JSON.stringify(buildSavePayload(), null, 2);
+            const blob = new Blob([payload], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${safeName}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showMessage('ファイルを ほぞん したよ！');
+        }
+
+        function exportToPNG() {
+            const rawName = (document.getElementById('export-filename').value || 'zukei_sakuzu').trim();
+            const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_') || 'zukei_sakuzu';
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            const canvas = document.createElement('canvas');
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            // 背景と方眼
+            ctx.fillStyle = '#fafafa';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.save();
+            ctx.translate(viewState.x, viewState.y);
+            ctx.scale(viewState.scale, viewState.scale);
+
+            const left = -viewState.x / viewState.scale;
+            const top = -viewState.y / viewState.scale;
+            const right = left + width / viewState.scale;
+            const bottom = top + height / viewState.scale;
+
+            const startX = Math.floor(left / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+            const startY = Math.floor(top / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+
+            for (let gx = startX; gx <= right; gx += SUB_GRID_SIZE) {
+                ctx.beginPath();
+                ctx.moveTo(gx, top);
+                ctx.lineTo(gx, bottom);
+                ctx.strokeStyle = (Math.round(gx) % GRID_SIZE === 0) ? '#cbd3de' : '#e2e6ec';
+                ctx.lineWidth = (Math.round(gx) % GRID_SIZE === 0 ? 1.5 : 1) / viewState.scale;
+                ctx.stroke();
+            }
+            for (let gy = startY; gy <= bottom; gy += SUB_GRID_SIZE) {
+                ctx.beginPath();
+                ctx.moveTo(left, gy);
+                ctx.lineTo(right, gy);
+                ctx.strokeStyle = (Math.round(gy) % GRID_SIZE === 0) ? '#cbd3de' : '#e2e6ec';
+                ctx.lineWidth = (Math.round(gy) % GRID_SIZE === 0 ? 1.5 : 1) / viewState.scale;
+                ctx.stroke();
+            }
+
+            // 図形描画
+            shapes.forEach(shape => {
+                if (shape.vertices.length < 3) return;
+                ctx.beginPath();
+                shape.vertices.forEach((v, i) => {
+                    if (i === 0) ctx.moveTo(v.x, v.y);
+                    else ctx.lineTo(v.x, v.y);
+                });
+                ctx.closePath();
+                ctx.fillStyle = shape.color;
+                ctx.fill();
+                ctx.strokeStyle = '#4a90e2';
+                ctx.lineWidth = 3 / viewState.scale;
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+
+                if (isAngleVisible) {
+                    const signedArea = getSignedArea(shape.vertices);
+                    const isClockwise = signedArea > 0;
+                    const vs = shape.vertices;
+                    const n = vs.length;
+                    const radius = 25 / viewState.scale;
+                    for (let i = 0; i < n; i++) {
+                        const v = vs[i];
+                        if (!v.angleColor) continue;
+                        const prev = vs[(i - 1 + n) % n];
+                        const next = vs[(i + 1) % n];
+                        const tNext = Math.atan2(next.y - v.y, next.x - v.x);
+                        const tPrev = Math.atan2(prev.y - v.y, prev.x - v.x);
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.moveTo(v.x, v.y);
+                        ctx.arc(v.x, v.y, radius, tNext, tPrev, !isClockwise);
+                        ctx.closePath();
+                        ctx.globalAlpha = 0.82;
+                        ctx.fillStyle = v.angleColor;
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+            });
+            ctx.restore();
+
+            canvas.toBlob((blob) => {
+                if (!blob) return;
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${safeName}.png`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                showMessage('画像(PNG)を ほぞん したよ！');
+            });
+        }
+
+        function handleImportFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const data = JSON.parse(ev.target.result);
+                    const mode = document.querySelector('input[name="import-mode"]:checked').value;
+                    applyImportedData(data, mode);
+                    closeIOModal();
+                } catch (err) {
+                    showMessage('よみこめない ファイルだよ');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function applyImportedData(data, mode = 'replace') {
+            if (!data || !Array.isArray(data.shapes)) {
+                showMessage('図形データが みつからないよ');
+                return;
+            }
+            const validShapes = data.shapes.filter(s => Array.isArray(s.vertices) && s.vertices.length >= 3);
+            if (validShapes.length === 0 && mode === 'append') {
+                showMessage('ついかできる 図形がないよ');
+                return;
+            }
+
+            pushUndoSnapshot();
+            if (isScissorsMode) toggleScissors();
+
+            if (mode === 'replace') {
+                shapes = [];
+                nextShapeId = 1;
+                if (data.viewState && typeof data.viewState.scale === 'number') {
+                    viewState = {
+                        x: Number(data.viewState.x) || 0,
+                        y: Number(data.viewState.y) || 0,
+                        scale: Math.max(0.25, Math.min(4.0, data.viewState.scale))
+                    };
+                    updateTransform();
                 }
             }
-            if (poly1.length < 3 || poly2.length < 3) return [vertices];
-            if (calcArea(poly1) < 100 || calcArea(poly2) < 100) return [vertices];
-            return [poly1, poly2];
-        }
-        function calcArea(verts) {
-            let area = 0; const n = verts.length;
-            for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += verts[i].x * verts[j].y; area -= verts[j].x * verts[i].y; }
-            return Math.abs(area) / 2;
+
+            validShapes.forEach(s => {
+                shapes.push({
+                    id: nextShapeId++,
+                    vertices: s.vertices.map(v => ({
+                        x: Number(v.x),
+                        y: Number(v.y),
+                        ...(v.angleColor ? { angleColor: v.angleColor } : {})
+                    })),
+                    color: s.color || getNextNiceColor(),
+                    isCut: Boolean(s.isCut),
+                    canRotate: s.canRotate !== undefined ? Boolean(s.canRotate) : true,
+                    canFlip: s.canFlip !== undefined ? Boolean(s.canFlip) : true,
+                    isClone: Boolean(s.isClone),
+                    rotationDeg: Number(s.rotationDeg) || 0
+                });
+            });
+
+            selectedShapeId = -1;
+            updateView();
+            showMessage(mode === 'append' ? '図形を ついか したよ！' : '図形を ひらいたよ！');
         }
 
+        function renderLocalSlots() {
+            const grid = document.getElementById('local-slots-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            for (let i = 1; i <= 3; i++) {
+                const key = `zukeinoyaiba_slot_${i}`;
+                let saved = null;
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (raw) saved = JSON.parse(raw);
+                } catch (e) {}
+
+                const card = document.createElement('div');
+                card.className = 'slot-card';
+                const title = document.createElement('strong');
+                title.textContent = `ほぞんばこ ${i}`;
+                const info = document.createElement('span');
+                if (saved && Array.isArray(saved.shapes)) {
+                    const d = saved.savedAt ? new Date(saved.savedAt) : null;
+                    const tStr = d ? `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '';
+                    info.textContent = `${saved.shapes.length}こ (${tStr})`;
+                } else {
+                    info.textContent = 'からっぽ';
+                }
+
+                const saveBtn = document.createElement('button');
+                saveBtn.textContent = 'ほぞん';
+                saveBtn.style.fontSize = '12px';
+                saveBtn.style.padding = '5px 8px';
+                saveBtn.onclick = () => {
+                    try {
+                        localStorage.setItem(key, JSON.stringify(buildSavePayload()));
+                        renderLocalSlots();
+                        showMessage(`ほぞんばこ ${i} に しまったよ！`);
+                    } catch (err) {
+                        showMessage('ほぞん できなかったよ');
+                    }
+                };
+
+                const loadBtn = document.createElement('button');
+                loadBtn.textContent = 'ひらく';
+                loadBtn.style.fontSize = '12px';
+                loadBtn.style.padding = '5px 8px';
+                loadBtn.disabled = !saved;
+                loadBtn.onclick = () => {
+                    if (!saved) return;
+                    const mode = document.querySelector('input[name="import-mode"]:checked').value;
+                    applyImportedData(saved, mode);
+                    closeIOModal();
+                };
+
+                card.appendChild(title);
+                card.appendChild(info);
+                card.appendChild(saveBtn);
+                card.appendChild(loadBtn);
+                grid.appendChild(card);
+            }
+        }
     </script>
 </body>
 </html>
