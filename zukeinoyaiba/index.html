@@ -812,6 +812,9 @@
             border-radius: 999px;
             padding: 8px 14px;
             font-size: 14px;
+            max-width: min(320px, calc(100vw - 260px));
+            overflow: hidden;
+            text-overflow: ellipsis;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
             pointer-events: auto;
         }
@@ -1400,7 +1403,8 @@
             <button onclick="createNewSheet()" style="background:#f0f9ff; border-color:#7dd3fc; color:#0369a1;">＋ あたらしいシート</button>
             <button onclick="copyCurrentSheet()" style="background:#f0fdf4; border-color:#86efac; color:#15803d;">📋 いまのシートをコピー</button>
             <button onclick="openCompareView()" style="background:#fefce8; border-color:#fde047; color:#a16207; grid-column: span 2;">👀 シートを ならべてくらべる</button>
-            <button id="btn-delete-sheet" onclick="deleteCurrentSheet()" style="background:#fff1f2; border-color:#fda4af; color:#be123c; grid-column: span 2;">🗑️ このシートを けす</button>
+            <button id="btn-rename-sheet" onclick="openSheetRenameModal()" style="background:#eef2ff; border-color:#a5b4fc; color:#4338ca;">✏️ なまえをかえる</button>
+            <button id="btn-delete-sheet" onclick="deleteCurrentSheet()" style="background:#fff1f2; border-color:#fda4af; color:#be123c;">🗑️ このシートを けす</button>
         </div>
     </div>
 
@@ -1545,6 +1549,30 @@
                 <p style="margin:0; font-size:15px; color:#334155;">ペンで かいた せんを すべて 消しますか？（図形は 消えません）</p>
                 <button onclick="confirmClearAllStrokes()" class="btn-reset" style="padding:12px;">🗑️ すべて 消す</button>
                 <button onclick="closePenClearModal()" style="padding:10px;">もどる（消さない）</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- シート名変更モーダル -->
+    <div id="sheet-rename-modal" class="modal-backdrop" onclick="if(event.target===this) closeSheetRenameModal()">
+        <div class="modal-card" style="width:min(440px, 92vw);">
+            <div class="modal-header">
+                <h2>✏️ シートの なまえをかえる</h2>
+                <button onclick="closeSheetRenameModal()" style="padding:5px 12px;">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0; font-size:14px; color:#475569;">わかりやすい なまえを つけよう！</p>
+                <input id="sheet-rename-input" class="text-input" type="text" maxlength="24" placeholder="れい：きってかんがえる"
+                    onkeydown="if(event.key==='Enter'){ event.preventDefault(); confirmSheetRename(); }">
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="pen-sub-btn" onclick="applySheetNamePreset('きってかんがえる')">きってかんがえる</button>
+                    <button type="button" class="pen-sub-btn" onclick="applySheetNamePreset('つけたしてかんがえる')">つけたしてかんがえる</button>
+                    <button type="button" class="pen-sub-btn" onclick="applySheetNamePreset('くふうしたやりかた')">くふうしたやりかた</button>
+                </div>
+                <div class="row-2" style="margin-top:4px;">
+                    <button onclick="closeSheetRenameModal()" style="padding:10px;">もどる</button>
+                    <button onclick="confirmSheetRename()" class="btn-io" style="padding:10px; background:#0ea5e9; border-color:#0284c7; color:#ffffff;">✔ けってい</button>
+                </div>
             </div>
         </div>
     </div>
@@ -4120,6 +4148,44 @@
             const nextIdx = Math.min(activeSheetIndex, sheets.length - 1);
             loadActiveSheet(nextIdx);
             showMessage('シートを けしたよ');
+        }
+
+        function openSheetRenameModal() {
+            const cur = sheets[activeSheetIndex];
+            if (!cur) return;
+            toggleSheetPanel(false);
+            const modal = document.getElementById('sheet-rename-modal');
+            const inp = document.getElementById('sheet-rename-input');
+            inp.value = cur.name || '';
+            modal.style.display = 'flex';
+            setTimeout(() => { inp.focus(); inp.select(); }, 30);
+        }
+
+        function closeSheetRenameModal() {
+            document.getElementById('sheet-rename-modal').style.display = 'none';
+        }
+
+        function applySheetNamePreset(presetName) {
+            const inp = document.getElementById('sheet-rename-input');
+            inp.value = presetName;
+            inp.focus();
+        }
+
+        function confirmSheetRename() {
+            const inp = document.getElementById('sheet-rename-input');
+            const nextName = (inp.value || '').trim();
+            if (!nextName) {
+                showMessage('なまえを いれてね！');
+                inp.focus();
+                return;
+            }
+            const cur = sheets[activeSheetIndex];
+            if (cur) {
+                cur.name = nextName;
+                renderSheetUI();
+                showMessage(`シート名を「${nextName}」に かえたよ！`);
+            }
+            closeSheetRenameModal();
         }
 
         function openCompareView() {
