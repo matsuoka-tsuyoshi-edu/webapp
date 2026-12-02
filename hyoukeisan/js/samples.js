@@ -26,8 +26,8 @@
       sheets: [
         {
           name: 'おこづかい',
-          cols: 16,
-          rows: 35,
+          cols: 50,
+          rows: 1000,
           colWidths: { 0: 140, 1: 105, 2: 105, 3: 110 },
           cells: {
             '0,0': makeCell('品物', { bold: true, bg: '#DBEAFE', align: 'center', border: true }, true),
@@ -87,8 +87,8 @@
       sheets: [
         {
           name: '体力テスト',
-          cols: 16,
-          rows: 35,
+          cols: 50,
+          rows: 1000,
           colWidths: { 0: 110, 1: 115, 2: 115, 3: 115 },
           cells: {
             '0,0': makeCell('氏名', { bold: true, bg: '#DBEAFE', align: 'center', border: true }, true),
@@ -163,8 +163,8 @@
       sheets: [
         {
           name: '気温記録',
-          cols: 16,
-          rows: 35,
+          cols: 50,
+          rows: 1000,
           colWidths: { 0: 90, 1: 115, 2: 115, 3: 110 },
           cells: {
             '0,0': makeCell('曜日', { bold: true, bg: '#E0F2FE', align: 'center', border: true }, true),

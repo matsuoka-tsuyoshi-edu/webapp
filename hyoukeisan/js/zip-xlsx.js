@@ -451,8 +451,8 @@
       const wsDoc = parseXml(wsBytes);
       const cells = {};
       const colWidths = {};
-      let maxCol = 19;
-      let maxRow = 39;
+      let maxCol = 50;
+      let maxRow = 1000;
 
       const colNodes = wsDoc.getElementsByTagName('col');
       for (let i = 0; i < colNodes.length; i++) {
@@ -530,8 +530,8 @@
 
       sheets.push({
         name: meta.name,
-        cols: Math.min(26, Math.max(20, maxCol)),
-        rows: Math.min(100, Math.max(40, maxRow)),
+        cols: Math.min(100, Math.max(50, maxCol)),
+        rows: Math.min(2000, Math.max(1000, maxRow)),
         colWidths,
         cells
       });
@@ -827,8 +827,8 @@ ${wbRels}
     }
 
     const cells = {};
-    let maxCol = 20;
-    let maxRow = 40;
+    let maxCol = 50;
+    let maxRow = 1000;
     rows.forEach((r, rIdx) => {
       maxRow = Math.max(maxRow, rIdx + 1);
       r.forEach((val, cIdx) => {
@@ -841,8 +841,8 @@ ${wbRels}
 
     return [{
       name: 'シート1',
-      cols: Math.min(26, Math.max(20, maxCol)),
-      rows: Math.min(100, Math.max(40, maxRow)),
+      cols: Math.min(100, Math.max(50, maxCol)),
+      rows: Math.min(2000, Math.max(1000, maxRow)),
       colWidths: {},
       cells
     }];

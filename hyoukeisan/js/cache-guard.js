@@ -1,15 +1,15 @@
 /**
- * 厳格なキャッシュ削除・無効化モジュール
- * - Service Worker の強制解除
+ * 厳格なキャッシュ削除・無効化モジュール + 非キャッシュPWA Service Worker管理
  * - Cache Storage の全削除
+ * - 古い/外部の Service Worker の解除、および非キャッシュ sw.js の登録・更新確認
  * - version.json とのバージョン照合（no-storeフェッチ）による自動更新
  * - 手動キャッシュクリア＆リロード機能
  */
 (function (global) {
   'use strict';
 
-  const APP_VERSION = '0.1.0';
-  const APP_BUILD = '20261202-01';
+  const APP_VERSION = '0.2.0';
+  const APP_BUILD = '20261202-02';
   const RELOAD_GUARD_KEY = 'manabi_cache_reload_guard';
 
   global.__MANABI_VERSION__ = {
@@ -18,15 +18,23 @@
   };
 
   /**
-   * 登録済み Service Worker と Cache Storage をすべて削除する
+   * Cache Storage を全削除し、不要な Service Worker を整理する
    */
-  async function purgeBrowserCaches() {
+  async function purgeBrowserCaches(unregisterAll = false) {
     const tasks = [];
 
     if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
       tasks.push(
         navigator.serviceWorker.getRegistrations().then((registrations) => {
-          return Promise.all(registrations.map((reg) => reg.unregister()));
+          return Promise.all(
+            registrations.map((reg) => {
+              const scriptUrl = reg.active?.scriptURL || reg.installing?.scriptURL || reg.waiting?.scriptURL || '';
+              if (unregisterAll || !scriptUrl.endsWith('/sw.js')) {
+                return reg.unregister();
+              }
+              return reg.update().catch(() => {});
+            })
+          );
         }).catch(() => {})
       );
     }
@@ -43,10 +51,19 @@
   }
 
   /**
+   * PWA インストール対応用の非キャッシュ Service Worker を登録
+   */
+  function registerPassThroughSw() {
+    if (global.location.protocol === 'file:') return;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    }
+  }
+
+  /**
    * サーバー側の最新 version.json をキャッシュバイパスで取得して確認する
    */
   async function checkServerVersion() {
-    // file:// プロトコルで開いた場合はスキップ
     if (global.location.protocol === 'file:') {
       return { upToDate: true, skipped: true };
     }
@@ -73,7 +90,7 @@
         const prevGuard = sessionStorage.getItem(RELOAD_GUARD_KEY);
         if (prevGuard !== guardVal) {
           sessionStorage.setItem(RELOAD_GUARD_KEY, guardVal);
-          await purgeBrowserCaches();
+          await purgeBrowserCaches(true);
           hardReloadWithBust();
           return { upToDate: false, reloading: true };
         }
@@ -84,9 +101,6 @@
     }
   }
 
-  /**
-   * キャッシュバスト用クエリを付与して強制再読み込みする
-   */
   function hardReloadWithBust() {
     const url = new URL(global.location.href);
     url.searchParams.set('_v', `${APP_BUILD}_${Date.now()}`);
@@ -95,26 +109,24 @@
 
   /**
    * ユーザー操作からの強制キャッシュ削除＋再読み込み
-   * （作業中のシートデータは localStorage に保持したままコードキャッシュのみ破棄する）
    */
   async function forceClearCacheAndReload() {
     try {
       sessionStorage.removeItem(RELOAD_GUARD_KEY);
-      await purgeBrowserCaches();
+      await purgeBrowserCaches(true);
     } finally {
       hardReloadWithBust();
     }
   }
 
-  // 起動時にキャッシュパージとバージョン確認を実行
-  purgeBrowserCaches().then(() => {
+  purgeBrowserCaches(false).then(() => {
+    registerPassThroughSw();
     checkServerVersion();
   });
 
-  // bfcache（Safari/Chromeの戻る・進むキャッシュ）からの復元時にもリロードまたは再チェック
   global.addEventListener('pageshow', (event) => {
     if (event.persisted) {
-      purgeBrowserCaches().then(() => hardReloadWithBust());
+      purgeBrowserCaches(false).then(() => hardReloadWithBust());
     }
   });
 

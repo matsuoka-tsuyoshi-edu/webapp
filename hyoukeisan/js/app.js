@@ -1,11 +1,22 @@
 /**
- * まなび表計算 - メインアプリケーションコントローラ
+ * まなび表計算 - メインアプリケーションコントローラ (v0.2.0)
+ * - 縦1000行×横50列 (A〜AX列) 対応 2D仮想スクロールグリッド
+ * - 1本指セル選択 / 2本指スムーズスクロール
+ * - セル直接編集中の1本指なぞり範囲指定 (=SUM(B2:B9)等)
+ * - リボン見出しダブルタップ収納 / 全画面モード / PWAアプリインストール対応
  */
 (function (global) {
   'use strict';
 
   const STORAGE_KEY = 'manabi_hyoukeisan_workbook_v1';
   const DEFAULT_COL_WIDTH = 96;
+  const ROW_HEIGHT = 32;
+  const COL_HEADER_H = 32;
+  const ROW_HEADER_W = 48;
+  const DEFAULT_COLS = 50;
+  const DEFAULT_ROWS = 1000;
+  const MAX_COLS = 100;
+  const MAX_ROWS = 2000;
   const MAX_UNDO = 40;
 
   const {
@@ -32,10 +43,13 @@
       row: 0,
       initialText: ''
     },
-    touchMode: 'select', // 'select' | 'pan'
-    clipboard: null, // { width, height, cells: [{dc, dr, cell}] }
+    touchMode: 'select', // 'select' (1本指選択/2本指スクロール) | 'pan' (1本指表スクロール)
+    clipboard: null,
     undoStack: [],
     redoStack: [],
+    colOffsets: [ROW_HEADER_W],
+    lastWindowKey: '',
+    deferredInstallPrompt: null,
     chart: {
       open: false,
       type: 'bar',
@@ -55,10 +69,12 @@
   function cacheDom() {
     const ids = [
       'app', 'doc-title-input', 'btn-undo', 'btn-redo', 'btn-touch-mode', 'touch-mode-label',
+      'btn-fullscreen', 'fullscreen-label', 'btn-install-app', 'btn-file-install',
       'btn-cache-refresh', 'btn-ribbon-toggle', 'ribbon-body',
       'cell-addr-badge', 'formula-input', 'btn-formula-ok', 'btn-formula-cancel',
       'math-keypad-bar', 'btn-toggle-keypad', 'btn-autofill-step',
-      'sheet-viewport', 'sheet-canvas', 'grid-table', 'grid-head', 'grid-body',
+      'sheet-viewport', 'sheet-canvas', 'col-headers-sticky', 'grid-corner', 'col-headers-layer',
+      'row-headers-sticky', 'grid-cells-layer', 'formula-pick-overlay',
       'selection-overlay', 'fill-handle', 'cell-inline-editor',
       'sheet-tabs', 'btn-add-sheet',
       'chart-drawer', 'btn-chart-refresh-range', 'btn-chart-close',
@@ -95,6 +111,7 @@
       if (vv && vv.offsetTop > 0) {
         global.scrollTo(0, 0);
       }
+      scheduleVirtualRender(true);
     }
 
     syncViewportHeight();
@@ -110,14 +127,14 @@
       document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
     });
 
-    // マルチタッチ（ピンチイン・アウト）禁止
+    // マルチタッチ（ピンチズーム）禁止
     document.addEventListener('touchstart', (e) => {
       if (e.touches.length > 1) {
         e.preventDefault();
       }
     }, { passive: false });
 
-    // ダブルタップによる拡大防止
+    // ダブルタップによるブラウザ拡大防止（タブ見出しダブルタップは自前処理）
     let lastTouchEnd = 0;
     document.addEventListener('touchend', (e) => {
       const tag = e.target && e.target.tagName;
@@ -163,7 +180,7 @@
   /* =========================================================================
      ワークブック・シート操作
      ========================================================================= */
-  function createEmptySheet(name = 'シート1', cols = 20, rows = 40) {
+  function createEmptySheet(name = 'シート1', cols = DEFAULT_COLS, rows = DEFAULT_ROWS) {
     return {
       name,
       cols,
@@ -171,6 +188,14 @@
       colWidths: {},
       cells: {}
     };
+  }
+
+  function ensureSheetMinSize(sheet) {
+    if (!sheet) return;
+    sheet.cols = Math.max(DEFAULT_COLS, sheet.cols || DEFAULT_COLS);
+    sheet.rows = Math.max(DEFAULT_ROWS, sheet.rows || DEFAULT_ROWS);
+    if (!sheet.colWidths) sheet.colWidths = {};
+    if (!sheet.cells) sheet.cells = {};
   }
 
   function currentSheet() {
@@ -210,6 +235,7 @@
     const prev = JSON.parse(state.undoStack.pop());
     state.docTitle = prev.docTitle;
     state.sheets = prev.sheets;
+    state.sheets.forEach(ensureSheetMinSize);
     state.activeSheetIdx = Math.min(prev.activeSheetIdx, state.sheets.length - 1);
     els['doc-title-input'].value = state.docTitle;
     recalculateAll();
@@ -230,6 +256,7 @@
     const next = JSON.parse(state.redoStack.pop());
     state.docTitle = next.docTitle;
     state.sheets = next.sheets;
+    state.sheets.forEach(ensureSheetMinSize);
     state.activeSheetIdx = Math.min(next.activeSheetIdx, state.sheets.length - 1);
     els['doc-title-input'].value = state.docTitle;
     recalculateAll();
@@ -260,9 +287,7 @@
           chart: state.chart
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      } catch (_) {
-        // 容量不足時は無視
-      }
+      } catch (_) {}
     }, 250);
   }
 
@@ -274,6 +299,7 @@
         if (Array.isArray(data.sheets) && data.sheets.length > 0) {
           state.docTitle = data.docTitle || '無題のシート';
           state.sheets = data.sheets;
+          state.sheets.forEach(ensureSheetMinSize);
           state.activeSheetIdx = Math.min(data.activeSheetIdx || 0, state.sheets.length - 1);
           if (data.chart) Object.assign(state.chart, data.chart);
           els['doc-title-input'].value = state.docTitle;
@@ -283,7 +309,6 @@
       }
     } catch (_) {}
 
-    // 初回起動時は白紙シート
     state.docTitle = '無題のシート';
     state.sheets = [createEmptySheet('シート1')];
     state.activeSheetIdx = 0;
@@ -291,8 +316,75 @@
   }
 
   /* =========================================================================
-     セル値の表示フォーマット
+     座標計算 & 2D仮想スクロールレンダリング（1000行×50列対応）
      ========================================================================= */
+  function computeColOffsets(sheet) {
+    const offsets = new Array(sheet.cols + 1);
+    let x = ROW_HEADER_W;
+    offsets[0] = x;
+    for (let c = 0; c < sheet.cols; c++) {
+      x += sheet.colWidths[c] || DEFAULT_COL_WIDTH;
+      offsets[c + 1] = x;
+    }
+    state.colOffsets = offsets;
+  }
+
+  function getColWidth(sheet, col) {
+    return sheet.colWidths[col] || DEFAULT_COL_WIDTH;
+  }
+
+  function getColFromContentX(x) {
+    const offsets = state.colOffsets;
+    const cols = offsets.length - 1;
+    if (x < offsets[0]) return 0;
+    if (x >= offsets[cols]) return cols - 1;
+    let lo = 0;
+    let hi = cols - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (x < offsets[mid]) hi = mid - 1;
+      else if (x >= offsets[mid + 1]) lo = mid + 1;
+      else return mid;
+    }
+    return Math.max(0, Math.min(cols - 1, lo));
+  }
+
+  function getRowFromContentY(sheet, y) {
+    const r = Math.floor((y - COL_HEADER_H) / ROW_HEIGHT);
+    return Math.max(0, Math.min(sheet.rows - 1, r));
+  }
+
+  function getCellFromClientPoint(clientX, clientY) {
+    const sheet = currentSheet();
+    const rect = els['sheet-canvas'].getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    if (x < 0 || y < 0) return null;
+    const col = getColFromContentX(x);
+    const row = getRowFromContentY(sheet, y);
+    return { col, row };
+  }
+
+  function getVisibleWindowRange(sheet) {
+    const vp = els['sheet-viewport'];
+    const sl = vp.scrollLeft;
+    const st = vp.scrollTop;
+    const vw = vp.clientWidth || 800;
+    const vh = vp.clientHeight || 600;
+
+    const cStartRaw = getColFromContentX(sl + ROW_HEADER_W);
+    const cEndRaw = getColFromContentX(sl + vw);
+    const rStartRaw = Math.floor(st / ROW_HEIGHT);
+    const rEndRaw = Math.floor((st + vh) / ROW_HEIGHT);
+
+    return {
+      c1: Math.max(0, cStartRaw - 2),
+      c2: Math.min(sheet.cols - 1, cEndRaw + 2),
+      r1: Math.max(0, rStartRaw - 4),
+      r2: Math.min(sheet.rows - 1, rEndRaw + 4)
+    };
+  }
+
   function formatDisplayValue(cell) {
     if (!cell || cell.raw === '' || cell.raw === undefined || cell.raw === null) return '';
     const val = cell.value !== undefined ? cell.value : cell.raw;
@@ -301,120 +393,140 @@
     if (typeof val !== 'number' || !Number.isFinite(val)) return String(val ?? '');
 
     const fmt = cell.style?.numFmt || '';
-    if (fmt === 'percent') {
-      return `${(val * 100).toFixed(1)}%`;
-    }
-    if (fmt === 'yen') {
-      return `¥${Math.round(val).toLocaleString('ja-JP')}`;
-    }
-    if (fmt === 'int') {
-      return Math.round(val).toLocaleString('ja-JP');
-    }
-    if (fmt === 'dec1') {
-      return val.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    }
-    if (fmt === 'dec2') {
-      return val.toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    // 標準：長い小数を丸めすぎず見やすく表示
+    if (fmt === 'percent') return `${(val * 100).toFixed(1)}%`;
+    if (fmt === 'yen') return `¥${Math.round(val).toLocaleString('ja-JP')}`;
+    if (fmt === 'int') return Math.round(val).toLocaleString('ja-JP');
+    if (fmt === 'dec1') return val.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    if (fmt === 'dec2') return val.toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (Number.isInteger(val)) return val.toString();
     return Number(val.toFixed(6)).toString();
   }
 
-  /* =========================================================================
-     グリッド描画
-     ========================================================================= */
-  function renderGrid() {
-    const sheet = currentSheet();
-    const head = els['grid-head'];
-    const body = els['grid-body'];
+  function applyCellDomState(div, cell, col, row, norm) {
+    div.className = 'grid-cell';
+    div.style.fontWeight = '';
+    div.style.color = '';
+    div.style.backgroundColor = '';
+    div.style.textAlign = '';
 
-    // ヘッダー行 (A, B, C...)
-    const headRow = document.createElement('tr');
-    const corner = document.createElement('th');
-    corner.className = 'grid-corner';
-    corner.textContent = '';
-    headRow.appendChild(corner);
-
-    for (let c = 0; c < sheet.cols; c++) {
-      const th = document.createElement('th');
-      th.className = 'col-header';
-      th.dataset.col = String(c);
-      const w = sheet.colWidths[c] || DEFAULT_COL_WIDTH;
-      th.style.width = `${w}px`;
-      th.style.minWidth = `${w}px`;
-      th.textContent = colToLetter(c);
-      headRow.appendChild(th);
-    }
-    head.replaceChildren(headRow);
-
-    // データ行
-    const frag = document.createDocumentFragment();
-    for (let r = 0; r < sheet.rows; r++) {
-      const tr = document.createElement('tr');
-      const rth = document.createElement('th');
-      rth.className = 'row-header';
-      rth.dataset.row = String(r);
-      rth.textContent = String(r + 1);
-      tr.appendChild(rth);
-
-      for (let c = 0; c < sheet.cols; c++) {
-        const td = document.createElement('td');
-        td.className = 'grid-cell';
-        td.dataset.col = String(c);
-        td.dataset.row = String(r);
-        const w = sheet.colWidths[c] || DEFAULT_COL_WIDTH;
-        td.style.width = `${w}px`;
-        applyCellDomState(td, sheet.cells[`${c},${r}`]);
-        tr.appendChild(td);
-      }
-      frag.appendChild(tr);
-    }
-    body.replaceChildren(frag);
-    updateSelectionVisuals();
-  }
-
-  function applyCellDomState(td, cell) {
-    td.className = 'grid-cell';
-    td.style.fontWeight = '';
-    td.style.color = '';
-    td.style.backgroundColor = '';
-    td.style.textAlign = '';
+    const inSel = norm && col >= norm.c1 && col <= norm.c2 && row >= norm.r1 && row <= norm.r2;
+    if (inSel) div.classList.add('in-selection');
 
     if (!cell) {
-      td.textContent = '';
+      div.textContent = '';
       return;
     }
 
-    const disp = formatDisplayValue(cell);
-    td.textContent = disp;
-
+    div.textContent = formatDisplayValue(cell);
     const st = cell.style || {};
-    if (st.bold) td.style.fontWeight = '700';
-    if (st.color) td.style.color = st.color;
-    if (st.bg) td.style.backgroundColor = st.bg;
-    if (st.border) td.classList.add('has-border');
+    if (st.bold) div.style.fontWeight = '700';
+    if (st.color) div.style.color = st.color;
+    if (st.bg) div.style.backgroundColor = st.bg;
+    if (st.border) div.classList.add('has-border');
 
     if (st.align) {
-      td.style.textAlign = st.align;
+      div.style.textAlign = st.align;
     } else if (typeof cell.value === 'number') {
-      td.style.textAlign = 'right';
+      div.style.textAlign = 'right';
     } else {
-      td.style.textAlign = 'left';
+      div.style.textAlign = 'left';
     }
 
     if (typeof cell.value === 'string' && global.FormulaEngine.ERROR_VALUES.has(cell.value)) {
-      td.classList.add('is-error');
+      div.classList.add('is-error');
     }
+  }
+
+  function renderVirtualGrid(forceRebuild = true) {
+    const sheet = currentSheet();
+    computeColOffsets(sheet);
+
+    const totalW = state.colOffsets[sheet.cols];
+    const totalRowsH = sheet.rows * ROW_HEIGHT;
+    const totalH = COL_HEADER_H + totalRowsH;
+
+    els['sheet-canvas'].style.width = `${totalW}px`;
+    els['sheet-canvas'].style.height = `${totalH}px`;
+    els['col-headers-sticky'].style.width = `${totalW}px`;
+    els['row-headers-sticky'].style.height = `${totalRowsH}px`;
+
+    const win = getVisibleWindowRange(sheet);
+    const winKey = `${state.activeSheetIdx}:${win.c1}:${win.c2}:${win.r1}:${win.r2}:${totalW}:${totalH}`;
+    if (!forceRebuild && winKey === state.lastWindowKey) {
+      return;
+    }
+    state.lastWindowKey = winKey;
+
+    const norm = getNormSel();
+
+    // 列ヘッダー（可視範囲のみ）
+    const colFrag = document.createDocumentFragment();
+    for (let c = win.c1; c <= win.c2; c++) {
+      const ch = document.createElement('div');
+      ch.className = 'col-header';
+      if (c >= norm.c1 && c <= norm.c2) ch.classList.add('active-col');
+      ch.dataset.col = String(c);
+      ch.style.left = `${state.colOffsets[c]}px`;
+      ch.style.width = `${getColWidth(sheet, c)}px`;
+      ch.textContent = colToLetter(c);
+      colFrag.appendChild(ch);
+    }
+    els['col-headers-layer'].replaceChildren(colFrag);
+
+    // 行ヘッダー（可視範囲のみ）
+    const rowFrag = document.createDocumentFragment();
+    for (let r = win.r1; r <= win.r2; r++) {
+      const rh = document.createElement('div');
+      rh.className = 'row-header';
+      if (r >= norm.r1 && r <= norm.r2) rh.classList.add('active-row');
+      rh.dataset.row = String(r);
+      rh.style.top = `${r * ROW_HEIGHT}px`;
+      rh.textContent = String(r + 1);
+      rowFrag.appendChild(rh);
+    }
+    els['row-headers-sticky'].replaceChildren(rowFrag);
+
+    // セル（可視範囲のみ）
+    const cellFrag = document.createDocumentFragment();
+    for (let r = win.r1; r <= win.r2; r++) {
+      const topPx = `${r * ROW_HEIGHT}px`;
+      for (let c = win.c1; c <= win.c2; c++) {
+        const div = document.createElement('div');
+        div.dataset.col = String(c);
+        div.dataset.row = String(r);
+        div.style.left = `${state.colOffsets[c]}px`;
+        div.style.top = topPx;
+        div.style.width = `${getColWidth(sheet, c)}px`;
+        applyCellDomState(div, sheet.cells[`${c},${r}`], c, r, norm);
+        cellFrag.appendChild(div);
+      }
+    }
+    els['grid-cells-layer'].replaceChildren(cellFrag);
+
+    updateSelectionVisuals();
+  }
+
+  let rafScrollToken = null;
+  function scheduleVirtualRender(forceRebuild = false) {
+    if (forceRebuild) state.lastWindowKey = '';
+    if (rafScrollToken !== null) return;
+    rafScrollToken = requestAnimationFrame(() => {
+      rafScrollToken = null;
+      renderVirtualGrid(false);
+    });
+  }
+
+  function renderGrid() {
+    renderVirtualGrid(true);
   }
 
   function refreshGridValues() {
     const sheet = currentSheet();
-    const cells = els['grid-body'].querySelectorAll('td.grid-cell');
-    cells.forEach((td) => {
-      const c = Number(td.dataset.col);
-      const r = Number(td.dataset.row);
-      applyCellDomState(td, sheet.cells[`${c},${r}`]);
+    const norm = getNormSel();
+    els['grid-cells-layer'].querySelectorAll('.grid-cell').forEach((div) => {
+      const c = Number(div.dataset.col);
+      const r = Number(div.dataset.row);
+      applyCellDomState(div, sheet.cells[`${c},${r}`], c, r, norm);
     });
     updateSelectionVisuals();
   }
@@ -423,38 +535,32 @@
     const sheet = currentSheet();
     const norm = getNormSel();
 
-    // アクティブ行列ヘッダーハイライト
-    els['grid-head'].querySelectorAll('.col-header').forEach((th) => {
-      const c = Number(th.dataset.col);
-      th.classList.toggle('active-col', c >= norm.c1 && c <= norm.c2);
+    els['col-headers-layer'].querySelectorAll('.col-header').forEach((ch) => {
+      const c = Number(ch.dataset.col);
+      ch.classList.toggle('active-col', c >= norm.c1 && c <= norm.c2);
     });
-    els['grid-body'].querySelectorAll('.row-header').forEach((th) => {
-      const r = Number(th.dataset.row);
-      th.classList.toggle('active-row', r >= norm.r1 && r <= norm.r2);
+    els['row-headers-sticky'].querySelectorAll('.row-header').forEach((rh) => {
+      const r = Number(rh.dataset.row);
+      rh.classList.toggle('active-row', r >= norm.r1 && r <= norm.r2);
     });
-
-    // 範囲ハイライトクラス
-    els['grid-body'].querySelectorAll('td.grid-cell').forEach((td) => {
-      const c = Number(td.dataset.col);
-      const r = Number(td.dataset.row);
-      const inSel = c >= norm.c1 && c <= norm.c2 && r >= norm.r1 && r <= norm.r2;
-      td.classList.toggle('in-selection', inSel);
+    els['grid-cells-layer'].querySelectorAll('.grid-cell').forEach((div) => {
+      const c = Number(div.dataset.col);
+      const r = Number(div.dataset.row);
+      div.classList.toggle('in-selection', c >= norm.c1 && c <= norm.c2 && r >= norm.r1 && r <= norm.r2);
     });
 
-    // 選択枠オーバーレイ位置計算
-    const tl = getCellElement(norm.c1, norm.r1);
-    const br = getCellElement(norm.c2, norm.r2);
-    if (tl && br) {
-      els['selection-overlay'].classList.remove('hidden');
-      els['selection-overlay'].style.left = `${tl.offsetLeft}px`;
-      els['selection-overlay'].style.top = `${tl.offsetTop}px`;
-      els['selection-overlay'].style.width = `${br.offsetLeft + br.offsetWidth - tl.offsetLeft}px`;
-      els['selection-overlay'].style.height = `${br.offsetTop + br.offsetHeight - tl.offsetTop}px`;
-    } else {
-      els['selection-overlay'].classList.add('hidden');
-    }
+    // 選択枠オーバーレイ座標（O(1)計算、非表示領域でも破綻しない）
+    const left = state.colOffsets[norm.c1];
+    const right = state.colOffsets[norm.c2 + 1];
+    const top = COL_HEADER_H + norm.r1 * ROW_HEIGHT;
+    const height = (norm.r2 - norm.r1 + 1) * ROW_HEIGHT;
 
-    // セル番地バッジと数式バー更新
+    els['selection-overlay'].classList.remove('hidden');
+    els['selection-overlay'].style.left = `${left}px`;
+    els['selection-overlay'].style.top = `${top}px`;
+    els['selection-overlay'].style.width = `${right - left}px`;
+    els['selection-overlay'].style.height = `${height}px`;
+
     const addr1 = formatCellAddress(norm.c1, norm.r1);
     const addr2 = formatCellAddress(norm.c2, norm.r2);
     els['cell-addr-badge'].textContent = norm.c1 === norm.c2 && norm.r1 === norm.r2 ? addr1 : `${addr1}:${addr2}`;
@@ -464,21 +570,73 @@
       els['formula-input'].value = activeCell ? String(activeCell.raw ?? '') : '';
     }
 
-    // 太字ボタン等の状態反映
     els['btn-bold'].classList.toggle('active', Boolean(activeCell?.style?.bold));
     els['select-numfmt'].value = activeCell?.style?.numFmt || '';
-
-    // ステータスバーのクイック集計
     updateStatusStats(sheet, norm);
+  }
+
+  function showFormulaPickOverlay(c1, r1, c2, r2) {
+    const minC = Math.min(c1, c2);
+    const maxC = Math.max(c1, c2);
+    const minR = Math.min(r1, r2);
+    const maxR = Math.max(r1, r2);
+    const left = state.colOffsets[minC];
+    const right = state.colOffsets[maxC + 1];
+    const top = COL_HEADER_H + minR * ROW_HEIGHT;
+    const height = (maxR - minR + 1) * ROW_HEIGHT;
+
+    els['formula-pick-overlay'].classList.remove('hidden');
+    els['formula-pick-overlay'].style.left = `${left}px`;
+    els['formula-pick-overlay'].style.top = `${top}px`;
+    els['formula-pick-overlay'].style.width = `${right - left}px`;
+    els['formula-pick-overlay'].style.height = `${height}px`;
+  }
+
+  function hideFormulaPickOverlay() {
+    els['formula-pick-overlay'].classList.add('hidden');
+  }
+
+  function scrollCellIntoView(col, row) {
+    const vp = els['sheet-viewport'];
+    const left = state.colOffsets[col];
+    const right = state.colOffsets[col + 1];
+    const top = COL_HEADER_H + row * ROW_HEIGHT;
+    const bottom = top + ROW_HEIGHT;
+
+    if (left < vp.scrollLeft + ROW_HEADER_W) {
+      vp.scrollLeft = Math.max(0, left - ROW_HEADER_W);
+    } else if (right > vp.scrollLeft + vp.clientWidth) {
+      vp.scrollLeft = right - vp.clientWidth;
+    }
+
+    if (top < vp.scrollTop + COL_HEADER_H) {
+      vp.scrollTop = Math.max(0, top - COL_HEADER_H);
+    } else if (bottom > vp.scrollTop + vp.clientHeight) {
+      vp.scrollTop = bottom - vp.clientHeight;
+    }
   }
 
   function updateStatusStats(sheet, norm) {
     const nums = [];
     let countAll = 0;
-    for (let r = norm.r1; r <= norm.r2; r++) {
-      for (let c = norm.c1; c <= norm.c2; c++) {
-        const cell = sheet.cells[`${c},${r}`];
-        if (cell && cell.raw !== '' && cell.raw !== undefined) {
+    const totalCells = (norm.c2 - norm.c1 + 1) * (norm.r2 - norm.r1 + 1);
+    if (totalCells <= 5000) {
+      for (let r = norm.r1; r <= norm.r2; r++) {
+        for (let c = norm.c1; c <= norm.c2; c++) {
+          const cell = sheet.cells[`${c},${r}`];
+          if (cell && cell.raw !== '' && cell.raw !== undefined) {
+            countAll++;
+            if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
+              nums.push(cell.value);
+            }
+          }
+        }
+      }
+    } else {
+      // 大範囲（全セル選択等）は存在セルだけ高速集計
+      for (const [key, cell] of Object.entries(sheet.cells)) {
+        const [c, r] = key.split(',').map(Number);
+        if (c >= norm.c1 && c <= norm.c2 && r >= norm.r1 && r <= norm.r2 && cell && cell.raw !== '') {
           countAll++;
           if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
             nums.push(cell.value);
@@ -486,8 +644,8 @@
         }
       }
     }
-    const cellCount = (norm.c2 - norm.c1 + 1) * (norm.r2 - norm.r1 + 1);
-    if (cellCount <= 1 || nums.length === 0) {
+
+    if (totalCells <= 1 || nums.length === 0) {
       els['status-stats'].textContent = countAll > 1 ? `個数: ${countAll}` : '';
       return;
     }
@@ -495,10 +653,6 @@
     const avg = sum / nums.length;
     els['status-stats'].textContent =
       `選択中 ▶ 合計: ${Number(sum.toFixed(4)).toLocaleString('ja-JP')} / 平均: ${Number(avg.toFixed(2)).toLocaleString('ja-JP')} / 数値: ${nums.length}個`;
-  }
-
-  function getCellElement(col, row) {
-    return els['grid-body'].querySelector(`td.grid-cell[data-col="${col}"][data-row="${row}"]`);
   }
 
   function renderSheetTabs() {
@@ -512,6 +666,8 @@
         commitEditIfActive();
         state.activeSheetIdx = idx;
         state.sel = { anchorCol: 0, anchorRow: 0, focusCol: 0, focusRow: 0 };
+        els['sheet-viewport'].scrollLeft = 0;
+        els['sheet-viewport'].scrollTop = 0;
         renderAll();
         saveToLocalStorage();
       });
@@ -529,13 +685,11 @@
   }
 
   /* =========================================================================
-     セル編集（インライン＆数式バー、セル参照タップ挿入対応）
+     セル編集（インライン＆数式バー、1本指なぞり範囲入力対応）
      ========================================================================= */
   function startInlineEdit(col, row, initialOverride = null) {
     const sheet = currentSheet();
-    const td = getCellElement(col, row);
-    if (!td) return;
-
+    scrollCellIntoView(col, row);
     const cell = sheet.cells[`${col},${row}`];
     const currentRaw = initialOverride !== null ? initialOverride : (cell ? String(cell.raw ?? '') : '');
 
@@ -548,10 +702,10 @@
     };
 
     const ed = els['cell-inline-editor'];
-    ed.style.left = `${td.offsetLeft}px`;
-    ed.style.top = `${td.offsetTop}px`;
-    ed.style.width = `${Math.max(td.offsetWidth, 110)}px`;
-    ed.style.height = `${td.offsetHeight}px`;
+    ed.style.left = `${state.colOffsets[col]}px`;
+    ed.style.top = `${COL_HEADER_H + row * ROW_HEIGHT}px`;
+    ed.style.width = `${Math.max(getColWidth(sheet, col), 120)}px`;
+    ed.style.height = `${ROW_HEIGHT}px`;
     ed.value = currentRaw;
     ed.classList.remove('hidden');
     ed.focus();
@@ -568,6 +722,7 @@
     const rawValue = mode === 'inline' ? els['cell-inline-editor'].value : els['formula-input'].value;
 
     els['cell-inline-editor'].classList.add('hidden');
+    hideFormulaPickOverlay();
     state.editing.active = false;
     state.editing.mode = null;
 
@@ -577,6 +732,7 @@
       const sheet = currentSheet();
       const nextR = Math.min(sheet.rows - 1, row + 1);
       state.sel = { anchorCol: col, anchorRow: nextR, focusCol: col, focusRow: nextR };
+      scrollCellIntoView(col, nextR);
       updateSelectionVisuals();
     }
   }
@@ -584,6 +740,7 @@
   function cancelEdit() {
     if (!state.editing.active) return;
     els['cell-inline-editor'].classList.add('hidden');
+    hideFormulaPickOverlay();
     state.editing.active = false;
     state.editing.mode = null;
     updateSelectionVisuals();
@@ -615,8 +772,18 @@
     saveToLocalStorage();
   }
 
+  function getActiveEditorElement() {
+    return state.editing.mode === 'inline' ? els['cell-inline-editor'] : els['formula-input'];
+  }
+
+  function syncBothEditors(val) {
+    els['formula-input'].value = val;
+    if (state.editing.mode === 'inline') {
+      els['cell-inline-editor'].value = val;
+    }
+  }
+
   function insertTextIntoActiveFormula(text) {
-    const targetInput = state.editing.mode === 'inline' ? els['cell-inline-editor'] : els['formula-input'];
     if (!state.editing.active) {
       state.editing = {
         active: true,
@@ -626,18 +793,30 @@
         initialText: els['formula-input'].value
       };
     }
+    const targetInput = getActiveEditorElement();
     const start = targetInput.selectionStart ?? targetInput.value.length;
     const end = targetInput.selectionEnd ?? targetInput.value.length;
     const val = targetInput.value;
     targetInput.value = val.slice(0, start) + text + val.slice(end);
     const nextPos = start + text.length;
-    targetInput.focus();
-    targetInput.setSelectionRange(nextPos, nextPos);
-    if (state.editing.mode === 'inline') {
-      els['formula-input'].value = targetInput.value;
-    } else {
-      els['cell-inline-editor'].value = targetInput.value;
+    if (document.activeElement !== targetInput) {
+      targetInput.focus({ preventScroll: true });
     }
+    targetInput.setSelectionRange(nextPos, nextPos);
+    syncBothEditors(targetInput.value);
+    return { insertStart: start, length: text.length };
+  }
+
+  function replaceFormulaPickSlice(insertStart, oldLen, newText) {
+    const targetInput = getActiveEditorElement();
+    const val = targetInput.value;
+    targetInput.value = val.slice(0, insertStart) + newText + val.slice(insertStart + oldLen);
+    const nextPos = insertStart + newText.length;
+    if (document.activeElement === targetInput) {
+      targetInput.setSelectionRange(nextPos, nextPos);
+    }
+    syncBothEditors(targetInput.value);
+    return newText.length;
   }
 
   function isCurrentlyEditingFormula() {
@@ -647,21 +826,64 @@
   }
 
   /* =========================================================================
-     ポインター／タッチ選択・フィルハンドル
+     ポインター／タッチ選択・2本指スクロール・なぞり範囲入力・フィル
      ========================================================================= */
   function setupGridInteractions() {
     let draggingSelect = false;
     let draggingFill = false;
-    let formulaPickStart = null;
+    let formulaPick = null; // { anchorCol, anchorRow, insertStart, insertLen }
+    let twoFingerPan = null; // { midX, midY }
     let lastTapCell = null;
     let lastTapTime = 0;
 
-    function getCellFromPoint(clientX, clientY) {
-      const el = document.elementFromPoint(clientX, clientY);
-      const td = el && el.closest ? el.closest('td.grid-cell') : null;
-      if (!td) return null;
-      return { col: Number(td.dataset.col), row: Number(td.dataset.row), td };
-    }
+    // 仮想スクロール追従
+    els['sheet-viewport'].addEventListener('scroll', () => {
+      scheduleVirtualRender(false);
+    }, { passive: true });
+
+    // ★ 2本指タッチによるスムーズスクロール（ピンチズームは完全抑止）
+    els['sheet-viewport'].addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        // 1本指の選択・フィルを即座にキャンセル
+        draggingSelect = false;
+        draggingFill = false;
+        formulaPick = null;
+        hideFormulaPickOverlay();
+
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        twoFingerPan = {
+          midX: (t0.clientX + t1.clientX) / 2,
+          midY: (t0.clientY + t1.clientY) / 2
+        };
+      } else if (e.touches.length > 2) {
+        e.preventDefault();
+        twoFingerPan = null;
+      }
+    }, { passive: false });
+
+    els['sheet-viewport'].addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && twoFingerPan) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+        const dx = midX - twoFingerPan.midX;
+        const dy = midY - twoFingerPan.midY;
+        els['sheet-viewport'].scrollLeft -= dx;
+        els['sheet-viewport'].scrollTop -= dy;
+        twoFingerPan.midX = midX;
+        twoFingerPan.midY = midY;
+      }
+    }, { passive: false });
+
+    els['sheet-viewport'].addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        twoFingerPan = null;
+      }
+    }, { passive: true });
 
     // フィルハンドルドラッグ開始
     els['fill-handle'].addEventListener('pointerdown', (e) => {
@@ -672,28 +894,45 @@
       els['fill-handle'].setPointerCapture?.(e.pointerId);
     });
 
-    els['grid-body'].addEventListener('pointerdown', (e) => {
-      const td = e.target.closest('td.grid-cell');
-      if (!td) return;
+    // ★ セルクリック／1本指選択／数式編集中の1本指なぞり範囲指定
+    els['grid-cells-layer'].addEventListener('pointerdown', (e) => {
+      if (twoFingerPan) return;
+      const cellEl = e.target.closest('.grid-cell');
+      const hit = cellEl
+        ? { col: Number(cellEl.dataset.col), row: Number(cellEl.dataset.row) }
+        : getCellFromClientPoint(e.clientX, e.clientY);
+      if (!hit) return;
 
-      // パンモード時は指スクロールを優先（シングルタップは選択）
-      const col = Number(td.dataset.col);
-      const row = Number(td.dataset.row);
+      const { col, row } = hit;
 
-      // 数式編集中（=で始まっている）に他のセルをタップしたらセル番地を挿入！
+      // ★ 数式編集中（=で始まっている）に他のセルを触った／なぞった場合
       if (isCurrentlyEditingFormula() && !(col === state.editing.col && row === state.editing.row)) {
         e.preventDefault();
-        formulaPickStart = { col, row };
-        insertTextIntoActiveFormula(formatCellAddress(col, row));
+        const addr = formatCellAddress(col, row);
+        const inserted = insertTextIntoActiveFormula(addr);
+        formulaPick = {
+          anchorCol: col,
+          anchorRow: row,
+          insertStart: inserted.insertStart,
+          insertLen: inserted.length
+        };
+        showFormulaPickOverlay(col, row, col, row);
         return;
       }
 
       commitEditIfActive();
 
-      // ダブルタップ／ダブルクリック判定
+      // パンモード時は1本指タップで選択のみ（ドラッグで移動はブラウザ標準スクロール）
+      if (e.pointerType === 'touch' && state.touchMode === 'pan') {
+        state.sel = { anchorCol: col, anchorRow: row, focusCol: col, focusRow: row };
+        updateSelectionVisuals();
+        return;
+      }
+
+      // ダブルタップ／ダブルクリックで直接編集開始
       const now = Date.now();
       const sameCell = lastTapCell && lastTapCell.col === col && lastTapCell.row === row;
-      if (sameCell && now - lastTapTime < 350) {
+      if (sameCell && now - lastTapTime < 360) {
         lastTapTime = 0;
         lastTapCell = null;
         state.sel = { anchorCol: col, anchorRow: row, focusCol: col, focusRow: row };
@@ -711,33 +950,60 @@
         state.sel = { anchorCol: col, anchorRow: row, focusCol: col, focusRow: row };
       }
       updateSelectionVisuals();
-
-      if (e.pointerType !== 'touch' || state.touchMode === 'select') {
-        draggingSelect = true;
-      }
+      draggingSelect = true;
     });
 
+    function autoPanViewportNearEdge(clientX, clientY) {
+      const vp = els['sheet-viewport'];
+      const r = vp.getBoundingClientRect();
+      const margin = 28;
+      if (clientX > r.right - margin) vp.scrollLeft += 18;
+      else if (clientX < r.left + ROW_HEADER_W + margin) vp.scrollLeft -= 18;
+      if (clientY > r.bottom - margin) vp.scrollTop += 18;
+      else if (clientY < r.top + COL_HEADER_H + margin) vp.scrollTop -= 18;
+    }
+
     global.addEventListener('pointermove', (e) => {
+      if (twoFingerPan) return;
+
+      if (formulaPick) {
+        autoPanViewportNearEdge(e.clientX, e.clientY);
+        const hit = getCellFromClientPoint(e.clientX, e.clientY);
+        if (hit) {
+          const minC = Math.min(formulaPick.anchorCol, hit.col);
+          const maxC = Math.max(formulaPick.anchorCol, hit.col);
+          const minR = Math.min(formulaPick.anchorRow, hit.row);
+          const maxR = Math.max(formulaPick.anchorRow, hit.row);
+          const rangeText = (minC === maxC && minR === maxR)
+            ? formatCellAddress(minC, minR)
+            : `${formatCellAddress(minC, minR)}:${formatCellAddress(maxC, maxR)}`;
+          formulaPick.insertLen = replaceFormulaPickSlice(formulaPick.insertStart, formulaPick.insertLen, rangeText);
+          showFormulaPickOverlay(minC, minR, maxC, maxR);
+        }
+        return;
+      }
+
       if (draggingSelect) {
-        const hit = getCellFromPoint(e.clientX, e.clientY);
+        autoPanViewportNearEdge(e.clientX, e.clientY);
+        const hit = getCellFromClientPoint(e.clientX, e.clientY);
         if (hit) {
           state.sel.focusCol = hit.col;
           state.sel.focusRow = hit.row;
           updateSelectionVisuals();
         }
       } else if (draggingFill) {
-        const hit = getCellFromPoint(e.clientX, e.clientY);
+        autoPanViewportNearEdge(e.clientX, e.clientY);
+        const hit = getCellFromClientPoint(e.clientX, e.clientY);
         if (hit) {
           const norm = getNormSel();
-          // 下または右へのプレビュー（選択枠を伸ばす視覚フィードバック）
           const endC = Math.max(norm.c2, hit.col);
           const endR = Math.max(norm.r2, hit.row);
-          const tl = getCellElement(norm.c1, norm.r1);
-          const br = getCellElement(endC, endR);
-          if (tl && br) {
-            els['selection-overlay'].style.width = `${br.offsetLeft + br.offsetWidth - tl.offsetLeft}px`;
-            els['selection-overlay'].style.height = `${br.offsetTop + br.offsetHeight - tl.offsetTop}px`;
-          }
+          const left = state.colOffsets[norm.c1];
+          const right = state.colOffsets[endC + 1];
+          const top = COL_HEADER_H + norm.r1 * ROW_HEIGHT;
+          const height = (endR - norm.r1 + 1) * ROW_HEIGHT;
+          els['selection-overlay'].style.width = `${right - left}px`;
+          els['selection-overlay'].style.height = `${height}px`;
           els['fill-handle'].dataset.targetCol = String(hit.col);
           els['fill-handle'].dataset.targetRow = String(hit.row);
         }
@@ -745,6 +1011,14 @@
     });
 
     global.addEventListener('pointerup', () => {
+      if (formulaPick) {
+        const targetInput = getActiveEditorElement();
+        if (targetInput && document.activeElement !== targetInput) {
+          targetInput.focus({ preventScroll: true });
+        }
+        formulaPick = null;
+        setTimeout(hideFormulaPickOverlay, 400);
+      }
       if (draggingFill) {
         const tc = els['fill-handle'].dataset.targetCol;
         const tr = els['fill-handle'].dataset.targetRow;
@@ -757,24 +1031,31 @@
       }
       draggingSelect = false;
       draggingFill = false;
-      formulaPickStart = null;
+    });
+
+    // 角クリックで全セル選択
+    els['grid-corner'].addEventListener('click', () => {
+      commitEditIfActive();
+      const sheet = currentSheet();
+      state.sel = { anchorCol: 0, anchorRow: 0, focusCol: sheet.cols - 1, focusRow: sheet.rows - 1 };
+      updateSelectionVisuals();
     });
 
     // ヘッダータップで列全体・行全体選択
-    els['grid-head'].addEventListener('click', (e) => {
-      const th = e.target.closest('th.col-header');
-      if (!th) return;
+    els['col-headers-layer'].addEventListener('click', (e) => {
+      const ch = e.target.closest('.col-header');
+      if (!ch) return;
       commitEditIfActive();
-      const c = Number(th.dataset.col);
+      const c = Number(ch.dataset.col);
       state.sel = { anchorCol: c, anchorRow: 0, focusCol: c, focusRow: currentSheet().rows - 1 };
       updateSelectionVisuals();
     });
 
-    els['grid-body'].addEventListener('click', (e) => {
-      const th = e.target.closest('th.row-header');
-      if (!th) return;
+    els['row-headers-sticky'].addEventListener('click', (e) => {
+      const rh = e.target.closest('.row-header');
+      if (!rh) return;
       commitEditIfActive();
-      const r = Number(th.dataset.row);
+      const r = Number(rh.dataset.row);
       state.sel = { anchorCol: 0, anchorRow: r, focusCol: currentSheet().cols - 1, focusRow: r };
       updateSelectionVisuals();
     });
@@ -794,8 +1075,9 @@
         e.preventDefault();
         const { col, row } = state.editing;
         commitEditIfActive(false);
-        const nextC = Math.min(currentSheet().cols - 1, col + (e.shiftKey ? -1 : 1));
-        state.sel = { anchorCol: Math.max(0, nextC), anchorRow: row, focusCol: Math.max(0, nextC), focusRow: row };
+        const nextC = Math.max(0, Math.min(currentSheet().cols - 1, col + (e.shiftKey ? -1 : 1)));
+        state.sel = { anchorCol: nextC, anchorRow: row, focusCol: nextC, focusRow: row };
+        scrollCellIntoView(nextC, row);
         updateSelectionVisuals();
       }
     });
@@ -892,11 +1174,11 @@
         } else {
           state.sel = { anchorCol: nc, anchorRow: nr, focusCol: nc, focusRow: nr };
         }
+        scrollCellIntoView(nc, nr);
         updateSelectionVisuals();
         return;
       }
 
-      // 通常文字入力でそのまま編集開始
       if (!ctrl && !e.altKey && e.key.length === 1) {
         e.preventDefault();
         startInlineEdit(state.sel.anchorCol, state.sel.anchorRow, e.key);
@@ -916,7 +1198,6 @@
     if (targetRow <= norm.r2 && targetCol <= norm.c2) return;
     pushUndo();
 
-    // 下方向フィル
     if (targetRow > norm.r2) {
       for (let c = norm.c1; c <= norm.c2; c++) {
         const lastCell = sheet.cells[`${c},${norm.r2}`];
@@ -948,7 +1229,6 @@
       }
       state.sel.focusRow = targetRow;
     } else if (targetCol > norm.c2) {
-      // 右方向フィル
       for (let r = norm.r1; r <= norm.r2; r++) {
         for (let c = norm.c2 + 1; c <= targetCol; c++) {
           const offset = c - norm.c2;
@@ -1046,9 +1326,19 @@
     pushUndo();
     const sheet = currentSheet();
     const norm = getNormSel();
-    for (let r = norm.r1; r <= norm.r2; r++) {
-      for (let c = norm.c1; c <= norm.c2; c++) {
-        delete sheet.cells[`${c},${r}`];
+    // 大量選択時（全セル等）も高速に処理
+    if ((norm.c2 - norm.c1 + 1) * (norm.r2 - norm.r1 + 1) > 4000) {
+      for (const key of Object.keys(sheet.cells)) {
+        const [c, r] = key.split(',').map(Number);
+        if (c >= norm.c1 && c <= norm.c2 && r >= norm.r1 && r <= norm.r2) {
+          delete sheet.cells[key];
+        }
+      }
+    } else {
+      for (let r = norm.r1; r <= norm.r2; r++) {
+        for (let c = norm.c1; c <= norm.c2; c++) {
+          delete sheet.cells[`${c},${r}`];
+        }
       }
     }
     recalculateAll();
@@ -1061,9 +1351,14 @@
      スタイル・装飾適用
      ========================================================================= */
   function mutateSelectedStyles(mutator) {
+    const norm = getNormSel();
+    const total = (norm.c2 - norm.c1 + 1) * (norm.r2 - norm.r1 + 1);
+    if (total > 5000) {
+      showToast('範囲が広すぎます（装飾したい範囲を選んでください）');
+      return;
+    }
     pushUndo();
     const sheet = currentSheet();
-    const norm = getNormSel();
     for (let r = norm.r1; r <= norm.r2; r++) {
       for (let c = norm.c1; c <= norm.c2; c++) {
         const key = `${c},${r}`;
@@ -1114,7 +1409,6 @@
       const c = norm.c1;
       const r = norm.r1;
       if (isEmptyAt(c, r)) {
-        // 上方向の連続数値セルを探す
         let topR = r - 1;
         while (topR >= 0 && !isNumAt(c, topR)) topR--;
         if (topR >= 0) {
@@ -1124,7 +1418,6 @@
           setCellRawValue(c, r, `=${fnName}(${refRange})`, true);
           insertedCount = 1;
         } else {
-          // 左方向の連続数値セルを探す
           let leftC = c - 1;
           while (leftC >= 0 && !isNumAt(leftC, r)) leftC--;
           if (leftC >= 0) {
@@ -1136,7 +1429,6 @@
           }
         }
       } else {
-        // 単一数値セルが選択されている場合、同じ列の数値塊を検出しその下に挿入
         let startR = r;
         while (startR > 0 && isNumAt(c, startR - 1)) startR--;
         let endR = r;
@@ -1148,12 +1440,10 @@
         insertedCount = 1;
       }
     } else {
-      // 複数セルが選択されている場合
       const rowSpan = norm.r2 - norm.r1 + 1;
       const colSpan = norm.c2 - norm.c1 + 1;
 
       if (rowSpan === 1 && colSpan > 1) {
-        // 横1行選択 -> 右隣の空きセルに挿入
         let destC = norm.c2 + 1;
         while (destC < sheet.cols && !isEmptyAt(destC, norm.r1)) destC++;
         if (destC >= sheet.cols) destC = norm.c2 + 1;
@@ -1164,7 +1454,6 @@
           insertedCount = 1;
         }
       } else {
-        // 縦複数行選択 -> 各列の下の空き行にそれぞれ挿入！
         let destR = norm.r2 + 1;
         while (destR < sheet.rows) {
           let allEmpty = true;
@@ -1179,7 +1468,6 @@
         }
         if (destR < sheet.rows) {
           for (let c = norm.c1; c <= norm.c2; c++) {
-            // 数値が1つも含まれない見出し列はスキップ
             let hasNum = false;
             for (let r = norm.r1; r <= norm.r2; r++) {
               if (isNumAt(c, r)) {
@@ -1248,7 +1536,6 @@
     while (r1 > 0 && hasData(col, r1 - 1)) r1--;
     while (r2 + 1 < sheet.rows && hasData(col, r2 + 1)) r2++;
 
-    // 選択した行自体が集計行でなければ、末尾の集計行（合計・平均・標準偏差など）を除外する
     if (!isSummaryRow(sheet, row, c1, c2)) {
       while (r2 > r1 && isSummaryRow(sheet, r2, c1, c2)) {
         r2--;
@@ -1264,7 +1551,6 @@
     let norm = getNormSel();
     const sortCol = state.sel.anchorCol;
 
-    // 1セルだけ選択されている場合は周囲の表範囲を自動検出
     if (norm.c1 === norm.c2 && norm.r1 === norm.r2) {
       const autoRange = detectContiguousTable(sheet, norm.c1, norm.r1);
       if (!autoRange) {
@@ -1306,21 +1592,17 @@
       const emptyA = va === '' || va === null || va === undefined;
       const emptyB = vb === '' || vb === null || vb === undefined;
       if (emptyA && emptyB) return 0;
-      if (emptyA) return 1; // 空白は常に末尾
+      if (emptyA) return 1;
       if (emptyB) return -1;
 
       const numA = typeof va === 'number' && Number.isFinite(va);
       const numB = typeof vb === 'number' && Number.isFinite(vb);
       let cmp = 0;
-      if (numA && numB) {
-        cmp = va - vb;
-      } else {
-        cmp = jaCollator.compare(String(va), String(vb));
-      }
+      if (numA && numB) cmp = va - vb;
+      else cmp = jaCollator.compare(String(va), String(vb));
       return ascending ? cmp : -cmp;
     });
 
-    // 並び替え結果を書き戻し（数式がある場合は新しい行位置に合わせて調整）
     rowsData.forEach((item, idx) => {
       const destRow = startRow + idx;
       const dRow = destRow - item.origRow;
@@ -1403,6 +1685,78 @@
   }
 
   /* =========================================================================
+     全画面モード & PWA アプリインストール
+     ========================================================================= */
+  function setupFullscreenAndInstall() {
+    function updateFullscreenBtn() {
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      els['fullscreen-label'].textContent = isFs ? '元に戻す' : '全画面';
+    }
+
+    document.addEventListener('fullscreenchange', updateFullscreenBtn);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenBtn);
+
+    els['btn-fullscreen'].addEventListener('click', async () => {
+      const docEl = document.documentElement;
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      try {
+        if (!isFs) {
+          if (docEl.requestFullscreen) {
+            await docEl.requestFullscreen();
+          } else if (docEl.webkitRequestFullscreen) {
+            docEl.webkitRequestFullscreen();
+          } else {
+            throw new Error('Fullscreen API unavailable');
+          }
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (_) {
+        // iPadOS Safari等でFullscreen APIが制限されている場合はリボンを折りたたんで作業領域最大化＋案内
+        const collapsed = els['ribbon-body'].classList.toggle('collapsed');
+        els['btn-ribbon-toggle'].textContent = collapsed ? '▼' : '▲';
+        showToast('ブラウザの制限時は「共有 → ホーム画面に追加」で全画面アプリ化できます（リボンを切り替えました）', 3600);
+      }
+    });
+
+    // Android / PC Chrome PWA インストールプロンプト捕捉
+    global.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      els['btn-install-app'].classList.remove('hidden');
+    });
+
+    global.addEventListener('appinstalled', () => {
+      state.deferredInstallPrompt = null;
+      els['btn-install-app'].classList.add('hidden');
+      showToast('アプリとしてインストールされました！');
+    });
+
+    async function triggerInstall() {
+      if (state.deferredInstallPrompt) {
+        state.deferredInstallPrompt.prompt();
+        const choice = await state.deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          state.deferredInstallPrompt = null;
+          els['btn-install-app'].classList.add('hidden');
+        }
+      } else {
+        const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isIos) {
+          showToast('iPadは Safari 下部/上部の「共有(□↑) → ホーム画面に追加」でアプリ化できます', 4000);
+        } else {
+          showToast('ブラウザのアドレスバー右端またはメニューから「アプリをインストール」を選べます', 4000);
+        }
+      }
+    }
+
+    els['btn-install-app'].addEventListener('click', triggerInstall);
+    els['btn-file-install'].addEventListener('click', triggerInstall);
+  }
+
+  /* =========================================================================
      ファイル入出力・AirDrop共有・PDF印刷
      ========================================================================= */
   function sanitizeFileName(name) {
@@ -1460,8 +1814,11 @@
       pushUndo();
       state.docTitle = file.name.replace(/\.(xlsx|csv)$/i, '');
       state.sheets = sheets;
+      state.sheets.forEach(ensureSheetMinSize);
       state.activeSheetIdx = 0;
       state.sel = { anchorCol: 0, anchorRow: 0, focusCol: 0, focusRow: 0 };
+      els['sheet-viewport'].scrollLeft = 0;
+      els['sheet-viewport'].scrollTop = 0;
       els['doc-title-input'].value = state.docTitle;
       recalculateAll();
       renderAll();
@@ -1508,7 +1865,6 @@
     const includeChart = els['print-include-chart'].checked;
 
     const sheet = currentSheet();
-    // 使われている範囲だけを抽出
     let maxC = 0;
     let maxR = 0;
     let hasAny = false;
@@ -1525,7 +1881,6 @@
       maxR = 9;
     }
 
-    // 動的 @page サイズスタイル
     let pageStyleEl = document.getElementById('dynamic-print-page-style');
     if (!pageStyleEl) {
       pageStyleEl = document.createElement('style');
@@ -1588,8 +1943,11 @@
     pushUndo();
     state.docTitle = sample.fileName;
     state.sheets = JSON.parse(JSON.stringify(sample.sheets));
+    state.sheets.forEach(ensureSheetMinSize);
     state.activeSheetIdx = 0;
     state.sel = { anchorCol: 0, anchorRow: 0, focusCol: 0, focusRow: 0 };
+    els['sheet-viewport'].scrollLeft = 0;
+    els['sheet-viewport'].scrollTop = 0;
     els['doc-title-input'].value = state.docTitle;
     recalculateAll();
 
@@ -1611,10 +1969,42 @@
   /* =========================================================================
      リボン・UIイベントバインド
      ========================================================================= */
+  function toggleRibbonCollapse() {
+    const collapsed = els['ribbon-body'].classList.toggle('collapsed');
+    els['btn-ribbon-toggle'].textContent = collapsed ? '▼' : '▲';
+    scheduleVirtualRender(true);
+  }
+
   function bindUiEvents() {
-    // タブ切り替え
+    // ★ リボンタブ切り替え ＋ 見出しダブルタップ（ダブルクリック）でリボン収納/展開
+    let lastTabClickTime = 0;
+    let lastTabEl = null;
+    let expandedOnPrevTap = false;
+
     document.querySelectorAll('.ribbon-tab').forEach((tabBtn) => {
       tabBtn.addEventListener('click', () => {
+        const now = Date.now();
+        const isAlreadyActive = tabBtn.classList.contains('active');
+        const isCollapsed = els['ribbon-body'].classList.contains('collapsed');
+        const isDoubleTap = lastTabEl === tabBtn && (now - lastTabClickTime) < 380;
+
+        if (isDoubleTap) {
+          lastTabClickTime = 0;
+          if (expandedOnPrevTap) {
+            // 1タップ目で収納状態から開いた直後の2タップ目なら開いたままにする
+            expandedOnPrevTap = false;
+            return;
+          }
+          if (isAlreadyActive) {
+            toggleRibbonCollapse();
+            return;
+          }
+        }
+
+        lastTabClickTime = now;
+        lastTabEl = tabBtn;
+        expandedOnPrevTap = isCollapsed;
+
         document.querySelectorAll('.ribbon-tab').forEach((b) => {
           b.classList.remove('active');
           b.setAttribute('aria-selected', 'false');
@@ -1624,27 +2014,22 @@
         tabBtn.setAttribute('aria-selected', 'true');
         const targetPane = document.querySelector(`.ribbon-pane[data-pane="${tabBtn.dataset.tab}"]`);
         if (targetPane) targetPane.classList.add('active');
-        if (els['ribbon-body'].classList.contains('collapsed')) {
+        if (isCollapsed) {
           els['ribbon-body'].classList.remove('collapsed');
           els['btn-ribbon-toggle'].textContent = '▲';
+          scheduleVirtualRender(true);
         }
       });
     });
 
-    // リボン折りたたみ
-    els['btn-ribbon-toggle'].addEventListener('click', () => {
-      const collapsed = els['ribbon-body'].classList.toggle('collapsed');
-      els['btn-ribbon-toggle'].textContent = collapsed ? '▼' : '▲';
-    });
+    els['btn-ribbon-toggle'].addEventListener('click', toggleRibbonCollapse);
 
-    // ドキュメント名変更
     els['doc-title-input'].addEventListener('change', () => {
       state.docTitle = els['doc-title-input'].value.trim() || '無題のシート';
       els['doc-title-input'].value = state.docTitle;
       saveToLocalStorage();
     });
 
-    // 元に戻す / やり直し / キャッシュクリア更新
     els['btn-undo'].addEventListener('click', undo);
     els['btn-redo'].addEventListener('click', redo);
     els['btn-cache-refresh'].addEventListener('click', () => {
@@ -1656,12 +2041,11 @@
     els['btn-touch-mode'].addEventListener('click', () => {
       state.touchMode = state.touchMode === 'select' ? 'pan' : 'select';
       const isSelect = state.touchMode === 'select';
-      els['touch-mode-label'].textContent = isSelect ? '指操作: 範囲選択' : '指操作: 表スクロール';
+      els['touch-mode-label'].textContent = isSelect ? '1本指:選択 / 2本指:移動' : '1本指:表移動モード';
       els['btn-touch-mode'].classList.toggle('mode-select', isSelect);
       els['btn-touch-mode'].classList.toggle('mode-pan', !isSelect);
-      els['sheet-viewport'].classList.toggle('select-touch-mode', isSelect);
+      els['sheet-viewport'].classList.toggle('pan-touch-mode', !isSelect);
     });
-    els['sheet-viewport'].classList.add('select-touch-mode');
 
     // クリップボード
     els['btn-copy'].addEventListener('click', () => copySelection(false));
@@ -1730,6 +2114,7 @@
     // 四則記号バー
     els['btn-toggle-keypad'].addEventListener('click', () => {
       els['math-keypad-bar'].classList.toggle('hidden');
+      scheduleVirtualRender(true);
     });
     document.querySelectorAll('.kp-btn').forEach((btn) => {
       btn.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -1746,27 +2131,27 @@
     els['btn-sort-desc'].addEventListener('click', () => sortData(false));
     els['btn-insert-row'].addEventListener('click', () => {
       const sheet = currentSheet();
-      if (sheet.rows >= 100) {
-        showToast('行は最大100行までです');
+      if (sheet.rows >= MAX_ROWS) {
+        showToast(`行は最大${MAX_ROWS}行までです`);
         return;
       }
       pushUndo();
-      sheet.rows += 5;
+      sheet.rows = Math.min(MAX_ROWS, sheet.rows + 50);
       renderGrid();
       saveToLocalStorage();
-      showToast('行を5行増やしました');
+      showToast(`行を増やしました（現在 ${sheet.rows} 行）`);
     });
     els['btn-insert-col'].addEventListener('click', () => {
       const sheet = currentSheet();
-      if (sheet.cols >= 26) {
-        showToast('列は最大Z列（26列）までです');
+      if (sheet.cols >= MAX_COLS) {
+        showToast(`列は最大${MAX_COLS}列までです`);
         return;
       }
       pushUndo();
-      sheet.cols = Math.min(26, sheet.cols + 2);
+      sheet.cols = Math.min(MAX_COLS, sheet.cols + 5);
       renderGrid();
       saveToLocalStorage();
-      showToast('列を2列増やしました');
+      showToast(`列を増やしました（現在 ${sheet.cols} 列）`);
     });
     els['btn-delete-row'].addEventListener('click', clearSelectedCells);
 
@@ -1778,6 +2163,8 @@
       state.sheets.push(createEmptySheet(`シート${nextNum}`));
       state.activeSheetIdx = state.sheets.length - 1;
       state.sel = { anchorCol: 0, anchorRow: 0, focusCol: 0, focusRow: 0 };
+      els['sheet-viewport'].scrollLeft = 0;
+      els['sheet-viewport'].scrollTop = 0;
       renderAll();
       saveToLocalStorage();
     });
@@ -1793,11 +2180,13 @@
         syncChartControlsFromState();
         renderChartPanel();
       }
+      scheduleVirtualRender(true);
     });
     els['btn-chart-close'].addEventListener('click', () => {
       state.chart.open = false;
       els['chart-drawer'].classList.add('hidden');
       saveToLocalStorage();
+      scheduleVirtualRender(true);
     });
     els['btn-chart-refresh-range'].addEventListener('click', () => {
       const sheet = currentSheet();
@@ -1852,6 +2241,8 @@
       state.chart.open = false;
       els['chart-drawer'].classList.add('hidden');
       els['doc-title-input'].value = state.docTitle;
+      els['sheet-viewport'].scrollLeft = 0;
+      els['sheet-viewport'].scrollTop = 0;
       renderAll();
       saveToLocalStorage();
       showToast('新しいシートを作成しました');
@@ -1888,6 +2279,7 @@
     setupViewportAndTouchGuards();
     loadInitialWorkbook();
     bindUiEvents();
+    setupFullscreenAndInstall();
     setupGridInteractions();
     renderAll();
     updateUndoRedoButtons();
