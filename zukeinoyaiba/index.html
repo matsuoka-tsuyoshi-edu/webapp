@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#4a90e2">
+    <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+    <link rel="manifest" href="./manifest.json">
     <title>図形のヤイバ～むげんふくせいへん～ Ver.40</title>
     <style>
         :root {
@@ -71,8 +77,8 @@
 
         /* --- 図形・頂点・ハンドル --- */
         .polygon-shape {
-            stroke: #4a90e2;
-            stroke-width: 3;
+            stroke: #111827;
+            stroke-width: 1.5;
             stroke-linejoin: round;
             cursor: pointer;
             transition: filter 0.15s;
@@ -80,7 +86,7 @@
 
         .polygon-shape.selected {
             stroke: #e67e22 !important;
-            stroke-width: 4.5;
+            stroke-width: 2.25;
             filter: drop-shadow(0 0 8px rgba(230, 126, 34, 0.55));
         }
 
@@ -177,21 +183,29 @@
             opacity: 0;
         }
 
-        /* --- 右上：全画面ボタン --- */
-        #btn-fullscreen {
+        /* --- 右上：全画面＆すべて隠すボタン --- */
+        #top-right-controls {
             position: absolute;
             top: calc(var(--safe-top) + 12px);
             right: calc(var(--safe-right) + 14px);
-            z-index: 125;
-            height: 44px;
-            padding: 6px 14px;
-            border-radius: 22px;
+            z-index: 225;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+            pointer-events: none;
+        }
+
+        #btn-fullscreen, #btn-hide-ui {
+            height: 40px;
+            padding: 6px 13px;
+            border-radius: 20px;
             background: rgba(255, 255, 255, 0.94);
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
             border: 2px solid #94a3b8;
             color: #1e293b;
-            font-size: 14px;
+            font-size: 13.5px;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
             pointer-events: auto;
         }
@@ -200,6 +214,33 @@
             background: #1e293b;
             border-color: #0f172a;
             color: #ffffff;
+        }
+
+        #btn-hide-ui {
+            height: 36px;
+            font-size: 12.5px;
+            border-color: #64748b;
+            color: #334155;
+        }
+
+        #btn-hide-ui.active {
+            background: rgba(15, 23, 42, 0.72);
+            border-color: rgba(255, 255, 255, 0.65);
+            color: #ffffff;
+            opacity: 0.78;
+        }
+
+        body.ui-hidden #btn-fullscreen,
+        body.ui-hidden #toolbar-wrapper,
+        body.ui-hidden #action-controls,
+        body.ui-hidden .vertical-mode-bar,
+        body.ui-hidden #rulers-bar,
+        body.ui-hidden #mode-guide-pill,
+        body.ui-hidden #detected-shape-banner,
+        body.ui-hidden #sheet-pill,
+        body.ui-hidden #sheet-panel,
+        body.ui-hidden #bottom-controls {
+            display: none !important;
         }
 
         /* --- 伸縮・折りたたみ・移動可能な縦型左ツールバー --- */
@@ -492,6 +533,14 @@
             padding: 6px 11px;
         }
 
+        .btn-install-app {
+            display: none;
+            background: linear-gradient(135deg, #eff6ff, #dbeafe);
+            border-color: #3b82f6;
+            color: #1d4ed8;
+            height: 42px;
+        }
+
         /* サブメニュー（縦ツールバーの右横に展開） */
         .submenu {
             pointer-events: auto;
@@ -561,6 +610,7 @@
         }
 
         .action-btn.clone { border-color: var(--purple); color: #7e22ce; background: #faf5ff; }
+        .action-btn.merge { border-color: #0d9488; color: #0f766e; background: #f0fdfa; font-size: 12.5px; }
         .action-btn.flip { border-color: var(--success); color: #15803d; background: #f0fdf4; }
         .action-btn.delete { border-color: var(--danger); color: #b91c1c; background: #fef2f2; }
 
@@ -858,31 +908,67 @@
             color: #0369a1;
         }
 
-        /* --- 三角定規モード UI & SVG描画 --- */
+        /* --- 右側縦型：三角定規モード UI & SVG描画 --- */
         #rulers-bar {
             position: absolute;
-            top: calc(var(--safe-top) + 12px);
-            left: 50%;
-            transform: translateX(-50%);
+            top: calc(var(--safe-top) + 100px);
+            right: calc(var(--safe-right) + 14px);
             z-index: 205;
             display: none;
-            align-items: center;
-            gap: 5px;
-            flex-wrap: wrap;
-            justify-content: center;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
             background: rgba(240, 253, 250, 0.96);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
             border: 2px solid #0d9488;
-            border-radius: 24px;
-            padding: 6px 10px;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
-            max-width: calc(100vw - 290px);
+            border-radius: 18px;
+            padding: 10px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+            width: 192px;
+            max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 245px);
+            overflow-y: auto;
+            overflow-x: hidden;
             pointer-events: auto;
+        }
+
+        .rulers-bar-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding-bottom: 3px;
+            border-bottom: 1.5px solid rgba(13, 148, 136, 0.18);
+        }
+
+        .rulers-bar-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: #0f766e;
+        }
+
+        .rulers-bar-close {
+            padding: 2px 8px;
+            min-width: 0;
+            font-size: 12px;
+            border-radius: 10px;
+            color: #dc2626;
+            border-color: #fca5a5;
+            background: #ffffff;
         }
 
         .ruler-bar-btn {
             font-size: 12px;
-            padding: 5px 9px;
-            border-radius: 14px;
+            padding: 6px 6px;
+            border-radius: 12px;
+            min-width: 0;
+            width: 100%;
+        }
+
+        .ruler-scale-row {
+            display: grid;
+            grid-template-columns: 1fr 1.25fr 1fr;
+            gap: 4px;
         }
 
         .ruler-bar-btn.active {
@@ -1444,8 +1530,11 @@
         <p>がめんを よこむき にすると つかえるようになるよ。</p>
     </div>
 
-    <!-- 右上：全画面モードボタン -->
-    <button id="btn-fullscreen" onclick="toggleFullscreen()" title="がめんいっぱいに ひろげる">⛶ ぜんがめん</button>
+    <!-- 右上：全画面モード & すべて隠すボタン -->
+    <div id="top-right-controls">
+        <button id="btn-fullscreen" onclick="toggleFullscreen()" title="がめんいっぱいに ひろげる">⛶ ぜんがめん</button>
+        <button id="btn-hide-ui" onclick="toggleHideAllUI()" title="メニューを すべて かくす">👁️ すべて隠す</button>
+    </div>
 
     <!-- 左側：折りたたみ・伸縮・移動可能 縦型ツールバー -->
     <div id="toolbar-wrapper">
@@ -1483,6 +1572,7 @@
                 <button onclick="toggleCompassMode()" id="btn-compass" class="btn-compass">🧭 コンパス</button>
                 <button onclick="toggleRulersMode()" id="btn-rulers" class="btn-rulers">📏 じょうぎ</button>
                 <button onclick="toggleSheetPanel()" id="btn-sheet" class="btn-sheet">📑 シート</button>
+                <button onclick="triggerAppInstall()" id="btn-install-app" class="btn-install-app" title="アプリとして いれる">📲 アプリにする</button>
                 <button onclick="toggleToolbarCollapse()" class="btn-collapse" title="メニューをたたむ">◀ たたむ</button>
             </div>
 
@@ -1510,6 +1600,7 @@
     <div id="action-controls">
         <div class="action-section-title">えらんだ図形</div>
         <button id="btn-clone" class="action-btn clone" onclick="cloneSelectedShape()">＋ ふやす</button>
+        <button id="btn-merge-shapes" class="action-btn merge" style="display:none;" onclick="mergeConnectedShapes()">🔗 くっついた図形を 1つに</button>
         <div class="row-2">
             <button id="btn-flip-h" class="action-btn flip" onclick="flipSelectedShape('h')">↔ さゆう</button>
             <button id="btn-flip-v" class="action-btn flip" onclick="flipSelectedShape('v')">↕ じょうげ</button>
@@ -1598,18 +1689,29 @@
         <button id="btn-compass-clear-all" class="pen-sub-btn" onclick="openPenClearModal()" style="color:#dc2626; border-color:#fca5a5;">🗑️ すべて消す</button>
     </div>
 
-    <!-- 上中央：三角定規クイック操作バー -->
+    <!-- 右側縦型：三角定規クイック操作パネル -->
     <div id="rulers-bar">
-        <button id="btn-ruler-r45" class="ruler-bar-btn active" onclick="toggleSingleRuler('r45')">📐 45°</button>
-        <button id="btn-ruler-r30" class="ruler-bar-btn active" onclick="toggleSingleRuler('r30')">📐 30°60°</button>
+        <div class="rulers-bar-header">
+            <span class="rulers-bar-title">📏 じょうぎ</span>
+            <button class="rulers-bar-close" onclick="toggleRulersMode()" title="じょうぎを しまう">✕</button>
+        </div>
+        <div class="row-2">
+            <button id="btn-ruler-r45" class="ruler-bar-btn active" onclick="toggleSingleRuler('r45')">📐 45°</button>
+            <button id="btn-ruler-r30" class="ruler-bar-btn active" onclick="toggleSingleRuler('r30')">📐 30°60°</button>
+        </div>
         <button id="btn-ruler-snap" class="ruler-bar-btn active" onclick="toggleRulerGridSnap()">🧲 方眼: ON</button>
-        <button class="ruler-bar-btn" onclick="nudgeActiveRuler(-15)">↺ -15°</button>
-        <button class="ruler-bar-btn" onclick="nudgeActiveRuler(15)">↻ +15°</button>
-        <button id="btn-ruler-scale-down" class="ruler-bar-btn" onclick="scaleActiveRuler(-0.25)" title="ちいさくする">－</button>
-        <button id="btn-ruler-scale-reset" class="ruler-bar-btn" onclick="resetActiveRulerScale()" title="もとの大きさ">100%</button>
-        <button id="btn-ruler-scale-up" class="ruler-bar-btn" onclick="scaleActiveRuler(0.25)" title="おおきくする">＋</button>
-        <button class="ruler-bar-btn" onclick="resetRulerPositions()">🔄 ならべ</button>
-        <button class="ruler-bar-btn" onclick="toggleRulersMode()" style="color:#dc2626; border-color:#fca5a5;">✕</button>
+        <div class="action-section-title" style="margin-top:2px; color:#0f766e;">↻ かいてん</div>
+        <div class="row-2">
+            <button class="ruler-bar-btn" onclick="nudgeActiveRuler(-15)">↺ -15°</button>
+            <button class="ruler-bar-btn" onclick="nudgeActiveRuler(15)">↻ +15°</button>
+        </div>
+        <div class="action-section-title" style="margin-top:2px; color:#0f766e;">🔍 おおきさ</div>
+        <div class="ruler-scale-row">
+            <button id="btn-ruler-scale-down" class="ruler-bar-btn" onclick="scaleActiveRuler(-0.25)" title="ちいさくする">－</button>
+            <button id="btn-ruler-scale-reset" class="ruler-bar-btn" onclick="resetActiveRulerScale()" title="もとの大きさ">100%</button>
+            <button id="btn-ruler-scale-up" class="ruler-bar-btn" onclick="scaleActiveRuler(0.25)" title="おおきくする">＋</button>
+        </div>
+        <button class="ruler-bar-btn" onclick="resetRulerPositions()">🔄 ならべなおす</button>
     </div>
 
     <!-- 上中央：モード操作ガイドピル（きる・つけたす・コンパス用） -->
@@ -1808,6 +1910,20 @@
         </div>
     </div>
 
+    <!-- アプリインストール案内モーダル（Android / Chromebook向け） -->
+    <div id="install-guide-modal" class="modal-backdrop" onclick="if(event.target===this) closeInstallGuideModal()">
+        <div class="modal-card" style="width:min(460px, 92vw);">
+            <div class="modal-header">
+                <h2>📲 アプリとして いれる方法</h2>
+                <button onclick="closeInstallGuideModal()" style="padding:5px 12px;">✕</button>
+            </div>
+            <div class="modal-body">
+                <p id="install-guide-text" style="margin:0; font-size:14.5px; line-height:1.6; color:#334155;"></p>
+                <button onclick="closeInstallGuideModal()" class="btn-io" style="padding:10px;">わかった！</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 方眼紙SVGキャンバス -->
     <div id="grid-container">
         <svg id="main-svg">
@@ -1873,12 +1989,9 @@
             const m = String(colorStr).match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
             return m ? `${m[1]},${m[2]},${m[3]}` : String(colorStr).toLowerCase();
         }
-        function getShapeStrokeColor(fillColor) {
-            const key = normalizeRgbKey(fillColor);
-            const found = SHAPE_COLOR_PALETTE.find(c => normalizeRgbKey(c.fill) === key);
-            if (found) return found.stroke;
-            if (EXTRA_STROKE_MAP[key]) return EXTRA_STROKE_MAP[key];
-            return '#4a90e2';
+        function getShapeStrokeColor(fillColor, shapeObj = null) {
+            if (shapeObj && shapeObj.strokeColor) return shapeObj.strokeColor;
+            return '#111827';
         }
         const ANGLE_COLORS = ['#FF5252', '#448AFF', '#69F0AE', '#FFD740', '#E040FB', '#00E5FF'];
 
@@ -1904,6 +2017,9 @@
         let isAngleVisible = false;
         let cutSnapMode = 'both'; // 'both' (実線＋点線:実線優先) | 'solid' (実線のみ) | 'free' (なし)
         let isPseudoFullscreen = false;
+        let isAllUiHidden = false;
+        let rightPanelPriority = 'shape'; // 'shape' | 'ruler'
+        let deferredInstallPrompt = null;
         let toolbarCollapsedBeforeMode = null;
         let rotateStepDeg = 15; // 15, 45, 90, or 0 (free)
         let selectedShapeId = -1;
@@ -2019,7 +2135,11 @@
         const addPreviewLineEl = document.getElementById('add-preview-line');
         const addPreviewDotEl = document.getElementById('add-preview-dot');
         const addMarkersLayer = document.getElementById('add-markers-layer');
+        const topRightControls = document.getElementById('top-right-controls');
         const btnFullscreen = document.getElementById('btn-fullscreen');
+        const btnHideUi = document.getElementById('btn-hide-ui');
+        const btnInstallApp = document.getElementById('btn-install-app');
+        const btnMergeShapes = document.getElementById('btn-merge-shapes');
         const messageBox = document.getElementById('message-box');
         const confirmUi = document.getElementById('confirm-ui');
         const rotateBadge = document.getElementById('rotate-badge');
@@ -2111,7 +2231,84 @@
             document.addEventListener('fullscreenchange', syncFullscreenUI);
             document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
             syncFullscreenUI();
+            initPwaAndInstallUI();
         });
+
+        function initPwaAndInstallUI() {
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+            const syncInstallBtn = () => {
+                if (!btnInstallApp) return;
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+                if (isStandalone) {
+                    btnInstallApp.style.display = 'none';
+                    return;
+                }
+                const ua = navigator.userAgent || '';
+                const isAndroid = /\bAndroid\b/i.test(ua);
+                const isChromebook = /\bCrOS\b/i.test(ua);
+                btnInstallApp.style.display = (deferredInstallPrompt || isAndroid || isChromebook) ? 'flex' : 'none';
+            };
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                syncInstallBtn();
+            });
+            window.addEventListener('appinstalled', () => {
+                deferredInstallPrompt = null;
+                syncInstallBtn();
+                showMessage('アプリとして いれたよ！');
+            });
+            syncInstallBtn();
+        }
+
+        async function triggerAppInstall() {
+            hideAllSubmenus();
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                try {
+                    const choice = await deferredInstallPrompt.userChoice;
+                    if (choice && choice.outcome === 'accepted') {
+                        showMessage('アプリとして ほぞん したよ！');
+                    }
+                } catch (e) {}
+                deferredInstallPrompt = null;
+                if (btnInstallApp) btnInstallApp.style.display = 'none';
+                return;
+            }
+            const ua = navigator.userAgent || '';
+            const isChromebook = /\bCrOS\b/i.test(ua);
+            const guideEl = document.getElementById('install-guide-text');
+            if (guideEl) {
+                guideEl.innerHTML = isChromebook
+                    ? 'Chromebookの Chrome では、上の アドレスバー右はしにある <strong>「⊕（インストール）」</strong> または 右上の <strong>「⋮」→「保存と共有」→「ページをアプリとしてインストール」</strong> から アプリに できるよ！'
+                    : 'Androidタブレットの Chrome では、右上の <strong>「⋮」メニュー →「アプリをインストール」（または「ホーム画面に追加」）</strong> から アプリに できるよ！';
+            }
+            document.getElementById('install-guide-modal').style.display = 'flex';
+        }
+
+        function closeInstallGuideModal() {
+            document.getElementById('install-guide-modal').style.display = 'none';
+        }
+
+        function toggleHideAllUI(forceState) {
+            isAllUiHidden = typeof forceState === 'boolean' ? forceState : !isAllUiHidden;
+            document.body.classList.toggle('ui-hidden', isAllUiHidden);
+            if (btnHideUi) {
+                btnHideUi.classList.toggle('active', isAllUiHidden);
+                btnHideUi.textContent = isAllUiHidden ? '👁️ ひょうじ' : '👁️ すべて隠す';
+                btnHideUi.title = isAllUiHidden ? 'メニューを もどす' : 'メニューを すべて かくす';
+            }
+            if (isAllUiHidden) {
+                hideAllSubmenus();
+                if (isSheetPanelOpen) toggleSheetPanel(false);
+            } else {
+                updateRightPanelsVisibility();
+                positionModeSubBars();
+                positionTopBars();
+            }
+        }
 
         function isNativeFullscreenActive() {
             return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -2243,7 +2440,7 @@
             if (toolbarPanel.classList.contains('collapsed')) {
                 hideAllSubmenus();
             }
-            positionActionControls();
+            updateRightPanelsVisibility();
             positionModeSubBars();
         }
 
@@ -2291,14 +2488,9 @@
         }
 
         function positionTopBars() {
-            const rulersShown = isRulersVisible && isBarShown(rulersBar);
             const guideShown = isBarShown(modeGuidePill);
             const bannerShown = isBarShown(detectedShapeBanner);
             let nextY = 14;
-            if (rulersShown) {
-                const rRect = rulersBar.getBoundingClientRect();
-                nextY = Math.max(58, Math.ceil(rRect.bottom) + 8);
-            }
             if (guideShown) {
                 modeGuidePill.style.top = nextY + 'px';
                 const gRect = modeGuidePill.getBoundingClientRect();
@@ -2325,7 +2517,7 @@
                 }
                 toolbarCollapsedBeforeMode = null;
             }
-            positionActionControls();
+            updateRightPanelsVisibility();
             positionModeSubBars();
             positionTopBars();
         }
@@ -2351,22 +2543,48 @@
             positionTopBars();
         }
 
-        function positionActionControls() {
-            if (actionControls.style.display === 'none') return;
+        function computeRightPanelBounds() {
             const panelRect = toolbarPanel.getBoundingClientRect();
-            const fsRect = btnFullscreen.getBoundingClientRect();
+            const trRect = topRightControls ? topRightControls.getBoundingClientRect() : btnFullscreen.getBoundingClientRect();
             const bottomEl = document.getElementById('bottom-controls');
             const actionLeft = window.innerWidth - 210;
-            let topY = Math.max(68, Math.ceil(fsRect.bottom) + 10);
+            let topY = Math.max(88, Math.ceil(trRect.bottom) + 10);
             if (panelRect.right > actionLeft && panelRect.top < 250) {
                 topY = Math.max(topY, Math.ceil(panelRect.bottom) + 10);
             }
+            const bRect = bottomEl ? bottomEl.getBoundingClientRect() : { top: window.innerHeight - 130 };
+            const availH = Math.max(180, Math.floor(bRect.top - topY - 10));
+            return { topY, availH };
+        }
+
+        function positionActionControls() {
+            if (actionControls.style.display === 'none') return;
+            const { topY, availH } = computeRightPanelBounds();
             actionControls.style.top = topY + 'px';
-            if (bottomEl) {
-                const bRect = bottomEl.getBoundingClientRect();
-                const availH = Math.max(200, Math.floor(bRect.top - topY - 10));
-                actionControls.style.maxHeight = availH + 'px';
-            }
+            actionControls.style.maxHeight = availH + 'px';
+        }
+
+        function positionRulersBar() {
+            if (!rulersBar || rulersBar.style.display === 'none') return;
+            const { topY, availH } = computeRightPanelBounds();
+            rulersBar.style.top = topY + 'px';
+            rulersBar.style.maxHeight = availH + 'px';
+        }
+
+        function updateRightPanelsVisibility() {
+            const shapePanelEligible = selectedShapeId !== -1 &&
+                !isScissorsMode && !isAddPolyMode && !isPenMode && !isCompassMode &&
+                Boolean(shapes.find(s => s.id === selectedShapeId));
+            const rulerPanelEligible = isRulersVisible;
+
+            const showShape = shapePanelEligible && (!rulerPanelEligible || rightPanelPriority === 'shape');
+            const showRuler = rulerPanelEligible && (!shapePanelEligible || rightPanelPriority === 'ruler');
+
+            actionControls.style.display = showShape ? 'flex' : 'none';
+            rulersBar.style.display = showRuler ? 'flex' : 'none';
+
+            if (showShape) positionActionControls();
+            if (showRuler) positionRulersBar();
         }
 
         function clampToolbarPosition() {
@@ -2386,6 +2604,7 @@
             toolbarWrapper.style.left = newLeft + 'px';
             toolbarWrapper.style.top = newTop + 'px';
             positionActionControls();
+            positionRulersBar();
             positionModeSubBars();
         }
 
@@ -2432,6 +2651,7 @@
                     toolbarWrapper.style.left = nx + 'px';
                     toolbarWrapper.style.top = ny + 'px';
                     positionActionControls();
+                    positionRulersBar();
                     positionModeSubBars();
                 } else if (dragMode === 'resize') {
                     const wrapperRect = toolbarWrapper.getBoundingClientRect();
@@ -2442,6 +2662,7 @@
                     toolbarPanel.style.width = nw + 'px';
                     toolbarPanel.style.maxHeight = nh + 'px';
                     positionActionControls();
+                    positionRulersBar();
                     positionModeSubBars();
                 }
             });
@@ -2657,6 +2878,7 @@
             };
             shapes.push(shape);
             selectedShapeId = shape.id;
+            rightPanelPriority = 'shape';
             updateView();
             return shape;
         }
@@ -3085,7 +3307,7 @@
         }
 
         function handlePointerDown(e) {
-            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #pen-bar, #compass-bar, #rulers-bar, #detected-shape-banner, #sheet-pill, #sheet-panel, #compare-overlay, #confirm-ui, #btn-fullscreen, .modal-backdrop')) {
+            if (e.target.closest('#toolbar-wrapper, #action-controls, #bottom-controls, #scissors-bar, #add-poly-bar, #pen-bar, #compass-bar, #rulers-bar, #detected-shape-banner, #sheet-pill, #sheet-panel, #compare-overlay, #confirm-ui, #top-right-controls, .modal-backdrop')) {
                 return;
             }
             e.preventDefault();
@@ -3103,6 +3325,8 @@
                 const r = rulers[rId];
                 if (r) {
                     activeRulerId = rId;
+                    rightPanelPriority = 'ruler';
+                    updateRightPanelsVisibility();
                     syncRulerScaleLabel();
                     renderRulersLayer();
                     interactionState.mode = 'ruler_scale';
@@ -3121,6 +3345,8 @@
                 const r = rulers[rId];
                 if (r) {
                     activeRulerId = rId;
+                    rightPanelPriority = 'ruler';
+                    updateRightPanelsVisibility();
                     syncRulerScaleLabel();
                     renderRulersLayer();
                     interactionState.mode = 'ruler_rotate';
@@ -3142,6 +3368,8 @@
                 const r = rulers[rId];
                 if (r) {
                     activeRulerId = rId;
+                    rightPanelPriority = 'ruler';
+                    updateRightPanelsVisibility();
                     syncRulerScaleLabel();
                     rulerPointerDrags.set(e.pointerId, {
                         rulerId: rId,
@@ -3207,7 +3435,11 @@
             if (target.classList.contains('rotate-knob-hit')) {
                 const shapeId = parseInt(target.dataset.shapeId);
                 const shape = shapes.find(s => s.id === shapeId);
-                if (shape) startRotateInteraction(shape, pt);
+                if (shape) {
+                    rightPanelPriority = 'shape';
+                    updateRightPanelsVisibility();
+                    startRotateInteraction(shape, pt);
+                }
                 return;
             }
 
@@ -3217,6 +3449,8 @@
                 const vIndex = parseInt(target.dataset.vIndex);
                 const shape = shapes.find(s => s.id === shapeId);
                 if (!shape) return;
+                rightPanelPriority = 'shape';
+                updateRightPanelsVisibility();
                 if (shape.isCut) {
                     if (shape.canRotate && shapeId === selectedShapeId) {
                         startRotateInteraction(shape, pt);
@@ -3231,9 +3465,12 @@
             // 図形本体
             if (target.classList.contains('polygon-shape')) {
                 const shapeId = parseInt(target.dataset.shapeId);
+                rightPanelPriority = 'shape';
                 if (selectedShapeId !== shapeId) {
                     selectedShapeId = shapeId;
                     updateView();
+                } else {
+                    updateRightPanelsVisibility();
                 }
                 interactionState.snapshotBeforeDrag = cloneShapesData();
                 startInteraction('shape', shapeId, -1, pt, e);
@@ -4228,6 +4465,7 @@
             cancelAddPoly();
             toggleAddPolyMode();
             selectedShapeId = newShape.id;
+            rightPanelPriority = 'shape';
             updateView();
             showMessage('図形を つけたしたよ！');
         }
@@ -4840,6 +5078,7 @@
             clearDetectedShapeBanner();
             exitAllDrawingModes();
             selectedShapeId = newShape.id;
+            rightPanelPriority = 'shape';
             updateView();
             showMessage('囲んだ 線を 図形に したよ！');
         }
@@ -5437,6 +5676,8 @@
             const r = getActiveRulerObj();
             if (!r) return;
             activeRulerId = r.id;
+            rightPanelPriority = 'ruler';
+            updateRightPanelsVisibility();
             const next = Math.round(((r.scale || 1) + deltaScale) * 100) / 100;
             applyRulerScale(r.id, next);
         }
@@ -5447,6 +5688,8 @@
             const r = getActiveRulerObj();
             if (!r) return;
             activeRulerId = r.id;
+            rightPanelPriority = 'ruler';
+            updateRightPanelsVisibility();
             applyRulerScale(r.id, 1);
             showMessage('定規の おおきさを 100%に もどしたよ');
         }
@@ -5464,6 +5707,8 @@
                     if (rulers[id].visible) moveRulerFromRawWithCollision(id, rulers[id].x, rulers[id].y);
                 });
             }
+            rightPanelPriority = 'ruler';
+            updateRightPanelsVisibility();
             showMessage(isRulerGridSnap ? '定規を 方眼に ピタッと 合わせるよ！' : '定規を すきな場所に うごかせるよ');
         }
 
@@ -5491,7 +5736,11 @@
             rulersInitialized = true;
             syncRulerScaleLabel();
             renderRulersLayer();
-            if (showToast) showMessage('三角定規を ならべなおしたよ！');
+            if (showToast) {
+                rightPanelPriority = 'ruler';
+                updateRightPanelsVisibility();
+                showMessage('三角定規を ならべなおしたよ！');
+            }
         }
 
         function toggleRulersMode() {
@@ -5514,14 +5763,15 @@
                     snapBtn.textContent = `🧲 方眼: ${isRulerGridSnap ? 'ON' : 'OFF'}`;
                 }
                 syncRulerScaleLabel();
-                rulersBar.style.display = 'flex';
+                rightPanelPriority = 'ruler';
                 renderRulersLayer();
+                updateRightPanelsVisibility();
                 positionTopBars();
                 showMessage('三角定規を 出したよ！ 重ならずに スライドできるよ');
             } else {
-                rulersBar.style.display = 'none';
                 rulerPointerDrags.clear();
                 renderRulersLayer();
+                updateRightPanelsVisibility();
                 positionTopBars();
             }
         }
@@ -5544,6 +5794,8 @@
             }
             document.getElementById('btn-ruler-r45').classList.toggle('active', rulers.r45.visible);
             document.getElementById('btn-ruler-r30').classList.toggle('active', rulers.r30.visible);
+            rightPanelPriority = 'ruler';
+            updateRightPanelsVisibility();
             syncRulerScaleLabel();
             renderRulersLayer();
         }
@@ -5554,6 +5806,8 @@
             const r = getActiveRulerObj();
             if (!r) return;
             activeRulerId = r.id;
+            rightPanelPriority = 'ruler';
+            updateRightPanelsVisibility();
             syncRulerScaleLabel();
             rotateRulerWithCollision(r.id, (r.angleDeg || 0) + deltaDeg);
             showRotateBadgeAtPoint(r.x, r.y, r.angleDeg);
@@ -6404,21 +6658,20 @@
         }
 
         function updateActionButtons() {
-            if (selectedShapeId === -1 || isScissorsMode || isAddPolyMode || isPenMode || isCompassMode) {
-                actionControls.style.display = 'none';
-                return;
+            const shape = (selectedShapeId !== -1) ? shapes.find(s => s.id === selectedShapeId) : null;
+            if (shape) {
+                const activeRgb = normalizeRgbKey(shape.color);
+                document.querySelectorAll('#shape-color-grid .shape-color-swatch').forEach(btn => {
+                    btn.classList.toggle('active', normalizeRgbKey(btn.dataset.fill) === activeRgb);
+                });
+                if (btnMergeShapes) {
+                    const touchers = getConnectedTouchingShapes(shape.id);
+                    btnMergeShapes.style.display = touchers.length > 0 ? 'flex' : 'none';
+                }
+            } else if (btnMergeShapes) {
+                btnMergeShapes.style.display = 'none';
             }
-            const shape = shapes.find(s => s.id === selectedShapeId);
-            if (!shape) {
-                actionControls.style.display = 'none';
-                return;
-            }
-            const activeRgb = normalizeRgbKey(shape.color);
-            document.querySelectorAll('#shape-color-grid .shape-color-swatch').forEach(btn => {
-                btn.classList.toggle('active', normalizeRgbKey(btn.dataset.fill) === activeRgb);
-            });
-            actionControls.style.display = 'flex';
-            positionActionControls();
+            updateRightPanelsVisibility();
         }
 
         function cloneSelectedShape() {
@@ -6442,6 +6695,7 @@
             };
             shapes.push(cloned);
             selectedShapeId = cloned.id;
+            rightPanelPriority = 'shape';
             updateView();
             showMessage('ふやしたよ！');
         }
@@ -6471,6 +6725,421 @@
                 updateView();
                 showMessage('図形を けしたよ');
             }
+        }
+
+        // --- くっついた・重なった図形の合体（2D多角形ユニオン） ---
+        function getPolyBBox(verts) {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            verts.forEach(v => {
+                if (v.x < minX) minX = v.x;
+                if (v.y < minY) minY = v.y;
+                if (v.x > maxX) maxX = v.x;
+                if (v.y > maxY) maxY = v.y;
+            });
+            return { minX, minY, maxX, maxY };
+        }
+
+        function canMergeTwoPolygons(vertsA, vertsB) {
+            if (!vertsA || !vertsB || vertsA.length < 3 || vertsB.length < 3) return false;
+            const boxA = getPolyBBox(vertsA);
+            const boxB = getPolyBBox(vertsB);
+            const PAD = 4;
+            if (boxA.maxX + PAD < boxB.minX || boxB.maxX + PAD < boxA.minX ||
+                boxA.maxY + PAD < boxB.minY || boxB.maxY + PAD < boxA.minY) {
+                return false;
+            }
+
+            // 1) 辺同士の内部交差（重なり）
+            for (let i = 0; i < vertsA.length; i++) {
+                const a0 = vertsA[i], a1 = vertsA[(i + 1) % vertsA.length];
+                for (let j = 0; j < vertsB.length; j++) {
+                    const b0 = vertsB[j], b1 = vertsB[(j + 1) % vertsB.length];
+                    const hit = segmentSegmentIntersection(a0, a1, b0, b1);
+                    if (hit && hit.t > 1e-3 && hit.t < 1 - 1e-3 && hit.u > 1e-3 && hit.u < 1 - 1e-3) {
+                        return true;
+                    }
+                }
+            }
+
+            // 2) 頂点や辺中点の内部包含
+            for (let i = 0; i < vertsA.length; i++) {
+                const p = vertsA[i];
+                const mid = { x: (p.x + vertsA[(i + 1) % vertsA.length].x) / 2, y: (p.y + vertsA[(i + 1) % vertsA.length].y) / 2 };
+                if ((isPointInPolygon(p, vertsB) && !isPointOnPolyEdge(p, vertsB, 2.0)) ||
+                    (isPointInPolygon(mid, vertsB) && !isPointOnPolyEdge(mid, vertsB, 2.0))) {
+                    return true;
+                }
+            }
+            for (let j = 0; j < vertsB.length; j++) {
+                const p = vertsB[j];
+                const mid = { x: (p.x + vertsB[(j + 1) % vertsB.length].x) / 2, y: (p.y + vertsB[(j + 1) % vertsB.length].y) / 2 };
+                if ((isPointInPolygon(p, vertsA) && !isPointOnPolyEdge(p, vertsA, 2.0)) ||
+                    (isPointInPolygon(mid, vertsA) && !isPointOnPolyEdge(mid, vertsA, 2.0))) {
+                    return true;
+                }
+            }
+
+            // 3) 辺同士が 6px 以上ぴったりくっついているか
+            const EDGE_TOL = 3.5;
+            for (let i = 0; i < vertsA.length; i++) {
+                const a0 = vertsA[i], a1 = vertsA[(i + 1) % vertsA.length];
+                const ax = a1.x - a0.x, ay = a1.y - a0.y;
+                const lenA = Math.hypot(ax, ay);
+                if (lenA < 6) continue;
+                const ux = ax / lenA, uy = ay / lenA;
+
+                for (let j = 0; j < vertsB.length; j++) {
+                    const b0 = vertsB[j], b1 = vertsB[(j + 1) % vertsB.length];
+                    const bx = b1.x - b0.x, by = b1.y - b0.y;
+                    const lenB = Math.hypot(bx, by);
+                    if (lenB < 6) continue;
+                    const vx = bx / lenB, vy = by / lenB;
+
+                    if (Math.abs(ux * vy - uy * vx) > 0.06) continue;
+                    const t0 = (b0.x - a0.x) * ux + (b0.y - a0.y) * uy;
+                    const t1 = (b1.x - a0.x) * ux + (b1.y - a0.y) * uy;
+                    const ovStart = Math.max(0, Math.min(t0, t1));
+                    const ovEnd = Math.min(lenA, Math.max(t0, t1));
+                    if (ovEnd - ovStart < 6) continue;
+
+                    const midT = (ovStart + ovEnd) / 2;
+                    const midPt = { x: a0.x + ux * midT, y: a0.y + uy * midT };
+                    if (getClosestPointOnSegment(midPt, b0, b1).dist <= EDGE_TOL) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function getConnectedTouchingShapes(startShapeId) {
+            const start = shapes.find(s => s.id === startShapeId);
+            if (!start) return [];
+            const visited = new Set([startShapeId]);
+            const queue = [start];
+            const connected = [];
+            while (queue.length > 0) {
+                const cur = queue.shift();
+                shapes.forEach(cand => {
+                    if (visited.has(cand.id)) return;
+                    if (canMergeTwoPolygons(cur.vertices, cand.vertices)) {
+                        visited.add(cand.id);
+                        connected.push(cand);
+                        queue.push(cand);
+                    }
+                });
+            }
+            return connected;
+        }
+
+        function simplifyCollinearVertices(verts) {
+            if (!verts || verts.length < 3) return verts || [];
+            let cur = verts.map(v => ({ ...v }));
+            let changed = true;
+            while (changed && cur.length > 3) {
+                changed = false;
+                for (let i = 0; i < cur.length; i++) {
+                    const prev = cur[(i - 1 + cur.length) % cur.length];
+                    const pt = cur[i];
+                    const next = cur[(i + 1) % cur.length];
+                    const dx = next.x - prev.x, dy = next.y - prev.y;
+                    const len = Math.hypot(dx, dy);
+                    if (len < 1e-6) {
+                        cur.splice(i, 1);
+                        changed = true;
+                        break;
+                    }
+                    const perpDist = Math.abs((pt.x - prev.x) * dy - (pt.y - prev.y) * dx) / len;
+                    const dot1 = (pt.x - prev.x) * dx + (pt.y - prev.y) * dy;
+                    const dot2 = (next.x - pt.x) * dx + (next.y - pt.y) * dy;
+                    if (perpDist < 0.75 && dot1 > 0 && dot2 > 0) {
+                        cur.splice(i, 1);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            return cur;
+        }
+
+        function unionTwoPolygons(rawVertsA, rawVertsB) {
+            const orientPos = (vs) => {
+                const clean = cleanPolygonVertices(vs.map(v => ({ x: v.x, y: v.y })));
+                return getSignedArea(clean) < 0 ? clean.slice().reverse() : clean;
+            };
+            let polyA = orientPos(rawVertsA);
+            let polyB = orientPos(rawVertsB);
+            if (polyA.length < 3 || polyB.length < 3) return { ok: false, error: 'invalid' };
+
+            // 近接した境界（磁力スナップや回転後の微小ズレ）を事前に吸着させて内側の境目を確実に消す
+            const WELD_TOL = 3.5;
+            polyB = polyB.map(p => {
+                for (let i = 0; i < polyA.length; i++) {
+                    if (Math.hypot(p.x - polyA[i].x, p.y - polyA[i].y) <= WELD_TOL) {
+                        return { x: polyA[i].x, y: polyA[i].y };
+                    }
+                }
+                for (let i = 0; i < polyA.length; i++) {
+                    const hit = getClosestPointOnSegment(p, polyA[i], polyA[(i + 1) % polyA.length]);
+                    if (hit.dist <= WELD_TOL) return { x: hit.x, y: hit.y };
+                }
+                return p;
+            });
+            polyA = polyA.map(p => {
+                for (let j = 0; j < polyB.length; j++) {
+                    if (Math.hypot(p.x - polyB[j].x, p.y - polyB[j].y) <= WELD_TOL) {
+                        return { x: polyB[j].x, y: polyB[j].y };
+                    }
+                }
+                for (let j = 0; j < polyB.length; j++) {
+                    const hit = getClosestPointOnSegment(p, polyB[j], polyB[(j + 1) % polyB.length]);
+                    if (hit.dist <= WELD_TOL) return { x: hit.x, y: hit.y };
+                }
+                return p;
+            });
+            polyA = orientPos(polyA);
+            polyB = orientPos(polyB);
+            if (polyA.length < 3 || polyB.length < 3) return { ok: false, error: 'invalid' };
+
+            const edgesA = polyA.map((p0, i) => ({ p0, p1: polyA[(i + 1) % polyA.length], ts: [0, 1], from: 'A' }));
+            const edgesB = polyB.map((p0, i) => ({ p0, p1: polyB[(i + 1) % polyB.length], ts: [0, 1], from: 'B' }));
+
+            // 交点と共線オーバーラップ分割点を収集
+            edgesA.forEach(eA => {
+                edgesB.forEach(eB => {
+                    const hit = segmentSegmentIntersection(eA.p0, eA.p1, eB.p0, eB.p1);
+                    if (hit) {
+                        eA.ts.push(hit.t);
+                        eB.ts.push(hit.u);
+                    }
+                    [eB.p0, eB.p1].forEach(pt => {
+                        const c = getClosestPointOnSegment(pt, eA.p0, eA.p1);
+                        if (c.dist <= 1.5) eA.ts.push(c.t);
+                    });
+                    [eA.p0, eA.p1].forEach(pt => {
+                        const c = getClosestPointOnSegment(pt, eB.p0, eB.p1);
+                        if (c.dist <= 1.5) eB.ts.push(c.t);
+                    });
+                });
+            });
+
+            const nodes = [];
+            const getNode = (x, y) => {
+                for (let k = 0; k < nodes.length; k++) {
+                    if (Math.hypot(nodes[k].x - x, nodes[k].y - y) <= 1.5) return k;
+                }
+                nodes.push({ x, y });
+                return nodes.length - 1;
+            };
+
+            const splitToSegs = (edgeList) => {
+                const segs = [];
+                const dirSet = new Set();
+                edgeList.forEach(edge => {
+                    const sorted = edge.ts.slice().sort((a, b) => a - b);
+                    const uniq = [];
+                    sorted.forEach(t => {
+                        const ct = Math.max(0, Math.min(1, t));
+                        if (uniq.length === 0 || Math.abs(ct - uniq[uniq.length - 1]) > 1e-4) uniq.push(ct);
+                    });
+                    for (let k = 0; k < uniq.length - 1; k++) {
+                        const t0 = uniq[k], t1 = uniq[k + 1];
+                        const x0 = edge.p0.x + t0 * (edge.p1.x - edge.p0.x);
+                        const y0 = edge.p0.y + t0 * (edge.p1.y - edge.p0.y);
+                        const x1 = edge.p0.x + t1 * (edge.p1.x - edge.p0.x);
+                        const y1 = edge.p0.y + t1 * (edge.p1.y - edge.p0.y);
+                        if (Math.hypot(x1 - x0, y1 - y0) < 0.5) continue;
+                        const u = getNode(x0, y0);
+                        const v = getNode(x1, y1);
+                        if (u === v) continue;
+                        const key = `${u}->${v}`;
+                        if (!dirSet.has(key)) {
+                            dirSet.add(key);
+                            segs.push({ u, v, mid: { x: (nodes[u].x + nodes[v].x) / 2, y: (nodes[u].y + nodes[v].y) / 2 }, from: edge.from });
+                        }
+                    }
+                });
+                return { segs, dirSet };
+            };
+
+            const resA = splitToSegs(edgesA);
+            const resB = splitToSegs(edgesB);
+            const keptEdges = [];
+            const keptKeys = new Set();
+
+            const considerSeg = (seg, otherPoly, otherSet, isSecondary) => {
+                const key = `${seg.u}->${seg.v}`;
+                const revKey = `${seg.v}->${seg.u}`;
+                // 反対向きの共有辺（くっついた内側の境目）は消す
+                if (otherSet.has(revKey)) return;
+                // 同じ向きの共有境界辺はA側だけ1回残す
+                if (otherSet.has(key) && isSecondary) return;
+                // 他方の多角形に厳密に内包されている線分は消す
+                if (isPointInPolygon(seg.mid, otherPoly) && !isPointOnPolyEdge(seg.mid, otherPoly, 1.8)) return;
+                if (!keptKeys.has(key)) {
+                    keptKeys.add(key);
+                    keptEdges.push({ u: seg.u, v: seg.v, used: false });
+                }
+            };
+
+            resA.segs.forEach(s => considerSeg(s, polyB, resB.dirSet, false));
+            resB.segs.forEach(s => considerSeg(s, polyA, resA.dirSet, true));
+
+            if (keptEdges.length < 3) return { ok: false, error: 'degenerate' };
+
+            const outMap = new Map();
+            keptEdges.forEach(e => {
+                if (!outMap.has(e.u)) outMap.set(e.u, []);
+                outMap.get(e.u).push(e);
+            });
+
+            const outerLoops = [];
+            let hasHole = false;
+            for (let i = 0; i < keptEdges.length; i++) {
+                const startEdge = keptEdges[i];
+                if (startEdge.used) continue;
+                startEdge.used = true;
+                const loopPts = [{ x: nodes[startEdge.u].x, y: nodes[startEdge.u].y }];
+                let prevU = startEdge.u;
+                let curU = startEdge.v;
+                let steps = 0;
+                let closed = false;
+
+                while (steps < 250) {
+                    if (curU === startEdge.u && loopPts.length >= 3) {
+                        closed = true;
+                        break;
+                    }
+                    loopPts.push({ x: nodes[curU].x, y: nodes[curU].y });
+                    const candidates = (outMap.get(curU) || []).filter(e => !e.used);
+                    if (candidates.length === 0) break;
+
+                    const backAng = Math.atan2(nodes[prevU].y - nodes[curU].y, nodes[prevU].x - nodes[curU].x);
+                    let bestEdge = candidates[0];
+                    if (candidates.length > 1) {
+                        let bestTurn = Infinity;
+                        candidates.forEach(cand => {
+                            const outAng = Math.atan2(nodes[cand.v].y - nodes[curU].y, nodes[cand.v].x - nodes[curU].x);
+                            let turn = (outAng - backAng) % (Math.PI * 2);
+                            if (turn < 0) turn += Math.PI * 2;
+                            if (turn < 1e-6) turn = Math.PI * 2;
+                            if (turn < bestTurn) {
+                                bestTurn = turn;
+                                bestEdge = cand;
+                            }
+                        });
+                    }
+                    bestEdge.used = true;
+                    prevU = curU;
+                    curU = bestEdge.v;
+                    steps++;
+                }
+
+                if (closed && loopPts.length >= 3) {
+                    const signed = getSignedArea(loopPts);
+                    if (signed < -80) {
+                        hasHole = true;
+                    } else if (signed > 50) {
+                        outerLoops.push({ verts: loopPts, area: signed });
+                    }
+                }
+            }
+
+            if (hasHole) return { ok: false, error: 'hole' };
+            if (outerLoops.length !== 1) return { ok: false, error: 'multi' };
+
+            const simplified = simplifyCollinearVertices(cleanPolygonVertices(outerLoops[0].verts));
+            if (simplified.length < 3 || polylineSelfIntersects([...simplified, simplified[0]])) {
+                return { ok: false, error: 'invalid' };
+            }
+            const minExpect = Math.max(calcArea(polyA), calcArea(polyB)) * 0.96;
+            if (calcArea(simplified) < minExpect) {
+                return { ok: false, error: 'area' };
+            }
+            return { ok: true, vertices: simplified };
+        }
+
+        function mergeConnectedShapes() {
+            if (selectedShapeId === -1) return;
+            const baseShape = shapes.find(s => s.id === selectedShapeId);
+            if (!baseShape) return;
+
+            const touchers = getConnectedTouchingShapes(baseShape.id);
+            if (touchers.length === 0) {
+                showMessage('くっついている 図形が みつからないよ');
+                return;
+            }
+
+            let curVerts = baseShape.vertices.map(v => ({ ...v }));
+            const remaining = touchers.slice();
+            const mergedShapes = [baseShape];
+            let lastError = '';
+            let progress = true;
+
+            while (progress && remaining.length > 0) {
+                progress = false;
+                for (let i = 0; i < remaining.length; i++) {
+                    const cand = remaining[i];
+                    if (!canMergeTwoPolygons(curVerts, cand.vertices)) continue;
+                    const res = unionTwoPolygons(curVerts, cand.vertices);
+                    if (res.ok) {
+                        curVerts = res.vertices;
+                        mergedShapes.push(cand);
+                        remaining.splice(i, 1);
+                        progress = true;
+                        break;
+                    } else {
+                        lastError = res.error;
+                    }
+                }
+            }
+
+            if (mergedShapes.length <= 1) {
+                if (lastError === 'hole') {
+                    showMessage('あなが あく 形は 1つに できないよ！');
+                } else {
+                    showMessage('この図形同士は 1つに できなかったよ');
+                }
+                return;
+            }
+
+            // 元の頂点に近い角の色を引き継ぐ
+            const sourceVerts = [];
+            mergedShapes.forEach(sh => sh.vertices.forEach(v => sourceVerts.push(v)));
+            const coloredVerts = curVerts.map((pt, idx) => {
+                let angleColor = null;
+                for (let k = 0; k < sourceVerts.length; k++) {
+                    if (Math.hypot(pt.x - sourceVerts[k].x, pt.y - sourceVerts[k].y) <= 4 && sourceVerts[k].angleColor) {
+                        angleColor = sourceVerts[k].angleColor;
+                        break;
+                    }
+                }
+                return {
+                    x: pt.x,
+                    y: pt.y,
+                    angleColor: angleColor || ANGLE_COLORS[idx % ANGLE_COLORS.length]
+                };
+            });
+
+            pushUndoSnapshot();
+            const absorbedIds = new Set(mergedShapes.map(s => s.id));
+            const newShape = {
+                id: nextShapeId++,
+                vertices: coloredVerts,
+                color: baseShape.color,
+                isCut: false,
+                isCustom: true,
+                canRotate: true,
+                canFlip: true,
+                isClone: false,
+                rotationDeg: 0
+            };
+            shapes = shapes.filter(s => !absorbedIds.has(s.id));
+            shapes.push(newShape);
+            selectedShapeId = newShape.id;
+            rightPanelPriority = 'shape';
+            updateView();
+            showMessage(`✨ ${mergedShapes.length}つの 図形を 1つに したよ！`);
         }
 
         // --- 描画更新 ---
@@ -6635,7 +7304,6 @@
 
         function showMessage(text) {
             const hasGuide = isBarShown(modeGuidePill);
-            const hasRulers = isRulersVisible && isBarShown(rulersBar);
             const hasBanner = isBarShown(detectedShapeBanner);
             let topY = 14;
             if (hasBanner) {
@@ -6644,9 +7312,6 @@
             } else if (hasGuide) {
                 const gRect = modeGuidePill.getBoundingClientRect();
                 topY = Math.max(58, Math.ceil(gRect.bottom) + 8);
-            } else if (hasRulers) {
-                const rRect = rulersBar.getBoundingClientRect();
-                topY = Math.max(58, Math.ceil(rRect.bottom) + 8);
             }
             messageBox.style.top = topY + 'px';
             messageBox.textContent = text;
@@ -6767,8 +7432,8 @@
                 ctx.closePath();
                 ctx.fillStyle = shape.color;
                 ctx.fill();
-                ctx.strokeStyle = getShapeStrokeColor(shape.color);
-                ctx.lineWidth = 3 / viewState.scale;
+                ctx.strokeStyle = getShapeStrokeColor(shape.color, shape);
+                ctx.lineWidth = 1.5 / viewState.scale;
                 ctx.lineJoin = 'round';
                 ctx.stroke();
 
