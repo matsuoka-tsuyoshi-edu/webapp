@@ -1488,6 +1488,58 @@
             cursor: pointer;
         }
 
+        /* --- 印刷専用コンテナ & メディアルール --- */
+        #print-sheet {
+            display: none;
+        }
+
+        @page {
+            size: landscape;
+            margin: 8mm;
+        }
+
+        @media print {
+            html, body {
+                position: static !important;
+                inset: auto !important;
+                width: auto !important;
+                height: auto !important;
+                overflow: visible !important;
+                background: #ffffff !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            body > *:not(#print-sheet) {
+                display: none !important;
+            }
+            #print-sheet {
+                display: block !important;
+                width: 100%;
+                text-align: center;
+            }
+            #print-sheet-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 13pt;
+                font-weight: bold;
+                color: #1e293b;
+                padding-bottom: 4mm;
+                margin-bottom: 3mm;
+                border-bottom: 1.5px solid #cbd5e1;
+            }
+            #print-sheet-img {
+                display: block;
+                max-width: 100%;
+                max-height: 175mm;
+                width: auto;
+                height: auto;
+                margin: 0 auto;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+            }
+        }
+
         /* --- 縦向きロックオーバーレイ --- */
         #portrait-overlay {
             position: fixed;
@@ -1860,6 +1912,16 @@
                 </div>
 
                 <div class="io-box">
+                    <h3>🖨️ いんさつする（プリント）</h3>
+                    <div class="io-row" style="justify-content:space-between;">
+                        <label class="radio-pill">
+                            <input type="checkbox" id="print-grid-checkbox" checked> 方眼のマス目も いんさつする
+                        </label>
+                        <button id="btn-print-sheet" onclick="printWorkspace()" style="background:#fffbeb; border-color:#f59e0b; color:#92400e;">🖨️ いんさつする</button>
+                    </div>
+                </div>
+
+                <div class="io-box">
                     <h3>📥 ファイルから ひらく（読み込み）</h3>
                     <div class="io-row">
                         <label class="radio-pill">
@@ -1949,6 +2011,15 @@
                 <button onclick="closeInstallGuideModal()" class="btn-io" style="padding:10px;">わかった！</button>
             </div>
         </div>
+    </div>
+
+    <!-- 印刷用レイアウトコンテナ -->
+    <div id="print-sheet" aria-hidden="true">
+        <div id="print-sheet-header">
+            <span id="print-sheet-title">図形のヤイバ</span>
+            <span id="print-sheet-meta"></span>
+        </div>
+        <img id="print-sheet-img" alt="図形のヤイバ 印刷シート">
     </div>
 
     <!-- 方眼紙SVGキャンバス -->
@@ -8060,9 +8131,8 @@
             showMessage('ファイルを ほぞん したよ！');
         }
 
-        function exportToPNG() {
-            const rawName = (document.getElementById('export-filename').value || 'zukei_sakuzu').trim();
-            const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_') || 'zukei_sakuzu';
+        function renderWorkspaceToCanvas(options = {}) {
+            const showGrid = options.showGrid !== false;
             const width = window.innerWidth;
             const height = window.innerHeight;
             const canvas = document.createElement('canvas');
@@ -8073,44 +8143,46 @@
             ctx.scale(dpr, dpr);
 
             // 背景と方眼
-            ctx.fillStyle = '#fafafa';
+            ctx.fillStyle = showGrid ? '#fafafa' : '#ffffff';
             ctx.fillRect(0, 0, width, height);
 
             ctx.save();
             ctx.translate(viewState.x, viewState.y);
             ctx.scale(viewState.scale, viewState.scale);
 
-            const left = -viewState.x / viewState.scale;
-            const top = -viewState.y / viewState.scale;
-            const right = left + width / viewState.scale;
-            const bottom = top + height / viewState.scale;
+            if (showGrid) {
+                const left = -viewState.x / viewState.scale;
+                const top = -viewState.y / viewState.scale;
+                const right = left + width / viewState.scale;
+                const bottom = top + height / viewState.scale;
 
-            const startX = Math.floor(left / SUB_GRID_SIZE) * SUB_GRID_SIZE;
-            const startY = Math.floor(top / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+                const startX = Math.floor(left / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+                const startY = Math.floor(top / SUB_GRID_SIZE) * SUB_GRID_SIZE;
 
-            for (let gx = startX; gx <= right; gx += SUB_GRID_SIZE) {
-                const isMajor = (Math.round(gx) % GRID_SIZE === 0);
-                ctx.save();
-                ctx.beginPath();
-                ctx.moveTo(gx, top);
-                ctx.lineTo(gx, bottom);
-                if (!isMajor) ctx.setLineDash([3 / viewState.scale, 3 / viewState.scale]);
-                ctx.strokeStyle = isMajor ? '#c3ccd9' : '#dce2eb';
-                ctx.lineWidth = (isMajor ? 1.5 : 1) / viewState.scale;
-                ctx.stroke();
-                ctx.restore();
-            }
-            for (let gy = startY; gy <= bottom; gy += SUB_GRID_SIZE) {
-                const isMajor = (Math.round(gy) % GRID_SIZE === 0);
-                ctx.save();
-                ctx.beginPath();
-                ctx.moveTo(left, gy);
-                ctx.lineTo(right, gy);
-                if (!isMajor) ctx.setLineDash([3 / viewState.scale, 3 / viewState.scale]);
-                ctx.strokeStyle = isMajor ? '#c3ccd9' : '#dce2eb';
-                ctx.lineWidth = (isMajor ? 1.5 : 1) / viewState.scale;
-                ctx.stroke();
-                ctx.restore();
+                for (let gx = startX; gx <= right; gx += SUB_GRID_SIZE) {
+                    const isMajor = (Math.round(gx) % GRID_SIZE === 0);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(gx, top);
+                    ctx.lineTo(gx, bottom);
+                    if (!isMajor) ctx.setLineDash([3 / viewState.scale, 3 / viewState.scale]);
+                    ctx.strokeStyle = isMajor ? '#c3ccd9' : '#dce2eb';
+                    ctx.lineWidth = (isMajor ? 1.5 : 1) / viewState.scale;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                for (let gy = startY; gy <= bottom; gy += SUB_GRID_SIZE) {
+                    const isMajor = (Math.round(gy) % GRID_SIZE === 0);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(left, gy);
+                    ctx.lineTo(right, gy);
+                    if (!isMajor) ctx.setLineDash([3 / viewState.scale, 3 / viewState.scale]);
+                    ctx.strokeStyle = isMajor ? '#c3ccd9' : '#dce2eb';
+                    ctx.lineWidth = (isMajor ? 1.5 : 1) / viewState.scale;
+                    ctx.stroke();
+                    ctx.restore();
+                }
             }
 
             // 図形描画
@@ -8215,6 +8287,13 @@
                 ctx.restore();
             });
             ctx.restore();
+            return canvas;
+        }
+
+        function exportToPNG() {
+            const rawName = (document.getElementById('export-filename').value || 'zukei_sakuzu').trim();
+            const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_') || 'zukei_sakuzu';
+            const canvas = renderWorkspaceToCanvas({ showGrid: true });
 
             canvas.toBlob((blob) => {
                 if (!blob) return;
@@ -8228,6 +8307,39 @@
                 URL.revokeObjectURL(url);
                 showMessage('画像(PNG)を ほぞん したよ！');
             });
+        }
+
+        function printWorkspace() {
+            const gridCheck = document.getElementById('print-grid-checkbox');
+            const showGrid = gridCheck ? gridCheck.checked : true;
+            const canvas = renderWorkspaceToCanvas({ showGrid });
+            const dataUrl = canvas.toDataURL('image/png');
+            const printImg = document.getElementById('print-sheet-img');
+            const titleEl = document.getElementById('print-sheet-title');
+            const metaEl = document.getElementById('print-sheet-meta');
+            const curSheet = sheets[activeSheetIndex];
+
+            if (titleEl) {
+                titleEl.textContent = `図形のヤイバ｜${curSheet ? curSheet.name : 'シート 1'}`;
+            }
+            if (metaEl) {
+                const now = new Date();
+                metaEl.textContent = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}  なまえ（　　　　　　　　　）`;
+            }
+            if (!printImg) return;
+
+            closeIOModal();
+            const triggerPrint = () => {
+                setTimeout(() => {
+                    window.print();
+                }, 40);
+            };
+            printImg.onload = triggerPrint;
+            printImg.src = dataUrl;
+            if (printImg.complete && printImg.naturalWidth > 0) {
+                printImg.onload = null;
+                triggerPrint();
+            }
         }
 
         function handleImportFile(event) {
