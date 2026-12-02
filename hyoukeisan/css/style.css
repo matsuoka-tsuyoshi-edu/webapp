@@ -54,6 +54,7 @@ html, body {
 }
 
 .app-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -65,6 +66,55 @@ html, body {
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* ★ キーボード表示時・集中入力モード（メニューをすべて隠して純粋にセルだけにする） */
+.app-shell.keyboard-focus-mode .top-bar,
+.app-shell.keyboard-focus-mode .ribbon-wrapper,
+.app-shell.keyboard-focus-mode .math-keypad-bar,
+.app-shell.keyboard-focus-mode .sheet-tabs-bar,
+.app-shell.keyboard-focus-mode .status-bar {
+  display: none !important;
+}
+
+.app-shell.keyboard-focus-mode:not(.formula-bar-editing) .formula-bar {
+  display: none !important;
+}
+
+.kb-floating-bar {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(15, 23, 42, 0.88);
+  padding: 4px 6px;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(6px);
+}
+
+.kb-float-btn {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kb-float-btn:active {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.kb-float-done {
+  background: #2563eb;
+  border-color: #60a5fa;
 }
 
 .hidden {

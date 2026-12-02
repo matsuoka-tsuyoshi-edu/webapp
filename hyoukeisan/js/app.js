@@ -51,6 +51,9 @@
     colOffsets: [ROW_HEADER_W],
     lastWindowKey: '',
     deferredInstallPrompt: null,
+    manualPureFocus: false,
+    keyboardOpen: false,
+    baselineHeights: { portrait: 0, landscape: 0 },
     chart: {
       open: false,
       type: 'bar',
@@ -80,8 +83,9 @@
   function cacheDom() {
     const ids = [
       'app', 'doc-title-input', 'btn-undo', 'btn-redo', 'btn-quick-share-card',
-      'btn-touch-mode', 'touch-mode-label',
+      'btn-touch-mode', 'touch-mode-label', 'btn-pure-focus',
       'btn-fullscreen', 'fullscreen-label', 'btn-install-app', 'btn-file-install',
+      'kb-floating-bar', 'btn-kb-eq', 'btn-kb-next', 'btn-kb-done',
       'btn-cache-refresh', 'btn-ribbon-toggle', 'ribbon-body',
       'cell-addr-badge', 'formula-input', 'btn-formula-ok', 'btn-formula-cancel',
       'math-keypad-bar', 'btn-toggle-keypad', 'btn-autofill-step',
@@ -117,14 +121,52 @@
   /* =========================================================================
      ビューポート高さ・ピンチ／スクロール禁止ガード（iPad Safari対応）
      ========================================================================= */
+  function updateKeyboardFocusMode() {
+    const activeEl = document.activeElement;
+    const isInlineActive = state.editing.active && state.editing.mode === 'inline';
+    const isFormulaActive = (state.editing.active && state.editing.mode === 'formula') || activeEl === els['formula-input'];
+    const isEditingCellOrFormula = isInlineActive || isFormulaActive || activeEl === els['cell-inline-editor'];
+
+    const shouldFocus = state.manualPureFocus || (state.keyboardOpen && isEditingCellOrFormula);
+    const wasFocus = els['app'].classList.contains('keyboard-focus-mode');
+
+    els['app'].classList.toggle('keyboard-focus-mode', shouldFocus);
+    els['app'].classList.toggle('formula-bar-editing', isFormulaActive && !isInlineActive);
+    els['kb-floating-bar'].classList.toggle('hidden', !shouldFocus);
+
+    if (shouldFocus !== wasFocus) {
+      scheduleVirtualRender(true);
+      if (shouldFocus && state.editing.active) {
+        requestAnimationFrame(() => {
+          scrollCellIntoView(state.editing.col, state.editing.row);
+        });
+      }
+    }
+  }
+
   function setupViewportAndTouchGuards() {
     function syncViewportHeight() {
       const vv = global.visualViewport;
       const h = vv ? vv.height : global.innerHeight;
+      const w = vv ? vv.width : global.innerWidth;
+      const orientKey = w >= h ? 'landscape' : 'portrait';
+
+      const activeTag = document.activeElement && document.activeElement.tagName;
+      const inputFocused = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+      if (!inputFocused || h > state.baselineHeights[orientKey]) {
+        state.baselineHeights[orientKey] = h;
+      }
+      const drop = (state.baselineHeights[orientKey] || h) - h;
+      state.keyboardOpen = drop > 140;
+
       document.documentElement.style.setProperty('--app-height', `${Math.round(h)}px`);
       if (vv && vv.offsetTop > 0) {
         global.scrollTo(0, 0);
+        els['app'].style.transform = vv.offsetTop > 1 ? `translate3d(0, ${Math.round(vv.offsetTop)}px, 0)` : '';
+      } else {
+        els['app'].style.transform = '';
       }
+      updateKeyboardFocusMode();
       scheduleVirtualRender(true);
     }
 
@@ -766,6 +808,7 @@
       ed.setSelectionRange(ed.value.length, ed.value.length);
     }
     els['formula-input'].value = currentRaw;
+    updateKeyboardFocusMode();
   }
 
   function commitEditIfActive(moveAfter = false) {
@@ -787,6 +830,7 @@
       scrollCellIntoView(col, nextR);
       updateSelectionVisuals();
     }
+    updateKeyboardFocusMode();
   }
 
   function cancelEdit() {
@@ -796,6 +840,7 @@
     state.editing.active = false;
     state.editing.mode = null;
     updateSelectionVisuals();
+    updateKeyboardFocusMode();
   }
 
   function setCellRawValue(col, row, rawValue, skipUndo = false) {
@@ -1195,6 +1240,9 @@
         updateSelectionVisuals();
       }
     });
+    els['cell-inline-editor'].addEventListener('blur', () => {
+      setTimeout(updateKeyboardFocusMode, 80);
+    });
 
     els['formula-input'].addEventListener('focus', () => {
       if (!state.editing.active) {
@@ -1206,6 +1254,10 @@
           initialText: els['formula-input'].value
         };
       }
+      updateKeyboardFocusMode();
+    });
+    els['formula-input'].addEventListener('blur', () => {
+      setTimeout(updateKeyboardFocusMode, 80);
     });
     els['formula-input'].addEventListener('input', () => {
       if (state.editing.mode === 'inline') {
@@ -2206,6 +2258,44 @@
     els['btn-undo'].addEventListener('click', undo);
     els['btn-redo'].addEventListener('click', redo);
     els['btn-quick-share-card'].addEventListener('click', openExportModal);
+    els['btn-pure-focus'].addEventListener('click', () => {
+      state.manualPureFocus = !state.manualPureFocus;
+      updateKeyboardFocusMode();
+      if (state.manualPureFocus) {
+        showToast('セル集中モード（右上の「✓ 完了」で元に戻ります）');
+      }
+    });
+
+    // キーボード集中モード用フローティングバー
+    [els['btn-kb-eq'], els['btn-kb-next'], els['btn-kb-done']].forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => e.preventDefault());
+    });
+    els['btn-kb-eq'].addEventListener('click', () => {
+      if (!state.editing.active) {
+        startInlineEdit(state.sel.anchorCol, state.sel.anchorRow, '=');
+      } else {
+        insertTextIntoActiveFormula('=');
+      }
+    });
+    els['btn-kb-next'].addEventListener('click', () => {
+      const sheet = currentSheet();
+      const curCol = state.editing.active ? state.editing.col : state.sel.anchorCol;
+      const curRow = state.editing.active ? state.editing.row : state.sel.anchorRow;
+      commitEditIfActive(false);
+      const nextR = Math.min(sheet.rows - 1, curRow + 1);
+      state.sel = { anchorCol: curCol, anchorRow: nextR, focusCol: curCol, focusRow: nextR };
+      updateSelectionVisuals();
+      startInlineEdit(curCol, nextR);
+    });
+    els['btn-kb-done'].addEventListener('click', () => {
+      commitEditIfActive(false);
+      state.manualPureFocus = false;
+      state.keyboardOpen = false;
+      if (document.activeElement && document.activeElement.blur) {
+        document.activeElement.blur();
+      }
+      updateKeyboardFocusMode();
+    });
     els['btn-cache-refresh'].addEventListener('click', () => {
       showToast('キャッシュを削除して最新版を読み込みます…');
       setTimeout(() => global.CacheGuard.forceClearCacheAndReload(), 200);

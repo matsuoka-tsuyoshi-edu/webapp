@@ -14,8 +14,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>まなび表計算 - 小・中学生向け表計算Webアプリ</title>
-  <link rel="stylesheet" href="css/style.css?v=0.3.0-20261202-03">
-  <script src="js/cache-guard.js?v=0.3.0-20261202-03"></script>
+  <link rel="stylesheet" href="css/style.css?v=0.3.1-20261202-04">
+  <script src="js/cache-guard.js?v=0.3.1-20261202-04"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -50,6 +50,10 @@
         </button>
         <button id="btn-touch-mode" class="pill-btn mode-select" type="button" title="1本指でセル選択／2本指でスクロール（切り替えて1本指スクロールも可）">
           <span id="touch-mode-label">1本指:選択 / 2本指:移動</span>
+        </button>
+        <button id="btn-pure-focus" class="icon-btn" type="button" title="メニューを隠してセルだけの画面にします（キーボード表示時は自動）" aria-label="セル集中モード">
+          <span>🎯</span>
+          <span class="btn-label-sm">セル集中</span>
         </button>
         <button id="btn-fullscreen" class="icon-btn" type="button" title="全画面表示の切り替え" aria-label="全画面表示">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -401,6 +405,13 @@
       <div id="status-hint" class="status-hint">1本指でセル選択・2本指で表スクロール｜リボン見出しダブルタップで収納</div>
       <div id="status-stats" class="status-stats"></div>
     </footer>
+
+    <!-- キーボード入力集中モード用 フローティング操作バー -->
+    <div id="kb-floating-bar" class="kb-floating-bar hidden no-print" role="toolbar" aria-label="集中入力操作">
+      <button id="btn-kb-eq" class="kb-float-btn" type="button" title="= を入力">=</button>
+      <button id="btn-kb-next" class="kb-float-btn" type="button" title="確定して下のセルへ">↓ 次へ</button>
+      <button id="btn-kb-done" class="kb-float-btn kb-float-done" type="button" title="入力を確定して元の画面へ">✓ 完了</button>
+    </div>
   </div>
 
   <!-- 結果共有・出力（ロイロノート / PDF / 画像 / 印刷）モーダル -->
@@ -486,11 +497,11 @@
   <!-- 印刷専用領域 -->
   <div id="print-area" class="print-only"></div>
 
-  <script src="js/formula-engine.js?v=0.3.0-20261202-03"></script>
-  <script src="js/zip-xlsx.js?v=0.3.0-20261202-03"></script>
-  <script src="js/charts.js?v=0.3.0-20261202-03"></script>
-  <script src="js/card-exporter.js?v=0.3.0-20261202-03"></script>
-  <script src="js/samples.js?v=0.3.0-20261202-03"></script>
-  <script src="js/app.js?v=0.3.0-20261202-03"></script>
+  <script src="js/formula-engine.js?v=0.3.1-20261202-04"></script>
+  <script src="js/zip-xlsx.js?v=0.3.1-20261202-04"></script>
+  <script src="js/charts.js?v=0.3.1-20261202-04"></script>
+  <script src="js/card-exporter.js?v=0.3.1-20261202-04"></script>
+  <script src="js/samples.js?v=0.3.1-20261202-04"></script>
+  <script src="js/app.js?v=0.3.1-20261202-04"></script>
 </body>
 </html>
