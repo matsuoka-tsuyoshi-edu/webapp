@@ -1488,63 +1488,6 @@
             cursor: pointer;
         }
 
-        /* --- 印刷専用コンテナ & メディアルール --- */
-        #print-sheet {
-            display: none;
-        }
-
-        @page {
-            size: landscape;
-            margin: 8mm;
-        }
-
-        @media print {
-            html, body {
-                position: static !important;
-                inset: auto !important;
-                width: auto !important;
-                height: auto !important;
-                overflow: visible !important;
-                background: #ffffff !important;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-            body > *:not(#print-sheet) {
-                display: none !important;
-            }
-            #print-sheet {
-                display: block !important;
-                width: 100%;
-                text-align: center;
-            }
-            #print-sheet-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                font-size: 13pt;
-                font-weight: bold;
-                color: #1e293b;
-                padding-bottom: 4mm;
-                margin-bottom: 3mm;
-                border-bottom: 1.5px solid #cbd5e1;
-            }
-            #print-sheet-svg-wrap {
-                display: block;
-                width: 100%;
-                height: 174mm;
-                margin: 0 auto;
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                overflow: hidden;
-                background: #ffffff;
-            }
-            #print-sheet-svg-wrap svg {
-                width: 100%;
-                height: 100%;
-                display: block;
-            }
-        }
-
         /* --- 縦向きロックオーバーレイ --- */
         #portrait-overlay {
             position: fixed;
@@ -1908,23 +1851,18 @@
             </div>
             <div class="modal-body">
                 <div class="io-box">
-                    <h3>📤 ファイルに ほぞん・共有・いんさつ</h3>
+                    <h3>📤 画像を共有・データ保存</h3>
                     <div class="io-row" style="margin-bottom:8px;">
                         <input id="export-filename" class="text-input" type="text" value="zukei_sakuzu" placeholder="ファイル名">
                         <button onclick="exportToJSON()" class="btn-io">📄 データ保存 (.json)</button>
                     </div>
                     <div class="io-row" style="margin-bottom:8px;">
                         <label class="radio-pill" style="width:100%; justify-content:center;">
-                            <input type="checkbox" id="export-grid-checkbox" checked> 方眼のマス目も 入れる（画像・共有・PDF・印刷）
+                            <input type="checkbox" id="export-grid-checkbox" checked> 方眼のマス目も 入れる
                         </label>
                     </div>
-                    <div class="io-row" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                        <button id="btn-export-png" onclick="exportToPNG()" style="background:#f0fdf4; border-color:#86efac; color:#15803d;">🖼️ 画像保存 (.png)</button>
-                        <button id="btn-share-image" onclick="shareWorkspaceImage()" style="background:#eef2ff; border-color:#818cf8; color:#4338ca;">📤 画像を共有</button>
-                        <button id="btn-export-pdf" onclick="exportToPDF()" style="background:#eff6ff; border-color:#60a5fa; color:#1d4ed8;">📄 印刷用PDF (.pdf)</button>
-                        <button id="btn-print-sheet" onclick="printWorkspace()" style="background:#fffbeb; border-color:#f59e0b; color:#92400e;">🖨️ いんさつする</button>
-                    </div>
-                    <p style="margin:7px 0 0; font-size:12px; color:#64748b; line-height:1.45;">※ iPadでは「📤 画像を共有」からロイロノート等へすぐ送れます。「📄 印刷用PDF」は共有(↑)→「プリント」が使えます。</p>
+                    <button id="btn-share-image" onclick="shareWorkspaceImage()" style="width:100%; padding:10px 14px; font-size:15px; background:#eef2ff; border-color:#818cf8; color:#4338ca;">📤 画像を共有</button>
+                    <p style="margin:7px 0 0; font-size:12px; color:#64748b; line-height:1.45;">※ iPadでは「📤 画像を共有」からロイロノート・画像の保存・プリントにそのまま進めます。</p>
                 </div>
 
                 <div class="io-box">
@@ -2017,15 +1955,6 @@
                 <button onclick="closeInstallGuideModal()" class="btn-io" style="padding:10px;">わかった！</button>
             </div>
         </div>
-    </div>
-
-    <!-- 印刷用レイアウトコンテナ -->
-    <div id="print-sheet" aria-hidden="true">
-        <div id="print-sheet-header">
-            <span id="print-sheet-title">図形のヤイバ</span>
-            <span id="print-sheet-meta"></span>
-        </div>
-        <div id="print-sheet-svg-wrap"></div>
     </div>
 
     <!-- 方眼紙SVGキャンバス -->
@@ -8325,15 +8254,6 @@
             setTimeout(() => URL.revokeObjectURL(url), 60000);
         }
 
-        function exportToPNG() {
-            const safeName = getExportSafeFilename();
-            const canvas = renderWorkspaceToCanvas({ showGrid: shouldIncludeExportGrid() });
-            const pngBytes = dataUrlToUint8Array(canvas.toDataURL('image/png'));
-            const blob = new Blob([pngBytes], { type: 'image/png' });
-            downloadBlobFile(blob, `${safeName}.png`);
-            showMessage('画像(PNG)を ほぞん したよ！');
-        }
-
         function fallbackShareWorkspaceImage(blob, safeName) {
             closeIOModal();
             if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
@@ -8358,8 +8278,6 @@
             const canvas = renderWorkspaceToCanvas({ showGrid });
             const pngBytes = dataUrlToUint8Array(canvas.toDataURL('image/png'));
             const blob = new Blob([pngBytes], { type: 'image/png' });
-            const curSheet = sheets[activeSheetIndex];
-            const sheetTitle = curSheet ? curSheet.name : 'シート 1';
 
             if (typeof File !== 'undefined' && navigator.share && navigator.canShare) {
                 const file = new File([blob], `${safeName}.png`, { type: 'image/png' });
@@ -8369,11 +8287,9 @@
                 } catch (e) {}
 
                 if (canShareFiles) {
-                    // iPad Safariはユーザータップの同期コールスタック内で navigator.share() を呼ぶ必要がある
+                    // 画像1枚だけを送るため files のみを指定する（title/text を付けると別カードとして送信されるため）
                     navigator.share({
-                        files: [file],
-                        title: `図形のヤイバ｜${sheetTitle}`,
-                        text: sheetTitle
+                        files: [file]
                     }).then(() => {
                         closeIOModal();
                         showMessage('画像を 共有したよ！');
@@ -8385,201 +8301,6 @@
                 }
             }
             fallbackShareWorkspaceImage(blob, safeName);
-        }
-
-        function populatePrintHeader(titleEl, metaEl) {
-            const curSheet = sheets[activeSheetIndex];
-            const titleText = `図形のヤイバ｜${curSheet ? curSheet.name : 'シート 1'}`;
-            const now = new Date();
-            const metaText = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}  なまえ（　　　　　　　　　）`;
-            if (titleEl) titleEl.textContent = titleText;
-            if (metaEl) metaEl.textContent = metaText;
-            return { titleText, metaText };
-        }
-
-        function printWorkspace() {
-            const showGrid = shouldIncludeExportGrid();
-            const wrap = document.getElementById('print-sheet-svg-wrap');
-            const titleEl = document.getElementById('print-sheet-title');
-            const metaEl = document.getElementById('print-sheet-meta');
-            populatePrintHeader(titleEl, metaEl);
-            if (!wrap) return;
-
-            const left = -viewState.x / viewState.scale;
-            const top = -viewState.y / viewState.scale;
-            const worldW = window.innerWidth / viewState.scale;
-            const worldH = window.innerHeight / viewState.scale;
-
-            const pSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            pSvg.setAttribute('viewBox', `${left} ${top} ${worldW} ${worldH}`);
-            pSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-
-            if (showGrid) {
-                const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-                const pat = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
-                pat.setAttribute('id', 'print-grid-pattern');
-                pat.setAttribute('width', '50');
-                pat.setAttribute('height', '50');
-                pat.setAttribute('patternUnits', 'userSpaceOnUse');
-                const pSub = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                pSub.setAttribute('class', 'grid-sub');
-                pSub.setAttribute('d', 'M 25 0 L 25 50 M 0 25 L 50 25');
-                pSub.setAttribute('fill', 'none');
-                const pMain = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                pMain.setAttribute('class', 'grid-main');
-                pMain.setAttribute('d', 'M 50 0 L 0 0 0 50');
-                pMain.setAttribute('fill', 'none');
-                pat.appendChild(pSub);
-                pat.appendChild(pMain);
-                defs.appendChild(pat);
-                pSvg.appendChild(defs);
-
-                const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-                bg.setAttribute('x', left - 200);
-                bg.setAttribute('y', top - 200);
-                bg.setAttribute('width', worldW + 400);
-                bg.setAttribute('height', worldH + 400);
-                bg.setAttribute('fill', 'url(#print-grid-pattern)');
-                pSvg.appendChild(bg);
-            }
-
-            const shapesClone = shapesLayer.cloneNode(true);
-            shapesClone.removeAttribute('id');
-            shapesClone.querySelectorAll('.polygon-shape.selected').forEach(el => el.classList.remove('selected'));
-            pSvg.appendChild(shapesClone);
-
-            if (isAngleVisible) {
-                const angG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-                shapes.forEach(sh => appendAngleSectorsForShape(angG, sh, viewState.scale));
-                pSvg.appendChild(angG);
-            }
-
-            const penClone = penLayer.cloneNode(true);
-            penClone.removeAttribute('id');
-            pSvg.appendChild(penClone);
-
-            wrap.innerHTML = '';
-            wrap.appendChild(pSvg);
-            closeIOModal();
-
-            // iPad Safariはユーザータップの同期コールスタック内で window.print() を呼ぶ必要がある
-            void document.body.offsetHeight;
-            window.print();
-        }
-
-        function buildA4LandscapePdfBlob(srcCanvas, titleText, metaText) {
-            const pdfW = 2105;
-            const pdfH = 1488;
-            const a4 = document.createElement('canvas');
-            a4.width = pdfW;
-            a4.height = pdfH;
-            const ctx = a4.getContext('2d');
-
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, pdfW, pdfH);
-
-            const padX = 64;
-            const headerY = 74;
-            ctx.fillStyle = '#1e293b';
-            ctx.font = 'bold 34px "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif';
-            ctx.textAlign = 'left';
-            ctx.fillText(titleText, padX, headerY);
-
-            ctx.font = 'bold 28px "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif';
-            ctx.textAlign = 'right';
-            ctx.fillText(metaText, pdfW - padX, headerY);
-
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(padX, headerY + 22);
-            ctx.lineTo(pdfW - padX, headerY + 22);
-            ctx.stroke();
-
-            const topArea = headerY + 46;
-            const availW = pdfW - padX * 2;
-            const availH = pdfH - topArea - 56;
-            const scale = Math.min(availW / srcCanvas.width, availH / srcCanvas.height);
-            const drawW = srcCanvas.width * scale;
-            const drawH = srcCanvas.height * scale;
-            const drawX = (pdfW - drawW) / 2;
-            const drawY = topArea + (availH - drawH) / 2;
-
-            ctx.drawImage(srcCanvas, drawX, drawY, drawW, drawH);
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(drawX, drawY, drawW, drawH);
-
-            const jpegUrl = a4.toDataURL('image/jpeg', 0.94);
-            const jpegBytes = dataUrlToUint8Array(jpegUrl);
-
-            const enc = new TextEncoder();
-            const chunks = [];
-            const offsets = [0];
-            let byteLen = 0;
-            const pushBytes = (u8) => {
-                chunks.push(u8);
-                byteLen += u8.length;
-            };
-            const pushAscii = (str) => pushBytes(enc.encode(str));
-
-            pushBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A, 0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
-
-            offsets.push(byteLen);
-            pushAscii('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-
-            offsets.push(byteLen);
-            pushAscii('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
-
-            offsets.push(byteLen);
-            pushAscii('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n');
-
-            offsets.push(byteLen);
-            pushAscii(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pdfW} /Height ${pdfH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
-            pushBytes(jpegBytes);
-            pushAscii('\nendstream\nendobj\n');
-
-            const contentStr = 'q\n842 0 0 595 0 0 cm\n/Im0 Do\nQ\n';
-            offsets.push(byteLen);
-            pushAscii(`5 0 obj\n<< /Length ${contentStr.length} >>\nstream\n${contentStr}endstream\nendobj\n`);
-
-            const xrefPos = byteLen;
-            pushAscii(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
-            for (let i = 1; i < offsets.length; i++) {
-                pushAscii(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
-            }
-            pushAscii(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
-
-            return new Blob(chunks, { type: 'application/pdf' });
-        }
-
-        function exportToPDF() {
-            const safeName = getExportSafeFilename();
-            const showGrid = shouldIncludeExportGrid();
-            const { titleText, metaText } = populatePrintHeader(null, null);
-            const srcCanvas = renderWorkspaceToCanvas({ showGrid });
-            const pdfBlob = buildA4LandscapePdfBlob(srcCanvas, titleText, metaText);
-            const url = URL.createObjectURL(pdfBlob);
-            const ua = navigator.userAgent || '';
-            const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-            closeIOModal();
-            if (isIOS) {
-                const win = window.open(url, '_blank');
-                if (win) {
-                    showMessage('PDFを ひらいたよ！ 共有(↑)→プリント がつかえるよ');
-                    setTimeout(() => URL.revokeObjectURL(url), 120000);
-                    return;
-                }
-            }
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${safeName}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60000);
-            showMessage('印刷用PDF (.pdf) を つくったよ！');
         }
 
         function handleImportFile(event) {
