@@ -3721,7 +3721,7 @@
                     let snap = null;
                     if (cutState.phase === 'idle') {
                         if (scissorsSubMode === 'hole') {
-                            const host = findContainingShape(pt);
+                            const host = findShapeForHoleCut(pt);
                             if (host) snap = snapHoleCutPoint(pt.x, pt.y, host.id);
                         } else {
                             snap = findBoundarySnap(pt.x, pt.y);
@@ -4117,7 +4117,36 @@
             }
         }
 
+        function findShapeForHoleCut(p) {
+            for (let i = shapes.length - 1; i >= 0; i--) {
+                if (isPointInShapeSolid(p, shapes[i])) return shapes[i];
+            }
+            const tol = 20 / viewState.scale;
+            for (let i = shapes.length - 1; i >= 0; i--) {
+                const sh = shapes[i];
+                const rings = [sh.vertices, ...(Array.isArray(sh.holes) ? sh.holes : [])];
+                if (rings.some(r => isPointOnPolyEdge(p, r, tol))) return sh;
+            }
+            return null;
+        }
+
         function snapHoleCutPoint(x, y, shapeId = -1) {
+            const host = shapeId !== -1 ? shapes.find(s => s.id === shapeId) : null;
+            if (host) {
+                const vRadius = 16 / viewState.scale;
+                let bestV = null, bestDist = vRadius;
+                const rings = [host.vertices, ...(Array.isArray(host.holes) ? host.holes : [])];
+                rings.forEach(ring => {
+                    ring.forEach(v => {
+                        const d = Math.hypot(v.x - x, v.y - y);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            bestV = { x: v.x, y: v.y, type: 'vertex', shapeId: host.id, onBoundary: true };
+                        }
+                    });
+                });
+                if (bestV) return bestV;
+            }
             if (cutSnapMode !== 'free') {
                 return {
                     x: snapCoordWithPriority(x),
@@ -4148,14 +4177,8 @@
                 const idx = parseInt(target.dataset.nodeIndex);
                 if (cutState.isHoleCut && idx === 0 && cutState.points.length >= 3 && cutState.phase === 'building') {
                     const first = cutState.points[0];
-                    const last = cutState.points[cutState.points.length - 1];
-                    const host = shapes.find(s => s.id === cutState.targetShapeId);
                     if (polylineSelfIntersects([...cutState.points, first])) {
                         showMessage('せん が かさなっているよ！');
-                        return;
-                    }
-                    if (!isHoleEdgeValidInsideHost(last, first, host)) {
-                        showMessage('もとの 図形の 外や べつのあなに はみ出ているよ！');
                         return;
                     }
                     cutState.previewPoint = null;
@@ -4176,18 +4199,14 @@
             }
 
             if (cutState.phase === 'idle') {
-                // 1) 「中をくりぬく」モード時は最初から図形内部をスナップ
+                // 1) 「中をくりぬく」モード時は境界上の角からでも開始可能
                 if (scissorsSubMode === 'hole') {
-                    const host = findContainingShape(pt);
+                    const host = findShapeForHoleCut(pt);
                     if (!host) {
-                        showMessage('くりぬきたい 図形の 中を タッチしてね！');
+                        showMessage('くりぬきたい 図形の 中や ふちを タッチしてね！');
                         return;
                     }
                     const snap = snapHoleCutPoint(pt.x, pt.y, host.id);
-                    if (!isPointInShapeSolid(snap, host)) {
-                        showMessage('もとの 図形の すこし内側を タッチしてね！');
-                        return;
-                    }
                     cutState = {
                         points: [snap],
                         targetShapeId: host.id,
@@ -4210,23 +4229,21 @@
                     const host = findContainingShape(pt);
                     if (host) {
                         const snap = snapHoleCutPoint(pt.x, pt.y, host.id);
-                        if (isPointInShapeSolid(snap, host)) {
-                            setScissorsSubMode('hole', true);
-                            cutState = {
-                                points: [snap],
-                                targetShapeId: host.id,
-                                phase: 'building',
-                                previewPoint: snap,
-                                isHoleCut: true
-                            };
-                            interactionState.mode = 'cut_drag';
-                            interactionState.startClientX = e.clientX;
-                            interactionState.startClientY = e.clientY;
-                            interactionState.hasMoved = false;
-                            updateScissorsBarUI();
-                            renderCutOverlay();
-                            return;
-                        }
+                        setScissorsSubMode('hole', true);
+                        cutState = {
+                            points: [snap],
+                            targetShapeId: host.id,
+                            phase: 'building',
+                            previewPoint: snap,
+                            isHoleCut: true
+                        };
+                        interactionState.mode = 'cut_drag';
+                        interactionState.startClientX = e.clientX;
+                        interactionState.startClientY = e.clientY;
+                        interactionState.hasMoved = false;
+                        updateScissorsBarUI();
+                        renderCutOverlay();
+                        return;
                     }
                     showMessage('図形の「へん」か 中を タッチしてね！');
                     return;
@@ -4283,12 +4300,6 @@
                         renderCutOverlay();
                         return;
                     }
-                    if (!isHoleEdgeValidInsideHost(lastPt, pts[0], targetShape)) {
-                        showMessage('もとの 図形の 外や べつのあなに はみ出ているよ！');
-                        cutState.previewPoint = null;
-                        renderCutOverlay();
-                        return;
-                    }
                     cutState.previewPoint = null;
                     cutState.phase = 'confirm';
                     updateScissorsBarUI();
@@ -4301,21 +4312,9 @@
                     renderCutOverlay();
                     return;
                 }
-                if (!isPointInShapeSolid(snap, targetShape)) {
-                    showMessage('もとの 図形の 内側を タッチしてね！');
-                    cutState.previewPoint = null;
-                    renderCutOverlay();
-                    return;
-                }
                 const candidate = [...pts, snap];
                 if (polylineSelfIntersects(candidate)) {
                     showMessage('せん が かさなっているよ！');
-                    cutState.previewPoint = null;
-                    renderCutOverlay();
-                    return;
-                }
-                if (!isHoleEdgeValidInsideHost(lastPt, snap, targetShape)) {
-                    showMessage('もとの 図形の ふちに 当たらないように 内側を かいてね！');
                     cutState.previewPoint = null;
                     renderCutOverlay();
                     return;
@@ -6686,7 +6685,265 @@
             });
         }
 
-        // --- 多角形×折れ線 切断 & 穴あけくりぬきアルゴリズム ---
+        // --- 多角形×折れ線 切断 & 穴あけ／隣接くりぬき（2D差分）アルゴリズム ---
+        function calcShapeSolidArea(shape) {
+            let area = calcArea(shape.vertices);
+            if (Array.isArray(shape.holes)) {
+                shape.holes.forEach(h => { area -= calcArea(h); });
+            }
+            return Math.max(0, area);
+        }
+
+        function getInteriorSampleForPolygon(verts) {
+            const c = getCentroid(verts);
+            if (isPointInPolygon(c, verts) && !isPointOnPolyEdge(c, verts, 1.0)) return c;
+            for (let i = 0; i < verts.length; i++) {
+                const a = verts[i], b = verts[(i + 1) % verts.length];
+                const len = Math.hypot(b.x - a.x, b.y - a.y);
+                if (len < 2) continue;
+                const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+                const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+                for (const s of [2, -2, 0.5, -0.5]) {
+                    const p = { x: mx + nx * s, y: my + ny * s };
+                    if (isPointInPolygon(p, verts) && !isPointOnPolyEdge(p, verts, 0.3)) return p;
+                }
+            }
+            return c;
+        }
+
+        function subtractPolygonFromShape(host, rawCutPts) {
+            const cleanOrient = (vs, wantPos) => {
+                const clean = cleanPolygonVertices(vs.map(v => ({ x: v.x, y: v.y })));
+                if (clean.length < 3) return clean;
+                const signed = getSignedArea(clean);
+                if (wantPos && signed < 0) return clean.slice().reverse();
+                if (!wantPos && signed > 0) return clean.slice().reverse();
+                return clean;
+            };
+
+            let hostOuter = cleanOrient(host.vertices, true);
+            let hostHoles = (Array.isArray(host.holes) ? host.holes : [])
+                .map(h => cleanOrient(h, false))
+                .filter(h => h.length >= 3);
+            let cutInv = cleanOrient(rawCutPts, false);
+            if (hostOuter.length < 3 || cutInv.length < 3) return { ok: false, error: 'invalid' };
+
+            const snapPtsToRings = (pts, targetRings, tol) => pts.map(p => {
+                for (let r = 0; r < targetRings.length; r++) {
+                    const ring = targetRings[r];
+                    for (let i = 0; i < ring.length; i++) {
+                        if (Math.hypot(p.x - ring[i].x, p.y - ring[i].y) <= tol) {
+                            return { x: ring[i].x, y: ring[i].y };
+                        }
+                    }
+                }
+                for (let r = 0; r < targetRings.length; r++) {
+                    const ring = targetRings[r];
+                    for (let i = 0; i < ring.length; i++) {
+                        const hit = getClosestPointOnSegment(p, ring[i], ring[(i + 1) % ring.length]);
+                        if (hit.dist <= tol) return { x: hit.x, y: hit.y };
+                    }
+                }
+                return p;
+            });
+
+            const WELD_TOL = 3.5;
+            const initialHostRings = [hostOuter, ...hostHoles];
+            cutInv = cleanOrient(snapPtsToRings(cutInv, initialHostRings, WELD_TOL), false);
+            hostOuter = cleanOrient(snapPtsToRings(hostOuter, [cutInv], WELD_TOL), true);
+            hostHoles = hostHoles
+                .map(h => cleanOrient(snapPtsToRings(h, [cutInv], WELD_TOL), false))
+                .filter(h => h.length >= 3);
+
+            const cutPos = cutInv.slice().reverse();
+            const hostRings = [hostOuter, ...hostHoles];
+            const weldedHost = { vertices: hostOuter, holes: hostHoles };
+
+            const buildRingEdges = (ring) => ring.map((p0, i) => ({
+                p0,
+                p1: ring[(i + 1) % ring.length],
+                ts: [0, 1]
+            }));
+
+            const hostEdges = [];
+            hostRings.forEach(r => buildRingEdges(r).forEach(e => hostEdges.push(e)));
+            const cutEdges = buildRingEdges(cutInv);
+
+            hostEdges.forEach(eH => {
+                cutEdges.forEach(eC => {
+                    const hit = segmentSegmentIntersection(eH.p0, eH.p1, eC.p0, eC.p1);
+                    if (hit) {
+                        eH.ts.push(hit.t);
+                        eC.ts.push(hit.u);
+                    }
+                    [eC.p0, eC.p1].forEach(pt => {
+                        const c = getClosestPointOnSegment(pt, eH.p0, eH.p1);
+                        if (c.dist <= 1.5) eH.ts.push(c.t);
+                    });
+                    [eH.p0, eH.p1].forEach(pt => {
+                        const c = getClosestPointOnSegment(pt, eC.p0, eC.p1);
+                        if (c.dist <= 1.5) eC.ts.push(c.t);
+                    });
+                });
+            });
+
+            const nodes = [];
+            const getNode = (x, y) => {
+                for (let k = 0; k < nodes.length; k++) {
+                    if (Math.hypot(nodes[k].x - x, nodes[k].y - y) <= 1.5) return k;
+                }
+                nodes.push({ x, y });
+                return nodes.length - 1;
+            };
+
+            const splitToSegs = (edgeList) => {
+                const segs = [];
+                const dirSet = new Set();
+                edgeList.forEach(edge => {
+                    const sorted = edge.ts.slice().sort((a, b) => a - b);
+                    const uniq = [];
+                    sorted.forEach(t => {
+                        const ct = Math.max(0, Math.min(1, t));
+                        if (uniq.length === 0 || Math.abs(ct - uniq[uniq.length - 1]) > 1e-4) uniq.push(ct);
+                    });
+                    for (let k = 0; k < uniq.length - 1; k++) {
+                        const t0 = uniq[k], t1 = uniq[k + 1];
+                        const x0 = edge.p0.x + t0 * (edge.p1.x - edge.p0.x);
+                        const y0 = edge.p0.y + t0 * (edge.p1.y - edge.p0.y);
+                        const x1 = edge.p0.x + t1 * (edge.p1.x - edge.p0.x);
+                        const y1 = edge.p0.y + t1 * (edge.p1.y - edge.p0.y);
+                        if (Math.hypot(x1 - x0, y1 - y0) < 0.5) continue;
+                        const u = getNode(x0, y0);
+                        const v = getNode(x1, y1);
+                        if (u === v) continue;
+                        const key = `${u}->${v}`;
+                        if (!dirSet.has(key)) {
+                            dirSet.add(key);
+                            segs.push({ u, v, mid: { x: (nodes[u].x + nodes[v].x) / 2, y: (nodes[u].y + nodes[v].y) / 2 } });
+                        }
+                    }
+                });
+                return { segs, dirSet };
+            };
+
+            const resH = splitToSegs(hostEdges);
+            const resC = splitToSegs(cutEdges);
+            const keptEdges = [];
+            const keptKeys = new Set();
+            const pushKept = (u, v) => {
+                const key = `${u}->${v}`;
+                if (!keptKeys.has(key)) {
+                    keptKeys.add(key);
+                    keptEdges.push({ u, v, used: false });
+                }
+            };
+            const isOnAnyHostRing = (pt, tol) => hostRings.some(r => isPointOnPolyEdge(pt, r, tol));
+
+            resH.segs.forEach(seg => {
+                const revKey = `${seg.v}->${seg.u}`;
+                if (resC.dirSet.has(revKey)) return;
+                if (!resC.dirSet.has(`${seg.u}->${seg.v}`)) {
+                    if (isPointInPolygon(seg.mid, cutPos) && !isPointOnPolyEdge(seg.mid, cutPos, 1.8)) return;
+                }
+                pushKept(seg.u, seg.v);
+            });
+
+            resC.segs.forEach(seg => {
+                const key = `${seg.u}->${seg.v}`;
+                const revKey = `${seg.v}->${seg.u}`;
+                if (resH.dirSet.has(revKey) || resH.dirSet.has(key)) return;
+                if (isPointInShapeSolid(seg.mid, weldedHost) && !isOnAnyHostRing(seg.mid, 1.8)) {
+                    pushKept(seg.u, seg.v);
+                }
+            });
+
+            if (keptEdges.length < 3) return { ok: false, error: 'swallowed' };
+
+            const outMap = new Map();
+            keptEdges.forEach(e => {
+                if (!outMap.has(e.u)) outMap.set(e.u, []);
+                outMap.get(e.u).push(e);
+            });
+
+            const outerLoops = [];
+            const holeLoops = [];
+            for (let i = 0; i < keptEdges.length; i++) {
+                const startEdge = keptEdges[i];
+                if (startEdge.used) continue;
+                startEdge.used = true;
+                const loopPts = [{ x: nodes[startEdge.u].x, y: nodes[startEdge.u].y }];
+                let prevU = startEdge.u;
+                let curU = startEdge.v;
+                let steps = 0;
+                let closed = false;
+
+                while (steps < 300) {
+                    if (curU === startEdge.u && loopPts.length >= 3) {
+                        closed = true;
+                        break;
+                    }
+                    loopPts.push({ x: nodes[curU].x, y: nodes[curU].y });
+                    const candidates = (outMap.get(curU) || []).filter(e => !e.used);
+                    if (candidates.length === 0) break;
+
+                    const backAng = Math.atan2(nodes[prevU].y - nodes[curU].y, nodes[prevU].x - nodes[curU].x);
+                    let bestEdge = candidates[0];
+                    if (candidates.length > 1) {
+                        let bestTurn = Infinity;
+                        candidates.forEach(cand => {
+                            const outAng = Math.atan2(nodes[cand.v].y - nodes[curU].y, nodes[cand.v].x - nodes[curU].x);
+                            let turn = (outAng - backAng) % (Math.PI * 2);
+                            if (turn < 0) turn += Math.PI * 2;
+                            if (turn < 1e-6) turn = Math.PI * 2;
+                            if (turn < bestTurn) {
+                                bestTurn = turn;
+                                bestEdge = cand;
+                            }
+                        });
+                    }
+                    bestEdge.used = true;
+                    prevU = curU;
+                    curU = bestEdge.v;
+                    steps++;
+                }
+
+                if (closed && loopPts.length >= 3) {
+                    const simplified = simplifyCollinearVertices(cleanPolygonVertices(loopPts));
+                    if (simplified.length < 3 || polylineSelfIntersects([...simplified, simplified[0]])) continue;
+                    const signed = getSignedArea(simplified);
+                    if (signed > 50) {
+                        outerLoops.push({ verts: simplified, holes: [], area: signed });
+                    } else if (signed < -50) {
+                        holeLoops.push({ verts: simplified, sample: getInteriorSampleForPolygon(simplified) });
+                    }
+                }
+            }
+
+            if (outerLoops.length === 0) return { ok: false, error: 'swallowed' };
+
+            // 各穴ループを包含する外周ループへ割り当てる（穴ありの最小外周を優先）
+            outerLoops.sort((a, b) => a.area - b.area);
+            holeLoops.forEach(h => {
+                for (let i = 0; i < outerLoops.length; i++) {
+                    if (isPointInPolygon(h.sample, outerLoops[i].verts)) {
+                        outerLoops[i].holes.push(h.verts);
+                        break;
+                    }
+                }
+            });
+            outerLoops.sort((a, b) => b.area - a.area);
+
+            const newSolidArea = outerLoops.reduce((acc, o) => {
+                let a = o.area;
+                o.holes.forEach(h => { a -= calcArea(h); });
+                return acc + Math.max(0, a);
+            }, 0);
+            const oldSolidArea = calcShapeSolidArea(weldedHost);
+            if (newSolidArea >= oldSolidArea - 10) return { ok: false, error: 'no_cut' };
+
+            return { ok: true, pieces: outerLoops };
+        }
+
         function executeHoleCut() {
             const pts = cutState.points;
             if (pts.length < 3) {
@@ -6706,45 +6963,60 @@
                 showMessage('もう少し おおきく くりぬいてね！');
                 return;
             }
-            for (let i = 0; i < pts.length; i++) {
-                const p1 = pts[i], p2 = pts[(i + 1) % pts.length];
-                if (!isPointInShapeSolid(p1, host) || !isHoleEdgeValidInsideHost(p1, p2, host)) {
-                    showMessage('もとの 図形の 内側に おさまるように かいてね！');
-                    return;
+
+            const res = subtractPolygonFromShape(host, pts);
+            if (!res.ok) {
+                if (res.error === 'swallowed') {
+                    showMessage('図形ぜんぶが 消えてしまうよ！ すこし小さく かこんでね');
+                } else {
+                    showMessage('もとの 図形と かさなるように かこんでね！');
                 }
+                return;
             }
-            // 既存の穴を完全に包み込んでしまうケースを防止
-            if (Array.isArray(host.holes)) {
-                for (let i = 0; i < host.holes.length; i++) {
-                    const ex = host.holes[i];
-                    if (ex.length > 0 && isPointInPolygon(ex[0], pts)) {
-                        showMessage('まえの あなと かさならないように してね！');
-                        return;
+
+            // 既存の頂点の色を近傍座標から引き継ぐ
+            const oldVerts = [];
+            host.vertices.forEach(v => oldVerts.push(v));
+            (host.holes || []).forEach(h => h.forEach(v => oldVerts.push(v)));
+            const attachAngleColors = (ring) => ring.map((pt, idx) => {
+                let angleColor = null;
+                for (let k = 0; k < oldVerts.length; k++) {
+                    if (Math.hypot(pt.x - oldVerts[k].x, pt.y - oldVerts[k].y) <= 4 && oldVerts[k].angleColor) {
+                        angleColor = oldVerts[k].angleColor;
+                        break;
                     }
                 }
-            }
+                return { x: pt.x, y: pt.y, angleColor: angleColor || ANGLE_COLORS[idx % ANGLE_COLORS.length] };
+            });
 
             pushUndoSnapshot();
-            if (getSignedArea(host.vertices) < 0) {
-                host.vertices = host.vertices.slice().reverse();
-            }
-            const rawHole = pts.map((p, idx) => ({
-                x: p.x,
-                y: p.y,
-                angleColor: ANGLE_COLORS[idx % ANGLE_COLORS.length]
+            const hostIdx = shapes.findIndex(s => s.id === host.id);
+            const created = res.pieces.map((piece, idx) => ({
+                id: nextShapeId++,
+                vertices: attachAngleColors(piece.verts),
+                ...(piece.holes.length > 0 ? { holes: piece.holes.map(h => attachAngleColors(h)) } : {}),
+                color: idx === 0 ? host.color : getRandomColor(),
+                isCut: true,
+                canRotate: true,
+                canFlip: true,
+                isClone: host.isClone || false,
+                rotationDeg: host.rotationDeg || 0
             }));
-            // 外周と逆向き（signedArea < 0）で保存
-            const orientedHole = getSignedArea(rawHole) > 0 ? rawHole.slice().reverse() : rawHole;
-            if (!Array.isArray(host.holes)) host.holes = [];
-            host.holes.push(orientedHole);
-            host.isCut = true;
+            shapes.splice(hostIdx, 1, ...created);
 
+            const hasHoleCreated = created.some(p => Array.isArray(p.holes) && p.holes.length > 0);
             cancelCut();
             toggleScissors();
-            selectedShapeId = host.id;
+            selectedShapeId = created[0].id;
             rightPanelPriority = 'shape';
             updateView();
-            showMessage('🕳️ まんなかを くりぬいたよ！');
+            if (created.length > 1) {
+                showMessage('🕳️ くりぬいて 切り分けたよ！');
+            } else if (hasHoleCreated) {
+                showMessage('🕳️ まんなかを くりぬいたよ！');
+            } else {
+                showMessage('✂️ つながるように くりぬいたよ！');
+            }
         }
 
         function executeCut() {
