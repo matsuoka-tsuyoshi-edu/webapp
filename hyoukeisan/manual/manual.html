@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <title>まなび表計算 公式マニュアル</title>
+  <style>
+    body {
+      font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      line-height: 1.75;
+      color: #0f172a;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 24px 18px 60px;
+      background: #f8fafc;
+    }
+    .doc-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    h1 {
+      margin-top: 0;
+      color: #1e3a8a;
+      border-bottom: 3px solid #2563eb;
+      padding-bottom: 8px;
+      font-size: 24px;
+    }
+    h2 {
+      color: #1e40af;
+      margin-top: 24px;
+      border-left: 5px solid #2563eb;
+      padding-left: 10px;
+      font-size: 18px;
+    }
+    h3 {
+      color: #0f766e;
+      font-size: 15px;
+      margin-top: 18px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th {
+      background: #eff6ff;
+      color: #1e3a8a;
+    }
+    code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: Consolas, monospace;
+      color: #b91c1c;
+    }
+    .tip {
+      background: #eff6ff;
+      border-left: 4px solid #2563eb;
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin: 12px 0;
+    }
+    .top-actions {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 13px;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-sub {
+      background: #475569;
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .top-actions { display: none; }
+      .doc-card { border: none; box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-actions">
+    <a class="btn" href="../index.html">← アプリに戻る</a>
+    <button class="btn btn-sub" type="button" onclick="window.print()">🖨️ このマニュアルを印刷 / PDF保存</button>
+  </div>
+
+  <div class="doc-card">
+    <h1>📘 まなび表計算 操作マニュアル（小・中学校向け）</h1>
+    <p>このマニュアルは、そのまま印刷して配布したり、文章・表を選択して Word や PowerPoint に貼り付けて授業スライドに利用できます。</p>
+
+    <h2>1. 画面の構成と基本操作</h2>
+    <table>
+      <thead>
+        <tr><th>エリア名</th><th>役割</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>トップバー</td><td>ファイル名の変更、「戻す / やり直し」、指操作モード切替、キャッシュ更新</td></tr>
+        <tr><td>リボンメニュー</td><td>タブ（ホーム／計算・関数／ならびかえ／グラフ／ファイル・印刷／おてほん・ヘルプ）で機能を切替</td></tr>
+        <tr><td>数式バー（fx）</td><td>選択中のセルの値や計算式（=SUM(...) など）の確認・編集</td></tr>
+        <tr><td>シートエリア</td><td>A1, B2 などのセルへのデータ入力。右下の丸いハンドルをドラッグして連続入力が可能</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      <strong>タブレットでの指操作について：</strong><br>
+      誤って画面が拡大縮小したりページ全体がズレたりしないよう、ピンチ操作とページスクロールはロックされています。大きな表をスクロールしたいときは、右上の「指操作：範囲選択」をタップして「表スクロール」に切り替えてください。
+    </div>
+
+    <h2>2. 式を打たずに使える「計算・関数」ボタン</h2>
+    <p>数値が入っているセル範囲をドラッグして選び、「計算・関数」タブのボタンを押すだけで、すぐ下のセルに計算式が自動入力されます。</p>
+    <table>
+      <thead>
+        <tr><th>ボタン名</th><th>挿入される関数</th><th>どんなときに使う？</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>合計</td><td><code>=SUM(範囲)</code></td><td>買い物金額やテスト点数の合計を出したいとき</td></tr>
+        <tr><td>平均</td><td><code>=AVERAGE(範囲)</code></td><td>クラスや1週間の平均値を出したいとき</td></tr>
+        <tr><td>標準偏差(全体)</td><td><code>=STDEV.P(範囲)</code></td><td>調査対象すべてのデータの「ばらつき」を調べるとき</td></tr>
+        <tr><td>標準偏差(標本)</td><td><code>=STDEV.S(範囲)</code></td><td>抜き出した標本データの「ばらつき」を調べるとき</td></tr>
+        <tr><td>最大 / 最小 / 中央値 / 個数</td><td><code>MAX</code> / <code>MIN</code> / <code>MEDIAN</code> / <code>COUNT</code></td><td>最高記録・最低記録・真ん中の値・データ数を知りたいとき</td></tr>
+      </tbody>
+    </table>
+
+    <h2>3. データの並び替え（ソート）</h2>
+    <ol>
+      <li>並び替えの基準にしたい列のセルをタップします（または表の範囲を選択します）。</li>
+      <li>「ならびかえ」タブを開き、<strong>「小さい順 / あ→ん」</strong> または <strong>「大きい順 / ん→あ」</strong> をタップします。</li>
+      <li>「1行目を見出しとして残す」「行のデータをまとめて動かす」がONになっていると、氏名と点数がずれることなく綺麗に並び替えられます。</li>
+    </ol>
+
+    <h2>4. グラフの作成と活用</h2>
+    <table>
+      <thead>
+        <tr><th>グラフの種類</th><th>おすすめの用途</th><th>選び方のコツ</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>棒グラフ（たて・よこ）</td><td>項目ごとの大きさや量をくらべる</td><td>項目名＋数値列（例：<code>A1:C8</code>）を選ぶ</td></tr>
+        <tr><td>円グラフ</td><td>全体に対する割合（％）を見る</td><td>項目名＋1つの数値列（例：<code>A1:B6</code>）を選ぶ</td></tr>
+        <tr><td>折れ線グラフ</td><td>時間や曜日による変化を見る</td><td>時間/曜日＋数値列（例：<code>A1:C8</code>）を選ぶ</td></tr>
+      </tbody>
+    </table>
+
+    <h2>5. Excel入出力・AirDrop共有・PDF印刷</h2>
+    <ul>
+      <li><strong>開く (Excel/CSV)</strong>：先生が配布した <code>.xlsx</code> や <code>.csv</code> ファイルを読み込みます。</li>
+      <li><strong>共有 (AirDrop等)</strong>：iPad Safari から OS の共有シートを呼び出し、AirDrop や「ファイル」アプリへ直接送信できます。</li>
+      <li><strong>Excel保存 (.xlsx)</strong>：数式や書式を保ったまま Excel 形式でダウンロードします。</li>
+      <li><strong>PDF・印刷</strong>：A4縦・横や「年・組・氏名欄」の有無を指定し、表とグラフを1枚のプリントとして出力します。</li>
+    </ul>
+  </div>
+</body>
+</html>

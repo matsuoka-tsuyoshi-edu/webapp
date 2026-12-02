@@ -1,0 +1,8 @@
+# Apache 向け厳格なキャッシュ無効化設定
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache, no-store, must-revalidate, max-age=0"
+  Header set Pragma "no-cache"
+  Header set Expires "0"
+  Header unset ETag
+</IfModule>
+FileETag None

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <title>まなび表計算 - 小・中学生向け表計算Webアプリ</title>
+  <link rel="stylesheet" href="css/style.css?v=0.1.0-20261202-01">
+  <script src="js/cache-guard.js?v=0.1.0-20261202-01"></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ヘッダーバー -->
+    <header class="top-bar no-print">
+      <div class="top-bar-left">
+        <div class="app-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="18" height="18" rx="3"/>
+            <line x1="3" y1="9" x2="21" y2="9"/>
+            <line x1="9" y1="3" x2="9" y2="21"/>
+          </svg>
+        </div>
+        <span class="app-title">まなび表計算</span>
+        <input id="doc-title-input" class="doc-title-input" type="text" value="無題のシート" maxlength="40" aria-label="ファイル名">
+      </div>
+      <div class="top-bar-right">
+        <button id="btn-undo" class="icon-btn" type="button" title="元に戻す (Ctrl+Z)" aria-label="元に戻す">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
+          </svg>
+          <span class="btn-label-sm">戻す</span>
+        </button>
+        <button id="btn-redo" class="icon-btn" type="button" title="やり直す (Ctrl+Y)" aria-label="やり直す">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>
+          </svg>
+          <span class="btn-label-sm">やり直し</span>
+        </button>
+        <button id="btn-touch-mode" class="pill-btn mode-select" type="button" title="指でなぞった時の動きを切り替えます">
+          <span id="touch-mode-label">指操作: 範囲選択</span>
+        </button>
+        <button id="btn-cache-refresh" class="icon-btn" type="button" title="キャッシュを削除して最新版を読み込みます" aria-label="キャッシュ削除・更新">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          <span class="btn-label-sm">更新</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- リボンメニュー -->
+    <nav class="ribbon-wrapper no-print" aria-label="リボンメニュー">
+      <div class="ribbon-tabs-row">
+        <div class="ribbon-tabs" role="tablist">
+          <button class="ribbon-tab active" data-tab="home" role="tab" aria-selected="true" type="button">ホーム</button>
+          <button class="ribbon-tab" data-tab="calc" role="tab" aria-selected="false" type="button">計算・関数</button>
+          <button class="ribbon-tab" data-tab="data" role="tab" aria-selected="false" type="button">ならびかえ</button>
+          <button class="ribbon-tab" data-tab="chart" role="tab" aria-selected="false" type="button">グラフ</button>
+          <button class="ribbon-tab" data-tab="file" role="tab" aria-selected="false" type="button">ファイル・印刷</button>
+          <button class="ribbon-tab" data-tab="samples" role="tab" aria-selected="false" type="button">おてほん・ヘルプ</button>
+        </div>
+        <button id="btn-ribbon-toggle" class="ribbon-collapse-btn" type="button" title="リボンをたたむ/ひらく" aria-label="リボン切り替え">▲</button>
+      </div>
+
+      <div id="ribbon-body" class="ribbon-body">
+        <!-- ホーム -->
+        <div class="ribbon-pane active" data-pane="home">
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-copy" type="button"><span class="rib-ico">📋</span><span>コピー</span></button>
+              <button class="rib-btn" id="btn-cut" type="button"><span class="rib-ico">✂️</span><span>切り取り</span></button>
+              <button class="rib-btn" id="btn-paste" type="button"><span class="rib-ico">📌</span><span>貼り付け</span></button>
+              <button class="rib-btn" id="btn-clear-cells" type="button"><span class="rib-ico">🧹</span><span>消去</span></button>
+            </div>
+            <div class="ribbon-group-title">クリップボード</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-bold" type="button"><span class="rib-ico"><strong>B</strong></span><span>太字</span></button>
+              <label class="rib-color-btn" title="文字の色">
+                <span class="rib-ico">A</span>
+                <input type="color" id="input-text-color" value="#1e293b">
+                <span>文字色</span>
+              </label>
+              <label class="rib-color-btn" title="背景の色">
+                <span class="rib-ico">🎨</span>
+                <input type="color" id="input-bg-color" value="#fef08a">
+                <span>ぬりつぶし</span>
+              </label>
+              <button class="rib-btn" id="btn-bg-clear" type="button"><span class="rib-ico">⬜</span><span>色なし</span></button>
+              <button class="rib-btn" id="btn-border" type="button"><span class="rib-ico">田</span><span>枠線</span></button>
+            </div>
+            <div class="ribbon-group-title">文字・セル装飾</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-align-left" type="button"><span class="rib-ico">⬅</span><span>左寄せ</span></button>
+              <button class="rib-btn" id="btn-align-center" type="button"><span class="rib-ico">↔</span><span>中央</span></button>
+              <button class="rib-btn" id="btn-align-right" type="button"><span class="rib-ico">➡</span><span>右寄せ</span></button>
+            </div>
+            <div class="ribbon-group-title">そろえ</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <select id="select-numfmt" class="rib-select" aria-label="数字の表示形式">
+                <option value="">表示: 標準</option>
+                <option value="int">整数 (0)</option>
+                <option value="dec1">小数1位 (0.0)</option>
+                <option value="dec2">小数2位 (0.00)</option>
+                <option value="percent">パーセント (%)</option>
+                <option value="yen">円 (¥)</option>
+              </select>
+              <button class="rib-btn" id="btn-col-wider" type="button"><span class="rib-ico">⇔+</span><span>列を広く</span></button>
+              <button class="rib-btn" id="btn-col-narrower" type="button"><span class="rib-ico">⇔-</span><span>列を狭く</span></button>
+            </div>
+            <div class="ribbon-group-title">表示形式・幅</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-primary" data-fn="SUM" type="button"><span class="rib-ico">Σ</span><span>合計</span></button>
+              <button class="rib-btn rib-btn-primary" data-fn="AVERAGE" type="button"><span class="rib-ico">x̄</span><span>平均</span></button>
+            </div>
+            <div class="ribbon-group-title">かんたん計算</div>
+          </div>
+        </div>
+
+        <!-- 計算・関数 -->
+        <div class="ribbon-pane" data-pane="calc">
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-primary" data-fn="SUM" type="button"><span class="rib-ico">Σ</span><span>合計 (SUM)</span></button>
+              <button class="rib-btn rib-btn-primary" data-fn="AVERAGE" type="button"><span class="rib-ico">x̄</span><span>平均 (AVERAGE)</span></button>
+              <button class="rib-btn rib-btn-accent" data-fn="STDEV.P" type="button" title="クラス全員などデータ全体の標準偏差"><span class="rib-ico">σ</span><span>標準偏差(全体)</span></button>
+              <button class="rib-btn rib-btn-accent" data-fn="STDEV.S" type="button" title="一部を抜き出した標本の標準偏差"><span class="rib-ico">s</span><span>標準偏差(標本)</span></button>
+            </div>
+            <div class="ribbon-group-title">式を打たずに一発計算</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" data-fn="MAX" type="button"><span class="rib-ico">⬆</span><span>最大 (MAX)</span></button>
+              <button class="rib-btn" data-fn="MIN" type="button"><span class="rib-ico">⬇</span><span>最小 (MIN)</span></button>
+              <button class="rib-btn" data-fn="MEDIAN" type="button"><span class="rib-ico">M</span><span>中央値</span></button>
+              <button class="rib-btn" data-fn="COUNT" type="button"><span class="rib-ico">#</span><span>個数 (COUNT)</span></button>
+            </div>
+            <div class="ribbon-group-title">その他の統計</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-toggle-keypad" type="button"><span class="rib-ico">🔢</span><span>四則記号キー</span></button>
+              <button class="rib-btn" id="btn-autofill-step" type="button" title="選んだセルの連続データを下にコピー"><span class="rib-ico">⬇📋</span><span>下に連続入力</span></button>
+            </div>
+            <div class="ribbon-group-title">入力サポート</div>
+          </div>
+        </div>
+
+        <!-- ならびかえ -->
+        <div class="ribbon-pane" data-pane="data">
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-primary" id="btn-sort-asc" type="button"><span class="rib-ico">🔼</span><span>小さい順 / あ→ん</span></button>
+              <button class="rib-btn rib-btn-primary" id="btn-sort-desc" type="button"><span class="rib-ico">🔽</span><span>大きい順 / ん→あ</span></button>
+            </div>
+            <div class="ribbon-group-title">並び替え（選択列を基準）</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <label class="rib-check">
+                <input type="checkbox" id="chk-sort-header" checked>
+                <span>1行目を見出しとして残す</span>
+              </label>
+              <label class="rib-check">
+                <input type="checkbox" id="chk-sort-row-lock" checked>
+                <span>行のデータをまとめて動かす</span>
+              </label>
+            </div>
+            <div class="ribbon-group-title">並び替え設定</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-insert-row" type="button"><span class="rib-ico">＋行</span><span>行を増やす</span></button>
+              <button class="rib-btn" id="btn-insert-col" type="button"><span class="rib-ico">＋列</span><span>列を増やす</span></button>
+              <button class="rib-btn" id="btn-delete-row" type="button"><span class="rib-ico">－行</span><span>選択行クリア</span></button>
+            </div>
+            <div class="ribbon-group-title">行と列</div>
+          </div>
+        </div>
+
+        <!-- グラフ -->
+        <div class="ribbon-pane" data-pane="chart">
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-primary" data-chart="bar" type="button"><span class="rib-ico">📊</span><span>棒グラフ(たて)</span></button>
+              <button class="rib-btn rib-btn-primary" data-chart="hbar" type="button"><span class="rib-ico">📶</span><span>棒グラフ(よこ)</span></button>
+              <button class="rib-btn rib-btn-primary" data-chart="pie" type="button"><span class="rib-ico">🥧</span><span>円グラフ</span></button>
+              <button class="rib-btn rib-btn-primary" data-chart="line" type="button"><span class="rib-ico">📈</span><span>折れ線グラフ</span></button>
+            </div>
+            <div class="ribbon-group-title">範囲を選んでグラフ作成</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-chart-panel-toggle" type="button"><span class="rib-ico">👁️</span><span>グラフ画面を開く/閉じる</span></button>
+              <button class="rib-btn" id="btn-chart-png" type="button"><span class="rib-ico">🖼️</span><span>画像(PNG)保存</span></button>
+            </div>
+            <div class="ribbon-group-title">グラフ操作</div>
+          </div>
+        </div>
+
+        <!-- ファイル・印刷 -->
+        <div class="ribbon-pane" data-pane="file">
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-new-book" type="button"><span class="rib-ico">📄</span><span>新規作成</span></button>
+              <label class="rib-btn rib-btn-primary" for="input-file-open" style="cursor:pointer;">
+                <span class="rib-ico">📂</span><span>開く (Excel/CSV)</span>
+              </label>
+              <input type="file" id="input-file-open" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
+            </div>
+            <div class="ribbon-group-title">読み込む</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-accent" id="btn-share-xlsx" type="button"><span class="rib-ico">✈️</span><span>共有 (AirDrop等)</span></button>
+              <button class="rib-btn rib-btn-primary" id="btn-save-xlsx" type="button"><span class="rib-ico">💾</span><span>Excel保存 (.xlsx)</span></button>
+              <button class="rib-btn" id="btn-save-csv" type="button"><span class="rib-ico">📑</span><span>CSV保存</span></button>
+            </div>
+            <div class="ribbon-group-title">保存・やりとり</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-primary" id="btn-open-print" type="button"><span class="rib-ico">🖨️</span><span>PDF・印刷</span></button>
+            </div>
+            <div class="ribbon-group-title">印刷・PDF</div>
+          </div>
+        </div>
+
+        <!-- おてほん・ヘルプ -->
+        <div class="ribbon-pane" data-pane="samples">
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-primary" data-sample="pocket-money" type="button"><span class="rib-ico">💰</span><span>おこづかい帳</span></button>
+              <button class="rib-btn rib-btn-primary" data-sample="fitness-test" type="button"><span class="rib-ico">🏃</span><span>体力テスト分析</span></button>
+              <button class="rib-btn rib-btn-primary" data-sample="weather-log" type="button"><span class="rib-ico">🌡️</span><span>1週間の気温</span></button>
+            </div>
+            <div class="ribbon-group-title">授業用おてほんデータ</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-open-help" type="button"><span class="rib-ico">❓</span><span>つかいかたガイド</span></button>
+              <a class="rib-btn" href="manual/manual.html" target="_blank" rel="noopener"><span class="rib-ico">📘</span><span>詳細マニュアル</span></a>
+            </div>
+            <div class="ribbon-group-title">ヘルプ・資料</div>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- 数式バー -->
+    <div class="formula-bar no-print">
+      <div id="cell-addr-badge" class="cell-addr-badge" title="選択中のセル">A1</div>
+      <div class="fx-label">fx</div>
+      <input id="formula-input" class="formula-input" type="text" placeholder="文字・数字、または =A1+B1 のように数式を入力" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <button id="btn-formula-ok" class="fx-action-btn fx-ok" type="button" title="確定">✓</button>
+      <button id="btn-formula-cancel" class="fx-action-btn fx-cancel" type="button" title="取り消し">✕</button>
+    </div>
+
+    <!-- タブレット向け 四則演算記号バー（折りたたみ式） -->
+    <div id="math-keypad-bar" class="math-keypad-bar no-print hidden">
+      <span class="keypad-hint">数式サポート:</span>
+      <button class="kp-btn" data-ins="=" type="button">=</button>
+      <button class="kp-btn" data-ins="+" type="button">+</button>
+      <button class="kp-btn" data-ins="-" type="button">-</button>
+      <button class="kp-btn" data-ins="*" type="button">× (*)</button>
+      <button class="kp-btn" data-ins="/" type="button">÷ (/)</button>
+      <button class="kp-btn" data-ins="(" type="button">(</button>
+      <button class="kp-btn" data-ins=")" type="button">)</button>
+      <button class="kp-btn" data-ins=":" type="button">:</button>
+      <button class="kp-btn" data-ins="SUM(" type="button">SUM(</button>
+      <button class="kp-btn" data-ins="AVERAGE(" type="button">AVERAGE(</button>
+      <button class="kp-btn" data-ins="STDEV.P(" type="button">STDEV.P(</button>
+      <span class="keypad-tip">※ 「=」のあとにセルをタップすると番地が入ります</span>
+    </div>
+
+    <!-- メイン作業領域（表 + グラフパネル） -->
+    <main class="workspace no-print">
+      <section class="sheet-area">
+        <div id="sheet-viewport" class="sheet-viewport" tabindex="0">
+          <div id="sheet-canvas" class="sheet-canvas">
+            <table id="grid-table" class="grid-table" role="grid">
+              <thead id="grid-head"></thead>
+              <tbody id="grid-body"></tbody>
+            </table>
+            <div id="selection-overlay" class="selection-overlay hidden">
+              <div id="fill-handle" class="fill-handle" title="ドラッグして連続入力・コピー"></div>
+            </div>
+          </div>
+          <!-- セル直接入力用フローティングエディタ -->
+          <input id="cell-inline-editor" class="cell-inline-editor hidden" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        </div>
+
+        <!-- シートタブ -->
+        <div class="sheet-tabs-bar">
+          <div id="sheet-tabs" class="sheet-tabs"></div>
+          <button id="btn-add-sheet" class="add-sheet-btn" type="button" title="シートを追加">＋ シート</button>
+        </div>
+      </section>
+
+      <!-- グラフ表示・設定パネル -->
+      <aside id="chart-drawer" class="chart-drawer hidden" aria-label="グラフパネル">
+        <div class="chart-drawer-header">
+          <strong>📊 グラフ</strong>
+          <div class="chart-drawer-actions">
+            <button id="btn-chart-refresh-range" class="mini-btn" type="button" title="いま選んでいるセル範囲から作り直す">選択範囲を反映</button>
+            <button id="btn-chart-close" class="mini-btn" type="button" aria-label="グラフを閉じる">✕</button>
+          </div>
+        </div>
+        <div class="chart-controls">
+          <label class="ctrl-row">
+            <span>種類</span>
+            <select id="chart-type-select">
+              <option value="bar">棒グラフ（たて）</option>
+              <option value="hbar">棒グラフ（よこ）</option>
+              <option value="pie">円グラフ</option>
+              <option value="line">折れ線グラフ</option>
+            </select>
+          </label>
+          <label class="ctrl-row">
+            <span>タイトル</span>
+            <input id="chart-title-input" type="text" placeholder="グラフのタイトル">
+          </label>
+          <label class="ctrl-row">
+            <span>範囲</span>
+            <input id="chart-range-input" type="text" placeholder="例: A1:B6" readonly>
+          </label>
+          <label class="ctrl-row">
+            <span>配色</span>
+            <select id="chart-palette-select">
+              <option value="cud">見やすい色（CUD）</option>
+              <option value="vivid">あざやか</option>
+              <option value="pastel">やわらか</option>
+            </select>
+          </label>
+          <div class="ctrl-checks">
+            <label><input type="checkbox" id="chart-show-values" checked> 数値を表示</label>
+            <label><input type="checkbox" id="chart-show-legend" checked> 凡例を表示</label>
+          </div>
+        </div>
+        <div id="chart-svg-container" class="chart-svg-container"></div>
+        <div class="chart-footer">
+          <button id="btn-chart-save-png" class="mini-btn primary" type="button">🖼️ 画像(PNG)で保存</button>
+          <button id="btn-chart-share-png" class="mini-btn" type="button">✈️ 画像を共有</button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ステータスバー -->
+    <footer class="status-bar no-print">
+      <div id="status-hint" class="status-hint">セルをタップして入力、または「おてほん・ヘルプ」から教材を開けます</div>
+      <div id="status-stats" class="status-stats"></div>
+    </footer>
+  </div>
+
+  <!-- 印刷・PDF設定モーダル -->
+  <div id="print-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="print-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="print-modal-title">🖨️ PDF保存・印刷の設定</h2>
+        <button class="mini-btn" id="btn-print-modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="form-field">
+          <span>プリントのタイトル</span>
+          <input type="text" id="print-title-input" value="">
+        </label>
+        <div class="form-row-2">
+          <label class="form-field">
+            <span>用紙の向き</span>
+            <select id="print-orientation">
+              <option value="portrait">たて向き（A4縦）</option>
+              <option value="landscape">よこ向き（A4横）</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>氏名欄</span>
+            <select id="print-name-box">
+              <option value="yes">年・組・氏名欄をつける</option>
+              <option value="no">つけない</option>
+            </select>
+          </label>
+        </div>
+        <label class="chk-line"><input type="checkbox" id="print-include-grid" checked> 表の枠線（罫線）を印刷する</label>
+        <label class="chk-line"><input type="checkbox" id="print-include-chart" checked> 作成したグラフも一緒に印刷する</label>
+        <p class="modal-note">
+          ※ iPadのSafariでは「印刷」画面が開いたあと、共有ボタンまたはプレビューを2本指で広げるとPDFとして保存できます。
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="mini-btn" id="btn-print-cancel" type="button">キャンセル</button>
+        <button class="mini-btn primary" id="btn-print-exec" type="button">印刷 / PDF保存へ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ヘルプモーダル -->
+  <div id="help-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h2 id="help-modal-title">❓ まなび表計算 つかいかたガイド</h2>
+        <button class="mini-btn" id="btn-help-close" type="button">✕</button>
+      </div>
+      <div class="modal-body help-content">
+        <h3>1. かんたん計算（式を打たなくてもOK！）</h3>
+        <p>数値が入っているセルをなぞって選び、「計算・関数」タブの <strong>合計</strong>・<strong>平均</strong>・<strong>標準偏差</strong> ボタンを押すだけで、すぐ下のセルに自動で計算式が入ります。</p>
+        <h3>2. 自分で計算式を入れる</h3>
+        <p>セルに <code>=B2+C2</code> や <code>=B2*C2</code> のように <code>=</code> から書き始めます。「計算・関数」の <strong>四則記号キー</strong> を出すと、タップだけで式を作れます。</p>
+        <h3>3. ならびかえ（ソート）</h3>
+        <p>並び替えたい表の範囲（または基準にしたい列のセル）を選び、「ならびかえ」タブから <strong>小さい順</strong> / <strong>大きい順</strong> を押します。</p>
+        <h3>4. グラフをつくる</h3>
+        <p>見出しや項目名と数値の範囲（例：<code>A1:B6</code>）を選んで、「グラフ」タブの <strong>棒グラフ</strong>・<strong>円グラフ</strong>・<strong>折れ線グラフ</strong> を押します。</p>
+        <h3>5. AirDrop・Excel保存・PDF印刷</h3>
+        <p>「ファイル・印刷」タブから <strong>共有 (AirDrop等)</strong> や <strong>Excel保存 (.xlsx)</strong>、<strong>PDF・印刷</strong> が使えます。</p>
+      </div>
+      <div class="modal-footer">
+        <button class="mini-btn primary" id="btn-help-ok" type="button">わかりました</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
+
+  <!-- 印刷専用領域 -->
+  <div id="print-area" class="print-only"></div>
+
+  <script src="js/formula-engine.js?v=0.1.0-20261202-01"></script>
+  <script src="js/zip-xlsx.js?v=0.1.0-20261202-01"></script>
+  <script src="js/charts.js?v=0.1.0-20261202-01"></script>
+  <script src="js/samples.js?v=0.1.0-20261202-01"></script>
+  <script src="js/app.js?v=0.1.0-20261202-01"></script>
+</body>
+</html>
