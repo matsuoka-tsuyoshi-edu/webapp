@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0284c7">
+    <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+    <link rel="manifest" href="./manifest.json">
+    <title>コンパスのヤイバ～まるをかくきほんへん～</title>
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-right: env(safe-area-inset-right, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --safe-left: env(safe-area-inset-left, 0px);
+            --sky: #0284c7;
+            --sky-dark: #0369a1;
+            --sky-soft: #e0f2fe;
+            --amber: #f59e0b;
+            --green: #16a34a;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #fafafa;
+            font-family: "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+            overscroll-behavior: none;
+            position: fixed;
+            inset: 0;
+        }
+
+        #grid-container {
+            width: 100vw;
+            height: 100dvh;
+            background-color: #fafafa;
+            overflow: hidden;
+            position: relative;
+        }
+
+        svg#main-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        .grid-sub {
+            stroke: #dce2eb;
+            stroke-width: 1;
+            stroke-dasharray: 3, 3;
+        }
+
+        .grid-main {
+            stroke: #c3ccd9;
+            stroke-width: 1.5;
+        }
+
+        .pen-stroke {
+            fill: none;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+
+        button {
+            font-family: inherit;
+            font-weight: bold;
+            border: 2px solid #cbd5e1;
+            background: #ffffff;
+            color: #1e293b;
+            border-radius: 14px;
+            padding: 7px 12px;
+            cursor: pointer;
+            transition: transform 0.08s, background-color 0.15s, border-color 0.15s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            line-height: 1.25;
+        }
+
+        button:active {
+            transform: scale(0.96);
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* --- 上部ステップバー --- */
+        #step-bar {
+            position: absolute;
+            top: calc(var(--safe-top) + 12px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: max-content;
+            max-width: calc(100vw - 310px);
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid #7dd3fc;
+            border-radius: 999px;
+            padding: 5px 10px;
+            box-shadow: 0 4px 16px rgba(2, 132, 199, 0.14);
+            pointer-events: auto;
+        }
+
+        .step-chip-btn {
+            font-size: 12px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1.5px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            white-space: nowrap;
+        }
+
+        .step-chip-btn.active {
+            background: #0284c7;
+            border-color: #0369a1;
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
+        }
+
+        .step-chip-btn.cleared {
+            border-color: #22c55e;
+            background: #f0fdf4;
+            color: #15803d;
+        }
+
+        .step-chip-btn.active.cleared {
+            background: #16a34a;
+            border-color: #15803d;
+            color: #ffffff;
+        }
+
+        /* --- 右上コントロール --- */
+        #top-right-controls {
+            position: absolute;
+            top: calc(var(--safe-top) + 12px);
+            right: calc(var(--safe-right) + 14px);
+            z-index: 210;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+            pointer-events: none;
+        }
+
+        #top-right-controls a, #top-right-controls button {
+            pointer-events: auto;
+            text-decoration: none;
+            height: 38px;
+            font-size: 13px;
+            border-radius: 19px;
+            padding: 5px 12px;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid #94a3b8;
+            color: #1e293b;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.1);
+            font-weight: bold;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        #btn-fullscreen.active {
+            background: #1e293b;
+            border-color: #0f172a;
+            color: #ffffff;
+        }
+
+        /* --- 左上〜左側：ミッションガイド＆ツールパネル --- */
+        #left-dock {
+            position: absolute;
+            top: calc(var(--safe-top) + 68px);
+            left: calc(var(--safe-left) + 12px);
+            z-index: 180;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 248px;
+            max-width: calc(100vw - 24px);
+            max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 86px);
+            overflow-y: auto;
+            overflow-x: hidden;
+            pointer-events: none;
+            touch-action: pan-y;
+        }
+
+        .panel-card {
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid #7dd3fc;
+            border-radius: 20px;
+            padding: 12px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .mission-title {
+            font-size: 15px;
+            font-weight: bold;
+            color: #0369a1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+
+        .mission-desc {
+            font-size: 13px;
+            line-height: 1.5;
+            color: #334155;
+            margin: 0;
+        }
+
+        .step-sub-list {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .sub-pill {
+            font-size: 12px;
+            padding: 6px 9px;
+            border-radius: 12px;
+            border: 1.5px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            text-align: left;
+            justify-content: flex-start;
+        }
+
+        .sub-pill.active {
+            border-color: #0284c7;
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+
+        .sub-pill.done {
+            border-color: #22c55e;
+            background: #f0fdf4;
+            color: #15803d;
+        }
+
+        .live-status-box {
+            background: #f0f9ff;
+            border: 1.5px solid #bae6fd;
+            border-radius: 12px;
+            padding: 7px 10px;
+            font-size: 12.5px;
+            font-weight: bold;
+            color: #0369a1;
+            line-height: 1.4;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #38bdf8, #16a34a);
+            transition: width 0.08s;
+        }
+
+        .btn-primary-next {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            border-color: #15803d;
+            color: #ffffff;
+            font-size: 14px;
+            padding: 9px 12px;
+            border-radius: 14px;
+            box-shadow: 0 3px 10px rgba(22, 163, 74, 0.25);
+        }
+
+        .tool-mini-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .tool-mini-row button {
+            font-size: 12px;
+            padding: 6px 6px;
+        }
+
+        .pen-color-grid {
+            display: flex;
+            justify-content: space-between;
+            gap: 4px;
+            padding: 2px 0;
+        }
+
+        .pen-color-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            padding: 0;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 0 0 1.5px #cbd5e1;
+        }
+
+        .pen-color-btn.active {
+            box-shadow: 0 0 0 3px #0284c7;
+            transform: scale(1.1);
+        }
+
+        .toggle-chip.active {
+            background: #e0f2fe;
+            border-color: #0284c7;
+            color: #0369a1;
+        }
+
+        .eraser-chip.active {
+            background: #fee2e2;
+            border-color: #ef4444;
+            color: #b91c1c;
+        }
+
+        /* --- クリアお祝いバナー --- */
+        #clear-banner {
+            position: absolute;
+            top: calc(var(--safe-top) + 68px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 230;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            background: rgba(240, 253, 244, 0.97);
+            border: 2.5px solid #22c55e;
+            border-radius: 999px;
+            padding: 8px 16px;
+            box-shadow: 0 8px 24px rgba(22, 163, 74, 0.22);
+            white-space: nowrap;
+            pointer-events: auto;
+        }
+
+        #clear-banner span {
+            font-size: 14.5px;
+            font-weight: bold;
+            color: #15803d;
+        }
+
+        /* --- ステップ5：紙チャレンジカード --- */
+        #paper-card-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 170;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            pointer-events: none;
+        }
+
+        #paper-card {
+            pointer-events: auto;
+            width: min(500px, calc(100vw - 290px));
+            max-width: 92vw;
+            background: rgba(255, 255, 255, 0.97);
+            border: 3px solid #f59e0b;
+            border-radius: 26px;
+            padding: 20px 22px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        #paper-card h2 {
+            margin: 0;
+            font-size: 20px;
+            color: #b45309;
+            text-align: center;
+        }
+
+        .paper-check-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 9px 12px;
+            background: #fffbeb;
+            border: 1.5px solid #fde68a;
+            border-radius: 14px;
+            font-size: 13.5px;
+            font-weight: bold;
+            color: #334155;
+            cursor: pointer;
+            line-height: 1.45;
+        }
+
+        .paper-check-item input {
+            width: 20px;
+            height: 20px;
+            margin-top: 1px;
+            accent-color: #16a34a;
+            flex-shrink: 0;
+        }
+
+        /* --- 右下コントロール --- */
+        #bottom-controls {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 14px);
+            right: calc(var(--safe-right) + 14px);
+            z-index: 180;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 2px solid #cbd5e1;
+            border-radius: 999px;
+            padding: 4px 6px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+        }
+
+        .zoom-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            padding: 0;
+            font-size: 18px;
+        }
+
+        #btn-zoom-reset {
+            font-size: 12.5px;
+            padding: 5px 9px;
+            border-radius: 12px;
+            background: #f8fafc;
+        }
+
+        /* --- トースト --- */
+        #message-box {
+            position: absolute;
+            bottom: calc(var(--safe-bottom) + 20px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.88);
+            color: #ffffff;
+            padding: 9px 18px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: bold;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.22s;
+            z-index: 400;
+            white-space: nowrap;
+            max-width: 84vw;
+        }
+
+        /* --- 縦向きロック --- */
+        #portrait-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(15, 23, 42, 0.9);
+            color: #ffffff;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+            gap: 14px;
+        }
+
+        @media (orientation: portrait) {
+            #portrait-overlay {
+                display: flex;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="portrait-overlay" aria-live="polite">
+        <div style="font-size:44px;">📱</div>
+        <h2 style="margin:0; font-size:22px; line-height:1.5;">がめんを よこむき にして<br>つかってね！</h2>
+        <p style="margin:0; font-size:15px; color:#cbd5e1;">よこむきにすると コンパスが つかいやすくなるよ。</p>
+    </div>
+
+    <!-- 上部ステップ進捗バー -->
+    <div id="step-bar">
+        <button class="step-chip-btn active" id="chip-step-1" onclick="goToStep(1)">👀 1. 見る</button>
+        <button class="step-chip-btn" id="chip-step-2" onclick="goToStep(2)">① 小さな円</button>
+        <button class="step-chip-btn" id="chip-step-3" onclick="goToStep(3)">② 大きな円</button>
+        <button class="step-chip-btn" id="chip-step-4" onclick="goToStep(4)">③ 3つの円</button>
+        <button class="step-chip-btn" id="chip-step-5" onclick="goToStep(5)">📝 紙にチャレンジ</button>
+        <button class="step-chip-btn" id="chip-step-free" onclick="goToStep('free')">🎨 じゆうにかこう</button>
+    </div>
+
+    <!-- 右上：全画面＆図形のヤイバリンク -->
+    <div id="top-right-controls">
+        <button id="btn-fullscreen" onclick="toggleFullscreen()">⛶ ぜんがめん</button>
+        <a href="./index.html" title="図形のヤイバへもどる">📐 図形のヤイバへ</a>
+    </div>
+
+    <!-- 左パネル：スモールステップ案内＆操作 -->
+    <div id="left-dock">
+        <div class="panel-card" id="mission-card">
+            <div class="mission-title">
+                <span id="mission-title-text">👀 コンパスの うごき</span>
+            </div>
+            <p class="mission-desc" id="mission-desc-text"></p>
+            <div class="step-sub-list" id="mission-sub-list"></div>
+            <div class="progress-track" id="sweep-progress-track" style="display:none;">
+                <div class="progress-fill" id="sweep-progress-fill"></div>
+            </div>
+            <div class="live-status-box" id="live-status-box"></div>
+            <button id="btn-demo-replay" onclick="replayDemoFromStart()" style="display:none; background:#f0f9ff; border-color:#38bdf8; color:#0369a1;">▶ もういちど 見る</button>
+            <button id="btn-next-step" class="btn-primary-next" onclick="goToNextStep()" style="display:none;">つぎの ステップへ ➡</button>
+        </div>
+
+        <div class="panel-card" id="tools-card" style="display:none; border-color:#cbd5e1;">
+            <div class="tool-mini-row">
+                <button id="btn-assist-lock" class="toggle-chip" onclick="toggleAssistPivotLock()" title="1つずつ操作したいときに使います">📌 じくをとめる: OFF</button>
+                <button id="btn-grid-snap" class="toggle-chip active" onclick="toggleGridSnap()">▦ 方眼に沿う: ON</button>
+            </div>
+            <button id="btn-reset-pivot" onclick="clearPivotKeepProgress()" style="display:none; font-size:12px; background:#f8fafc;">📍 じく（針やく）を おきなおす</button>
+            <div class="pen-color-grid" id="pen-color-grid">
+                <button class="pen-color-btn active" data-color="#0284c7" style="background:#0284c7;" onclick="setStrokeColor('#0284c7')" title="あお"></button>
+                <button class="pen-color-btn" data-color="#1e293b" style="background:#1e293b;" onclick="setStrokeColor('#1e293b')" title="くろ"></button>
+                <button class="pen-color-btn" data-color="#ef4444" style="background:#ef4444;" onclick="setStrokeColor('#ef4444')" title="あか"></button>
+                <button class="pen-color-btn" data-color="#16a34a" style="background:#16a34a;" onclick="setStrokeColor('#16a34a')" title="みどり"></button>
+                <button class="pen-color-btn" data-color="#f97316" style="background:#f97316;" onclick="setStrokeColor('#f97316')" title="オレンジ"></button>
+            </div>
+            <div class="tool-mini-row">
+                <button id="btn-eraser" class="eraser-chip" onclick="toggleEraser()">🧹 けしゴム</button>
+                <button onclick="undoStroke()">↺ 1つもどす</button>
+            </div>
+            <button onclick="clearCurrentCanvas()" style="font-size:12px; color:#dc2626; border-color:#fca5a5;">🗑️ やりなおす</button>
+        </div>
+    </div>
+
+    <!-- 上中央：クリアおめでとうバナー -->
+    <div id="clear-banner">
+        <span id="clear-banner-text">🎉 クリア！ きれいな 円が かけたよ！</span>
+        <button id="btn-banner-next" class="btn-primary-next" style="padding:5px 12px; font-size:13px;" onclick="goToNextStep()">つぎへ ➡</button>
+    </div>
+
+    <!-- ステップ5：紙にも描いてみようカード -->
+    <div id="paper-card-overlay">
+        <div id="paper-card">
+            <h2>🏆 紙にも コンパスで かいてみよう！</h2>
+            <p style="margin:0; font-size:14px; line-height:1.55; color:#334155;">
+                画面での れんしゅう おつかれさま！✨<br>
+                こんどは <strong>本物の コンパス</strong> を つかって、紙のうえにも かいてみよう。<br>
+                同じ やりかたなら、きれいな <strong>円</strong> が かけるはずだよ！
+            </p>
+            <label class="paper-check-item">
+                <input type="checkbox" id="paper-chk-1" onchange="onPaperChecklistChange()">
+                <span>① コンパスを かきたい 半径（マスや ものさし）の 長さに ひろげた</span>
+            </label>
+            <label class="paper-check-item">
+                <input type="checkbox" id="paper-chk-2" onchange="onPaperChecklistChange()">
+                <span>② 針（じく）を まんなかに さして、うごかないように しっかり もった</span>
+            </label>
+            <label class="paper-check-item">
+                <input type="checkbox" id="paper-chk-3" onchange="onPaperChecklistChange()">
+                <span>③ うえの つまみを まわして、ぐるっと きれいな 円が かけた！</span>
+            </label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
+                <button onclick="goToStep(1)" style="padding:10px; font-size:13.5px;">🔁 もういちど 1から</button>
+                <button onclick="goToStep('free')" class="btn-primary-next" style="padding:10px; font-size:13.5px;">🎨 じゆうに かく！</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右下ズーム -->
+    <div id="bottom-controls">
+        <button class="zoom-btn" onclick="handleZoom(-1)" title="ちいさくする">－</button>
+        <button id="btn-zoom-reset" onclick="resetViewZoom()">100%</button>
+        <button class="zoom-btn" onclick="handleZoom(1)" title="おおきくする">＋</button>
+    </div>
+
+    <div id="message-box"></div>
+
+    <!-- 方眼紙SVGキャンバス -->
+    <div id="grid-container">
+        <svg id="main-svg">
+            <defs>
+                <pattern id="grid-pattern" width="50" height="50" patternUnits="userSpaceOnUse">
+                    <path class="grid-sub" d="M 25 0 L 25 50 M 0 25 L 50 25" fill="none"/>
+                    <path class="grid-main" d="M 50 0 L 0 0 0 50" fill="none"/>
+                </pattern>
+            </defs>
+            <g id="world">
+                <rect id="grid-bg" x="-8000" y="-8000" width="16000" height="16000" fill="url(#grid-pattern)"/>
+                <g id="target-layer"></g>
+                <g id="strokes-layer"></g>
+                <g id="compass-overlay-layer"></g>
+                <g id="demo-layer"></g>
+            </g>
+        </svg>
+    </div>
+
+    <script>
+        const GRID_SIZE = 50;
+        const SUB_GRID_SIZE = 25;
+
+        const svg = document.getElementById('main-svg');
+        const worldGroup = document.getElementById('world');
+        const targetLayer = document.getElementById('target-layer');
+        const strokesLayer = document.getElementById('strokes-layer');
+        const compassOverlayLayer = document.getElementById('compass-overlay-layer');
+        const demoLayer = document.getElementById('demo-layer');
+
+        const missionTitleEl = document.getElementById('mission-title-text');
+        const missionDescEl = document.getElementById('mission-desc-text');
+        const missionSubListEl = document.getElementById('mission-sub-list');
+        const sweepProgressTrack = document.getElementById('sweep-progress-track');
+        const sweepProgressFill = document.getElementById('sweep-progress-fill');
+        const liveStatusBox = document.getElementById('live-status-box');
+        const btnDemoReplay = document.getElementById('btn-demo-replay');
+        const btnNextStep = document.getElementById('btn-next-step');
+        const toolsCard = document.getElementById('tools-card');
+        const btnAssistLock = document.getElementById('btn-assist-lock');
+        const btnGridSnap = document.getElementById('btn-grid-snap');
+        const btnResetPivot = document.getElementById('btn-reset-pivot');
+        const btnEraser = document.getElementById('btn-eraser');
+        const clearBanner = document.getElementById('clear-banner');
+        const clearBannerText = document.getElementById('clear-banner-text');
+        const btnBannerNext = document.getElementById('btn-banner-next');
+        const paperCardOverlay = document.getElementById('paper-card-overlay');
+        const messageBox = document.getElementById('message-box');
+
+        let currentStep = 1; // 1 | 2 | 3 | 4 | 5 | 'free'
+        let clearedSteps = new Set();
+        let step4RingsCleared = new Set(); // 1, 2, 3 (in grid units)
+
+        let strokes = [];
+        let undoStack = [];
+        let nextStrokeId = 1;
+        let strokeColor = '#0284c7';
+        let strokeWidth = 5;
+        let isEraser = false;
+        let gridSnap = true;
+        let assistPivotLock = false;
+        let isPseudoFullscreen = false;
+
+        let viewState = { x: 0, y: 0, scale: 1 };
+        let activePointers = new Map();
+
+        let compassState = {
+            pivotPointerId: null,
+            sweepPointerId: null,
+            pivot: null,
+            radius: 0,
+            startAngle: 0,
+            lastRawAngle: 0,
+            sweepAngle: 0,
+            activeStroke: null,
+            activePathEl: null,
+            lockedPivotMode: false
+        };
+
+        // デモアニメ状態（ステップ1）
+        let demoState = {
+            rafId: null,
+            startTime: 0,
+            phase: 0, // 0: ひろげる, 1: 針をおく, 2: すべらせる, 3: かんせい
+            loopMs: 8200
+        };
+
+        window.addEventListener('load', () => {
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+            svg.addEventListener('pointerdown', handlePointerDown);
+            svg.addEventListener('pointermove', handlePointerMove);
+            svg.addEventListener('pointerup', handlePointerUp);
+            svg.addEventListener('pointercancel', handlePointerCancel);
+            svg.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            ['gesturestart', 'gesturechange', 'gestureend'].forEach(evt => {
+                document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+            });
+            document.addEventListener('touchmove', (e) => {
+                if (!e.target.closest('#left-dock') && !e.target.closest('#paper-card')) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+
+            document.addEventListener('fullscreenchange', syncFullscreenUI);
+            document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+            window.addEventListener('resize', () => {
+                if (currentStep === 2 || currentStep === 3 || currentStep === 4) {
+                    renderTargetGuides();
+                }
+            });
+
+            goToStep(1);
+        });
+
+        function showMessage(text) {
+            messageBox.textContent = text;
+            messageBox.style.opacity = 1;
+            clearTimeout(window._msgTimer);
+            window._msgTimer = setTimeout(() => { messageBox.style.opacity = 0; }, 2200);
+        }
+
+        function syncFullscreenUI() {
+            const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement || isPseudoFullscreen);
+            const btn = document.getElementById('btn-fullscreen');
+            btn.classList.toggle('active', active);
+            btn.textContent = active ? '⛶ もどす' : '⛶ ぜんがめん';
+        }
+
+        function toggleFullscreen() {
+            const el = document.fullscreenElement || document.webkitFullscreenElement;
+            if (el) {
+                const ex = document.exitFullscreen || document.webkitExitFullscreen;
+                if (ex) ex.call(document).catch(() => {});
+                isPseudoFullscreen = false;
+                syncFullscreenUI();
+                return;
+            }
+            const root = document.documentElement;
+            const req = root.requestFullscreen || root.webkitRequestFullscreen;
+            if (req) {
+                try {
+                    const p = req.call(root);
+                    if (p && p.catch) p.catch(() => { isPseudoFullscreen = !isPseudoFullscreen; syncFullscreenUI(); });
+                } catch (e) {
+                    isPseudoFullscreen = !isPseudoFullscreen;
+                    syncFullscreenUI();
+                }
+            } else {
+                isPseudoFullscreen = !isPseudoFullscreen;
+                syncFullscreenUI();
+            }
+        }
+
+        function getSVGPoint(clientX, clientY) {
+            const pt = svg.createSVGPoint();
+            pt.x = clientX;
+            pt.y = clientY;
+            return pt.matrixTransform(worldGroup.getScreenCTM().inverse());
+        }
+
+        function handleZoom(dir) {
+            const nextScale = Math.max(0.4, Math.min(2.5, viewState.scale * (dir > 0 ? 1.2 : 0.85)));
+            const cx = window.innerWidth / 2;
+            const cy = window.innerHeight / 2;
+            const pt = getSVGPoint(cx, cy);
+            viewState.scale = nextScale;
+            viewState.x = cx - pt.x * nextScale;
+            viewState.y = cy - pt.y * nextScale;
+            updateTransform();
+        }
+
+        function resetViewZoom() {
+            viewState = { x: 0, y: 0, scale: 1 };
+            updateTransform();
+        }
+
+        function updateTransform() {
+            worldGroup.setAttribute('transform', `translate(${viewState.x}, ${viewState.y}) scale(${viewState.scale})`);
+            document.getElementById('btn-zoom-reset').textContent = Math.round(viewState.scale * 100) + '%';
+            renderTargetGuides();
+            renderCompassOverlay();
+        }
+
+        function getStageCenter() {
+            // 左パネルを避けた中央付近の50px方眼交点を基準にする
+            const targetScreenX = Math.max(360, window.innerWidth * 0.58);
+            const targetScreenY = window.innerHeight * 0.53;
+            return {
+                x: Math.round(targetScreenX / GRID_SIZE) * GRID_SIZE,
+                y: Math.round(targetScreenY / GRID_SIZE) * GRID_SIZE
+            };
+        }
+
+        function snapToGridCoord(val) {
+            const solid = Math.round(val / GRID_SIZE) * GRID_SIZE;
+            const sub = Math.round(val / SUB_GRID_SIZE) * SUB_GRID_SIZE;
+            return Math.abs(val - solid) <= 15 / viewState.scale ? solid : sub;
+        }
+
+        function snapCompassPoint(pt) {
+            if (!gridSnap) return { x: pt.x, y: pt.y };
+            return { x: snapToGridCoord(pt.x), y: snapToGridCoord(pt.y) };
+        }
+
+        function normalizeAnglePos(rad) {
+            let a = rad % (Math.PI * 2);
+            if (a < 0) a += Math.PI * 2;
+            return a;
+        }
+
+        function buildArcSvgPath(cx, cy, r, startAngle, sweepAngle) {
+            if (r <= 0.5) return '';
+            if (Math.abs(sweepAngle) >= Math.PI * 2 - 0.02) {
+                const x1 = cx + r;
+                const x2 = cx - r;
+                return `M ${x1} ${cy} A ${r} ${r} 0 1 0 ${x2} ${cy} A ${r} ${r} 0 1 0 ${x1} ${cy}`;
+            }
+            const sx = cx + r * Math.cos(startAngle);
+            const sy = cy + r * Math.sin(startAngle);
+            const endA = startAngle + sweepAngle;
+            const ex = cx + r * Math.cos(endA);
+            const ey = cy + r * Math.sin(endA);
+            const largeArc = Math.abs(sweepAngle) > Math.PI ? 1 : 0;
+            const sweepFlag = sweepAngle >= 0 ? 1 : 0;
+            return `M ${sx} ${sy} A ${r} ${r} 0 ${largeArc} ${sweepFlag} ${ex} ${ey}`;
+        }
+
+        // --- ステップ遷移とUI構築 ---
+        function stopDemoAnimation() {
+            if (demoState.rafId !== null) {
+                cancelAnimationFrame(demoState.rafId);
+                demoState.rafId = null;
+            }
+            demoLayer.innerHTML = '';
+        }
+
+        function goToNextStep() {
+            const order = [1, 2, 3, 4, 5, 'free'];
+            const idx = order.indexOf(currentStep);
+            if (idx >= 0 && idx < order.length - 1) {
+                goToStep(order[idx + 1]);
+            }
+        }
+
+        function goToStep(step) {
+            stopDemoAnimation();
+            resetCompassGesture();
+            currentStep = step;
+            viewState = { x: 0, y: 0, scale: 1 };
+            worldGroup.setAttribute('transform', 'translate(0, 0) scale(1)');
+            document.getElementById('btn-zoom-reset').textContent = '100%';
+
+            strokes = [];
+            undoStack = [];
+            isEraser = false;
+            btnEraser.classList.remove('active');
+            if (step === 4) step4RingsCleared.clear();
+            renderStrokesLayer();
+            updateClearBanner(false);
+
+            document.querySelectorAll('.step-chip-btn').forEach(b => b.classList.remove('active'));
+            const activeChip = document.getElementById('chip-step-' + step);
+            if (activeChip) activeChip.classList.add('active');
+
+            paperCardOverlay.style.display = (step === 5) ? 'flex' : 'none';
+            toolsCard.style.display = (step === 2 || step === 3 || step === 4 || step === 'free') ? 'flex' : 'none';
+            btnDemoReplay.style.display = (step === 1) ? 'inline-flex' : 'none';
+            sweepProgressTrack.style.display = (step === 2 || step === 3 || step === 4) ? 'block' : 'none';
+            sweepProgressFill.style.width = '0%';
+
+            buildMissionUIForStep(step);
+            renderTargetGuides();
+
+            if (step === 1) {
+                startDemoAnimation(0);
+            }
+        }
+
+        function updateStepChipsClearedState() {
+            [1, 2, 3, 4, 5].forEach(s => {
+                const el = document.getElementById('chip-step-' + s);
+                if (el) el.classList.toggle('cleared', clearedSteps.has(s));
+            });
+        }
+
+        function updateClearBanner(show, text = '', nextLabel = 'つぎへ ➡') {
+            if (!show) {
+                clearBanner.style.display = 'none';
+                btnNextStep.style.display = (currentStep === 1) ? 'inline-flex' : 'none';
+                return;
+            }
+            clearBannerText.textContent = text;
+            btnBannerNext.textContent = nextLabel;
+            btnBannerNext.style.display = currentStep === 'free' ? 'none' : 'inline-flex';
+            clearBanner.style.display = 'flex';
+            btnNextStep.style.display = 'inline-flex';
+        }
+
+        function buildMissionUIForStep(step) {
+            missionSubListEl.innerHTML = '';
+            if (step === 1) {
+                missionTitleEl.textContent = '👀 ステップ1：見てみよう';
+                missionDescEl.textContent = 'コンパスで まる（円）を かく 3つの コツを 見ておぼえよう！';
+                const phases = [
+                    { id: 0, label: '① ひろげる（2マスの おおきさ）', jumpMs: 0 },
+                    { id: 1, label: '② 針（じく）を まんなかに おく', jumpMs: 2100 },
+                    { id: 2, label: '③ 針をおさえたまま ぐるっと すべらせる', jumpMs: 3600 }
+                ];
+                phases.forEach(ph => {
+                    const b = document.createElement('button');
+                    b.className = 'sub-pill';
+                    b.id = 'demo-pill-' + ph.id;
+                    b.textContent = ph.label;
+                    b.onclick = () => startDemoAnimation(ph.jumpMs);
+                    missionSubListEl.appendChild(b);
+                });
+                liveStatusBox.textContent = 'アニメを 見おわったら「つぎの ステップへ」を おしてね！';
+                btnNextStep.textContent = 'わかった！ やってみよう ➡';
+                btnNextStep.style.display = 'inline-flex';
+                clearedSteps.add(1);
+                updateStepChipsClearedState();
+            } else if (step === 2) {
+                missionTitleEl.textContent = '① ステップ2：小さな円（2マス）';
+                missionDescEl.innerHTML = '① ★に <strong>じく（針やく）</strong> を おいておさえる。<br>② <strong>2マス（●の点線）</strong> へ <strong>えんぴつやく</strong> を おいて ぐるっと すべらせよう！';
+                liveStatusBox.textContent = '★ に「じく」を おいて、おさえたまま まわしてみよう！';
+                btnNextStep.textContent = 'つぎの ステップへ ➡';
+                btnNextStep.style.display = clearedSteps.has(2) ? 'inline-flex' : 'none';
+            } else if (step === 3) {
+                missionTitleEl.textContent = '② ステップ3：大きな円（3マス）';
+                missionDescEl.innerHTML = 'こんどは <strong>ひらき</strong> を <strong>3マス</strong> に ひろげて、おおきな 円を かいてみよう！';
+                liveStatusBox.textContent = '★ に「じく」を おいて、3マス（●の点線）から まわそう！';
+                btnNextStep.textContent = 'つぎの ステップへ ➡';
+                btnNextStep.style.display = clearedSteps.has(3) ? 'inline-flex' : 'none';
+            } else if (step === 4) {
+                missionTitleEl.textContent = '③ ステップ4：3つの円 チャレンジ';
+                missionDescEl.textContent = 'ひらきを かえながら、★を 中心にして 1マス・2マス・3マスの 3つの 円を かこう！';
+                [1, 2, 3].forEach(rUnits => {
+                    const div = document.createElement('div');
+                    div.className = 'sub-pill' + (step4RingsCleared.has(rUnits) ? ' done' : '');
+                    div.id = `ring-goal-${rUnits}`;
+                    div.textContent = `${step4RingsCleared.has(rUnits) ? '✔' : '○'} 半径 ${rUnits}マス の 円`;
+                    missionSubListEl.appendChild(div);
+                });
+                liveStatusBox.textContent = 'あと 3つ！ ひらきを かえて ちょうせんしよう！';
+                btnNextStep.textContent = 'まとめへ すすむ ➡';
+                btnNextStep.style.display = clearedSteps.has(4) ? 'inline-flex' : 'none';
+            } else if (step === 5) {
+                missionTitleEl.textContent = '📝 ステップ5：紙チャレンジ';
+                missionDescEl.textContent = '画面のまえに 紙と 本物のコンパスを だして やってみよう！';
+                liveStatusBox.textContent = 'チェックを いれたら「じゆうにかく！」でも あそべるよ！';
+                btnNextStep.textContent = '🎨 じゆうにかこう ➡';
+                btnNextStep.style.display = 'inline-flex';
+            } else {
+                missionTitleEl.textContent = '🎨 じゆうに かこう！';
+                missionDescEl.textContent = 'すきな 場所・すきな ひらき・すきな いろで 円や もようを かいてみよう！';
+                liveStatusBox.textContent = '1つ目を じくにして、2つ目を ぐるっと すべらせよう！';
+                btnNextStep.style.display = 'none';
+            }
+        }
+
+        // --- ステップ1：コンパスアニメーション描画 ---
+        function startDemoAnimation(offsetMs = 0) {
+            stopDemoAnimation();
+            demoState.startTime = performance.now() - offsetMs;
+            const tick = (now) => {
+                if (currentStep !== 1) return;
+                const elapsed = (now - demoState.startTime) % demoState.loopMs;
+                renderDemoFrame(elapsed);
+                demoState.rafId = requestAnimationFrame(tick);
+            };
+            demoState.rafId = requestAnimationFrame(tick);
+        }
+
+        function replayDemoFromStart() {
+            startDemoAnimation(0);
+        }
+
+        function drawCompassIllustration(group, px, py, ex, ey, angleLabel = '') {
+            // 針・鉛筆の接地点から、上のかなめ（ヒンジ）位置を計算
+            const mx = (px + ex) / 2;
+            const my = (py + ey) / 2;
+            const r = Math.max(18, Math.hypot(ex - px, ey - py));
+            const height = Math.max(125, r * 1.18);
+            const hx = mx;
+            const hy = my - height;
+
+            // 影
+            const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            shadow.setAttribute('x1', px + 4);
+            shadow.setAttribute('y1', py + 4);
+            shadow.setAttribute('x2', ex + 4);
+            shadow.setAttribute('y2', ey + 4);
+            shadow.setAttribute('stroke', 'rgba(15, 23, 42, 0.12)');
+            shadow.setAttribute('stroke-width', '8');
+            shadow.setAttribute('stroke-linecap', 'round');
+            group.appendChild(shadow);
+
+            // 左あし（針側）
+            const legLeft = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            legLeft.setAttribute('x1', hx);
+            legLeft.setAttribute('y1', hy);
+            legLeft.setAttribute('x2', px);
+            legLeft.setAttribute('y2', py - 14);
+            legLeft.setAttribute('stroke', '#334155');
+            legLeft.setAttribute('stroke-width', '8');
+            legLeft.setAttribute('stroke-linecap', 'round');
+            group.appendChild(legLeft);
+
+            // 針先
+            const needleTip = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            needleTip.setAttribute('points', `${px - 4},${py - 16} ${px + 4},${py - 16} ${px},${py}`);
+            needleTip.setAttribute('fill', '#64748b');
+            needleTip.setAttribute('stroke', '#1e293b');
+            needleTip.setAttribute('stroke-width', '1.5');
+            group.appendChild(needleTip);
+
+            // 右あし（鉛筆ホルダー側）
+            const legRight = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            legRight.setAttribute('x1', hx);
+            legRight.setAttribute('y1', hy);
+            legRight.setAttribute('x2', ex);
+            legRight.setAttribute('y2', ey - 18);
+            legRight.setAttribute('stroke', '#0284c7');
+            legRight.setAttribute('stroke-width', '8');
+            legRight.setAttribute('stroke-linecap', 'round');
+            group.appendChild(legRight);
+
+            // えんぴつ本体
+            const pencilBody = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            pencilBody.setAttribute('x1', ex + (hx - ex) * 0.16);
+            pencilBody.setAttribute('y1', ey - 38);
+            pencilBody.setAttribute('x2', ex);
+            pencilBody.setAttribute('y2', ey - 7);
+            pencilBody.setAttribute('stroke', '#f59e0b');
+            pencilBody.setAttribute('stroke-width', '7');
+            pencilBody.setAttribute('stroke-linecap', 'round');
+            group.appendChild(pencilBody);
+
+            const pencilLead = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            pencilLead.setAttribute('points', `${ex - 3.5},${ey - 9} ${ex + 3.5},${ey - 9} ${ex},${ey}`);
+            pencilLead.setAttribute('fill', '#1e293b');
+            group.appendChild(pencilLead);
+
+            // かなめ＆つまみ
+            const knobStem = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            knobStem.setAttribute('x1', hx);
+            knobStem.setAttribute('y1', hy);
+            knobStem.setAttribute('x2', hx);
+            knobStem.setAttribute('y2', hy - 22);
+            knobStem.setAttribute('stroke', '#1e293b');
+            knobStem.setAttribute('stroke-width', '6');
+            knobStem.setAttribute('stroke-linecap', 'round');
+            group.appendChild(knobStem);
+
+            const hinge = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            hinge.setAttribute('cx', hx);
+            hinge.setAttribute('cy', hy);
+            hinge.setAttribute('r', '10');
+            hinge.setAttribute('fill', '#e2e8f0');
+            hinge.setAttribute('stroke', '#1e293b');
+            hinge.setAttribute('stroke-width', '2.5');
+            group.appendChild(hinge);
+
+            const knobTop = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            knobTop.setAttribute('x', hx - 7);
+            knobTop.setAttribute('y', hy - 34);
+            knobTop.setAttribute('width', '14');
+            knobTop.setAttribute('height', '14');
+            knobTop.setAttribute('rx', '4');
+            knobTop.setAttribute('fill', '#0284c7');
+            knobTop.setAttribute('stroke', '#0f172a');
+            knobTop.setAttribute('stroke-width', '2');
+            group.appendChild(knobTop);
+
+            // 針側の強調マーカー（「じく」）
+            const pinRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            pinRing.setAttribute('cx', px);
+            pinRing.setAttribute('cy', py);
+            pinRing.setAttribute('r', '11');
+            pinRing.setAttribute('fill', 'rgba(239, 68, 68, 0.16)');
+            pinRing.setAttribute('stroke', '#ef4444');
+            pinRing.setAttribute('stroke-width', '2.5');
+            group.appendChild(pinRing);
+
+            if (angleLabel) {
+                const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                lbl.setAttribute('x', hx);
+                lbl.setAttribute('y', hy - 44);
+                lbl.setAttribute('text-anchor', 'middle');
+                lbl.setAttribute('font-size', '14');
+                lbl.setAttribute('font-weight', 'bold');
+                lbl.setAttribute('fill', '#0369a1');
+                lbl.textContent = angleLabel;
+                group.appendChild(lbl);
+            }
+        }
+
+        function renderDemoFrame(elapsed) {
+            demoLayer.innerHTML = '';
+            const c = getStageCenter();
+            const R = 100; // 2マス
+
+            // 中心の点★
+            const centerGlow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            centerGlow.setAttribute('cx', c.x);
+            centerGlow.setAttribute('cy', c.y);
+            centerGlow.setAttribute('r', '8');
+            centerGlow.setAttribute('fill', '#f59e0b');
+            centerGlow.setAttribute('stroke', '#ffffff');
+            centerGlow.setAttribute('stroke-width', '2.5');
+            demoLayer.appendChild(centerGlow);
+
+            let phase = 0;
+            let px = c.x, py = c.y - 34;
+            let ex = c.x + 18, ey = c.y - 34;
+            let sweep = 0;
+            let label = '① ひろげる（2マス）';
+
+            if (elapsed < 2100) {
+                // ① ひろげる
+                phase = 0;
+                const t = Math.min(1, elapsed / 1500);
+                const ease = 1 - Math.pow(1 - t, 3);
+                const curR = 16 + (R - 16) * ease;
+                px = c.x;
+                py = c.y - 34;
+                ex = c.x + curR;
+                ey = c.y - 34;
+                label = '① 2マスに ひろげるよ';
+            } else if (elapsed < 3600) {
+                // ② はりを さす（おさえる）
+                phase = 1;
+                const t = Math.min(1, (elapsed - 2100) / 900);
+                const ease = 1 - Math.pow(1 - t, 3);
+                px = c.x;
+                py = c.y - 34 * (1 - ease);
+                ex = c.x + R;
+                ey = c.y - 34 * (1 - ease);
+                label = '② 針（じく）を しっかり おさえる！';
+
+                if (t > 0.7) {
+                    const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    pulse.setAttribute('cx', c.x);
+                    pulse.setAttribute('cy', c.y);
+                    pulse.setAttribute('r', 14 + (t - 0.7) * 40);
+                    pulse.setAttribute('fill', 'none');
+                    pulse.setAttribute('stroke', '#ef4444');
+                    pulse.setAttribute('stroke-width', '3');
+                    pulse.setAttribute('opacity', String(Math.max(0, 1 - (t - 0.7) * 3.3)));
+                    demoLayer.appendChild(pulse);
+                }
+            } else if (elapsed < 6900) {
+                // ③ ぐるっと すべらせる
+                phase = 2;
+                const t = Math.min(1, (elapsed - 3600) / 3100);
+                sweep = t * Math.PI * 2;
+                px = c.x;
+                py = c.y;
+                ex = c.x + R * Math.cos(sweep);
+                ey = c.y + R * Math.sin(sweep);
+                label = `③ 針はおさえたまま すべらせる！（${Math.round(t * 360)}°）`;
+            } else {
+                // かんせい
+                phase = 2;
+                sweep = Math.PI * 2;
+                px = c.x;
+                py = c.y;
+                ex = c.x + R;
+                ey = c.y;
+                label = '✨ きれいな 円の できあがり！';
+            }
+
+            // 半径ガイドライン
+            if (phase === 0 || phase === 1) {
+                const meas = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                meas.setAttribute('x1', c.x);
+                meas.setAttribute('y1', c.y + 18);
+                meas.setAttribute('x2', ex);
+                meas.setAttribute('y2', c.y + 18);
+                meas.setAttribute('stroke', '#f59e0b');
+                meas.setAttribute('stroke-width', '3');
+                meas.setAttribute('stroke-dasharray', '5,4');
+                demoLayer.appendChild(meas);
+            }
+
+            // 描かれている円弧トレース
+            if (sweep > 0.02) {
+                const arc = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                arc.setAttribute('d', buildArcSvgPath(c.x, c.y, R, 0, sweep));
+                arc.setAttribute('fill', 'none');
+                arc.setAttribute('stroke', '#0284c7');
+                arc.setAttribute('stroke-width', '5');
+                arc.setAttribute('stroke-linecap', 'round');
+                demoLayer.appendChild(arc);
+            }
+
+            drawCompassIllustration(demoLayer, px, py, ex, ey, label);
+
+            for (let i = 0; i < 3; i++) {
+                const pill = document.getElementById('demo-pill-' + i);
+                if (pill) pill.classList.toggle('active', i === phase);
+            }
+        }
+
+        // --- ステップ2〜4の目標ガイド表示 ---
+        function renderTargetGuides() {
+            targetLayer.innerHTML = '';
+            if (currentStep !== 2 && currentStep !== 3 && currentStep !== 4) return;
+            const c = getStageCenter();
+
+            const radii = currentStep === 2 ? [100] : currentStep === 3 ? [150] : [50, 100, 150];
+            radii.forEach(r => {
+                const isDone = currentStep === 4 && step4RingsCleared.has(r / GRID_SIZE);
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('cx', c.x);
+                circle.setAttribute('cy', c.y);
+                circle.setAttribute('r', r);
+                circle.setAttribute('fill', 'none');
+                circle.setAttribute('stroke', isDone ? '#22c55e' : '#0284c7');
+                circle.setAttribute('stroke-width', isDone ? '3' : '2.5');
+                circle.setAttribute('stroke-dasharray', isDone ? 'none' : '8, 7');
+                circle.setAttribute('opacity', isDone ? '0.6' : '0.55');
+                targetLayer.appendChild(circle);
+
+                // スタート目安点 ●
+                const startDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                startDot.setAttribute('cx', c.x + r);
+                startDot.setAttribute('cy', c.y);
+                startDot.setAttribute('r', '7');
+                startDot.setAttribute('fill', isDone ? '#22c55e' : '#38bdf8');
+                startDot.setAttribute('stroke', '#ffffff');
+                startDot.setAttribute('stroke-width', '2');
+                targetLayer.appendChild(startDot);
+
+                const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                lbl.setAttribute('x', c.x + r + 12);
+                lbl.setAttribute('y', c.y + 5);
+                lbl.setAttribute('font-size', '13');
+                lbl.setAttribute('font-weight', 'bold');
+                lbl.setAttribute('fill', isDone ? '#15803d' : '#0369a1');
+                lbl.textContent = `${r / GRID_SIZE}マス`;
+                targetLayer.appendChild(lbl);
+            });
+
+            // 中心の星 ★
+            const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            ring.setAttribute('cx', c.x);
+            ring.setAttribute('cy', c.y);
+            ring.setAttribute('r', '18');
+            ring.setAttribute('fill', 'rgba(245, 158, 11, 0.18)');
+            ring.setAttribute('stroke', '#f59e0b');
+            ring.setAttribute('stroke-width', '2.5');
+            targetLayer.appendChild(ring);
+
+            const star = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            star.setAttribute('x', c.x);
+            star.setAttribute('y', c.y + 6);
+            star.setAttribute('text-anchor', 'middle');
+            star.setAttribute('font-size', '18');
+            star.setAttribute('fill', '#d97706');
+            star.textContent = '★';
+            targetLayer.appendChild(star);
+
+            const hint = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            hint.setAttribute('x', c.x);
+            hint.setAttribute('y', c.y - 24);
+            hint.setAttribute('text-anchor', 'middle');
+            hint.setAttribute('font-size', '13');
+            hint.setAttribute('font-weight', 'bold');
+            hint.setAttribute('fill', '#b45309');
+            hint.textContent = 'じく（針やく）';
+            targetLayer.appendChild(hint);
+        }
+
+        // --- ツール操作 ---
+        function setStrokeColor(col) {
+            strokeColor = col;
+            isEraser = false;
+            btnEraser.classList.remove('active');
+            document.querySelectorAll('#pen-color-grid .pen-color-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.color === col);
+            });
+        }
+
+        function toggleEraser() {
+            isEraser = !isEraser;
+            btnEraser.classList.toggle('active', isEraser);
+            resetCompassGesture();
+        }
+
+        function toggleGridSnap() {
+            gridSnap = !gridSnap;
+            btnGridSnap.classList.toggle('active', gridSnap);
+            btnGridSnap.textContent = `▦ 方眼に沿う: ${gridSnap ? 'ON' : 'OFF'}`;
+        }
+
+        function toggleAssistPivotLock() {
+            assistPivotLock = !assistPivotLock;
+            btnAssistLock.classList.toggle('active', assistPivotLock);
+            btnAssistLock.textContent = `📌 じくをとめる: ${assistPivotLock ? 'ON' : 'OFF'}`;
+            resetCompassGesture();
+            showMessage(assistPivotLock ? '1つずつ「じく」を置いて まわせるよ！' : '1つ目をおさえたまま もう1つですべらせるよ！');
+        }
+
+        function clearPivotKeepProgress() {
+            resetCompassGesture();
+            showMessage('あたらしい 場所に 「じく」 を おいてね！');
+        }
+
+        function undoStroke() {
+            if (strokes.length === 0) return;
+            undoStack.push(JSON.parse(JSON.stringify(strokes)));
+            strokes.pop();
+            renderStrokesLayer();
+        }
+
+        function clearCurrentCanvas() {
+            if (strokes.length > 0) undoStack.push(JSON.parse(JSON.stringify(strokes)));
+            strokes = [];
+            resetCompassGesture();
+            if (currentStep === 4) {
+                step4RingsCleared.clear();
+                buildMissionUIForStep(4);
+                renderTargetGuides();
+            }
+            updateClearBanner(false);
+            renderStrokesLayer();
+        }
+
+        function renderStrokesLayer() {
+            strokesLayer.innerHTML = '';
+            strokes.forEach(st => {
+                const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pathEl.setAttribute('class', 'pen-stroke');
+                pathEl.setAttribute('stroke', st.color);
+                pathEl.setAttribute('stroke-width', st.width);
+                pathEl.setAttribute('d', buildArcSvgPath(st.cx, st.cy, st.r, st.startAngle, st.sweepAngle));
+                strokesLayer.appendChild(pathEl);
+            });
+        }
+
+        function isPointNearArc(pt, st, tol) {
+            const dist = Math.hypot(pt.x - st.cx, pt.y - st.cy);
+            if (Math.abs(dist - st.r) > tol) return false;
+            if (Math.abs(st.sweepAngle) >= Math.PI * 2 - 0.03) return true;
+            const pAng = normalizeAnglePos(Math.atan2(pt.y - st.cy, pt.x - st.cx));
+            const sAng = normalizeAnglePos(st.startAngle);
+            if (st.sweepAngle >= 0) {
+                return normalizeAnglePos(pAng - sAng) <= st.sweepAngle + 0.08;
+            }
+            return normalizeAnglePos(sAng - pAng) <= -st.sweepAngle + 0.08;
+        }
+
+        function eraseAtPoint(pt) {
+            const tol = 18 / viewState.scale;
+            const before = strokes.length;
+            strokes = strokes.filter(st => !isPointNearArc(pt, st, tol + st.width / 2));
+            if (strokes.length !== before) renderStrokesLayer();
+        }
+
+        // --- コンパスジェスチャ処理（2点同時・1点ロック両対応） ---
+        function resetCompassGesture() {
+            if (compassState.activePathEl) compassState.activePathEl.remove();
+            compassState.pivotPointerId = null;
+            compassState.sweepPointerId = null;
+            compassState.pivot = null;
+            compassState.radius = 0;
+            compassState.sweepAngle = 0;
+            compassState.activeStroke = null;
+            compassState.activePathEl = null;
+            compassState.lockedPivotMode = false;
+            btnResetPivot.style.display = 'none';
+            sweepProgressFill.style.width = '0%';
+            renderCompassOverlay();
+        }
+
+        function startCompassSweepAt(pointerId, pt) {
+            const pivot = compassState.pivot;
+            if (!pivot) return;
+            let startPt = snapCompassPoint(pt);
+            let r = Math.hypot(startPt.x - pivot.x, startPt.y - pivot.y);
+            if (r < 6 / viewState.scale) {
+                r = Math.hypot(pt.x - pivot.x, pt.y - pivot.y);
+                startPt = { x: pt.x, y: pt.y };
+            }
+            if (r < 12 / viewState.scale) {
+                showMessage('じく から すこし はなした 所から すべらせてね！');
+                return;
+            }
+            const a0 = Math.atan2(startPt.y - pivot.y, startPt.x - pivot.x);
+            compassState.sweepPointerId = pointerId;
+            compassState.radius = r;
+            compassState.startAngle = a0;
+            compassState.lastRawAngle = a0;
+            compassState.sweepAngle = 0.002;
+            const stroke = {
+                id: nextStrokeId++,
+                type: 'arc',
+                color: strokeColor,
+                width: strokeWidth,
+                cx: pivot.x,
+                cy: pivot.y,
+                r: r,
+                startAngle: a0,
+                sweepAngle: 0.002
+            };
+            compassState.activeStroke = stroke;
+            const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            pathEl.setAttribute('class', 'pen-stroke');
+            pathEl.setAttribute('stroke', stroke.color);
+            pathEl.setAttribute('stroke-width', stroke.width);
+            pathEl.setAttribute('d', buildArcSvgPath(stroke.cx, stroke.cy, stroke.r, stroke.startAngle, stroke.sweepAngle));
+            strokesLayer.appendChild(pathEl);
+            compassState.activePathEl = pathEl;
+            renderCompassOverlay();
+            updateLiveFeedback(r, 0);
+        }
+
+        function updateLiveFeedback(r, deg) {
+            const masu = (r / GRID_SIZE).toFixed(1);
+            const pct = Math.min(100, Math.round((deg / 320) * 100));
+            sweepProgressFill.style.width = pct + '%';
+            liveStatusBox.textContent = `ひらき：${masu}マス（${deg}°）— じくは おさえたまま！`;
+        }
+
+        function handlePointerDown(e) {
+            if (e.target.closest('#step-bar, #top-right-controls, #left-dock, #clear-banner, #paper-card-overlay, #bottom-controls')) {
+                return;
+            }
+            e.preventDefault();
+            if (currentStep === 1 || currentStep === 5) return;
+
+            const pt = getSVGPoint(e.clientX, e.clientY);
+            activePointers.set(e.pointerId, pt);
+            svg.setPointerCapture(e.pointerId);
+
+            if (isEraser) {
+                eraseAtPoint(pt);
+                return;
+            }
+
+            const useLockedMode = assistPivotLock || e.pointerType === 'mouse';
+            if (useLockedMode) {
+                if (!compassState.pivot || e.button === 2) {
+                    compassState.pivot = snapCompassPoint(pt);
+                    compassState.lockedPivotMode = true;
+                    compassState.pivotPointerId = 'locked';
+                    btnResetPivot.style.display = 'inline-flex';
+                    renderCompassOverlay();
+                    liveStatusBox.textContent = 'じくを おいたよ！ えんぴつやくを おいて ぐるっと まわそう！';
+                    return;
+                }
+                // 既存のじくのすぐ近くを押したら置き直す
+                if (Math.hypot(pt.x - compassState.pivot.x, pt.y - compassState.pivot.y) < 16 / viewState.scale) {
+                    compassState.pivot = snapCompassPoint(pt);
+                    renderCompassOverlay();
+                    return;
+                }
+                startCompassSweepAt(e.pointerId, pt);
+                return;
+            }
+
+            // 2点同時操作：1つ目でじくを押さえ、押さえたまま2つ目で円をかく
+            if (compassState.pivotPointerId === null) {
+                compassState.lockedPivotMode = false;
+                compassState.pivotPointerId = e.pointerId;
+                compassState.pivot = snapCompassPoint(pt);
+                renderCompassOverlay();
+                liveStatusBox.textContent = 'じくを おさえたまま、もう1つを つけて すべらせよう！';
+                return;
+            }
+            if (compassState.sweepPointerId === null && e.pointerId !== compassState.pivotPointerId) {
+                startCompassSweepAt(e.pointerId, pt);
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (!activePointers.has(e.pointerId)) return;
+            const pt = getSVGPoint(e.clientX, e.clientY);
+            activePointers.set(e.pointerId, pt);
+
+            if (isEraser) {
+                e.preventDefault();
+                eraseAtPoint(pt);
+                return;
+            }
+            if (!compassState.pivot || compassState.sweepPointerId !== e.pointerId || !compassState.activeStroke) return;
+
+            e.preventDefault();
+            const raw = Math.atan2(pt.y - compassState.pivot.y, pt.x - compassState.pivot.x);
+            let delta = raw - compassState.lastRawAngle;
+            while (delta <= -Math.PI) delta += Math.PI * 2;
+            while (delta > Math.PI) delta -= Math.PI * 2;
+            compassState.lastRawAngle = raw;
+            compassState.sweepAngle = Math.max(-Math.PI * 2, Math.min(Math.PI * 2, compassState.sweepAngle + delta));
+            compassState.activeStroke.sweepAngle = compassState.sweepAngle;
+
+            if (compassState.activePathEl) {
+                compassState.activePathEl.setAttribute('d', buildArcSvgPath(
+                    compassState.activeStroke.cx,
+                    compassState.activeStroke.cy,
+                    compassState.activeStroke.r,
+                    compassState.activeStroke.startAngle,
+                    compassState.activeStroke.sweepAngle
+                ));
+            }
+            renderCompassOverlay();
+            const deg = Math.round(Math.abs(compassState.sweepAngle) * 180 / Math.PI);
+            updateLiveFeedback(compassState.radius, deg);
+        }
+
+        function evaluateStepMission(committedStroke) {
+            if (currentStep !== 2 && currentStep !== 3 && currentStep !== 4) return;
+            const c = getStageCenter();
+            const centerDist = Math.hypot(committedStroke.cx - c.x, committedStroke.cy - c.y);
+            const deg = Math.round(Math.abs(committedStroke.sweepAngle) * 180 / Math.PI);
+
+            if (centerDist > 38) {
+                showMessage('★ の まる に 「じく」 を おいてみよう！');
+                return;
+            }
+            if (deg < 305) {
+                liveStatusBox.textContent = `おしい！（${deg}°までかけたよ） じくを おさえたまま 1しゅう まわそう！`;
+                return;
+            }
+
+            // ほぼ1周描けたらきれいな360°の円に閉じる
+            committedStroke.sweepAngle = committedStroke.sweepAngle >= 0 ? Math.PI * 2 : -Math.PI * 2;
+            renderStrokesLayer();
+
+            if (currentStep === 2) {
+                if (Math.abs(committedStroke.r - 100) <= 32) {
+                    clearedSteps.add(2);
+                    updateStepChipsClearedState();
+                    liveStatusBox.textContent = '🎉 半径 2マスの 円が かけたよ！';
+                    updateClearBanner(true, '🎉 ステップ2 クリア！ きれいな 円が かけたね！');
+                } else {
+                    const masu = (committedStroke.r / GRID_SIZE).toFixed(1);
+                    liveStatusBox.textContent = `いまの ひらきは ${masu}マス だよ。2マス（点線）に 合わせてみよう！`;
+                }
+            } else if (currentStep === 3) {
+                if (Math.abs(committedStroke.r - 150) <= 35) {
+                    clearedSteps.add(3);
+                    updateStepChipsClearedState();
+                    liveStatusBox.textContent = '🎉 ひらきを 3マスに かえて かけたよ！';
+                    updateClearBanner(true, '🎉 ステップ3 クリア！ ひらきで 大きさがかわるね！');
+                } else {
+                    const masu = (committedStroke.r / GRID_SIZE).toFixed(1);
+                    liveStatusBox.textContent = `いまの ひらきは ${masu}マス だよ。3マス（点線）に ひろげてみよう！`;
+                }
+            } else if (currentStep === 4) {
+                const targets = [
+                    { u: 1, r: 50, tol: 24 },
+                    { u: 2, r: 100, tol: 28 },
+                    { u: 3, r: 150, tol: 32 }
+                ];
+                let hitNew = false;
+                targets.forEach(t => {
+                    if (Math.abs(committedStroke.r - t.r) <= t.tol) {
+                        if (!step4RingsCleared.has(t.u)) hitNew = true;
+                        step4RingsCleared.add(t.u);
+                    }
+                });
+                buildMissionUIForStep(4);
+                renderTargetGuides();
+                if (step4RingsCleared.size === 3) {
+                    clearedSteps.add(4);
+                    updateStepChipsClearedState();
+                    liveStatusBox.textContent = '🎉 1マス・2マス・3マス ぜんぶクリア！';
+                    updateClearBanner(true, '🎉 ステップ4 クリア！ 3つの円が できたよ！', 'まとめへ ➡');
+                } else if (hitNew) {
+                    const leftCount = 3 - step4RingsCleared.size;
+                    liveStatusBox.textContent = `✨ いいぞ！ あと ${leftCount}つ！`;
+                }
+            }
+        }
+
+        function finishCompassStroke() {
+            if (!compassState.activeStroke) return;
+            if (Math.abs(compassState.activeStroke.sweepAngle) >= 0.08) {
+                const committed = compassState.activeStroke;
+                strokes.push(committed);
+                evaluateStepMission(committed);
+            } else if (compassState.activePathEl) {
+                compassState.activePathEl.remove();
+            }
+            compassState.activeStroke = null;
+            compassState.activePathEl = null;
+            compassState.sweepPointerId = null;
+        }
+
+        function handlePointerUp(e) {
+            activePointers.delete(e.pointerId);
+            if (isEraser) return;
+
+            if (e.pointerId === compassState.sweepPointerId) {
+                finishCompassStroke();
+                renderCompassOverlay();
+                return;
+            }
+            if (e.pointerId === compassState.pivotPointerId && !compassState.lockedPivotMode) {
+                finishCompassStroke();
+                compassState.pivotPointerId = null;
+                compassState.pivot = null;
+                compassState.radius = 0;
+                sweepProgressFill.style.width = '0%';
+                renderCompassOverlay();
+            }
+        }
+
+        function handlePointerCancel(e) {
+            handlePointerUp(e);
+        }
+
+        function renderCompassOverlay() {
+            compassOverlayLayer.innerHTML = '';
+            if (!compassState.pivot) return;
+            const c = compassState.pivot;
+            const sc = viewState.scale;
+
+            if (compassState.activeStroke && compassState.radius > 0) {
+                const endA = compassState.startAngle + compassState.sweepAngle;
+                const ex = c.x + compassState.radius * Math.cos(endA);
+                const ey = c.y + compassState.radius * Math.sin(endA);
+                drawCompassIllustration(compassOverlayLayer, c.x, c.y, ex, ey);
+                return;
+            }
+
+            const outer = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            outer.setAttribute('cx', c.x);
+            outer.setAttribute('cy', c.y);
+            outer.setAttribute('r', 13 / sc);
+            outer.setAttribute('fill', 'rgba(239, 68, 68, 0.16)');
+            outer.setAttribute('stroke', '#ef4444');
+            outer.setAttribute('stroke-width', 2.5 / sc);
+            compassOverlayLayer.appendChild(outer);
+
+            const needle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            needle.setAttribute('cx', c.x);
+            needle.setAttribute('cy', c.y);
+            needle.setAttribute('r', 4.5 / sc);
+            needle.setAttribute('fill', '#ef4444');
+            compassOverlayLayer.appendChild(needle);
+        }
+
+        function onPaperChecklistChange() {
+            const c1 = document.getElementById('paper-chk-1').checked;
+            const c2 = document.getElementById('paper-chk-2').checked;
+            const c3 = document.getElementById('paper-chk-3').checked;
+            if (c1 && c2 && c3) {
+                clearedSteps.add(5);
+                updateStepChipsClearedState();
+                showMessage('🏆 すごい！ 紙でも コンパス マスターだね！');
+            }
+        }
+    </script>
+</body>
+</html>

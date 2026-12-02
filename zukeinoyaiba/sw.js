@@ -1,7 +1,8 @@
-const CACHE_NAME = 'zukeinoyaiba-v40-21';
+const CACHE_NAME = 'zukeinoyaiba-v40-22';
 const ASSETS = [
   './',
   './index.html',
+  './compass.html',
   './manifest.json',
   './icons/favicon.svg',
   './icons/icon-192.png',
