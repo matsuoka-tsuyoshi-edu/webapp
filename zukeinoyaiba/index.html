@@ -3443,22 +3443,21 @@
                 return;
             }
 
-            // 頂点ハンドル
+            // 頂点ハンドル（切った図形・通常図形とも頂点位置を編集可能。回転は上の↻つまみ）
             if (target.classList.contains('vertex-hit')) {
                 const shapeId = parseInt(target.dataset.shapeId);
                 const vIndex = parseInt(target.dataset.vIndex);
                 const shape = shapes.find(s => s.id === shapeId);
                 if (!shape) return;
                 rightPanelPriority = 'shape';
-                updateRightPanelsVisibility();
-                if (shape.isCut) {
-                    if (shape.canRotate && shapeId === selectedShapeId) {
-                        startRotateInteraction(shape, pt);
-                    }
+                if (selectedShapeId !== shapeId) {
+                    selectedShapeId = shapeId;
+                    updateView();
                 } else {
-                    interactionState.snapshotBeforeDrag = cloneShapesData();
-                    startInteraction('vertex', shapeId, vIndex, pt, e);
+                    updateRightPanelsVisibility();
                 }
+                interactionState.snapshotBeforeDrag = cloneShapesData();
+                startInteraction('vertex', shapeId, vIndex, pt, e);
                 return;
             }
 
@@ -3629,7 +3628,7 @@
             }
             else if (interactionState.mode === 'vertex') {
                 const s = shapes.find(sh => sh.id === interactionState.targetShapeId);
-                const step = (s && s.isCustom) ? SUB_GRID_SIZE : GRID_SIZE;
+                const step = (s && (s.isCustom || s.isCut)) ? SUB_GRID_SIZE : GRID_SIZE;
                 const nx = snapToGrid(pt.x, step);
                 const ny = snapToGrid(pt.y, step);
                 if (s) {
@@ -7189,13 +7188,9 @@
 
             shapes.forEach(shape => {
                 const isSelected = (shape.id === selectedShapeId);
-                if (!shape.isCut) {
+                if (!shape.isCut || isSelected) {
                     shape.vertices.forEach((v, vIndex) => {
                         createVertexHandle(v.x, v.y, shape.id, vIndex, false);
-                    });
-                } else if (isSelected && shape.canRotate) {
-                    shape.vertices.forEach((v, vIndex) => {
-                        createVertexHandle(v.x, v.y, shape.id, vIndex, true);
                     });
                 }
 
