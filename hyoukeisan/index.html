@@ -14,8 +14,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>まなび表計算 - 小・中学生向け表計算Webアプリ</title>
-  <link rel="stylesheet" href="css/style.css?v=0.2.0-20261202-02">
-  <script src="js/cache-guard.js?v=0.2.0-20261202-02"></script>
+  <link rel="stylesheet" href="css/style.css?v=0.3.0-20261202-03">
+  <script src="js/cache-guard.js?v=0.3.0-20261202-03"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -45,6 +45,9 @@
           </svg>
           <span class="btn-label-sm">やり直し</span>
         </button>
+        <button id="btn-quick-share-card" class="pill-btn share-card-pill" type="button" title="結果を画像やPDFにしてロイロノート等へ共有します">
+          <span>📤 結果を共有</span>
+        </button>
         <button id="btn-touch-mode" class="pill-btn mode-select" type="button" title="1本指でセル選択／2本指でスクロール（切り替えて1本指スクロールも可）">
           <span id="touch-mode-label">1本指:選択 / 2本指:移動</span>
         </button>
@@ -67,21 +70,59 @@
       </div>
     </header>
 
-    <!-- リボンメニュー -->
+    <!-- リボンメニュー（左端が「ファイル」） -->
     <nav class="ribbon-wrapper no-print" aria-label="リボンメニュー">
       <div class="ribbon-tabs-row">
         <div class="ribbon-tabs" role="tablist" title="タブをダブルタップするとリボンを隠せます">
+          <button class="ribbon-tab ribbon-tab-file" data-tab="file" role="tab" aria-selected="false" type="button">ファイル</button>
           <button class="ribbon-tab active" data-tab="home" role="tab" aria-selected="true" type="button">ホーム</button>
           <button class="ribbon-tab" data-tab="calc" role="tab" aria-selected="false" type="button">計算・関数</button>
           <button class="ribbon-tab" data-tab="data" role="tab" aria-selected="false" type="button">ならびかえ</button>
           <button class="ribbon-tab" data-tab="chart" role="tab" aria-selected="false" type="button">グラフ</button>
-          <button class="ribbon-tab" data-tab="file" role="tab" aria-selected="false" type="button">ファイル・印刷</button>
           <button class="ribbon-tab" data-tab="samples" role="tab" aria-selected="false" type="button">おてほん・ヘルプ</button>
         </div>
         <button id="btn-ribbon-toggle" class="ribbon-collapse-btn" type="button" title="リボンをたたむ/ひらく（見出しのダブルタップでも切替できます）" aria-label="リボン切り替え">▲</button>
       </div>
 
       <div id="ribbon-body" class="ribbon-body">
+        <!-- ファイル（左端タブ） -->
+        <div class="ribbon-pane" data-pane="file">
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-new-book" type="button"><span class="rib-ico">📄</span><span>新規作成</span></button>
+              <label class="rib-btn rib-btn-primary" for="input-file-open" style="cursor:pointer;">
+                <span class="rib-ico">📂</span><span>開く (Excel/CSV)</span>
+              </label>
+              <input type="file" id="input-file-open" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
+            </div>
+            <div class="ribbon-group-title">新規・読み込み</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-accent" id="btn-open-print" type="button"><span class="rib-ico">📤</span><span>結果を共有・出力</span></button>
+              <button class="rib-btn" id="btn-direct-print" type="button"><span class="rib-ico">🖨️</span><span>そのまま印刷</span></button>
+            </div>
+            <div class="ribbon-group-title">ロイロ等へ共有・PDF/画像/印刷</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn rib-btn-primary" id="btn-share-xlsx" type="button"><span class="rib-ico">✈️</span><span>Excel共有 (AirDrop)</span></button>
+              <button class="rib-btn" id="btn-save-xlsx" type="button"><span class="rib-ico">💾</span><span>Excel保存 (.xlsx)</span></button>
+              <button class="rib-btn" id="btn-save-csv" type="button"><span class="rib-ico">📑</span><span>CSV保存</span></button>
+            </div>
+            <div class="ribbon-group-title">表データのやりとり</div>
+          </div>
+
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="rib-btn" id="btn-file-install" type="button"><span class="rib-ico">📲</span><span>アプリ化案内</span></button>
+            </div>
+            <div class="ribbon-group-title">インストール</div>
+          </div>
+        </div>
+
         <!-- ホーム -->
         <div class="ribbon-pane active" data-pane="home">
           <div class="ribbon-group">
@@ -208,7 +249,7 @@
               <button class="rib-btn" id="btn-insert-col" type="button"><span class="rib-ico">＋列</span><span>列を増やす</span></button>
               <button class="rib-btn" id="btn-delete-row" type="button"><span class="rib-ico">－行</span><span>選択範囲消去</span></button>
             </div>
-            <div class="ribbon-group-title">行と列（最大1000行×50列）</div>
+            <div class="ribbon-group-title">行と列（最大2000行×100列）</div>
           </div>
         </div>
 
@@ -227,40 +268,9 @@
           <div class="ribbon-group">
             <div class="ribbon-group-controls">
               <button class="rib-btn" id="btn-chart-panel-toggle" type="button"><span class="rib-ico">👁️</span><span>グラフ画面を開く/閉じる</span></button>
-              <button class="rib-btn" id="btn-chart-png" type="button"><span class="rib-ico">🖼️</span><span>画像(PNG)保存</span></button>
+              <button class="rib-btn" id="btn-chart-png" type="button"><span class="rib-ico">🖼️</span><span>グラフのみPNG</span></button>
             </div>
             <div class="ribbon-group-title">グラフ操作</div>
-          </div>
-        </div>
-
-        <!-- ファイル・印刷 -->
-        <div class="ribbon-pane" data-pane="file">
-          <div class="ribbon-group">
-            <div class="ribbon-group-controls">
-              <button class="rib-btn" id="btn-new-book" type="button"><span class="rib-ico">📄</span><span>新規作成</span></button>
-              <label class="rib-btn rib-btn-primary" for="input-file-open" style="cursor:pointer;">
-                <span class="rib-ico">📂</span><span>開く (Excel/CSV)</span>
-              </label>
-              <input type="file" id="input-file-open" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
-            </div>
-            <div class="ribbon-group-title">読み込む</div>
-          </div>
-
-          <div class="ribbon-group">
-            <div class="ribbon-group-controls">
-              <button class="rib-btn rib-btn-accent" id="btn-share-xlsx" type="button"><span class="rib-ico">✈️</span><span>共有 (AirDrop等)</span></button>
-              <button class="rib-btn rib-btn-primary" id="btn-save-xlsx" type="button"><span class="rib-ico">💾</span><span>Excel保存 (.xlsx)</span></button>
-              <button class="rib-btn" id="btn-save-csv" type="button"><span class="rib-ico">📑</span><span>CSV保存</span></button>
-            </div>
-            <div class="ribbon-group-title">保存・やりとり</div>
-          </div>
-
-          <div class="ribbon-group">
-            <div class="ribbon-group-controls">
-              <button class="rib-btn rib-btn-primary" id="btn-open-print" type="button"><span class="rib-ico">🖨️</span><span>PDF・印刷</span></button>
-              <button class="rib-btn" id="btn-file-install" type="button"><span class="rib-ico">📲</span><span>アプリ化案内</span></button>
-            </div>
-            <div class="ribbon-group-title">印刷・インストール</div>
           </div>
         </div>
 
@@ -393,21 +403,21 @@
     </footer>
   </div>
 
-  <!-- 印刷・PDF設定モーダル -->
+  <!-- 結果共有・出力（ロイロノート / PDF / 画像 / 印刷）モーダル -->
   <div id="print-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="print-modal-title">
-    <div class="modal-card">
+    <div class="modal-card modal-card-lg">
       <div class="modal-header">
-        <h2 id="print-modal-title">🖨️ PDF保存・印刷の設定</h2>
+        <h2 id="print-modal-title">📤 結果の共有・出力（ロイロノート / PDF / 画像 / 印刷）</h2>
         <button class="mini-btn" id="btn-print-modal-close" type="button">✕</button>
       </div>
       <div class="modal-body">
         <label class="form-field">
-          <span>プリントのタイトル</span>
-          <input type="text" id="print-title-input" value="">
+          <span>タイトル（空欄ならタイトルなしでシートそのまま出力）</span>
+          <input type="text" id="print-title-input" value="" placeholder="例：3年2組 体力テストまとめ（空欄もOK）">
         </label>
         <div class="form-row-2">
           <label class="form-field">
-            <span>用紙の向き</span>
+            <span>用紙・カードの向き</span>
             <select id="print-orientation">
               <option value="portrait">たて向き（A4縦）</option>
               <option value="landscape">よこ向き（A4横）</option>
@@ -416,20 +426,33 @@
           <label class="form-field">
             <span>氏名欄</span>
             <select id="print-name-box">
+              <option value="no">つけない（発表カード向け）</option>
               <option value="yes">年・組・氏名欄をつける</option>
-              <option value="no">つけない</option>
             </select>
           </label>
         </div>
-        <label class="chk-line"><input type="checkbox" id="print-include-grid" checked> 表の枠線（罫線）を印刷する</label>
-        <label class="chk-line"><input type="checkbox" id="print-include-chart" checked> 作成したグラフも一緒に印刷する</label>
+        <div class="export-checks">
+          <label class="chk-line"><input type="checkbox" id="print-include-grid" checked> デフォルトの表計算の薄い枠線（格子線）を含める</label>
+          <label class="chk-line"><input type="checkbox" id="print-include-headers"> 列・行の見出し（A・B・1・2）も含める</label>
+          <label class="chk-line"><input type="checkbox" id="print-include-chart" checked> 作成したグラフも一緒に出力する</label>
+        </div>
+        <div class="export-preview-box">
+          <div class="export-preview-label">仕上がりプレビュー</div>
+          <div id="export-preview-wrap" class="export-preview-wrap">
+            <span class="preview-loading">プレビューを作成中…</span>
+          </div>
+        </div>
         <p class="modal-note">
-          ※ iPadのSafariでは「印刷」画面が開いたあと、共有ボタンまたはプレビューを2本指で広げるとPDFとして保存できます。
+          💡 <strong>ロイロノートへ送るには</strong>：下の「画像(PNG)で共有」または「PDFで共有」を押し、共有メニューから「ロイロノート」を選ぶとそのままカードとして保存できます。
         </p>
       </div>
-      <div class="modal-footer">
-        <button class="mini-btn" id="btn-print-cancel" type="button">キャンセル</button>
-        <button class="mini-btn primary" id="btn-print-exec" type="button">印刷 / PDF保存へ</button>
+      <div class="modal-footer modal-footer-wrap">
+        <button class="mini-btn primary" id="btn-export-share-png" type="button">🖼️ 画像(PNG)で共有</button>
+        <button class="mini-btn accent" id="btn-export-share-pdf" type="button">📄 PDFで共有</button>
+        <button class="mini-btn" id="btn-export-save-png" type="button">💾 PNG保存</button>
+        <button class="mini-btn" id="btn-export-save-pdf" type="button">💾 PDF保存</button>
+        <button class="mini-btn" id="btn-print-exec" type="button">🖨️ 印刷</button>
+        <button class="mini-btn" id="btn-print-cancel" type="button">閉じる</button>
       </div>
     </div>
   </div>
@@ -448,8 +471,8 @@
         <p>数値の範囲を選んで「計算・関数」の <strong>合計</strong>・<strong>平均</strong>・<strong>標準偏差</strong> を押すと一発計算できます。また、セルに直接 <code>=SUM(</code> のように書いている途中で別のセルを<strong>1本指でなぞる</strong>と、<code>B2:B9</code> のように範囲が自動で入ります。</p>
         <h3>3. ならびかえ・グラフ</h3>
         <p>「ならびかえ」タブで小さい順・大きい順に並び替え、「グラフ」タブで棒・円・折れ線グラフを作成できます。</p>
-        <h3>4. Excel・AirDrop・PDF・アプリ化</h3>
-        <p>「ファイル・印刷」タブから Excel保存・AirDrop共有・PDF印刷ができます。Android や PC の Chrome/Edge では<strong>「📲 アプリ導入」</strong>、iPad では Safari の共有メニューから<strong>「ホーム画面に追加」</strong>でアプリのように全画面起動できます。</p>
+        <h3>4. ロイロノート等への共有・Excel・PDF・アプリ化</h3>
+        <p>右上の <strong>「📤 結果を共有」</strong> または左端の <strong>「ファイル」</strong> タブから、結果を <strong>PNG画像</strong> や <strong>PDF</strong> にしてそのままロイロノート・AirDropへ送ったり印刷できます。Android / PC では「📲 アプリ導入」、iPad では「ホーム画面に追加」で全画面アプリ化できます。</p>
       </div>
       <div class="modal-footer">
         <button class="mini-btn primary" id="btn-help-ok" type="button">わかりました</button>
@@ -463,10 +486,11 @@
   <!-- 印刷専用領域 -->
   <div id="print-area" class="print-only"></div>
 
-  <script src="js/formula-engine.js?v=0.2.0-20261202-02"></script>
-  <script src="js/zip-xlsx.js?v=0.2.0-20261202-02"></script>
-  <script src="js/charts.js?v=0.2.0-20261202-02"></script>
-  <script src="js/samples.js?v=0.2.0-20261202-02"></script>
-  <script src="js/app.js?v=0.2.0-20261202-02"></script>
+  <script src="js/formula-engine.js?v=0.3.0-20261202-03"></script>
+  <script src="js/zip-xlsx.js?v=0.3.0-20261202-03"></script>
+  <script src="js/charts.js?v=0.3.0-20261202-03"></script>
+  <script src="js/card-exporter.js?v=0.3.0-20261202-03"></script>
+  <script src="js/samples.js?v=0.3.0-20261202-03"></script>
+  <script src="js/app.js?v=0.3.0-20261202-03"></script>
 </body>
 </html>

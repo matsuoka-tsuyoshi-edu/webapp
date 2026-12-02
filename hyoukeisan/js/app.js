@@ -1,9 +1,10 @@
 /**
- * まなび表計算 - メインアプリケーションコントローラ (v0.2.0)
- * - 縦1000行×横50列 (A〜AX列) 対応 2D仮想スクロールグリッド
- * - 1本指セル選択 / 2本指スムーズスクロール
+ * まなび表計算 - メインアプリケーションコントローラ (v0.3.0)
+ * - DOMプール + translate3d による高効率 2D 仮想スクロール（最大 2000行×100列対応）
+ * - 1本指セル選択 / 2本指慣性（イナーシャ）スムーズスクロール
  * - セル直接編集中の1本指なぞり範囲指定 (=SUM(B2:B9)等)
- * - リボン見出しダブルタップ収納 / 全画面モード / PWAアプリインストール対応
+ * - リボン見出しダブルタップ収納（iPad Safari対応）/ 左端「ファイル」タブ
+ * - ロイロノート等への結果共有（PNG画像 / PDFファイル / 印刷）/ 全画面 / PWA対応
  */
 (function (global) {
   'use strict';
@@ -43,7 +44,7 @@
       row: 0,
       initialText: ''
     },
-    touchMode: 'select', // 'select' (1本指選択/2本指スクロール) | 'pan' (1本指表スクロール)
+    touchMode: 'select', // 'select' | 'pan'
     clipboard: null,
     undoStack: [],
     redoStack: [],
@@ -61,6 +62,16 @@
     }
   };
 
+  /* DOM 再利用プール（メモリ節約＆スクロール時のGC・再生成ゼロ化） */
+  const domPool = {
+    cols: [],
+    rows: [],
+    cells: [],
+    visibleCols: [],
+    visibleRows: [],
+    visibleCells: []
+  };
+
   /* =========================================================================
      DOM 参照
      ========================================================================= */
@@ -68,7 +79,8 @@
 
   function cacheDom() {
     const ids = [
-      'app', 'doc-title-input', 'btn-undo', 'btn-redo', 'btn-touch-mode', 'touch-mode-label',
+      'app', 'doc-title-input', 'btn-undo', 'btn-redo', 'btn-quick-share-card',
+      'btn-touch-mode', 'touch-mode-label',
       'btn-fullscreen', 'fullscreen-label', 'btn-install-app', 'btn-file-install',
       'btn-cache-refresh', 'btn-ribbon-toggle', 'ribbon-body',
       'cell-addr-badge', 'formula-input', 'btn-formula-ok', 'btn-formula-cancel',
@@ -89,8 +101,10 @@
       'btn-sort-asc', 'btn-sort-desc', 'chk-sort-header', 'chk-sort-row-lock',
       'btn-insert-row', 'btn-insert-col', 'btn-delete-row',
       'btn-new-book', 'input-file-open', 'btn-share-xlsx', 'btn-save-xlsx', 'btn-save-csv',
-      'btn-open-print', 'print-modal', 'btn-print-modal-close', 'btn-print-cancel', 'btn-print-exec',
-      'print-title-input', 'print-orientation', 'print-name-box', 'print-include-grid', 'print-include-chart',
+      'btn-open-print', 'btn-direct-print', 'print-modal', 'btn-print-modal-close', 'btn-print-cancel',
+      'btn-print-exec', 'btn-export-share-png', 'btn-export-share-pdf', 'btn-export-save-png', 'btn-export-save-pdf',
+      'print-title-input', 'print-orientation', 'print-name-box',
+      'print-include-grid', 'print-include-headers', 'print-include-chart', 'export-preview-wrap',
       'print-area',
       'btn-open-help', 'help-modal', 'btn-help-close', 'btn-help-ok',
       'toast'
@@ -134,11 +148,13 @@
       }
     }, { passive: false });
 
-    // ダブルタップによるブラウザ拡大防止（タブ見出しダブルタップは自前処理）
+    // ダブルタップによるブラウザ拡大防止（ボタン・リボン見出しは touch-action: manipulation で許可し click を殺さない！）
     let lastTouchEnd = 0;
     document.addEventListener('touchend', (e) => {
-      const tag = e.target && e.target.tagName;
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const target = e.target;
+      if (target && target.closest('button, .ribbon-tab, .rib-btn, .pill-btn, .icon-btn, .mini-btn, a, label, input, select, textarea')) {
+        return;
+      }
       const now = Date.now();
       if (now - lastTouchEnd <= 280) {
         e.preventDefault();
@@ -153,7 +169,7 @@
         return;
       }
       const target = e.target;
-      const allowScrollSelector = '.ribbon-tabs, .ribbon-body, .math-keypad-bar, .sheet-tabs-bar, .modal-body, .chart-svg-container';
+      const allowScrollSelector = '.ribbon-tabs, .ribbon-body, .math-keypad-bar, .sheet-tabs-bar, .modal-body, .chart-svg-container, .export-preview-wrap';
       if (target && target.closest(allowScrollSelector)) {
         return;
       }
@@ -316,7 +332,7 @@
   }
 
   /* =========================================================================
-     座標計算 & 2D仮想スクロールレンダリング（1000行×50列対応）
+     座標計算 & DOMプール式 2D仮想スクロール（1画面+1スクロール分のみ描画）
      ========================================================================= */
   function computeColOffsets(sheet) {
     const offsets = new Array(sheet.cols + 1);
@@ -365,24 +381,34 @@
     return { col, row };
   }
 
-  function getVisibleWindowRange(sheet) {
+  /**
+   * 「見えている画面 + 前後半画面〜1スクロール分」をチャンク単位で算出し、頻繁な再描画を抑制
+   */
+  function getQuantizedWindowRange(sheet) {
     const vp = els['sheet-viewport'];
     const sl = vp.scrollLeft;
     const st = vp.scrollTop;
     const vw = vp.clientWidth || 800;
     const vh = vp.clientHeight || 600;
 
-    const cStartRaw = getColFromContentX(sl + ROW_HEADER_W);
-    const cEndRaw = getColFromContentX(sl + vw);
-    const rStartRaw = Math.floor(st / ROW_HEIGHT);
-    const rEndRaw = Math.floor((st + vh) / ROW_HEIGHT);
+    const visRows = Math.max(8, Math.ceil(vh / ROW_HEIGHT));
+    const visCols = Math.max(4, Math.ceil(vw / DEFAULT_COL_WIDTH));
 
-    return {
-      c1: Math.max(0, cStartRaw - 2),
-      c2: Math.min(sheet.cols - 1, cEndRaw + 2),
-      r1: Math.max(0, rStartRaw - 4),
-      r2: Math.min(sheet.rows - 1, rEndRaw + 4)
-    };
+    const rChunk = 6;
+    const cChunk = 3;
+    const rBuf = Math.min(18, Math.ceil(visRows * 0.6));
+    const cBuf = Math.min(6, Math.ceil(visCols * 0.5));
+
+    const rStartVis = Math.floor(st / ROW_HEIGHT);
+    const cStartVis = getColFromContentX(sl + ROW_HEADER_W);
+    const cEndVis = getColFromContentX(sl + vw);
+
+    const r1 = Math.max(0, Math.floor((rStartVis - rBuf) / rChunk) * rChunk);
+    const r2 = Math.min(sheet.rows - 1, rStartVis + visRows + rBuf);
+    const c1 = Math.max(0, Math.floor((cStartVis - cBuf) / cChunk) * cChunk);
+    const c2 = Math.min(sheet.cols - 1, cEndVis + cBuf);
+
+    return { c1, c2, r1, r2 };
   }
 
   function formatDisplayValue(cell) {
@@ -437,6 +463,14 @@
     }
   }
 
+  function ensurePoolSlot(poolArr, parentEl, className) {
+    const el = document.createElement('div');
+    el.className = className;
+    parentEl.appendChild(el);
+    poolArr.push(el);
+    return el;
+  }
+
   function renderVirtualGrid(forceRebuild = true) {
     const sheet = currentSheet();
     computeColOffsets(sheet);
@@ -450,7 +484,7 @@
     els['col-headers-sticky'].style.width = `${totalW}px`;
     els['row-headers-sticky'].style.height = `${totalRowsH}px`;
 
-    const win = getVisibleWindowRange(sheet);
+    const win = getQuantizedWindowRange(sheet);
     const winKey = `${state.activeSheetIdx}:${win.c1}:${win.c2}:${win.r1}:${win.r2}:${totalW}:${totalH}`;
     if (!forceRebuild && winKey === state.lastWindowKey) {
       return;
@@ -459,51 +493,63 @@
 
     const norm = getNormSel();
 
-    // 列ヘッダー（可視範囲のみ）
-    const colFrag = document.createDocumentFragment();
+    // 1. 列ヘッダー（プール再利用 + GPU translate3d）
+    let colIdx = 0;
+    domPool.visibleCols.length = 0;
     for (let c = win.c1; c <= win.c2; c++) {
-      const ch = document.createElement('div');
-      ch.className = 'col-header';
-      if (c >= norm.c1 && c <= norm.c2) ch.classList.add('active-col');
+      const ch = domPool.cols[colIdx] || ensurePoolSlot(domPool.cols, els['col-headers-layer'], 'col-header');
+      ch.style.display = '';
       ch.dataset.col = String(c);
-      ch.style.left = `${state.colOffsets[c]}px`;
+      ch.style.transform = `translate3d(${state.colOffsets[c]}px, 0, 0)`;
       ch.style.width = `${getColWidth(sheet, c)}px`;
       ch.textContent = colToLetter(c);
-      colFrag.appendChild(ch);
+      ch.classList.toggle('active-col', c >= norm.c1 && c <= norm.c2);
+      domPool.visibleCols.push(ch);
+      colIdx++;
     }
-    els['col-headers-layer'].replaceChildren(colFrag);
+    for (let i = colIdx; i < domPool.cols.length; i++) {
+      domPool.cols[i].style.display = 'none';
+    }
 
-    // 行ヘッダー（可視範囲のみ）
-    const rowFrag = document.createDocumentFragment();
+    // 2. 行ヘッダー（プール再利用 + GPU translate3d）
+    let rowIdx = 0;
+    domPool.visibleRows.length = 0;
     for (let r = win.r1; r <= win.r2; r++) {
-      const rh = document.createElement('div');
-      rh.className = 'row-header';
-      if (r >= norm.r1 && r <= norm.r2) rh.classList.add('active-row');
+      const rh = domPool.rows[rowIdx] || ensurePoolSlot(domPool.rows, els['row-headers-sticky'], 'row-header');
+      rh.style.display = '';
       rh.dataset.row = String(r);
-      rh.style.top = `${r * ROW_HEIGHT}px`;
+      rh.style.transform = `translate3d(0, ${r * ROW_HEIGHT}px, 0)`;
       rh.textContent = String(r + 1);
-      rowFrag.appendChild(rh);
+      rh.classList.toggle('active-row', r >= norm.r1 && r <= norm.r2);
+      domPool.visibleRows.push(rh);
+      rowIdx++;
     }
-    els['row-headers-sticky'].replaceChildren(rowFrag);
+    for (let i = rowIdx; i < domPool.rows.length; i++) {
+      domPool.rows[i].style.display = 'none';
+    }
 
-    // セル（可視範囲のみ）
-    const cellFrag = document.createDocumentFragment();
+    // 3. セル（プール再利用 + GPU translate3d）
+    let cellIdx = 0;
+    domPool.visibleCells.length = 0;
     for (let r = win.r1; r <= win.r2; r++) {
-      const topPx = `${r * ROW_HEIGHT}px`;
+      const yPx = r * ROW_HEIGHT;
       for (let c = win.c1; c <= win.c2; c++) {
-        const div = document.createElement('div');
+        const div = domPool.cells[cellIdx] || ensurePoolSlot(domPool.cells, els['grid-cells-layer'], 'grid-cell');
+        div.style.display = '';
         div.dataset.col = String(c);
         div.dataset.row = String(r);
-        div.style.left = `${state.colOffsets[c]}px`;
-        div.style.top = topPx;
+        div.style.transform = `translate3d(${state.colOffsets[c]}px, ${yPx}px, 0)`;
         div.style.width = `${getColWidth(sheet, c)}px`;
         applyCellDomState(div, sheet.cells[`${c},${r}`], c, r, norm);
-        cellFrag.appendChild(div);
+        domPool.visibleCells.push(div);
+        cellIdx++;
       }
     }
-    els['grid-cells-layer'].replaceChildren(cellFrag);
+    for (let i = cellIdx; i < domPool.cells.length; i++) {
+      domPool.cells[i].style.display = 'none';
+    }
 
-    updateSelectionVisuals();
+    updateSelectionOverlayAndBar();
   }
 
   let rafScrollToken = null;
@@ -523,33 +569,40 @@
   function refreshGridValues() {
     const sheet = currentSheet();
     const norm = getNormSel();
-    els['grid-cells-layer'].querySelectorAll('.grid-cell').forEach((div) => {
+    for (let i = 0; i < domPool.visibleCells.length; i++) {
+      const div = domPool.visibleCells[i];
       const c = Number(div.dataset.col);
       const r = Number(div.dataset.row);
       applyCellDomState(div, sheet.cells[`${c},${r}`], c, r, norm);
-    });
-    updateSelectionVisuals();
+    }
+    updateSelectionOverlayAndBar();
   }
 
   function updateSelectionVisuals() {
-    const sheet = currentSheet();
     const norm = getNormSel();
-
-    els['col-headers-layer'].querySelectorAll('.col-header').forEach((ch) => {
+    for (let i = 0; i < domPool.visibleCols.length; i++) {
+      const ch = domPool.visibleCols[i];
       const c = Number(ch.dataset.col);
       ch.classList.toggle('active-col', c >= norm.c1 && c <= norm.c2);
-    });
-    els['row-headers-sticky'].querySelectorAll('.row-header').forEach((rh) => {
+    }
+    for (let i = 0; i < domPool.visibleRows.length; i++) {
+      const rh = domPool.visibleRows[i];
       const r = Number(rh.dataset.row);
       rh.classList.toggle('active-row', r >= norm.r1 && r <= norm.r2);
-    });
-    els['grid-cells-layer'].querySelectorAll('.grid-cell').forEach((div) => {
+    }
+    for (let i = 0; i < domPool.visibleCells.length; i++) {
+      const div = domPool.visibleCells[i];
       const c = Number(div.dataset.col);
       const r = Number(div.dataset.row);
       div.classList.toggle('in-selection', c >= norm.c1 && c <= norm.c2 && r >= norm.r1 && r <= norm.r2);
-    });
+    }
+    updateSelectionOverlayAndBar();
+  }
 
-    // 選択枠オーバーレイ座標（O(1)計算、非表示領域でも破綻しない）
+  function updateSelectionOverlayAndBar() {
+    const sheet = currentSheet();
+    const norm = getNormSel();
+
     const left = state.colOffsets[norm.c1];
     const right = state.colOffsets[norm.c2 + 1];
     const top = COL_HEADER_H + norm.r1 * ROW_HEIGHT;
@@ -633,7 +686,6 @@
         }
       }
     } else {
-      // 大範囲（全セル選択等）は存在セルだけ高速集計
       for (const [key, cell] of Object.entries(sheet.cells)) {
         const [c, r] = key.split(',').map(Number);
         if (c >= norm.c1 && c <= norm.c2 && r >= norm.r1 && r <= norm.r2 && cell && cell.raw !== '') {
@@ -826,26 +878,67 @@
   }
 
   /* =========================================================================
-     ポインター／タッチ選択・2本指スクロール・なぞり範囲入力・フィル
+     ポインター／タッチ選択・2本指ヌルヌル慣性スクロール・なぞり範囲入力
      ========================================================================= */
   function setupGridInteractions() {
     let draggingSelect = false;
     let draggingFill = false;
-    let formulaPick = null; // { anchorCol, anchorRow, insertStart, insertLen }
-    let twoFingerPan = null; // { midX, midY }
+    let formulaPick = null;
+    let twoFingerPan = null;
+    let inertiaRaf = null;
+    let pendingPanDx = 0;
+    let pendingPanDy = 0;
+    let panApplyRaf = null;
     let lastTapCell = null;
     let lastTapTime = 0;
+
+    function stopInertia() {
+      if (inertiaRaf !== null) {
+        cancelAnimationFrame(inertiaRaf);
+        inertiaRaf = null;
+      }
+    }
+
+    function startInertia(vxPxPerMs, vyPxPerMs) {
+      stopInertia();
+      let vx = vxPxPerMs * 16.6667;
+      let vy = vyPxPerMs * 16.6667;
+      let prevTime = performance.now();
+      const vp = els['sheet-viewport'];
+
+      function tick(now) {
+        const dt = Math.min(40, Math.max(4, now - prevTime));
+        prevTime = now;
+        const factor = dt / 16.6667;
+        const decay = Math.pow(0.94, factor);
+
+        vp.scrollLeft -= vx * factor;
+        vp.scrollTop -= vy * factor;
+        vx *= decay;
+        vy *= decay;
+
+        if (Math.abs(vx) < 0.2 && Math.abs(vy) < 0.2) {
+          inertiaRaf = null;
+          return;
+        }
+        inertiaRaf = requestAnimationFrame(tick);
+      }
+
+      if (Math.hypot(vx, vy) > 1.0) {
+        inertiaRaf = requestAnimationFrame(tick);
+      }
+    }
 
     // 仮想スクロール追従
     els['sheet-viewport'].addEventListener('scroll', () => {
       scheduleVirtualRender(false);
     }, { passive: true });
 
-    // ★ 2本指タッチによるスムーズスクロール（ピンチズームは完全抑止）
+    // ★ 2本指タッチによるヌルヌル慣性スクロール（ピンチズーム完全抑止）
     els['sheet-viewport'].addEventListener('touchstart', (e) => {
+      stopInertia();
       if (e.touches.length === 2) {
         e.preventDefault();
-        // 1本指の選択・フィルを即座にキャンセル
         draggingSelect = false;
         draggingFill = false;
         formulaPick = null;
@@ -855,7 +948,10 @@
         const t1 = e.touches[1];
         twoFingerPan = {
           midX: (t0.clientX + t1.clientX) / 2,
-          midY: (t0.clientY + t1.clientY) / 2
+          midY: (t0.clientY + t1.clientY) / 2,
+          lastTime: performance.now(),
+          vx: 0,
+          vy: 0
         };
       } else if (e.touches.length > 2) {
         e.preventDefault();
@@ -870,18 +966,43 @@
         const t1 = e.touches[1];
         const midX = (t0.clientX + t1.clientX) / 2;
         const midY = (t0.clientY + t1.clientY) / 2;
+        const now = performance.now();
+        const dt = Math.max(4, now - twoFingerPan.lastTime);
+
         const dx = midX - twoFingerPan.midX;
         const dy = midY - twoFingerPan.midY;
-        els['sheet-viewport'].scrollLeft -= dx;
-        els['sheet-viewport'].scrollTop -= dy;
+
+        pendingPanDx += dx;
+        pendingPanDy += dy;
+
+        twoFingerPan.vx = twoFingerPan.vx * 0.45 + (dx / dt) * 0.55;
+        twoFingerPan.vy = twoFingerPan.vy * 0.45 + (dy / dt) * 0.55;
         twoFingerPan.midX = midX;
         twoFingerPan.midY = midY;
+        twoFingerPan.lastTime = now;
+
+        if (panApplyRaf === null) {
+          panApplyRaf = requestAnimationFrame(() => {
+            panApplyRaf = null;
+            if (pendingPanDx !== 0 || pendingPanDy !== 0) {
+              els['sheet-viewport'].scrollLeft -= pendingPanDx;
+              els['sheet-viewport'].scrollTop -= pendingPanDy;
+              pendingPanDx = 0;
+              pendingPanDy = 0;
+            }
+          });
+        }
       }
     }, { passive: false });
 
     els['sheet-viewport'].addEventListener('touchend', (e) => {
-      if (e.touches.length < 2) {
+      if (twoFingerPan && e.touches.length < 2) {
+        const age = performance.now() - twoFingerPan.lastTime;
+        const { vx, vy } = twoFingerPan;
         twoFingerPan = null;
+        if (age < 120) {
+          startInertia(vx, vy);
+        }
       }
     }, { passive: true });
 
@@ -905,7 +1026,6 @@
 
       const { col, row } = hit;
 
-      // ★ 数式編集中（=で始まっている）に他のセルを触った／なぞった場合
       if (isCurrentlyEditingFormula() && !(col === state.editing.col && row === state.editing.row)) {
         e.preventDefault();
         const addr = formatCellAddress(col, row);
@@ -922,14 +1042,12 @@
 
       commitEditIfActive();
 
-      // パンモード時は1本指タップで選択のみ（ドラッグで移動はブラウザ標準スクロール）
       if (e.pointerType === 'touch' && state.touchMode === 'pan') {
         state.sel = { anchorCol: col, anchorRow: row, focusCol: col, focusRow: row };
         updateSelectionVisuals();
         return;
       }
 
-      // ダブルタップ／ダブルクリックで直接編集開始
       const now = Date.now();
       const sameCell = lastTapCell && lastTapCell.col === col && lastTapCell.row === row;
       if (sameCell && now - lastTapTime < 360) {
@@ -1000,7 +1118,6 @@
           const endR = Math.max(norm.r2, hit.row);
           const left = state.colOffsets[norm.c1];
           const right = state.colOffsets[endC + 1];
-          const top = COL_HEADER_H + norm.r1 * ROW_HEIGHT;
           const height = (endR - norm.r1 + 1) * ROW_HEIGHT;
           els['selection-overlay'].style.width = `${right - left}px`;
           els['selection-overlay'].style.height = `${height}px`;
@@ -1033,7 +1150,6 @@
       draggingFill = false;
     });
 
-    // 角クリックで全セル選択
     els['grid-corner'].addEventListener('click', () => {
       commitEditIfActive();
       const sheet = currentSheet();
@@ -1041,7 +1157,6 @@
       updateSelectionVisuals();
     });
 
-    // ヘッダータップで列全体・行全体選択
     els['col-headers-layer'].addEventListener('click', (e) => {
       const ch = e.target.closest('.col-header');
       if (!ch) return;
@@ -1060,7 +1175,6 @@
       updateSelectionVisuals();
     });
 
-    // インラインエディタのキー操作
     els['cell-inline-editor'].addEventListener('input', () => {
       els['formula-input'].value = els['cell-inline-editor'].value;
     });
@@ -1082,7 +1196,6 @@
       }
     });
 
-    // 数式バーイベント
     els['formula-input'].addEventListener('focus', () => {
       if (!state.editing.active) {
         state.editing = {
@@ -1113,7 +1226,6 @@
     els['btn-formula-ok'].addEventListener('click', () => commitEditIfActive(false));
     els['btn-formula-cancel'].addEventListener('click', () => cancelEdit());
 
-    // シート全体のキーボード操作（PC向け）
     els['sheet-viewport'].addEventListener('keydown', (e) => {
       if (state.editing.active) return;
       const sheet = currentSheet();
@@ -1326,7 +1438,6 @@
     pushUndo();
     const sheet = currentSheet();
     const norm = getNormSel();
-    // 大量選択時（全セル等）も高速に処理
     if ((norm.c2 - norm.c1 + 1) * (norm.r2 - norm.r1 + 1) > 4000) {
       for (const key of Object.keys(sheet.cells)) {
         const [c, r] = key.split(',').map(Number);
@@ -1713,14 +1824,13 @@
           else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
         }
       } catch (_) {
-        // iPadOS Safari等でFullscreen APIが制限されている場合はリボンを折りたたんで作業領域最大化＋案内
         const collapsed = els['ribbon-body'].classList.toggle('collapsed');
         els['btn-ribbon-toggle'].textContent = collapsed ? '▼' : '▲';
+        scheduleVirtualRender(true);
         showToast('ブラウザの制限時は「共有 → ホーム画面に追加」で全画面アプリ化できます（リボンを切り替えました）', 3600);
       }
     });
 
-    // Android / PC Chrome PWA インストールプロンプト捕捉
     global.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       state.deferredInstallPrompt = e;
@@ -1745,7 +1855,7 @@
         const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
           (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         if (isIos) {
-          showToast('iPadは Safari 下部/上部の「共有(□↑) → ホーム画面に追加」でアプリ化できます', 4000);
+          showToast('iPadは Safari の「共有(□↑) → ホーム画面に追加」で全画面アプリ化できます', 4000);
         } else {
           showToast('ブラウザのアドレスバー右端またはメニューから「アプリをインストール」を選べます', 4000);
         }
@@ -1757,7 +1867,7 @@
   }
 
   /* =========================================================================
-     ファイル入出力・AirDrop共有・PDF印刷
+     ファイル入出力・結果共有カード (ロイロノート / PNG / PDF / 印刷)
      ========================================================================= */
   function sanitizeFileName(name) {
     return (name || 'spreadsheet').replace(/[\\/:*?"<>|]/g, '_').trim() || 'spreadsheet';
@@ -1851,35 +1961,86 @@
     showToast(`CSVファイル（${fileName}）を保存しました`);
   }
 
-  function openPrintModal() {
+  function getExportOptions() {
+    return {
+      title: els['print-title-input'].value.trim(),
+      orientation: els['print-orientation'].value,
+      showNameBox: els['print-name-box'].value === 'yes',
+      includeDefaultGrid: els['print-include-grid'].checked,
+      includeHeaders: els['print-include-headers'].checked,
+      includeChart: els['print-include-chart'].checked
+    };
+  }
+
+  function getCurrentChartSvgForExport(opts) {
+    if (!opts.includeChart || !state.chart.open) return null;
+    const sheet = currentSheet();
+    const data = global.ChartEngine.extractChartData(sheet, state.chart.range);
+    return global.ChartEngine.renderChartSvg(state.chart, data, 600, 380);
+  }
+
+  let previewTimer = null;
+  function updateExportPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(async () => {
+      if (els['print-modal'].classList.contains('hidden')) return;
+      try {
+        const opts = getExportOptions();
+        const svg = getCurrentChartSvgForExport(opts);
+        const canvas = await global.CardExporter.renderResultCanvas(currentSheet(), formatDisplayValue, svg, opts);
+        const img = document.createElement('img');
+        img.alt = '仕上がりプレビュー';
+        img.src = canvas.toDataURL('image/png');
+        els['export-preview-wrap'].replaceChildren(img);
+      } catch (err) {
+        els['export-preview-wrap'].textContent = `プレビュー生成エラー: ${err.message || err}`;
+      }
+    }, 60);
+  }
+
+  function openExportModal() {
     commitEditIfActive();
-    els['print-title-input'].value = state.docTitle;
+    recalculateAll();
+    els['print-title-input'].value = state.docTitle === '無題のシート' ? '' : state.docTitle;
     els['print-modal'].classList.remove('hidden');
+    updateExportPreview();
+  }
+
+  async function runCardExport(format, shareMode) {
+    try {
+      const opts = getExportOptions();
+      const svg = getCurrentChartSvgForExport(opts);
+      const canvas = await global.CardExporter.renderResultCanvas(currentSheet(), formatDisplayValue, svg, opts);
+      const baseName = sanitizeFileName(opts.title || state.docTitle || '表計算結果');
+
+      if (format === 'png') {
+        const blob = await global.CardExporter.canvasToPngBlob(canvas);
+        const fileName = `${baseName}.png`;
+        if (shareMode) {
+          await shareOrDownloadBlob(blob, fileName, opts.title || state.docTitle);
+        } else {
+          downloadBlob(blob, fileName);
+          showToast(`PNG画像（${fileName}）を保存しました`);
+        }
+      } else {
+        const blob = global.CardExporter.canvasToPdfBlob(canvas, opts.orientation);
+        const fileName = `${baseName}.pdf`;
+        if (shareMode) {
+          await shareOrDownloadBlob(blob, fileName, opts.title || state.docTitle);
+        } else {
+          downloadBlob(blob, fileName);
+          showToast(`PDF（${fileName}）を保存しました`);
+        }
+      }
+    } catch (err) {
+      showToast(`出力に失敗しました: ${err.message || err}`);
+    }
   }
 
   function executePrint() {
-    const title = els['print-title-input'].value || state.docTitle;
-    const orientation = els['print-orientation'].value;
-    const showNameBox = els['print-name-box'].value === 'yes';
-    const includeGrid = els['print-include-grid'].checked;
-    const includeChart = els['print-include-chart'].checked;
-
+    const opts = getExportOptions();
     const sheet = currentSheet();
-    let maxC = 0;
-    let maxR = 0;
-    let hasAny = false;
-    for (const [key, cell] of Object.entries(sheet.cells)) {
-      if (cell && (cell.raw !== '' || cell.style?.bg || cell.style?.border)) {
-        const [c, r] = key.split(',').map(Number);
-        maxC = Math.max(maxC, c);
-        maxR = Math.max(maxR, r);
-        hasAny = true;
-      }
-    }
-    if (!hasAny) {
-      maxC = 5;
-      maxR = 9;
-    }
+    const bounds = global.CardExporter.getUsedBounds(sheet);
 
     let pageStyleEl = document.getElementById('dynamic-print-page-style');
     if (!pageStyleEl) {
@@ -1887,17 +2048,31 @@
       pageStyleEl.id = 'dynamic-print-page-style';
       document.head.appendChild(pageStyleEl);
     }
-    pageStyleEl.textContent = `@media print { @page { size: A4 ${orientation}; margin: 12mm; } }`;
+    pageStyleEl.textContent = `@media print { @page { size: A4 ${opts.orientation}; margin: 12mm; } }`;
 
-    let html = `<div class="print-header">
-      <div class="print-title">${escapeHtml(title)}</div>
-      ${showNameBox ? '<div class="print-name-box">年　　組　　番　氏名：＿＿＿＿＿＿＿＿＿＿</div>' : ''}
-    </div>`;
+    let html = '';
+    if (opts.title || opts.showNameBox) {
+      html += `<div class="print-header">
+        <div class="print-title">${escapeHtml(opts.title)}</div>
+        ${opts.showNameBox ? '<div class="print-name-box">年　　組　　番　氏名：＿＿＿＿＿＿＿＿＿＿</div>' : ''}
+      </div>`;
+    }
 
-    html += `<table class="print-table ${includeGrid ? '' : 'no-grid'}"><tbody>`;
-    for (let r = 0; r <= maxR; r++) {
+    html += `<table class="print-table ${opts.includeDefaultGrid ? '' : 'no-grid'}">`;
+    if (opts.includeHeaders) {
+      html += '<thead><tr><th style="background:#f1f5f9;"></th>';
+      for (let c = 0; c <= bounds.maxC; c++) {
+        html += `<th style="background:#f1f5f9;text-align:center;">${colToLetter(c)}</th>`;
+      }
+      html += '</tr></thead>';
+    }
+    html += '<tbody>';
+    for (let r = 0; r <= bounds.maxR; r++) {
       html += '<tr>';
-      for (let c = 0; c <= maxC; c++) {
+      if (opts.includeHeaders) {
+        html += `<th style="background:#f1f5f9;text-align:center;">${r + 1}</th>`;
+      }
+      for (let c = 0; c <= bounds.maxC; c++) {
         const cell = sheet.cells[`${c},${r}`];
         const disp = formatDisplayValue(cell);
         const st = cell?.style || {};
@@ -1914,7 +2089,7 @@
     }
     html += '</tbody></table>';
 
-    if (includeChart && state.chart.open) {
+    if (opts.includeChart && state.chart.open) {
       const data = global.ChartEngine.extractChartData(sheet, state.chart.range);
       const svg = global.ChartEngine.renderChartSvg(state.chart, data, 620, 380);
       html += `<div class="print-chart-box">${svg}</div>`;
@@ -1976,7 +2151,6 @@
   }
 
   function bindUiEvents() {
-    // ★ リボンタブ切り替え ＋ 見出しダブルタップ（ダブルクリック）でリボン収納/展開
     let lastTabClickTime = 0;
     let lastTabEl = null;
     let expandedOnPrevTap = false;
@@ -1986,12 +2160,11 @@
         const now = Date.now();
         const isAlreadyActive = tabBtn.classList.contains('active');
         const isCollapsed = els['ribbon-body'].classList.contains('collapsed');
-        const isDoubleTap = lastTabEl === tabBtn && (now - lastTabClickTime) < 380;
+        const isDoubleTap = lastTabEl === tabBtn && (now - lastTabClickTime) < 420;
 
         if (isDoubleTap) {
           lastTabClickTime = 0;
           if (expandedOnPrevTap) {
-            // 1タップ目で収納状態から開いた直後の2タップ目なら開いたままにする
             expandedOnPrevTap = false;
             return;
           }
@@ -2032,12 +2205,12 @@
 
     els['btn-undo'].addEventListener('click', undo);
     els['btn-redo'].addEventListener('click', redo);
+    els['btn-quick-share-card'].addEventListener('click', openExportModal);
     els['btn-cache-refresh'].addEventListener('click', () => {
       showToast('キャッシュを削除して最新版を読み込みます…');
       setTimeout(() => global.CacheGuard.forceClearCacheAndReload(), 200);
     });
 
-    // タッチ操作モード切替
     els['btn-touch-mode'].addEventListener('click', () => {
       state.touchMode = state.touchMode === 'select' ? 'pan' : 'select';
       const isSelect = state.touchMode === 'select';
@@ -2047,13 +2220,11 @@
       els['sheet-viewport'].classList.toggle('pan-touch-mode', !isSelect);
     });
 
-    // クリップボード
     els['btn-copy'].addEventListener('click', () => copySelection(false));
     els['btn-cut'].addEventListener('click', () => copySelection(true));
     els['btn-paste'].addEventListener('click', pasteSelection);
     els['btn-clear-cells'].addEventListener('click', clearSelectedCells);
 
-    // 装飾
     els['btn-bold'].addEventListener('click', () => {
       const activeCell = currentSheet().cells[`${state.sel.anchorCol},${state.sel.anchorRow}`];
       const nextBold = !(activeCell?.style?.bold);
@@ -2084,7 +2255,6 @@
       });
     });
 
-    // 列幅調整
     els['btn-col-wider'].addEventListener('click', () => {
       const sheet = currentSheet();
       const norm = getNormSel();
@@ -2106,12 +2276,10 @@
       saveToLocalStorage();
     });
 
-    // 関数ボタン
     document.querySelectorAll('[data-fn]').forEach((btn) => {
       btn.addEventListener('click', () => applyQuickFunction(btn.dataset.fn));
     });
 
-    // 四則記号バー
     els['btn-toggle-keypad'].addEventListener('click', () => {
       els['math-keypad-bar'].classList.toggle('hidden');
       scheduleVirtualRender(true);
@@ -2126,7 +2294,6 @@
       performAutofill(norm.c2, nextR);
     });
 
-    // 並び替え・行列追加
     els['btn-sort-asc'].addEventListener('click', () => sortData(true));
     els['btn-sort-desc'].addEventListener('click', () => sortData(false));
     els['btn-insert-row'].addEventListener('click', () => {
@@ -2136,7 +2303,7 @@
         return;
       }
       pushUndo();
-      sheet.rows = Math.min(MAX_ROWS, sheet.rows + 50);
+      sheet.rows = Math.min(MAX_ROWS, sheet.rows + 100);
       renderGrid();
       saveToLocalStorage();
       showToast(`行を増やしました（現在 ${sheet.rows} 行）`);
@@ -2155,7 +2322,6 @@
     });
     els['btn-delete-row'].addEventListener('click', clearSelectedCells);
 
-    // シート追加
     els['btn-add-sheet'].addEventListener('click', () => {
       commitEditIfActive();
       pushUndo();
@@ -2169,7 +2335,6 @@
       saveToLocalStorage();
     });
 
-    // グラフ
     document.querySelectorAll('[data-chart]').forEach((btn) => {
       btn.addEventListener('click', () => openChartWithType(btn.dataset.chart));
     });
@@ -2230,7 +2395,6 @@
     els['btn-chart-png'].addEventListener('click', () => exportChartPng(false));
     els['btn-chart-share-png'].addEventListener('click', () => exportChartPng(true));
 
-    // ファイル入出力・共有・印刷
     els['btn-new-book'].addEventListener('click', () => {
       if (!confirm('いまの表を消して新しいシートを作りますか？')) return;
       pushUndo();
@@ -2257,12 +2421,21 @@
     els['btn-share-xlsx'].addEventListener('click', () => exportXlsx(true));
     els['btn-save-csv'].addEventListener('click', exportCsv);
 
-    els['btn-open-print'].addEventListener('click', openPrintModal);
+    // 結果共有・出力モーダル
+    els['btn-open-print'].addEventListener('click', openExportModal);
+    els['btn-direct-print'].addEventListener('click', executePrint);
     els['btn-print-modal-close'].addEventListener('click', () => els['print-modal'].classList.add('hidden'));
     els['btn-print-cancel'].addEventListener('click', () => els['print-modal'].classList.add('hidden'));
+    ['print-title-input', 'print-orientation', 'print-name-box', 'print-include-grid', 'print-include-headers', 'print-include-chart'].forEach((id) => {
+      els[id].addEventListener('input', updateExportPreview);
+      els[id].addEventListener('change', updateExportPreview);
+    });
+    els['btn-export-share-png'].addEventListener('click', () => runCardExport('png', true));
+    els['btn-export-share-pdf'].addEventListener('click', () => runCardExport('pdf', true));
+    els['btn-export-save-png'].addEventListener('click', () => runCardExport('png', false));
+    els['btn-export-save-pdf'].addEventListener('click', () => runCardExport('pdf', false));
     els['btn-print-exec'].addEventListener('click', executePrint);
 
-    // サンプル・ヘルプ
     document.querySelectorAll('[data-sample]').forEach((btn) => {
       btn.addEventListener('click', () => loadSampleById(btn.dataset.sample));
     });
