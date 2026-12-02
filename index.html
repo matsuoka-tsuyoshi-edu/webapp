@@ -11,6 +11,22 @@
         body { font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif; background-color: #f4f7f6; margin: 0; padding: 0; color: #333; display: flex; flex-direction: column; height: 100vh; }
         header { background-color: #4a90e2; color: white; padding: 0 20px; height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1); z-index: 10; }
         header h1 { margin: 0; font-size: 1.4rem; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-shrink: 0;
+        }
+        .header-note {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            font-size: 0.72rem;
+            line-height: 1.35;
+            color: rgba(255, 255, 255, 0.9);
+            text-align: right;
+            white-space: nowrap;
+        }
         .header-qr-btn {
             display: inline-flex;
             align-items: center;
@@ -212,18 +228,25 @@
 
         #error-msg { color: #721c24; background-color: #f8d7da; border-color: #f5c6cb; padding: 20px; margin: 20px; border: 1px solid transparent; border-radius: .25rem; display: none; }
         @media (max-width: 768px) { header { padding: 0 12px; } header h1 { font-size: 1.15rem; } .header-qr-btn { padding: 6px 10px; font-size: 0.85rem; } .main-container { flex-direction: column; } .sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid #ddd; padding: 10px; } .sidebar h3 { margin-top: 10px; display: inline-block; margin-right: 10px; border: none; } .sidebar ul { display: inline; } .filter-btn { display: inline-flex; width: auto; padding: 5px 10px; } .content-area { padding: 15px; } }
+        @media (max-width: 640px) { .header-note { display: none; } }
     </style>
 </head>
 <body>
 
 <header>
     <h1>シン・学習アプリ＋１０</h1>
-    <button type="button" class="header-qr-btn" onclick="openPageQrModal()" title="このページのQRコードを表示">
-        <svg viewBox="0 0 24 24">
-            <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v3h-3v-3zm-5 0h3v3h-3v-3zm2 5h3v3h-3v-3zm3 0h3v3h-3v-3zm-5-2h2v2h-2v-2zm7 0h2v2h-2v-2z"/>
-        </svg>
-        共有QR
-    </button>
+    <div class="header-right">
+        <div class="header-note">
+            <span>Geminiで制作｜MITライセンス</span>
+            <span>ご利用は自己責任にてお願いします</span>
+        </div>
+        <button type="button" class="header-qr-btn" onclick="openPageQrModal()" title="このページのQRコードを表示">
+            <svg viewBox="0 0 24 24">
+                <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v3h-3v-3zm-5 0h3v3h-3v-3zm2 5h3v3h-3v-3zm3 0h3v3h-3v-3zm-5-2h2v2h-2v-2zm7 0h2v2h-2v-2z"/>
+            </svg>
+            共有QR
+        </button>
+    </div>
 </header>
 
 <div id="error-msg"></div>
