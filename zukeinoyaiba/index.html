@@ -1866,6 +1866,12 @@
                 </div>
 
                 <div class="io-box">
+                    <h3>🌐 このアプリを べつのアプリで開く</h3>
+                    <button id="btn-share-app-url" onclick="shareAppUrl()" style="width:100%; padding:9px 14px; font-size:14px; background:#f0f9ff; border-color:#38bdf8; color:#0369a1;">🔗 このアプリの URLを共有</button>
+                    <p style="margin:6px 0 0; font-size:12px; color:#64748b; line-height:1.45;">※ ロイロノート・スクール等へ送ると、Webカードとして その中で動かせるよ！</p>
+                </div>
+
+                <div class="io-box">
                     <h3>📥 ファイルから ひらく（読み込み）</h3>
                     <div class="io-row">
                         <label class="radio-pill">
@@ -8301,6 +8307,44 @@
                 }
             }
             fallbackShareWorkspaceImage(blob, safeName);
+        }
+
+        function fallbackCopyAppUrl(shareUrl) {
+            closeIOModal();
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(shareUrl)
+                    .then(() => {
+                        showMessage('🔗 アプリの URLを コピーしたよ！（ロイロノート等にはりつけてね）');
+                    })
+                    .catch(() => {
+                        showMessage(`URL: ${shareUrl}`);
+                    });
+                return;
+            }
+            showMessage(`URL: ${shareUrl}`);
+        }
+
+        function shareAppUrl() {
+            const shareUrl = window.location.href.split('#')[0];
+            if (typeof navigator.share === 'function') {
+                const canShareUrl = (typeof navigator.canShare === 'function')
+                    ? (() => { try { return navigator.canShare({ url: shareUrl }); } catch (e) { return true; } })()
+                    : true;
+                if (canShareUrl) {
+                    // Webカード1枚のみとして送るため url のみを指定する
+                    navigator.share({
+                        url: shareUrl
+                    }).then(() => {
+                        closeIOModal();
+                        showMessage('アプリの URLを 共有したよ！');
+                    }).catch((err) => {
+                        if (err && err.name === 'AbortError') return;
+                        fallbackCopyAppUrl(shareUrl);
+                    });
+                    return;
+                }
+            }
+            fallbackCopyAppUrl(shareUrl);
         }
 
         function handleImportFile(event) {
