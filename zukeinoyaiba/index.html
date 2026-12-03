@@ -90,6 +90,10 @@
             filter: drop-shadow(0 0 8px rgba(230, 126, 34, 0.55));
         }
 
+        .overlap-darken .polygon-shape {
+            mix-blend-mode: multiply;
+        }
+
         .vertex {
             pointer-events: none;
             fill: #fff;
@@ -324,6 +328,38 @@
             gap: 6px;
             justify-items: center;
             padding: 2px 4px;
+        }
+
+        .circle-btn-row {
+            grid-column: span 2;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 4px;
+            width: 100%;
+            margin-top: 2px;
+        }
+
+        .circle-preset-btn {
+            width: 100%;
+            height: 38px;
+            padding: 2px 1px;
+            border-radius: 12px;
+            font-size: 9.5px;
+            line-height: 1.05;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            background: #f8fafc;
+            border-color: #94a3b8;
+            color: #334155;
+        }
+
+        .circle-preset-btn:hover {
+            background: #eef6ff;
+            border-color: #60a5fa;
+            color: #1d4ed8;
         }
 
         #toolbar-scroll-area > button:not(.main-btn) {
@@ -1266,7 +1302,8 @@
             align-items: flex-end;
         }
 
-        #btn-toggle-angles {
+        #btn-toggle-angles,
+        #btn-overlap-darken {
             background: white;
             border: 2px solid #475569;
             border-radius: 18px;
@@ -1274,7 +1311,8 @@
             font-size: 14px;
         }
 
-        #btn-toggle-angles.active {
+        #btn-toggle-angles.active,
+        #btn-overlap-darken.active {
             background: #475569;
             color: white;
         }
@@ -1578,6 +1616,20 @@
                     <button onclick="onMainShapeClick('quadrilateral')" id="btn-quadrilateral" class="main-btn" title="四角形をえらぶ・ふやす">4</button>
                     <button onclick="onMainShapeClick('pentagon')" id="btn-pentagon" class="main-btn" title="五角形をふやす">5</button>
                     <button onclick="onMainShapeClick('hexagon')" id="btn-hexagon" class="main-btn" title="六角形をふやす">6</button>
+                    <div class="circle-btn-row">
+                        <button onclick="addSubShape('circle_full')" id="btn-circle-full" class="circle-preset-btn" title="円をワンタッチでふやす">
+                            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="rgba(74,144,226,0.35)" stroke="#334155" stroke-width="1.8"/></svg>
+                            <span>円</span>
+                        </button>
+                        <button onclick="addSubShape('circle_half')" id="btn-circle-half" class="circle-preset-btn" title="半円をワンタッチでふやす">
+                            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M 2.5,14 A 7.5,7.5 0 0 1 17.5,14 Z" fill="rgba(74,144,226,0.35)" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                            <span>半円</span>
+                        </button>
+                        <button onclick="addSubShape('circle_quarter')" id="btn-circle-quarter" class="circle-preset-btn" title="1/4円をワンタッチでふやす">
+                            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M 4,16 L 4,3 A 13,13 0 0 1 17,16 Z" fill="rgba(74,144,226,0.35)" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                            <span>1/4</span>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="tool-divider"></div>
@@ -1823,8 +1875,9 @@
         </div>
     </div>
 
-    <!-- 右下：角表示・ズーム -->
+    <!-- 右下：重なり表示・角表示・ズーム -->
     <div id="bottom-controls">
+        <button id="btn-overlap-darken" class="active" onclick="toggleOverlapDarken()" title="かさなった ぶぶんを こくする">🌓 重なり濃く</button>
         <button id="btn-toggle-angles" onclick="toggleAngles()">📐 かくをみる</button>
         <div class="zoom-group">
             <button class="zoom-btn" onclick="handleZoom(-1)" title="ちいさくする">－</button>
@@ -2055,6 +2108,7 @@
         let rulersInitialized = false;
         let isSheetPanelOpen = false;
         let isAngleVisible = false;
+        let isOverlapDarken = true;
         let cutSnapMode = 'both'; // 'both' (実線＋点線:実線優先) | 'solid' (実線のみ) | 'free' (なし)
         let isPseudoFullscreen = false;
         let isAllUiHidden = false;
@@ -2221,6 +2275,7 @@
         const btnDeleteSheet = document.getElementById('btn-delete-sheet');
         const compareOverlay = document.getElementById('compare-overlay');
         const btnUndo = document.getElementById('btn-undo');
+        const btnOverlapDarken = document.getElementById('btn-overlap-darken');
         const btnToggleAngles = document.getElementById('btn-toggle-angles');
         const btnZoomReset = document.getElementById('btn-zoom-reset');
         const actionControls = document.getElementById('action-controls');
@@ -2890,6 +2945,55 @@
                     if (vy > maxY) maxY = vy;
                 }
                 pts = vs.map(v => ({ x: v.x, y: v.y - maxY + baseY }));
+            } else if (subType === 'circle_full') {
+                const r = GRID_SIZE * 3;
+                const cyCircle = baseY - r;
+                const n = 48;
+                const circlePts = [];
+                for (let i = 0; i < n; i++) {
+                    const a = (i * 2 * Math.PI) / n;
+                    circlePts.push({
+                        x: cx + r * Math.cos(a),
+                        y: cyCircle + r * Math.sin(a),
+                        isCurvePoint: true,
+                        ...(i % 12 === 0 ? { isSnapAnchor: true } : {})
+                    });
+                }
+                return circlePts;
+            } else if (subType === 'circle_half') {
+                const r = GRID_SIZE * 3;
+                const n = 32;
+                const semiPts = [{ x: cx - r, y: baseY }];
+                for (let i = 1; i < n; i++) {
+                    const a = Math.PI + (i * Math.PI) / n;
+                    semiPts.push({
+                        x: cx + r * Math.cos(a),
+                        y: baseY + r * Math.sin(a),
+                        isCurvePoint: true,
+                        ...(i === n / 2 ? { isSnapAnchor: true } : {})
+                    });
+                }
+                semiPts.push({ x: cx + r, y: baseY });
+                return semiPts;
+            } else if (subType === 'circle_quarter') {
+                const r = GRID_SIZE * 6;
+                const x0 = cx - GRID_SIZE * 3;
+                const y0 = baseY;
+                const n = 28;
+                const qPts = [
+                    { x: x0, y: y0, angleColor: ANGLE_COLORS[0] },
+                    { x: x0, y: y0 - r }
+                ];
+                for (let i = 1; i < n; i++) {
+                    const a = -Math.PI / 2 + (i * (Math.PI / 2)) / n;
+                    qPts.push({
+                        x: x0 + r * Math.cos(a),
+                        y: y0 + r * Math.sin(a),
+                        isCurvePoint: true
+                    });
+                }
+                qPts.push({ x: x0 + r, y: y0 });
+                return qPts;
             }
             return assignColors(pts);
         }
@@ -2918,7 +3022,7 @@
             const shape = {
                 id: nextShapeId++,
                 vertices: verts,
-                color: color || (shapes.length === 0 ? 'rgba(74, 144, 226, 0.35)' : getNextNiceColor()),
+                color: color || (shapes.length === 0 ? COLORS[0] : getNextNiceColor()),
                 isCut: false,
                 canRotate: true,
                 canFlip: true,
@@ -3054,6 +3158,71 @@
             return el;
         }
 
+        function getOverlapFillColor(colorStr) {
+            const m = String(colorStr || '').match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+            if (!m) return 'rgba(59, 130, 246, 0.38)';
+            const r = Number(m[1]), g = Number(m[2]), b = Number(m[3]);
+            if (r > 235 && g > 235 && b > 235) return 'rgba(100, 116, 139, 0.24)';
+            return `rgba(${r}, ${g}, ${b}, 0.38)`;
+        }
+
+        function boxesOverlap(a, b) {
+            return a && b && a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+        }
+
+        function appendShapesToSvgContainer(containerEl, shapeList, idPrefix, selectedId = -1) {
+            containerEl.innerHTML = '';
+            containerEl.classList.toggle('overlap-darken', isOverlapDarken);
+
+            shapeList.forEach(shape => {
+                const poly = buildShapeSvgElement(shape, shape.id === selectedId);
+                poly.dataset.shapeId = shape.id;
+                containerEl.appendChild(poly);
+            });
+
+            if (!isOverlapDarken || shapeList.length < 2) return;
+
+            const bboxes = shapeList.map(s => (s.vertices && s.vertices.length >= 3 ? getPolyBBox(s.vertices) : null));
+            const pathsD = shapeList.map(s => buildShapeSvgPathD(s));
+            const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+            const highlightGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            highlightGroup.setAttribute('class', 'overlap-highlight-layer');
+            highlightGroup.style.pointerEvents = 'none';
+
+            let hasAnyOverlap = false;
+            for (let i = 0; i < shapeList.length - 1; i++) {
+                if (!pathsD[i]) continue;
+                let clipAdded = false;
+                const clipId = `${idPrefix}-ovclip-${i}`;
+                for (let j = i + 1; j < shapeList.length; j++) {
+                    if (!pathsD[j] || !boxesOverlap(bboxes[i], bboxes[j])) continue;
+                    hasAnyOverlap = true;
+                    if (!clipAdded) {
+                        const clipEl = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
+                        clipEl.setAttribute('id', clipId);
+                        const clipPathShape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                        clipPathShape.setAttribute('d', pathsD[i]);
+                        clipPathShape.setAttribute('clip-rule', 'evenodd');
+                        clipEl.appendChild(clipPathShape);
+                        defs.appendChild(clipEl);
+                        clipAdded = true;
+                    }
+                    const ovPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    ovPath.setAttribute('d', pathsD[j]);
+                    ovPath.setAttribute('fill-rule', 'evenodd');
+                    ovPath.setAttribute('clip-path', `url(#${clipId})`);
+                    ovPath.setAttribute('fill', getOverlapFillColor(shapeList[j].color));
+                    ovPath.style.mixBlendMode = 'multiply';
+                    ovPath.style.pointerEvents = 'none';
+                    highlightGroup.appendChild(ovPath);
+                }
+            }
+            if (hasAnyOverlap) {
+                containerEl.appendChild(defs);
+                containerEl.appendChild(highlightGroup);
+            }
+        }
+
         function appendAngleSectorsForShape(containerEl, shape, scaleVal) {
             const rings = [shape.vertices, ...(Array.isArray(shape.holes) ? shape.holes : [])];
             const radius = 25 / scaleVal;
@@ -3065,7 +3234,7 @@
                 const n = vs.length;
                 for (let i = 0; i < n; i++) {
                     const v = vs[i];
-                    if (!v.angleColor) continue;
+                    if (!v.angleColor || v.isCurvePoint) continue;
                     const prev = vs[(i - 1 + n) % n];
                     const next = vs[(i + 1) % n];
                     const d = getAnglePath(v.x, v.y, prev.x, prev.y, next.x, next.y, radius, isClockwise);
@@ -3101,7 +3270,18 @@
             showRotateBadgeAtPoint(c.x, minY, shape.rotationDeg || 0);
         }
 
-        // --- 角の表示 ---
+        // --- 重なり濃く・角の表示 ---
+        function toggleOverlapDarken() {
+            isOverlapDarken = !isOverlapDarken;
+            btnOverlapDarken.classList.toggle('active', isOverlapDarken);
+            updateView();
+            if (compareOverlay.style.display === 'flex') {
+                renderComparePane('left');
+                renderComparePane('right');
+            }
+            showMessage(isOverlapDarken ? 'かさなった ぶぶんを こくするよ' : 'ふつうの 重なりにしたよ');
+        }
+
         function toggleAngles() {
             isAngleVisible = !isAngleVisible;
             btnToggleAngles.classList.toggle('active', isAngleVisible);
@@ -3990,9 +4170,11 @@
             shapes.forEach(otherShape => {
                 if (otherShape.id === movingShapeId) return;
                 movingShape.vertices.forEach((mv, mi) => {
+                    if (mv.isCurvePoint) return;
                     const mvNext = movingShape.vertices[(mi + 1) % movingShape.vertices.length];
                     const mvPrev = movingShape.vertices[(mi - 1 + movingShape.vertices.length) % movingShape.vertices.length];
                     otherShape.vertices.forEach((ov, oi) => {
+                        if (ov.isCurvePoint) return;
                         const dist = Math.hypot(ov.x - mv.x, ov.y - mv.y);
                         if (dist < minDistance) {
                             const ovNext = otherShape.vertices[(oi + 1) % otherShape.vertices.length];
@@ -4043,7 +4225,9 @@
             shapes.forEach(otherShape => {
                 if (otherShape.id === movingShapeId) return;
                 movingShape.vertices.forEach(mv => {
+                    if (mv.isCurvePoint && !mv.isSnapAnchor) return;
                     otherShape.vertices.forEach(ov => {
+                        if (ov.isCurvePoint && !ov.isSnapAnchor) return;
                         const dx = ov.x - mv.x, dy = ov.y - mv.y;
                         const dist = Math.hypot(dx, dy);
                         if (dist < minDistance) {
@@ -6612,12 +6796,12 @@
             contentEl.innerHTML = '';
             if (!sheet) return;
 
-            sheet.shapes.forEach(shape => {
-                contentEl.appendChild(buildShapeSvgElement(shape, false));
-                if (isAngleVisible) {
+            appendShapesToSvgContainer(contentEl, sheet.shapes, `cmp-${side}`, -1);
+            if (isAngleVisible) {
+                sheet.shapes.forEach(shape => {
                     appendAngleSectorsForShape(contentEl, shape, v.scale);
-                }
-            });
+                });
+            }
 
             (sheet.strokes || []).forEach(st => {
                 const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -6991,13 +7175,22 @@
             host.vertices.forEach(v => oldVerts.push(v));
             (host.holes || []).forEach(h => h.forEach(v => oldVerts.push(v)));
             const attachAngleColors = (ring) => ring.map((pt, idx) => {
-                let angleColor = null;
+                let matched = null;
                 for (let k = 0; k < oldVerts.length; k++) {
-                    if (Math.hypot(pt.x - oldVerts[k].x, pt.y - oldVerts[k].y) <= 4 && oldVerts[k].angleColor) {
-                        angleColor = oldVerts[k].angleColor;
+                    if (Math.hypot(pt.x - oldVerts[k].x, pt.y - oldVerts[k].y) <= 4) {
+                        matched = oldVerts[k];
                         break;
                     }
                 }
+                if (matched && matched.isCurvePoint) {
+                    return {
+                        x: pt.x,
+                        y: pt.y,
+                        isCurvePoint: true,
+                        ...(matched.isSnapAnchor ? { isSnapAnchor: true } : {})
+                    };
+                }
+                const angleColor = matched && matched.angleColor ? matched.angleColor : null;
                 return { x: pt.x, y: pt.y, angleColor: angleColor || ANGLE_COLORS[idx % ANGLE_COLORS.length] };
             });
 
@@ -7415,7 +7608,8 @@
             if (!shape) return;
             pushUndoSnapshot();
 
-            const c = getCentroid(shape.vertices);
+            const bbox = getPolyBBox(shape.vertices);
+            const c = { x: (bbox.minX + bbox.maxX) / 2, y: (bbox.minY + bbox.maxY) / 2 };
             mapShapeAllVertices(shape, v => ({
                 ...v,
                 x: axis === 'h' ? c.x - (v.x - c.x) : v.x,
@@ -7866,12 +8060,7 @@
 
         // --- 描画更新 ---
         function updateView() {
-            shapesLayer.innerHTML = '';
-            shapes.forEach(shape => {
-                const poly = buildShapeSvgElement(shape, shape.id === selectedShapeId);
-                poly.dataset.shapeId = shape.id;
-                shapesLayer.appendChild(poly);
-            });
+            appendShapesToSvgContainer(shapesLayer, shapes, 'main', selectedShapeId);
 
             vertexLayer.innerHTML = '';
             updateActionButtons();
@@ -7891,12 +8080,12 @@
                 const isSelected = (shape.id === selectedShapeId);
                 if (!shape.isCut || isSelected) {
                     shape.vertices.forEach((v, vIndex) => {
-                        createVertexHandle(v.x, v.y, shape.id, vIndex, false, -1);
+                        if (!v.isCurvePoint) createVertexHandle(v.x, v.y, shape.id, vIndex, false, -1);
                     });
                     if (Array.isArray(shape.holes)) {
                         shape.holes.forEach((hole, hIdx) => {
                             hole.forEach((v, vIndex) => {
-                                createVertexHandle(v.x, v.y, shape.id, vIndex, false, hIdx);
+                                if (!v.isCurvePoint) createVertexHandle(v.x, v.y, shape.id, vIndex, false, hIdx);
                             });
                         });
                     }
@@ -8126,9 +8315,7 @@
                 }
             }
 
-            // 図形描画
-            shapes.forEach(shape => {
-                if (shape.vertices.length < 3) return;
+            const drawShapeCanvasPath = (shape) => {
                 ctx.beginPath();
                 const allRings = [shape.vertices, ...(Array.isArray(shape.holes) ? shape.holes : [])];
                 allRings.forEach(ring => {
@@ -8139,15 +8326,53 @@
                     });
                     ctx.closePath();
                 });
+                return allRings;
+            };
+
+            // 図形描画
+            shapes.forEach(shape => {
+                if (shape.vertices.length < 3) return;
+                ctx.save();
+                if (isOverlapDarken) ctx.globalCompositeOperation = 'multiply';
+                drawShapeCanvasPath(shape);
                 ctx.fillStyle = shape.color;
                 ctx.fill('evenodd');
+                ctx.restore();
+
+                ctx.save();
+                drawShapeCanvasPath(shape);
                 ctx.strokeStyle = getShapeStrokeColor(shape.color, shape);
                 ctx.lineWidth = 1.5 / viewState.scale;
                 ctx.lineJoin = 'round';
                 ctx.stroke();
+                ctx.restore();
+            });
 
-                if (isAngleVisible) {
-                    const radius = 25 / viewState.scale;
+            // 重なり領域の強調描画
+            if (isOverlapDarken && shapes.length >= 2) {
+                const bboxes = shapes.map(s => (s.vertices && s.vertices.length >= 3 ? getPolyBBox(s.vertices) : null));
+                for (let i = 0; i < shapes.length - 1; i++) {
+                    if (!bboxes[i]) continue;
+                    for (let j = i + 1; j < shapes.length; j++) {
+                        if (!bboxes[j] || !boxesOverlap(bboxes[i], bboxes[j])) continue;
+                        ctx.save();
+                        drawShapeCanvasPath(shapes[i]);
+                        ctx.clip('evenodd');
+                        drawShapeCanvasPath(shapes[j]);
+                        ctx.globalCompositeOperation = 'multiply';
+                        ctx.fillStyle = getOverlapFillColor(shapes[j].color);
+                        ctx.fill('evenodd');
+                        ctx.restore();
+                    }
+                }
+            }
+
+            // 角の表示
+            if (isAngleVisible) {
+                const radius = 25 / viewState.scale;
+                shapes.forEach(shape => {
+                    if (shape.vertices.length < 3) return;
+                    const allRings = [shape.vertices, ...(Array.isArray(shape.holes) ? shape.holes : [])];
                     allRings.forEach((vs, ringIdx) => {
                         if (!vs || vs.length < 3) return;
                         const signedArea = getSignedArea(vs);
@@ -8155,7 +8380,7 @@
                         const n = vs.length;
                         for (let i = 0; i < n; i++) {
                             const v = vs[i];
-                            if (!v.angleColor) continue;
+                            if (!v.angleColor || v.isCurvePoint) continue;
                             const prev = vs[(i - 1 + n) % n];
                             const next = vs[(i + 1) % n];
                             const tNext = Math.atan2(next.y - v.y, next.x - v.x);
@@ -8171,8 +8396,8 @@
                             ctx.restore();
                         }
                     });
-                }
-            });
+                });
+            }
 
             // ペン・コンパス描画をPNGへ出力
             strokes.forEach(st => {
@@ -8416,7 +8641,9 @@
                     ? s.holes.filter(h => Array.isArray(h) && h.length >= 3).map(h => h.map(v => ({
                         x: Number(v.x),
                         y: Number(v.y),
-                        ...(v.angleColor ? { angleColor: v.angleColor } : {})
+                        ...(v.angleColor ? { angleColor: v.angleColor } : {}),
+                        ...(v.isCurvePoint ? { isCurvePoint: true } : {}),
+                        ...(v.isSnapAnchor ? { isSnapAnchor: true } : {})
                     })))
                     : [];
                 shapes.push({
@@ -8424,7 +8651,9 @@
                     vertices: s.vertices.map(v => ({
                         x: Number(v.x),
                         y: Number(v.y),
-                        ...(v.angleColor ? { angleColor: v.angleColor } : {})
+                        ...(v.angleColor ? { angleColor: v.angleColor } : {}),
+                        ...(v.isCurvePoint ? { isCurvePoint: true } : {}),
+                        ...(v.isSnapAnchor ? { isSnapAnchor: true } : {})
                     })),
                     ...(importedHoles.length > 0 ? { holes: importedHoles } : {}),
                     color: s.color || getNextNiceColor(),
