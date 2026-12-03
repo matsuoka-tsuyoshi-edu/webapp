@@ -1302,8 +1302,22 @@
             align-items: flex-end;
         }
 
-        #btn-toggle-angles,
+        .bottom-toggle-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        #btn-toggle-grid,
         #btn-overlap-darken {
+            background: white;
+            border: 2px solid #475569;
+            border-radius: 16px;
+            padding: 7px 11px;
+            font-size: 13px;
+        }
+
+        #btn-toggle-angles {
             background: white;
             border: 2px solid #475569;
             border-radius: 18px;
@@ -1311,6 +1325,7 @@
             font-size: 14px;
         }
 
+        #btn-toggle-grid.active,
         #btn-toggle-angles.active,
         #btn-overlap-darken.active {
             background: #475569;
@@ -1875,9 +1890,12 @@
         </div>
     </div>
 
-    <!-- 右下：重なり表示・角表示・ズーム -->
+    <!-- 右下：方眼・重なり・角表示・ズーム -->
     <div id="bottom-controls">
-        <button id="btn-overlap-darken" class="active" onclick="toggleOverlapDarken()" title="かさなった ぶぶんを こくする">🌓 重なり濃く</button>
+        <div class="bottom-toggle-row">
+            <button id="btn-toggle-grid" class="active" onclick="toggleGridVisibility()" title="方眼のマス目を みせる・かくす">▦ 方眼</button>
+            <button id="btn-overlap-darken" class="active" onclick="toggleOverlapDarken()" title="かさなった ぶぶんを こくする">🌓 重なり濃く</button>
+        </div>
         <button id="btn-toggle-angles" onclick="toggleAngles()">📐 かくをみる</button>
         <div class="zoom-group">
             <button class="zoom-btn" onclick="handleZoom(-1)" title="ちいさくする">－</button>
@@ -1905,17 +1923,37 @@
             <div class="modal-body">
                 <div class="io-box">
                     <h3>📤 画像を共有・データ保存</h3>
-                    <div class="io-row" style="margin-bottom:8px;">
+                    <div class="io-row" style="margin-bottom:4px;">
                         <input id="export-filename" class="text-input" type="text" value="zukei_sakuzu" placeholder="ファイル名">
                         <button onclick="exportToJSON()" class="btn-io">📄 データ保存 (.json)</button>
                     </div>
-                    <div class="io-row" style="margin-bottom:8px;">
-                        <label class="radio-pill" style="width:100%; justify-content:center;">
-                            <input type="checkbox" id="export-grid-checkbox" checked> 方眼のマス目も 入れる
+                    <div class="io-row">
+                        <label class="radio-pill" style="flex:1; justify-content:center;">
+                            <input type="radio" name="share-mode" value="sheet" checked onchange="updateShareModalUI()"> 🖼️ シート全体（1まい）
+                        </label>
+                        <label class="radio-pill" style="flex:1; justify-content:center;">
+                            <input type="radio" name="share-mode" value="each_shape" onchange="updateShareModalUI()"> 🧩 図形を1つずつ（透過）
                         </label>
                     </div>
+                    <div id="share-sheet-options" class="io-row" style="background:#ffffff; border:1.5px solid #e2e8f0; border-radius:12px; padding:8px 10px;">
+                        <label class="radio-pill" style="flex:1; justify-content:center;">
+                            <input type="checkbox" id="export-grid-checkbox" checked onchange="updateShareModalUI()"> ▦ 方眼のマス目を入れる
+                        </label>
+                        <label class="radio-pill" style="flex:1; justify-content:center;">
+                            <input type="checkbox" id="export-transparent-bg-checkbox" onchange="updateShareModalUI()"> ✨ 背景をとうめいにする
+                        </label>
+                    </div>
+                    <div id="share-each-options" class="io-row" style="display:none; background:#ffffff; border:1.5px solid #e2e8f0; border-radius:12px; padding:8px 10px;">
+                        <label class="radio-pill" style="flex:1; justify-content:center;">
+                            <input type="checkbox" id="export-translucent-shape-checkbox" checked onchange="updateShareModalUI()"> 🫧 図形の中もすけさせる
+                        </label>
+                        <label class="radio-pill" id="export-selected-only-label" style="flex:1; justify-content:center;">
+                            <input type="checkbox" id="export-selected-only-checkbox" onchange="updateShareModalUI()"> 🎯 えらんだ図形だけ
+                        </label>
+                    </div>
+                    <div id="share-mode-summary" style="font-size:12px; color:#4338ca; font-weight:bold; background:#eef2ff; padding:6px 10px; border-radius:10px; text-align:center;"></div>
                     <button id="btn-share-image" onclick="shareWorkspaceImage()" style="width:100%; padding:10px 14px; font-size:15px; background:#eef2ff; border-color:#818cf8; color:#4338ca;">📤 画像を共有</button>
-                    <p style="margin:7px 0 0; font-size:12px; color:#64748b; line-height:1.45;">※ iPadでは「📤 画像を共有」からロイロノート・画像の保存・プリントにそのまま進めます。</p>
+                    <p style="margin:2px 0 0; font-size:12px; color:#64748b; line-height:1.45;">※ iPadでは「📤 画像を共有」からロイロノート（複数枚ならバラバラのカードに）・画像の保存・プリントにそのまま進めます。</p>
                 </div>
 
                 <div class="io-box">
@@ -2109,6 +2147,7 @@
         let isSheetPanelOpen = false;
         let isAngleVisible = false;
         let isOverlapDarken = true;
+        let isGridVisible = true;
         let cutSnapMode = 'both'; // 'both' (実線＋点線:実線優先) | 'solid' (実線のみ) | 'free' (なし)
         let isPseudoFullscreen = false;
         let isAllUiHidden = false;
@@ -2275,8 +2314,11 @@
         const btnDeleteSheet = document.getElementById('btn-delete-sheet');
         const compareOverlay = document.getElementById('compare-overlay');
         const btnUndo = document.getElementById('btn-undo');
+        const btnToggleGrid = document.getElementById('btn-toggle-grid');
         const btnOverlapDarken = document.getElementById('btn-overlap-darken');
         const btnToggleAngles = document.getElementById('btn-toggle-angles');
+        const gridBgEl = document.getElementById('grid-bg');
+        const gridContainerEl = document.getElementById('grid-container');
         const btnZoomReset = document.getElementById('btn-zoom-reset');
         const actionControls = document.getElementById('action-controls');
         const scissorsBar = document.getElementById('scissors-bar');
@@ -3270,7 +3312,17 @@
             showRotateBadgeAtPoint(c.x, minY, shape.rotationDeg || 0);
         }
 
-        // --- 重なり濃く・角の表示 ---
+        // --- 方眼・重なり濃く・角の表示 ---
+        function toggleGridVisibility() {
+            isGridVisible = !isGridVisible;
+            btnToggleGrid.classList.toggle('active', isGridVisible);
+            if (gridBgEl) gridBgEl.setAttribute('fill', isGridVisible ? 'url(#grid-pattern)' : '#ffffff');
+            if (gridContainerEl) gridContainerEl.style.backgroundColor = isGridVisible ? '#fafafa' : '#ffffff';
+            const exportGridCb = document.getElementById('export-grid-checkbox');
+            if (exportGridCb) exportGridCb.checked = isGridVisible;
+            showMessage(isGridVisible ? '方眼を ひょうじ したよ' : '方眼を かくしたよ');
+        }
+
         function toggleOverlapDarken() {
             isOverlapDarken = !isOverlapDarken;
             btnOverlapDarken.classList.toggle('active', isOverlapDarken);
@@ -8217,6 +8269,9 @@
         function openIOModal() {
             hideAllSubmenus();
             renderLocalSlots();
+            const exportGridCb = document.getElementById('export-grid-checkbox');
+            if (exportGridCb) exportGridCb.checked = isGridVisible;
+            updateShareModalUI();
             document.getElementById('io-modal').style.display = 'flex';
         }
         function closeIOModal() {
@@ -8261,8 +8316,63 @@
             showMessage('ファイルを ほぞん したよ！');
         }
 
+        function drawShapeCanvasPath(ctx, shape) {
+            ctx.beginPath();
+            const allRings = [shape.vertices, ...(Array.isArray(shape.holes) ? shape.holes : [])];
+            allRings.forEach(ring => {
+                if (!ring || ring.length < 3) return;
+                ring.forEach((v, i) => {
+                    if (i === 0) ctx.moveTo(v.x, v.y);
+                    else ctx.lineTo(v.x, v.y);
+                });
+                ctx.closePath();
+            });
+            return allRings;
+        }
+
+        function drawShapeAngleSectors(ctx, shape, radius) {
+            if (!shape.vertices || shape.vertices.length < 3) return;
+            const allRings = [shape.vertices, ...(Array.isArray(shape.holes) ? shape.holes : [])];
+            allRings.forEach((vs, ringIdx) => {
+                if (!vs || vs.length < 3) return;
+                const signedArea = getSignedArea(vs);
+                const isClockwise = ringIdx === 0 ? (signedArea > 0) : (signedArea < 0);
+                const n = vs.length;
+                for (let i = 0; i < n; i++) {
+                    const v = vs[i];
+                    if (!v.angleColor || v.isCurvePoint) continue;
+                    const prev = vs[(i - 1 + n) % n];
+                    const next = vs[(i + 1) % n];
+                    const tNext = Math.atan2(next.y - v.y, next.x - v.x);
+                    const tPrev = Math.atan2(prev.y - v.y, prev.x - v.x);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(v.x, v.y);
+                    ctx.arc(v.x, v.y, radius, tNext, tPrev, !isClockwise);
+                    ctx.closePath();
+                    ctx.globalAlpha = 0.82;
+                    ctx.fillStyle = v.angleColor;
+                    ctx.fill();
+                    ctx.restore();
+                }
+            });
+        }
+
+        function getExportShapeFillColor(colorStr, translucent) {
+            if (translucent) return colorStr;
+            const m = String(colorStr || '').match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/i);
+            if (!m) return colorStr;
+            const r = Number(m[1]), g = Number(m[2]), b = Number(m[3]);
+            const a = m[4] !== undefined ? Number(m[4]) : 1;
+            const cr = Math.round(a * r + (1 - a) * 255);
+            const cg = Math.round(a * g + (1 - a) * 255);
+            const cb = Math.round(a * b + (1 - a) * 255);
+            return `rgb(${cr}, ${cg}, ${cb})`;
+        }
+
         function renderWorkspaceToCanvas(options = {}) {
             const showGrid = options.showGrid !== false;
+            const transparentBg = Boolean(options.transparentBg);
             const width = window.innerWidth;
             const height = window.innerHeight;
             const canvas = document.createElement('canvas');
@@ -8273,8 +8383,12 @@
             ctx.scale(dpr, dpr);
 
             // 背景と方眼
-            ctx.fillStyle = showGrid ? '#fafafa' : '#ffffff';
-            ctx.fillRect(0, 0, width, height);
+            if (transparentBg) {
+                ctx.clearRect(0, 0, width, height);
+            } else {
+                ctx.fillStyle = showGrid ? '#fafafa' : '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+            }
 
             ctx.save();
             ctx.translate(viewState.x, viewState.y);
@@ -8315,32 +8429,18 @@
                 }
             }
 
-            const drawShapeCanvasPath = (shape) => {
-                ctx.beginPath();
-                const allRings = [shape.vertices, ...(Array.isArray(shape.holes) ? shape.holes : [])];
-                allRings.forEach(ring => {
-                    if (!ring || ring.length < 3) return;
-                    ring.forEach((v, i) => {
-                        if (i === 0) ctx.moveTo(v.x, v.y);
-                        else ctx.lineTo(v.x, v.y);
-                    });
-                    ctx.closePath();
-                });
-                return allRings;
-            };
-
             // 図形描画
             shapes.forEach(shape => {
                 if (shape.vertices.length < 3) return;
                 ctx.save();
                 if (isOverlapDarken) ctx.globalCompositeOperation = 'multiply';
-                drawShapeCanvasPath(shape);
+                drawShapeCanvasPath(ctx, shape);
                 ctx.fillStyle = shape.color;
                 ctx.fill('evenodd');
                 ctx.restore();
 
                 ctx.save();
-                drawShapeCanvasPath(shape);
+                drawShapeCanvasPath(ctx, shape);
                 ctx.strokeStyle = getShapeStrokeColor(shape.color, shape);
                 ctx.lineWidth = 1.5 / viewState.scale;
                 ctx.lineJoin = 'round';
@@ -8356,9 +8456,9 @@
                     for (let j = i + 1; j < shapes.length; j++) {
                         if (!bboxes[j] || !boxesOverlap(bboxes[i], bboxes[j])) continue;
                         ctx.save();
-                        drawShapeCanvasPath(shapes[i]);
+                        drawShapeCanvasPath(ctx, shapes[i]);
                         ctx.clip('evenodd');
-                        drawShapeCanvasPath(shapes[j]);
+                        drawShapeCanvasPath(ctx, shapes[j]);
                         ctx.globalCompositeOperation = 'multiply';
                         ctx.fillStyle = getOverlapFillColor(shapes[j].color);
                         ctx.fill('evenodd');
@@ -8370,33 +8470,7 @@
             // 角の表示
             if (isAngleVisible) {
                 const radius = 25 / viewState.scale;
-                shapes.forEach(shape => {
-                    if (shape.vertices.length < 3) return;
-                    const allRings = [shape.vertices, ...(Array.isArray(shape.holes) ? shape.holes : [])];
-                    allRings.forEach((vs, ringIdx) => {
-                        if (!vs || vs.length < 3) return;
-                        const signedArea = getSignedArea(vs);
-                        const isClockwise = ringIdx === 0 ? (signedArea > 0) : (signedArea < 0);
-                        const n = vs.length;
-                        for (let i = 0; i < n; i++) {
-                            const v = vs[i];
-                            if (!v.angleColor || v.isCurvePoint) continue;
-                            const prev = vs[(i - 1 + n) % n];
-                            const next = vs[(i + 1) % n];
-                            const tNext = Math.atan2(next.y - v.y, next.x - v.x);
-                            const tPrev = Math.atan2(prev.y - v.y, prev.x - v.x);
-                            ctx.save();
-                            ctx.beginPath();
-                            ctx.moveTo(v.x, v.y);
-                            ctx.arc(v.x, v.y, radius, tNext, tPrev, !isClockwise);
-                            ctx.closePath();
-                            ctx.globalAlpha = 0.82;
-                            ctx.fillStyle = v.angleColor;
-                            ctx.fill();
-                            ctx.restore();
-                        }
-                    });
-                });
+                shapes.forEach(shape => drawShapeAngleSectors(ctx, shape, radius));
             }
 
             // ペン・コンパス描画をPNGへ出力
@@ -8456,6 +8530,45 @@
             return canvas;
         }
 
+        function renderSingleShapeToCanvas(shape, options = {}) {
+            const translucent = options.translucent !== false;
+            const bbox = getPolyBBox(shape.vertices);
+            const pad = isAngleVisible ? 28 : 10;
+            const worldW = Math.max(20, (bbox.maxX - bbox.minX) + pad * 2);
+            const worldH = Math.max(20, (bbox.maxY - bbox.minY) + pad * 2);
+            const exportScale = Math.min(2, 2048 / Math.max(worldW, worldH));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.ceil(worldW * exportScale));
+            canvas.height = Math.max(1, Math.ceil(worldH * exportScale));
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.scale(exportScale, exportScale);
+            ctx.translate(-bbox.minX + pad, -bbox.minY + pad);
+
+            ctx.save();
+            drawShapeCanvasPath(ctx, shape);
+            ctx.fillStyle = getExportShapeFillColor(shape.color, translucent);
+            ctx.fill('evenodd');
+            ctx.restore();
+
+            ctx.save();
+            drawShapeCanvasPath(ctx, shape);
+            ctx.strokeStyle = getShapeStrokeColor(shape.color, shape);
+            ctx.lineWidth = 2;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+            ctx.restore();
+
+            if (isAngleVisible) {
+                drawShapeAngleSectors(ctx, shape, 25);
+            }
+            ctx.restore();
+            return canvas;
+        }
+
         function getExportSafeFilename() {
             const rawName = (document.getElementById('export-filename').value || 'zukei_sakuzu').trim();
             return rawName.replace(/[\\/:*?"<>|]/g, '_') || 'zukei_sakuzu';
@@ -8466,12 +8579,75 @@
             return cb ? cb.checked : true;
         }
 
+        function getSelectedShareMode() {
+            const el = document.querySelector('input[name="share-mode"]:checked');
+            return el ? el.value : 'sheet';
+        }
+
+        function getTargetShapesForShare() {
+            const onlySelectedCb = document.getElementById('export-selected-only-checkbox');
+            const onlySelected = Boolean(onlySelectedCb && onlySelectedCb.checked);
+            if (onlySelected && selectedShapeId !== -1) {
+                const found = shapes.find(s => s.id === selectedShapeId);
+                return found ? [found] : [];
+            }
+            return shapes.slice();
+        }
+
+        function updateShareModalUI() {
+            const mode = getSelectedShareMode();
+            const sheetOpts = document.getElementById('share-sheet-options');
+            const eachOpts = document.getElementById('share-each-options');
+            const summaryEl = document.getElementById('share-mode-summary');
+            const shareBtn = document.getElementById('btn-share-image');
+            const selLabel = document.getElementById('export-selected-only-label');
+            const selCb = document.getElementById('export-selected-only-checkbox');
+
+            if (sheetOpts) sheetOpts.style.display = (mode === 'sheet') ? 'flex' : 'none';
+            if (eachOpts) eachOpts.style.display = (mode === 'each_shape') ? 'flex' : 'none';
+
+            if (selCb && selLabel) {
+                const hasSelection = (selectedShapeId !== -1 && shapes.some(s => s.id === selectedShapeId));
+                selCb.disabled = !hasSelection;
+                if (!hasSelection) selCb.checked = false;
+                selLabel.style.opacity = hasSelection ? '1' : '0.45';
+            }
+
+            if (mode === 'sheet') {
+                const gridOn = shouldIncludeExportGrid();
+                const transCb = document.getElementById('export-transparent-bg-checkbox');
+                const transOn = Boolean(transCb && transCb.checked);
+                const gridText = gridOn ? '方眼あり' : '方眼なし';
+                const bgText = transOn ? '背景とうめい（透過PNG）' : (gridOn ? '方眼背景' : '白背景');
+                if (summaryEl) summaryEl.textContent = `🖼️ シート全体（1まい）：${gridText} ／ ${bgText}`;
+                if (shareBtn) shareBtn.textContent = '📤 画像を共有（1まい）';
+            } else {
+                const targetList = getTargetShapesForShare();
+                const count = targetList.length;
+                const translucentCb = document.getElementById('export-translucent-shape-checkbox');
+                const translucentOn = !translucentCb || translucentCb.checked;
+                const fillText = translucentOn ? '背景とうめい＋中も半透明' : '背景とうめい＋中くっきり';
+                if (count === 0) {
+                    if (summaryEl) summaryEl.textContent = '⚠️ いま キャンバスに 図形が ありません';
+                    if (shareBtn) shareBtn.textContent = '📤 図形を共有（0まい）';
+                } else {
+                    if (summaryEl) summaryEl.textContent = `🧩 図形 ${count}こを ${count}まいの透過PNGで送ります（${fillText}）`;
+                    if (shareBtn) shareBtn.textContent = `📤 図形を共有（${count}まい・透過PNG）`;
+                }
+            }
+        }
+
         function dataUrlToUint8Array(dataUrl) {
             const b64 = dataUrl.split(',')[1];
             const bin = atob(b64);
             const bytes = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
             return bytes;
+        }
+
+        function canvasToPngBlob(canvas) {
+            const pngBytes = dataUrlToUint8Array(canvas.toDataURL('image/png'));
+            return new Blob([pngBytes], { type: 'image/png' });
         }
 
         function downloadBlobFile(blob, filename) {
@@ -8485,53 +8661,81 @@
             setTimeout(() => URL.revokeObjectURL(url), 60000);
         }
 
-        function fallbackShareWorkspaceImage(blob, safeName) {
+        function fallbackShareWorkspaceImages(items) {
             closeIOModal();
-            if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
-                navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-                    .then(() => {
-                        downloadBlobFile(blob, `${safeName}.png`);
-                        showMessage('画像を コピー＆ほぞん したよ！（そのまま はりつけもできるよ）');
-                    })
-                    .catch(() => {
-                        downloadBlobFile(blob, `${safeName}.png`);
-                        showMessage('画像を ほぞん したよ！この画像を送ってね');
-                    });
+            if (items.length === 1) {
+                const { blob, filename } = items[0];
+                if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
+                    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+                        .then(() => {
+                            downloadBlobFile(blob, filename);
+                            showMessage('画像を コピー＆ほぞん したよ！（そのまま はりつけもできるよ）');
+                        })
+                        .catch(() => {
+                            downloadBlobFile(blob, filename);
+                            showMessage('画像を ほぞん したよ！この画像を送ってね');
+                        });
+                    return;
+                }
+                downloadBlobFile(blob, filename);
+                showMessage('画像を ほぞん したよ！この画像を送ってね');
                 return;
             }
-            downloadBlobFile(blob, `${safeName}.png`);
-            showMessage('画像を ほぞん したよ！この画像を送ってね');
+            items.forEach((item, idx) => {
+                setTimeout(() => downloadBlobFile(item.blob, item.filename), idx * 160);
+            });
+            showMessage(`🧩 ${items.length}まいの 透過PNG図形を ほぞん したよ！`);
         }
 
         function shareWorkspaceImage() {
             const safeName = getExportSafeFilename();
-            const showGrid = shouldIncludeExportGrid();
-            const canvas = renderWorkspaceToCanvas({ showGrid });
-            const pngBytes = dataUrlToUint8Array(canvas.toDataURL('image/png'));
-            const blob = new Blob([pngBytes], { type: 'image/png' });
+            const mode = getSelectedShareMode();
+            const exportItems = [];
+
+            if (mode === 'each_shape') {
+                const targetList = getTargetShapesForShare();
+                if (targetList.length === 0) {
+                    showMessage('図形が ないよ！さきに 図形を だしてね');
+                    return;
+                }
+                const translucentCb = document.getElementById('export-translucent-shape-checkbox');
+                const translucent = !translucentCb || translucentCb.checked;
+                targetList.forEach((shape, idx) => {
+                    const canvas = renderSingleShapeToCanvas(shape, { translucent });
+                    const blob = canvasToPngBlob(canvas);
+                    const filename = targetList.length === 1 ? `${safeName}.png` : `${safeName}_${idx + 1}.png`;
+                    exportItems.push({ blob, filename });
+                });
+            } else {
+                const showGrid = shouldIncludeExportGrid();
+                const transCb = document.getElementById('export-transparent-bg-checkbox');
+                const transparentBg = Boolean(transCb && transCb.checked);
+                const canvas = renderWorkspaceToCanvas({ showGrid, transparentBg });
+                exportItems.push({ blob: canvasToPngBlob(canvas), filename: `${safeName}.png` });
+            }
 
             if (typeof File !== 'undefined' && navigator.share && navigator.canShare) {
-                const file = new File([blob], `${safeName}.png`, { type: 'image/png' });
+                const files = exportItems.map(item => new File([item.blob], item.filename, { type: 'image/png' }));
                 let canShareFiles = false;
                 try {
-                    canShareFiles = navigator.canShare({ files: [file] });
+                    canShareFiles = navigator.canShare({ files });
                 } catch (e) {}
 
                 if (canShareFiles) {
-                    // 画像1枚だけを送るため files のみを指定する（title/text を付けると別カードとして送信されるため）
+                    // 画像カードのみを送るため files のみを指定する（title/text を付けると別カードとして送信されるため）
                     navigator.share({
-                        files: [file]
+                        files
                     }).then(() => {
                         closeIOModal();
-                        showMessage('画像を 共有したよ！');
+                        showMessage(files.length > 1 ? `🧩 ${files.length}まいの 画像を 共有したよ！` : '画像を 共有したよ！');
                     }).catch((err) => {
                         if (err && err.name === 'AbortError') return;
-                        fallbackShareWorkspaceImage(blob, safeName);
+                        fallbackShareWorkspaceImages(exportItems);
                     });
                     return;
                 }
             }
-            fallbackShareWorkspaceImage(blob, safeName);
+            fallbackShareWorkspaceImages(exportItems);
         }
 
         function fallbackCopyAppUrl(shareUrl) {
