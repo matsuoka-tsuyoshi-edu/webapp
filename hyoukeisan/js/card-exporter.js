@@ -65,7 +65,7 @@
     const bounds = getUsedBounds(sheet);
     const padX = 36;
     const padY = 32;
-    const rowH = 30;
+    const baseRowH = 30;
     const headerRowH = 28;
     const rowHeaderW = includeHeaders ? 42 : 0;
 
@@ -77,7 +77,20 @@
       tableNaturalW += w;
     }
 
-    const tableNaturalH = (includeHeaders ? headerRowH : 0) + (bounds.maxR + 1) * rowH;
+    const rowHeights = [];
+    const rowOffsets = [0];
+    for (let r = 0; r <= bounds.maxR; r++) {
+      let maxFs = 13;
+      for (let c = 0; c <= bounds.maxC; c++) {
+        const fs = sheet.cells[`${c},${r}`]?.style?.fontSize;
+        if (fs && fs > maxFs) maxFs = fs;
+      }
+      const rh = Math.max(baseRowH, maxFs + 12);
+      rowHeights.push(rh);
+      rowOffsets.push(rowOffsets[r] + rh);
+    }
+
+    const tableNaturalH = (includeHeaders ? headerRowH : 0) + rowOffsets[bounds.maxR + 1];
 
     // 基準幅（縦向きは900px以上、横向きは1200px以上をベースに表が収まるよう調整）
     const baseMinW = orientation === 'landscape' ? 1120 : 820;
@@ -173,13 +186,14 @@
       }
 
       for (let r = 0; r <= bounds.maxR; r++) {
-        const ry = tableY + headerRowH + r * rowH;
+        const rh = rowHeights[r];
+        const ry = tableY + headerRowH + rowOffsets[r];
         ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(tableX, ry, rowHeaderW, rowH);
+        ctx.fillRect(tableX, ry, rowHeaderW, rh);
         ctx.strokeStyle = '#94a3b8';
-        ctx.strokeRect(tableX + 0.5, ry + 0.5, rowHeaderW, rowH);
+        ctx.strokeRect(tableX + 0.5, ry + 0.5, rowHeaderW, rh);
         ctx.fillStyle = '#334155';
-        ctx.fillText(String(r + 1), tableX + rowHeaderW / 2, ry + rowH / 2);
+        ctx.fillText(String(r + 1), tableX + rowHeaderW / 2, ry + rh / 2);
       }
     }
 
@@ -189,18 +203,19 @@
     // 1) 背景色とデフォルト格子線
     for (let r = 0; r <= bounds.maxR; r++) {
       let cx = cellsOriginX;
-      const ry = cellsOriginY + r * rowH;
+      const rh = rowHeights[r];
+      const ry = cellsOriginY + rowOffsets[r];
       for (let c = 0; c <= bounds.maxC; c++) {
         const w = colWidths[c];
         const cell = sheet.cells[`${c},${r}`];
         if (cell?.style?.bg) {
           ctx.fillStyle = cell.style.bg;
-          ctx.fillRect(cx, ry, w, rowH);
+          ctx.fillRect(cx, ry, w, rh);
         }
         if (includeDefaultGrid) {
           ctx.strokeStyle = '#cbd5e1';
           ctx.lineWidth = 1;
-          ctx.strokeRect(cx + 0.5, ry + 0.5, w, rowH);
+          ctx.strokeRect(cx + 0.5, ry + 0.5, w, rh);
         }
         cx += w;
       }
@@ -209,7 +224,8 @@
     // 2) セルの文字データ
     for (let r = 0; r <= bounds.maxR; r++) {
       let cx = cellsOriginX;
-      const ry = cellsOriginY + r * rowH;
+      const rh = rowHeights[r];
+      const ry = cellsOriginY + rowOffsets[r];
       for (let c = 0; c <= bounds.maxC; c++) {
         const w = colWidths[c];
         const cell = sheet.cells[`${c},${r}`];
@@ -217,13 +233,14 @@
           const text = formatDisplayFn(cell);
           if (text !== '') {
             const st = cell.style || {};
+            const fs = st.fontSize || 13;
             const align = st.align || (typeof cell.value === 'number' ? 'right' : 'left');
             ctx.save();
             ctx.beginPath();
-            ctx.rect(cx + 2, ry + 1, w - 4, rowH - 2);
+            ctx.rect(cx + 2, ry + 1, w - 4, rh - 2);
             ctx.clip();
             ctx.fillStyle = st.color || '#0f172a';
-            ctx.font = `${st.bold ? '700' : '400'} 13px ${fontFamily}`;
+            ctx.font = `${st.bold ? '700' : '400'} ${fs}px ${fontFamily}`;
             ctx.textBaseline = 'middle';
             let tx = cx + 6;
             if (align === 'center') {
@@ -235,7 +252,7 @@
             } else {
               ctx.textAlign = 'left';
             }
-            ctx.fillText(text, tx, ry + rowH / 2);
+            ctx.fillText(text, tx, ry + rh / 2);
             ctx.restore();
           }
         }
@@ -248,12 +265,13 @@
     ctx.lineWidth = 1.4;
     for (let r = 0; r <= bounds.maxR; r++) {
       let cx = cellsOriginX;
-      const ry = cellsOriginY + r * rowH;
+      const rh = rowHeights[r];
+      const ry = cellsOriginY + rowOffsets[r];
       for (let c = 0; c <= bounds.maxC; c++) {
         const w = colWidths[c];
         const cell = sheet.cells[`${c},${r}`];
         if (cell?.style?.border) {
-          ctx.strokeRect(cx + 0.5, ry + 0.5, w, rowH);
+          ctx.strokeRect(cx + 0.5, ry + 0.5, w, rh);
         }
         cx += w;
       }

@@ -1202,6 +1202,89 @@ html, body {
   text-align: center;
 }
 
+/* 長押しコンテキストメニュー（貼り付け／消去オプション） */
+.longpress-menu {
+  position: fixed;
+  z-index: 180;
+  min-width: 210px;
+  max-width: calc(100vw - 16px);
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+  padding: 6px;
+  display: grid;
+  gap: 4px;
+}
+
+.lp-menu-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-sub);
+  padding: 3px 8px 4px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.lp-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lp-menu-item:hover,
+.lp-menu-item:active {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+
+.lp-menu-item.danger:hover,
+.lp-menu-item.danger:active {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+/* 文字サイズ設定モーダル */
+.fs-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.fs-stepper-row input {
+  width: 92px;
+  text-align: center;
+  padding: 7px 10px;
+  font-size: 18px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fs-unit {
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.fs-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
 /* ==========================================================================
    縦向き・狭い画面向けレスポンシブ調整
    ========================================================================== */

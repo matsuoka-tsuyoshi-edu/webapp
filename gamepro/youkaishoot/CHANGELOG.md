@@ -2,6 +2,10 @@
 
 すべての重要な変更内容はこのファイルに記録します。
 
+## [1.0.2] - 2026-12-04
+### 変更（Changed）
+- シリーズ展開に合わせてフォルダ階層を整理（開発元：`100www\gamepro\youkaishoot`、配布先：`c:\git\webapp\gamepro\youkaishoot\`）。
+
 ## [1.0.1] - 2026-12-04
 ### 変更（Changed）
 - 配布同期先フォルダを `c:\git\webapp\gamepro\` へ修正（誤作成された `c:\git\webapps\youkaishoot\` を削除）。

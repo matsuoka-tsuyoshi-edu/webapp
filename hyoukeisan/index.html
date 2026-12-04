@@ -14,8 +14,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>まなび表計算 - 小・中学生向け表計算Webアプリ</title>
-  <link rel="stylesheet" href="css/style.css?v=0.4.0-20261204-01">
-  <script src="js/cache-guard.js?v=0.4.0-20261204-01"></script>
+  <link rel="stylesheet" href="css/style.css?v=0.5.0-20261204-02">
+  <script src="js/cache-guard.js?v=0.5.0-20261204-02"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -133,14 +133,21 @@
             <div class="ribbon-group-controls">
               <button class="rib-btn" id="btn-copy" type="button"><span class="rib-ico">📋</span><span>コピー</span></button>
               <button class="rib-btn" id="btn-cut" type="button"><span class="rib-ico">✂️</span><span>切り取り</span></button>
-              <button class="rib-btn" id="btn-paste" type="button"><span class="rib-ico">📌</span><span>貼り付け</span></button>
-              <button class="rib-btn" id="btn-clear-cells" type="button"><span class="rib-ico">🧹</span><span>消去</span></button>
+              <button class="rib-btn" id="btn-paste" type="button" title="タップで貼り付け／長押し（または右クリック）で種類を選択"><span class="rib-ico">📌</span><span>貼り付け ▾</span></button>
+              <button class="rib-btn" id="btn-clear-cells" type="button" title="タップですべて消去／長押し（または右クリック）で値のみ・書式のみを選択"><span class="rib-ico">🧹</span><span>消去 ▾</span></button>
             </div>
-            <div class="ribbon-group-title">クリップボード</div>
+            <div class="ribbon-group-title">クリップボード（長押しで詳細）</div>
           </div>
 
           <div class="ribbon-group">
             <div class="ribbon-group-controls">
+              <select id="select-font-size" class="rib-select" aria-label="文字の大きさ">
+                <option value="">文字: 基本 (13pt)</option>
+                <option value="16">中 (ちょっと大 16pt)</option>
+                <option value="20">大 (大きい 20pt)</option>
+                <option value="__custom__">自由設定 (ポイント指定)...</option>
+                <option id="opt-custom-fontsize" value="" hidden></option>
+              </select>
               <button class="rib-btn" id="btn-bold" type="button"><span class="rib-ico"><strong>B</strong></span><span>太字</span></button>
               <label class="rib-color-btn" title="文字の色">
                 <span class="rib-ico">A</span>
@@ -399,6 +406,15 @@
               <option value="pastel">やわらか</option>
             </select>
           </label>
+          <label class="ctrl-row">
+            <span>文字サイズ</span>
+            <select id="chart-fontsize-select">
+              <option value="1">標準</option>
+              <option value="1.25">中 (ちょっと大きめ)</option>
+              <option value="1.5">大 (おおきい)</option>
+              <option value="1.75">特大 (発表用)</option>
+            </select>
+          </label>
           <div class="ctrl-checks">
             <label><input type="checkbox" id="chart-show-values" checked> 数値を表示</label>
             <label><input type="checkbox" id="chart-show-legend" checked> 凡例を表示</label>
@@ -503,17 +519,50 @@
     </div>
   </div>
 
+  <!-- 長押しメニュー（貼り付け／消去オプション） -->
+  <div id="longpress-menu" class="longpress-menu hidden no-print" role="menu"></div>
+
+  <!-- 自由ポイント文字サイズ設定モーダル -->
+  <div id="font-size-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="font-size-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="font-size-modal-title">🔠 文字の大きさ（ポイント設定）</h2>
+        <button class="mini-btn" id="btn-fs-modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="fs-stepper-row">
+          <button class="mini-btn" id="btn-fs-minus" type="button">－</button>
+          <input type="number" id="input-custom-fontsize" min="8" max="48" step="1" value="16" aria-label="文字サイズ(pt)">
+          <span class="fs-unit">pt</span>
+          <button class="mini-btn" id="btn-fs-plus" type="button">＋</button>
+        </div>
+        <div class="fs-preset-chips">
+          <button class="mini-btn fs-chip" data-fs="10" type="button">10pt</button>
+          <button class="mini-btn fs-chip" data-fs="13" type="button">基本 (13pt)</button>
+          <button class="mini-btn fs-chip" data-fs="16" type="button">中 (16pt)</button>
+          <button class="mini-btn fs-chip" data-fs="20" type="button">大 (20pt)</button>
+          <button class="mini-btn fs-chip" data-fs="24" type="button">24pt</button>
+          <button class="mini-btn fs-chip" data-fs="28" type="button">28pt</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="mini-btn" id="btn-fs-cancel" type="button">キャンセル</button>
+        <button class="mini-btn primary" id="btn-fs-apply" type="button">適用する</button>
+      </div>
+    </div>
+  </div>
+
   <!-- トースト通知 -->
   <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
 
   <!-- 印刷専用領域 -->
   <div id="print-area" class="print-only"></div>
 
-  <script src="js/formula-engine.js?v=0.4.0-20261204-01"></script>
-  <script src="js/zip-xlsx.js?v=0.4.0-20261204-01"></script>
-  <script src="js/charts.js?v=0.4.0-20261204-01"></script>
-  <script src="js/card-exporter.js?v=0.4.0-20261204-01"></script>
-  <script src="js/samples.js?v=0.4.0-20261204-01"></script>
-  <script src="js/app.js?v=0.4.0-20261204-01"></script>
+  <script src="js/formula-engine.js?v=0.5.0-20261204-02"></script>
+  <script src="js/zip-xlsx.js?v=0.5.0-20261204-02"></script>
+  <script src="js/charts.js?v=0.5.0-20261204-02"></script>
+  <script src="js/card-exporter.js?v=0.5.0-20261204-02"></script>
+  <script src="js/samples.js?v=0.5.0-20261204-02"></script>
+  <script src="js/app.js?v=0.5.0-20261204-02"></script>
 </body>
 </html>

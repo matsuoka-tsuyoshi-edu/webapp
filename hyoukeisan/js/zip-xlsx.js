@@ -387,7 +387,10 @@
         const bold = f.getElementsByTagName('b').length > 0;
         const colorEl = f.getElementsByTagName('color')[0];
         const color = colorEl ? normalizeHexColor(colorEl.getAttribute('rgb')) : null;
-        styles.fonts.push({ bold, color });
+        const szEl = f.getElementsByTagName('sz')[0];
+        const szVal = szEl ? parseFloat(szEl.getAttribute('val') || '11') : 11;
+        const size = (Number.isFinite(szVal) && szVal !== 11) ? Math.max(9, Math.min(48, Math.round(szVal))) : null;
+        styles.fonts.push({ bold, color, size });
       }
       const fillNodes = sDoc.getElementsByTagName('fill');
       for (let i = 0; i < fillNodes.length; i++) {
@@ -511,6 +514,7 @@
           const font = styles.fonts[xf.fontId];
           const fill = styles.fills[xf.fillId];
           if (font?.bold) styleObj.bold = true;
+          if (font?.size) styleObj.fontSize = font.size;
           if (font?.color && font.color.toUpperCase() !== '#000000') styleObj.color = font.color;
           if (fill?.bg) styleObj.bg = fill.bg;
           if (xf.align === 'center' || xf.align === 'right' || xf.align === 'left') {
@@ -556,8 +560,8 @@
     }
 
     // スタイルテーブル管理
-    const fonts = [{ bold: false, color: null }];
-    const fontMap = new Map([['0|', 0]]);
+    const fonts = [{ bold: false, color: null, size: 11 }];
+    const fontMap = new Map([['0||11', 0]]);
     const fills = [{ bg: null }, { bg: 'gray125' }];
     const fillMap = new Map([['', 0]]);
     const xfs = [{ fontId: 0, fillId: 0, numFmtId: 0, borderId: 0, align: null }];
@@ -566,11 +570,12 @@
     function getStyleIndex(style = {}) {
       const bold = style.bold ? 1 : 0;
       const color = style.color ? toArgbHex(style.color) : '';
-      const fontKey = `${bold}|${color || ''}`;
+      const size = style.fontSize ? Math.round(style.fontSize) : 11;
+      const fontKey = `${bold}|${color || ''}|${size}`;
       let fontId = fontMap.get(fontKey);
       if (fontId === undefined) {
         fontId = fonts.length;
-        fonts.push({ bold: Boolean(bold), color });
+        fonts.push({ bold: Boolean(bold), color, size });
         fontMap.set(fontKey, fontId);
       }
 
@@ -716,7 +721,7 @@ ${wbRels}
 
     // styles.xml
     const fontsXml = fonts
-      .map((f) => `<font>${f.bold ? '<b/>' : ''}<sz val="11"/>${f.color ? `<color rgb="${f.color}"/>` : '<color theme="1"/>'}<name val="Yu Gothic"/></font>`)
+      .map((f) => `<font>${f.bold ? '<b/>' : ''}<sz val="${f.size || 11}"/>${f.color ? `<color rgb="${f.color}"/>` : '<color theme="1"/>'}<name val="Yu Gothic"/></font>`)
       .join('');
     const fillsXml = fills
       .map((f) => {

@@ -62,6 +62,7 @@
       title: 'グラフ',
       range: { c1: 0, r1: 0, c2: 1, r2: 5 },
       palette: 'cud',
+      fontScale: 1,
       showValues: true,
       showLegend: true
     }
@@ -97,11 +98,14 @@
       'sheet-tabs', 'btn-add-sheet',
       'chart-drawer', 'btn-chart-refresh-range', 'btn-chart-close',
       'chart-type-select', 'chart-title-input', 'chart-range-input', 'chart-palette-select',
-      'chart-show-values', 'chart-show-legend', 'chart-svg-container',
+      'chart-fontsize-select', 'chart-show-values', 'chart-show-legend', 'chart-svg-container',
       'btn-chart-save-png', 'btn-chart-share-png', 'btn-chart-panel-toggle', 'btn-chart-png',
       'status-hint', 'status-stats',
       'btn-copy', 'btn-cut', 'btn-paste', 'btn-clear-cells',
+      'select-font-size', 'opt-custom-fontsize',
       'btn-bold', 'input-text-color', 'input-bg-color', 'btn-bg-clear', 'btn-border',
+      'longpress-menu', 'font-size-modal', 'btn-fs-modal-close', 'btn-fs-minus', 'btn-fs-plus',
+      'input-custom-fontsize', 'btn-fs-cancel', 'btn-fs-apply',
       'btn-align-left', 'btn-align-center', 'btn-align-right',
       'select-numfmt', 'btn-col-wider', 'btn-col-narrower',
       'btn-sort-asc', 'btn-sort-desc', 'chk-sort-header', 'chk-sort-row-lock',
@@ -478,6 +482,7 @@
   function applyCellDomState(div, cell, col, row, norm) {
     div.className = 'grid-cell';
     div.style.fontWeight = '';
+    div.style.fontSize = '';
     div.style.color = '';
     div.style.backgroundColor = '';
     div.style.textAlign = '';
@@ -493,6 +498,7 @@
     div.textContent = formatDisplayValue(cell);
     const st = cell.style || {};
     if (st.bold) div.style.fontWeight = '700';
+    if (st.fontSize) div.style.fontSize = `${st.fontSize}px`;
     if (st.color) div.style.color = st.color;
     if (st.bg) div.style.backgroundColor = st.bg;
     if (st.border) div.classList.add('has-border');
@@ -672,8 +678,27 @@
 
     els['btn-bold'].classList.toggle('active', Boolean(activeCell?.style?.bold));
     els['select-numfmt'].value = activeCell?.style?.numFmt || '';
+    syncFontSizeSelect(activeCell?.style?.fontSize);
     updateStatusStats(sheet, norm);
     updateHeaderActionBar(sheet, norm);
+  }
+
+  function syncFontSizeSelect(fs) {
+    const sel = els['select-font-size'];
+    const optCustom = els['opt-custom-fontsize'];
+    if (!sel || !optCustom) return;
+    if (!fs || fs === 13) {
+      optCustom.hidden = true;
+      sel.value = '';
+    } else if (fs === 16 || fs === 20) {
+      optCustom.hidden = true;
+      sel.value = String(fs);
+    } else {
+      optCustom.value = String(fs);
+      optCustom.textContent = `${fs}pt (自由設定)`;
+      optCustom.hidden = false;
+      sel.value = String(fs);
+    }
   }
 
   function updateHeaderActionBar(sheet, norm) {
@@ -1528,7 +1553,7 @@
     }
   }
 
-  function pasteSelection() {
+  function pasteSelection(mode = 'all') {
     if (!state.clipboard) {
       showToast('先にコピーまたは切り取りをしてください');
       return;
@@ -1544,14 +1569,62 @@
       const tc = destC + item.dc;
       const tr = destR + item.dr;
       if (tc >= sheet.cols || tr >= sheet.rows) continue;
+      const key = `${tc},${tr}`;
+      const existing = sheet.cells[key];
+
       if (!item.cell) {
-        delete sheet.cells[`${tc},${tr}`];
-      } else {
-        const copyCell = JSON.parse(JSON.stringify(item.cell));
-        if (typeof copyCell.raw === 'string' && copyCell.raw.startsWith('=')) {
-          copyCell.raw = adjustFormulaReferences(copyCell.raw, dCol, dRow);
+        if (mode === 'all') {
+          delete sheet.cells[key];
+        } else if (mode === 'formula' || mode === 'values') {
+          if (existing) {
+            existing.raw = '';
+            existing.value = '';
+            existing.isText = false;
+            if (!existing.style || Object.keys(existing.style).length === 0) delete sheet.cells[key];
+          }
+        } else if (mode === 'format') {
+          if (existing) {
+            existing.style = {};
+            if (existing.raw === '' || existing.raw === undefined) delete sheet.cells[key];
+          }
         }
-        sheet.cells[`${tc},${tr}`] = copyCell;
+        continue;
+      }
+
+      const src = JSON.parse(JSON.stringify(item.cell));
+      if (mode === 'all') {
+        if (typeof src.raw === 'string' && src.raw.startsWith('=')) {
+          src.raw = adjustFormulaReferences(src.raw, dCol, dRow);
+        }
+        sheet.cells[key] = src;
+      } else if (mode === 'formula') {
+        let nextRaw = src.raw;
+        if (typeof nextRaw === 'string' && nextRaw.startsWith('=')) {
+          nextRaw = adjustFormulaReferences(nextRaw, dCol, dRow);
+        }
+        sheet.cells[key] = {
+          raw: nextRaw,
+          isText: src.isText,
+          style: existing?.style ? { ...existing.style } : {}
+        };
+      } else if (mode === 'values') {
+        const val = src.value !== undefined && src.value !== '' ? src.value : src.raw;
+        const valStr = val === undefined || val === null ? '' : String(val);
+        sheet.cells[key] = {
+          raw: valStr,
+          isText: valStr !== '' && !isNumericValue(valStr),
+          style: existing?.style ? { ...existing.style } : {}
+        };
+      } else if (mode === 'format') {
+        const nextStyle = src.style ? { ...src.style } : {};
+        if (existing) {
+          existing.style = nextStyle;
+          if ((existing.raw === '' || existing.raw === undefined) && Object.keys(nextStyle).length === 0) {
+            delete sheet.cells[key];
+          }
+        } else if (Object.keys(nextStyle).length > 0) {
+          sheet.cells[key] = { raw: '', isText: false, style: nextStyle };
+        }
       }
     }
 
@@ -1559,24 +1632,52 @@
     refreshGridValues();
     if (state.chart.open) renderChartPanel();
     saveToLocalStorage();
-    showToast('貼り付けました');
+    const labelMap = {
+      all: '貼り付けました',
+      formula: '値と数式のみ貼り付けました',
+      values: '計算結果（値のみ）を貼り付けました',
+      format: '書式のみ貼り付けました'
+    };
+    showToast(labelMap[mode] || '貼り付けました');
   }
 
-  function clearSelectedCells() {
+  function clearSelectedCells(mode = 'all') {
     pushUndo();
     const sheet = currentSheet();
     const norm = getNormSel();
-    if ((norm.c2 - norm.c1 + 1) * (norm.r2 - norm.r1 + 1) > 4000) {
+    const total = (norm.c2 - norm.c1 + 1) * (norm.r2 - norm.r1 + 1);
+
+    function applyClearAt(key) {
+      const cell = sheet.cells[key];
+      if (!cell) return;
+      if (mode === 'all') {
+        delete sheet.cells[key];
+      } else if (mode === 'values') {
+        cell.raw = '';
+        cell.value = '';
+        cell.isText = false;
+        if (!cell.style || Object.keys(cell.style).length === 0) {
+          delete sheet.cells[key];
+        }
+      } else if (mode === 'format') {
+        cell.style = {};
+        if (cell.raw === '' || cell.raw === undefined) {
+          delete sheet.cells[key];
+        }
+      }
+    }
+
+    if (total > 4000) {
       for (const key of Object.keys(sheet.cells)) {
         const [c, r] = key.split(',').map(Number);
         if (c >= norm.c1 && c <= norm.c2 && r >= norm.r1 && r <= norm.r2) {
-          delete sheet.cells[key];
+          applyClearAt(key);
         }
       }
     } else {
       for (let r = norm.r1; r <= norm.r2; r++) {
         for (let c = norm.c1; c <= norm.c2; c++) {
-          delete sheet.cells[`${c},${r}`];
+          applyClearAt(`${c},${r}`);
         }
       }
     }
@@ -1584,6 +1685,8 @@
     refreshGridValues();
     if (state.chart.open) renderChartPanel();
     saveToLocalStorage();
+    if (mode === 'values') showToast('値と数式のみ消去しました（書式は残しています）');
+    else if (mode === 'format') showToast('書式のみ消去しました');
   }
 
   /* =========================================================================
@@ -1897,6 +2000,7 @@
     const r = state.chart.range;
     els['chart-range-input'].value = `${formatCellAddress(r.c1, r.r1)}:${formatCellAddress(r.c2, r.r2)}`;
     els['chart-palette-select'].value = state.chart.palette;
+    els['chart-fontsize-select'].value = String(state.chart.fontScale || 1);
     els['chart-show-values'].checked = state.chart.showValues;
     els['chart-show-legend'].checked = state.chart.showLegend;
   }
@@ -2206,6 +2310,7 @@
         const st = cell?.style || {};
         const styles = [];
         if (st.bold) styles.push('font-weight:700');
+        if (st.fontSize) styles.push(`font-size:${st.fontSize}px`);
         if (st.color) styles.push(`color:${st.color}`);
         if (st.bg) styles.push(`background-color:${st.bg}`);
         if (st.align) styles.push(`text-align:${st.align}`);
@@ -2386,10 +2491,162 @@
       els['sheet-viewport'].classList.toggle('pan-touch-mode', !isSelect);
     });
 
+    function hideLongPressMenu() {
+      els['longpress-menu'].classList.add('hidden');
+    }
+
+    function showLongPressMenu(anchorEl, titleText, items) {
+      const menu = els['longpress-menu'];
+      const frag = document.createDocumentFragment();
+      const titleDiv = document.createElement('div');
+      titleDiv.className = 'lp-menu-title';
+      titleDiv.textContent = titleText;
+      frag.appendChild(titleDiv);
+
+      items.forEach((item) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `lp-menu-item${item.danger ? ' danger' : ''}`;
+        b.textContent = item.label;
+        b.addEventListener('click', () => {
+          hideLongPressMenu();
+          item.action();
+        });
+        frag.appendChild(b);
+      });
+
+      menu.replaceChildren(frag);
+      menu.classList.remove('hidden');
+
+      const rect = anchorEl.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const left = Math.max(8, Math.min(global.innerWidth - menuRect.width - 8, rect.left));
+      const top = Math.min(global.innerHeight - menuRect.height - 8, rect.bottom + 6);
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    }
+
+    function attachLongPressAction(btn, defaultAction, menuTitle, menuItems) {
+      let timer = null;
+      let triggered = false;
+
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) return;
+        triggered = false;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          triggered = true;
+          showLongPressMenu(btn, menuTitle, menuItems);
+        }, 420);
+      });
+
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
+        btn.addEventListener(ev, () => clearTimeout(timer));
+      });
+
+      btn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        clearTimeout(timer);
+        triggered = true;
+        showLongPressMenu(btn, menuTitle, menuItems);
+      });
+
+      btn.addEventListener('click', (e) => {
+        if (triggered) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          triggered = false;
+          return;
+        }
+        hideLongPressMenu();
+        defaultAction();
+      });
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!els['longpress-menu'].classList.contains('hidden') && !e.target.closest('#longpress-menu')) {
+        hideLongPressMenu();
+      }
+    });
+
     els['btn-copy'].addEventListener('click', () => copySelection(false));
     els['btn-cut'].addEventListener('click', () => copySelection(true));
-    els['btn-paste'].addEventListener('click', pasteSelection);
-    els['btn-clear-cells'].addEventListener('click', clearSelectedCells);
+
+    attachLongPressAction(
+      els['btn-paste'],
+      () => pasteSelection('all'),
+      '貼り付け方法を選択',
+      [
+        { label: '📌 すべて貼り付け（標準）', action: () => pasteSelection('all') },
+        { label: '🔢 値と数式のみ貼り付け', action: () => pasteSelection('formula') },
+        { label: '📄 計算結果（値のみ）貼り付け', action: () => pasteSelection('values') },
+        { label: '🎨 書式のみ貼り付け', action: () => pasteSelection('format') }
+      ]
+    );
+
+    attachLongPressAction(
+      els['btn-clear-cells'],
+      () => clearSelectedCells('all'),
+      '消去する内容を選択',
+      [
+        { label: '🧹 すべてを消去（標準）', action: () => clearSelectedCells('all'), danger: true },
+        { label: '📝 値・数式のみ消去（書式は残す）', action: () => clearSelectedCells('values') },
+        { label: '🎨 書式のみ消去（文字は残す）', action: () => clearSelectedCells('format') }
+      ]
+    );
+
+    // 文字の大きさ設定（基本13 / 中16 / 大20 / 自由ポイント）
+    function applyFontSizeChoice(px) {
+      if (!px || px === 13) {
+        mutateSelectedStyles((st) => { delete st.fontSize; });
+      } else {
+        const clamped = Math.max(8, Math.min(48, Math.round(px)));
+        mutateSelectedStyles((st) => { st.fontSize = clamped; });
+      }
+    }
+
+    function openCustomFontSizeModal() {
+      const activeCell = currentSheet().cells[`${state.sel.anchorCol},${state.sel.anchorRow}`];
+      els['input-custom-fontsize'].value = String(activeCell?.style?.fontSize || 16);
+      els['font-size-modal'].classList.remove('hidden');
+      setTimeout(() => els['input-custom-fontsize'].select(), 30);
+    }
+
+    els['select-font-size'].addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === '__custom__') {
+        const activeCell = currentSheet().cells[`${state.sel.anchorCol},${state.sel.anchorRow}`];
+        syncFontSizeSelect(activeCell?.style?.fontSize);
+        openCustomFontSizeModal();
+      } else if (val === '') {
+        applyFontSizeChoice(13);
+      } else {
+        applyFontSizeChoice(Number(val));
+      }
+    });
+
+    els['btn-fs-minus'].addEventListener('click', () => {
+      const cur = Number(els['input-custom-fontsize'].value) || 16;
+      els['input-custom-fontsize'].value = String(Math.max(8, cur - 1));
+    });
+    els['btn-fs-plus'].addEventListener('click', () => {
+      const cur = Number(els['input-custom-fontsize'].value) || 16;
+      els['input-custom-fontsize'].value = String(Math.min(48, cur + 1));
+    });
+    document.querySelectorAll('.fs-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        els['input-custom-fontsize'].value = chip.dataset.fs;
+      });
+    });
+    els['btn-fs-modal-close'].addEventListener('click', () => els['font-size-modal'].classList.add('hidden'));
+    els['btn-fs-cancel'].addEventListener('click', () => els['font-size-modal'].classList.add('hidden'));
+    els['btn-fs-apply'].addEventListener('click', () => {
+      const pt = Number(els['input-custom-fontsize'].value);
+      if (Number.isFinite(pt)) {
+        applyFontSizeChoice(pt);
+      }
+      els['font-size-modal'].classList.add('hidden');
+    });
 
     els['btn-bold'].addEventListener('click', () => {
       const activeCell = currentSheet().cells[`${state.sel.anchorCol},${state.sel.anchorRow}`];
@@ -2743,7 +3000,7 @@
       saveToLocalStorage();
       showToast(`列を増やしました（現在 ${sheet.cols} 列）`);
     });
-    els['btn-delete-row'].addEventListener('click', clearSelectedCells);
+    els['btn-delete-row'].addEventListener('click', () => clearSelectedCells('all'));
 
     els['btn-add-sheet'].addEventListener('click', () => {
       commitEditIfActive();
@@ -2801,6 +3058,11 @@
     });
     els['chart-palette-select'].addEventListener('change', (e) => {
       state.chart.palette = e.target.value;
+      renderChartPanel();
+      saveToLocalStorage();
+    });
+    els['chart-fontsize-select'].addEventListener('change', (e) => {
+      state.chart.fontScale = Number(e.target.value) || 1;
       renderChartPanel();
       saveToLocalStorage();
     });

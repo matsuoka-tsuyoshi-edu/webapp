@@ -157,6 +157,8 @@
     const title = config.title || 'グラフ';
     const showValues = config.showValues !== false;
     const showLegend = config.showLegend !== false;
+    const fScale = Math.max(0.8, Math.min(2.0, Number(config.fontScale) || 1));
+    const titleFs = Math.round(16 * fScale);
 
     const svgParts = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="100%" height="100%" style="font-family: 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif; background: #ffffff;">`
@@ -164,7 +166,7 @@
 
     // タイトル
     svgParts.push(
-      `<text x="${width / 2}" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#1e293b">${esc(title)}</text>`
+      `<text x="${width / 2}" y="${Math.round(16 + titleFs * 0.9)}" text-anchor="middle" font-size="${titleFs}" font-weight="700" fill="#1e293b">${esc(title)}</text>`
     );
 
     if (!data.labels.length || !data.series.length) {
@@ -176,27 +178,30 @@
     }
 
     if (config.type === 'pie') {
-      renderPie(svgParts, config, data, palette, width, height, showValues, showLegend);
+      renderPie(svgParts, config, data, palette, width, height, showValues, showLegend, fScale);
     } else if (config.type === 'hbar') {
-      renderHorizontalBar(svgParts, config, data, palette, width, height, showValues, showLegend);
+      renderHorizontalBar(svgParts, config, data, palette, width, height, showValues, showLegend, fScale);
     } else if (config.type === 'line') {
-      renderCartesian(svgParts, config, data, palette, width, height, showValues, showLegend, 'line');
+      renderCartesian(svgParts, config, data, palette, width, height, showValues, showLegend, 'line', fScale);
     } else {
-      renderCartesian(svgParts, config, data, palette, width, height, showValues, showLegend, 'bar');
+      renderCartesian(svgParts, config, data, palette, width, height, showValues, showLegend, 'bar', fScale);
     }
 
     svgParts.push('</svg>');
     return svgParts.join('');
   }
 
-  function renderCartesian(svgParts, config, data, palette, width, height, showValues, showLegend, mode) {
-    const legendHeight = showLegend && data.series.length > 1 ? 28 : 8;
-    const padLeft = 64;
+  function renderCartesian(svgParts, config, data, palette, width, height, showValues, showLegend, mode, fScale = 1) {
+    const axisFs = Math.round(11 * fScale);
+    const valFs = Math.round(10 * fScale);
+    const legendFs = Math.round(11 * fScale);
+    const legendHeight = showLegend && data.series.length > 1 ? Math.round(20 + legendFs * 0.9) : 8;
+    const padLeft = Math.round(48 + axisFs * 1.6);
     const padRight = 24;
-    const padTop = 48;
-    const padBottom = 56 + legendHeight;
+    const padTop = Math.round(34 + 16 * fScale);
+    const padBottom = Math.round(38 + axisFs * 1.8) + legendHeight;
     const plotW = width - padLeft - padRight;
-    const plotH = height - padTop - padBottom;
+    const plotH = Math.max(80, height - padTop - padBottom);
 
     let minV = 0;
     let maxV = 0;
@@ -219,7 +224,7 @@
         `<line x1="${padLeft}" y1="${y}" x2="${padLeft + plotW}" y2="${y}" stroke="${isZero ? '#64748b' : '#e2e8f0'}" stroke-width="${isZero ? 1.5 : 1}"/>`
       );
       svgParts.push(
-        `<text x="${padLeft - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#475569">${esc(formatChartNumber(t))}</text>`
+        `<text x="${padLeft - 8}" y="${y + Math.round(axisFs * 0.36)}" text-anchor="end" font-size="${axisFs}" fill="#475569">${esc(formatChartNumber(t))}</text>`
       );
     }
 
@@ -229,12 +234,12 @@
     // 軸ラベル
     if (config.yLabel) {
       svgParts.push(
-        `<text x="16" y="${padTop + plotH / 2}" text-anchor="middle" font-size="11" fill="#475569" transform="rotate(-90 16 ${padTop + plotH / 2})">${esc(config.yLabel)}</text>`
+        `<text x="16" y="${padTop + plotH / 2}" text-anchor="middle" font-size="${axisFs}" fill="#475569" transform="rotate(-90 16 ${padTop + plotH / 2})">${esc(config.yLabel)}</text>`
       );
     }
     if (config.xLabel) {
       svgParts.push(
-        `<text x="${padLeft + plotW / 2}" y="${height - legendHeight - 6}" text-anchor="middle" font-size="11" fill="#475569">${esc(config.xLabel)}</text>`
+        `<text x="${padLeft + plotW / 2}" y="${height - legendHeight - 6}" text-anchor="middle" font-size="${axisFs}" fill="#475569">${esc(config.xLabel)}</text>`
       );
     }
 
@@ -243,17 +248,17 @@
     const groupW = plotW / nCat;
 
     // X軸ラベル
-    const rotateLabels = nCat > 7 || data.labels.some((l) => l.length > 6);
+    const rotateLabels = nCat > 7 || data.labels.some((l) => l.length > 6) || (fScale >= 1.4 && nCat > 5);
     data.labels.forEach((lbl, i) => {
       const cx = padLeft + groupW * i + groupW / 2;
       const shortLbl = lbl.length > 10 ? lbl.slice(0, 9) + '…' : lbl;
       if (rotateLabels) {
         svgParts.push(
-          `<text x="${cx}" y="${padTop + plotH + 14}" text-anchor="end" font-size="11" fill="#334155" transform="rotate(-30 ${cx} ${padTop + plotH + 14})">${esc(shortLbl)}</text>`
+          `<text x="${cx}" y="${padTop + plotH + Math.round(10 + axisFs * 0.4)}" text-anchor="end" font-size="${axisFs}" fill="#334155" transform="rotate(-30 ${cx} ${padTop + plotH + Math.round(10 + axisFs * 0.4)})">${esc(shortLbl)}</text>`
         );
       } else {
         svgParts.push(
-          `<text x="${cx}" y="${padTop + plotH + 18}" text-anchor="middle" font-size="11" fill="#334155">${esc(shortLbl)}</text>`
+          `<text x="${cx}" y="${padTop + plotH + Math.round(10 + axisFs * 0.85)}" text-anchor="middle" font-size="${axisFs}" fill="#334155">${esc(shortLbl)}</text>`
         );
       }
     });
@@ -276,9 +281,9 @@
             `<rect x="${x}" y="${barTop}" width="${barW}" height="${barH}" rx="3" fill="${color}" opacity="0.92"/>`
           );
           if (showValues) {
-            const labelY = val >= 0 ? barTop - 4 : barTop + barH + 12;
+            const labelY = val >= 0 ? barTop - 4 : barTop + barH + valFs + 2;
             svgParts.push(
-              `<text x="${x + barW / 2}" y="${labelY}" text-anchor="middle" font-size="10" font-weight="600" fill="#1e293b">${esc(formatChartNumber(val))}</text>`
+              `<text x="${x + barW / 2}" y="${labelY}" text-anchor="middle" font-size="${valFs}" font-weight="600" fill="#1e293b">${esc(formatChartNumber(val))}</text>`
             );
           }
         });
@@ -302,7 +307,7 @@
           svgParts.push(`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#ffffff" stroke="${color}" stroke-width="2.5"/>`);
           if (showValues) {
             svgParts.push(
-              `<text x="${p.x}" y="${p.y - 9}" text-anchor="middle" font-size="10" font-weight="600" fill="#1e293b">${esc(formatChartNumber(p.val))}</text>`
+              `<text x="${p.x}" y="${p.y - 9}" text-anchor="middle" font-size="${valFs}" font-weight="600" fill="#1e293b">${esc(formatChartNumber(p.val))}</text>`
             );
           }
         });
@@ -312,24 +317,28 @@
     // 凡例
     if (showLegend && data.series.length > 1) {
       let lx = padLeft;
-      const ly = height - 16;
+      const ly = height - Math.round(10 + legendFs * 0.4);
+      const boxS = Math.round(10 * fScale);
       data.series.forEach((ser, sIdx) => {
         const color = palette[sIdx % palette.length];
-        svgParts.push(`<rect x="${lx}" y="${ly - 10}" width="12" height="12" rx="2" fill="${color}"/>`);
-        svgParts.push(`<text x="${lx + 16}" y="${ly}" font-size="11" fill="#334155">${esc(ser.name)}</text>`);
-        lx += 28 + ser.name.length * 11;
+        svgParts.push(`<rect x="${lx}" y="${ly - boxS + 1}" width="${boxS}" height="${boxS}" rx="2" fill="${color}"/>`);
+        svgParts.push(`<text x="${lx + boxS + 5}" y="${ly}" font-size="${legendFs}" fill="#334155">${esc(ser.name)}</text>`);
+        lx += boxS + 18 + ser.name.length * legendFs;
       });
     }
   }
 
-  function renderHorizontalBar(svgParts, config, data, palette, width, height, showValues, showLegend) {
-    const legendHeight = showLegend && data.series.length > 1 ? 26 : 8;
-    const padLeft = 100;
-    const padRight = 46;
-    const padTop = 44;
-    const padBottom = 34 + legendHeight;
+  function renderHorizontalBar(svgParts, config, data, palette, width, height, showValues, showLegend, fScale = 1) {
+    const axisFs = Math.round(11 * fScale);
+    const valFs = Math.round(10 * fScale);
+    const legendFs = Math.round(11 * fScale);
+    const legendHeight = showLegend && data.series.length > 1 ? Math.round(18 + legendFs * 0.9) : 8;
+    const padLeft = Math.round(80 + axisFs * 2.2);
+    const padRight = Math.round(32 + valFs * 1.8);
+    const padTop = Math.round(30 + 16 * fScale);
+    const padBottom = Math.round(24 + axisFs) + legendHeight;
     const plotW = width - padLeft - padRight;
-    const plotH = height - padTop - padBottom;
+    const plotH = Math.max(80, height - padTop - padBottom);
 
     let minV = 0;
     let maxV = 0;
@@ -351,7 +360,7 @@
         `<line x1="${x}" y1="${padTop}" x2="${x}" y2="${padTop + plotH}" stroke="${isZero ? '#64748b' : '#e2e8f0'}" stroke-width="${isZero ? 1.5 : 1}"/>`
       );
       svgParts.push(
-        `<text x="${x}" y="${padTop + plotH + 16}" text-anchor="middle" font-size="11" fill="#475569">${esc(formatChartNumber(t))}</text>`
+        `<text x="${x}" y="${padTop + plotH + Math.round(8 + axisFs * 0.8)}" text-anchor="middle" font-size="${axisFs}" fill="#475569">${esc(formatChartNumber(t))}</text>`
       );
     }
 
@@ -367,7 +376,7 @@
       const cy = padTop + groupH * cIdx + groupH / 2;
       const shortLbl = lbl.length > 8 ? lbl.slice(0, 7) + '…' : lbl;
       svgParts.push(
-        `<text x="${padLeft - 8}" y="${cy + 4}" text-anchor="end" font-size="11" fill="#334155">${esc(shortLbl)}</text>`
+        `<text x="${padLeft - 8}" y="${cy + Math.round(axisFs * 0.36)}" text-anchor="end" font-size="${axisFs}" fill="#334155">${esc(shortLbl)}</text>`
       );
     });
 
@@ -386,7 +395,7 @@
           const lx = val >= 0 ? barLeft + barW + 5 : barLeft - 5;
           const anchor = val >= 0 ? 'start' : 'end';
           svgParts.push(
-            `<text x="${lx}" y="${y + barH / 2 + 4}" text-anchor="${anchor}" font-size="10" font-weight="600" fill="#1e293b">${esc(formatChartNumber(val))}</text>`
+            `<text x="${lx}" y="${y + barH / 2 + Math.round(valFs * 0.36)}" text-anchor="${anchor}" font-size="${valFs}" font-weight="600" fill="#1e293b">${esc(formatChartNumber(val))}</text>`
           );
         }
       });
@@ -394,17 +403,20 @@
 
     if (showLegend && data.series.length > 1) {
       let lx = padLeft;
-      const ly = height - 14;
+      const ly = height - Math.round(8 + legendFs * 0.4);
+      const boxS = Math.round(10 * fScale);
       data.series.forEach((ser, sIdx) => {
         const color = palette[sIdx % palette.length];
-        svgParts.push(`<rect x="${lx}" y="${ly - 10}" width="12" height="12" rx="2" fill="${color}"/>`);
-        svgParts.push(`<text x="${lx + 16}" y="${ly}" font-size="11" fill="#334155">${esc(ser.name)}</text>`);
-        lx += 28 + ser.name.length * 11;
+        svgParts.push(`<rect x="${lx}" y="${ly - boxS + 1}" width="${boxS}" height="${boxS}" rx="2" fill="${color}"/>`);
+        svgParts.push(`<text x="${lx + boxS + 5}" y="${ly}" font-size="${legendFs}" fill="#334155">${esc(ser.name)}</text>`);
+        lx += boxS + 18 + ser.name.length * legendFs;
       });
     }
   }
 
-  function renderPie(svgParts, config, data, palette, width, height, showValues, showLegend) {
+  function renderPie(svgParts, config, data, palette, width, height, showValues, showLegend, fScale = 1) {
+    const valFs = Math.round(11 * fScale);
+    const legendFs = Math.round(11 * fScale);
     const values = data.series[0].values.map((v) => Math.max(0, v));
     const total = values.reduce((a, b) => a + b, 0);
     if (total <= 0) {
@@ -414,9 +426,9 @@
       return;
     }
 
-    const cx = showLegend ? width * 0.37 : width * 0.5;
-    const cy = height * 0.54;
-    const radius = Math.min(showLegend ? width * 0.28 : width * 0.34, height * 0.36);
+    const cx = showLegend ? width * 0.35 : width * 0.5;
+    const cy = height * 0.56;
+    const radius = Math.min(showLegend ? width * 0.27 : width * 0.34, height * 0.34);
 
     let startAngle = -Math.PI / 2;
     values.forEach((val, idx) => {
@@ -443,7 +455,7 @@
         const lx = cx + radius * 0.65 * Math.cos(midAngle);
         const ly = cy + radius * 0.65 * Math.sin(midAngle);
         svgParts.push(
-          `<text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff" style="text-shadow: 0 1px 2px rgba(0,0,0,0.45);">${pct.toFixed(1)}%</text>`
+          `<text x="${lx}" y="${ly + Math.round(valFs * 0.36)}" text-anchor="middle" font-size="${valFs}" font-weight="700" fill="#ffffff" style="text-shadow: 0 1px 2px rgba(0,0,0,0.45);">${pct.toFixed(1)}%</text>`
         );
       }
 
@@ -451,19 +463,21 @@
     });
 
     if (showLegend) {
-      const lx = width * 0.68;
-      let ly = 72;
+      const lx = width * 0.65;
+      const stepY = Math.round(12 + legendFs * 0.95);
+      let ly = Math.round(56 + 14 * fScale);
+      const boxS = Math.round(10 * fScale);
       data.labels.forEach((lbl, idx) => {
-        if (ly > height - 20) return;
+        if (ly > height - 16) return;
         const color = palette[idx % palette.length];
         const val = values[idx] || 0;
         const pct = ((val / total) * 100).toFixed(1);
         const shortLbl = lbl.length > 8 ? lbl.slice(0, 7) + '…' : lbl;
-        svgParts.push(`<rect x="${lx}" y="${ly - 10}" width="12" height="12" rx="2" fill="${color}"/>`);
+        svgParts.push(`<rect x="${lx}" y="${ly - boxS + 1}" width="${boxS}" height="${boxS}" rx="2" fill="${color}"/>`);
         svgParts.push(
-          `<text x="${lx + 18}" y="${ly}" font-size="11" fill="#1e293b">${esc(shortLbl)} (${pct}%)</text>`
+          `<text x="${lx + boxS + 6}" y="${ly}" font-size="${legendFs}" fill="#1e293b">${esc(shortLbl)} (${pct}%)</text>`
         );
-        ly += 22;
+        ly += stepY;
       });
     }
   }
