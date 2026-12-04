@@ -777,7 +777,8 @@
             gap: 4px;
         }
 
-        .scissors-mode-row .scissors-sub-btn.active {
+        .scissors-mode-row .scissors-sub-btn.active,
+        #btn-cut-mode-circle.active {
             background: #f59e0b;
             border-color: #d97706;
             color: #ffffff;
@@ -1720,6 +1721,7 @@
             <button id="btn-cut-mode-line" class="scissors-sub-btn active" onclick="setScissorsSubMode('line')">せんできり</button>
             <button id="btn-cut-mode-hole" class="scissors-sub-btn" onclick="setScissorsSubMode('hole')">🕳️ くりぬく</button>
         </div>
+        <button id="btn-cut-mode-circle" class="scissors-sub-btn" onclick="setScissorsSubMode('circle')">⭕ まるで切り抜く</button>
         <button id="btn-cut-snap" class="scissors-sub-btn snap-on" onclick="toggleCutGridSnap()">方眼: 実線＋点線</button>
         <button id="btn-cut-undo-pt" class="scissors-sub-btn" onclick="undoLastCutPoint()" style="display:none;">↩ 1てんもどす</button>
         <button id="btn-cut-clear" class="scissors-sub-btn" onclick="cancelCut()" style="display:none; color:#dc2626; border-color:#fca5a5;">✕ やりなおす</button>
@@ -2212,13 +2214,14 @@
         };
 
         // 切断パス状態
-        let scissorsSubMode = 'line'; // 'line' | 'hole'
+        let scissorsSubMode = 'line'; // 'line' | 'hole' | 'circle'
         let cutState = {
             points: [],       // [{x, y, onBoundary, shapeId}]
             targetShapeId: -1,
             phase: 'idle',    // 'idle' | 'building' | 'confirm'
             previewPoint: null,
-            isHoleCut: false
+            isHoleCut: false,
+            isCircleCut: false
         };
 
         // つけたす（自由作図）パス状態
@@ -2324,6 +2327,7 @@
         const scissorsBar = document.getElementById('scissors-bar');
         const btnCutModeLine = document.getElementById('btn-cut-mode-line');
         const btnCutModeHole = document.getElementById('btn-cut-mode-hole');
+        const btnCutModeCircle = document.getElementById('btn-cut-mode-circle');
         const btnCutSnap = document.getElementById('btn-cut-snap');
         const btnCutUndoPt = document.getElementById('btn-cut-undo-pt');
         const btnCutClear = document.getElementById('btn-cut-clear');
@@ -3964,18 +3968,22 @@
                     const pt = getSVGPoint(e.clientX, e.clientY);
                     let snap = null;
                     if (cutState.phase === 'idle') {
-                        if (scissorsSubMode === 'hole') {
+                        if (scissorsSubMode === 'circle') {
+                            const host = findShapeForHoleCut(pt);
+                            snap = snapHoleCutPoint(pt.x, pt.y, host ? host.id : -1);
+                        } else if (scissorsSubMode === 'hole') {
                             const host = findShapeForHoleCut(pt);
                             if (host) snap = snapHoleCutPoint(pt.x, pt.y, host.id);
                         } else {
                             snap = findBoundarySnap(pt.x, pt.y);
                         }
                     } else {
-                        snap = cutState.isHoleCut
+                        snap = (cutState.isHoleCut || cutState.isCircleCut)
                             ? snapHoleCutPoint(pt.x, pt.y, cutState.targetShapeId)
                             : snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
                     }
                     cutState.previewPoint = snap;
+                    if (cutState.isCircleCut && cutState.phase === 'building') updateScissorsBarUI();
                     renderCutOverlay();
                 } else if (isAddPolyMode && addPolyState.phase !== 'confirm') {
                     const pt = getSVGPoint(e.clientX, e.clientY);
@@ -4061,16 +4069,24 @@
                 }
             }
             else if (interactionState.mode === 'cut_drag') {
-                const snap = cutState.isHoleCut
+                const snap = (cutState.isHoleCut || cutState.isCircleCut)
                     ? snapHoleCutPoint(pt.x, pt.y, cutState.targetShapeId)
                     : snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
                 cutState.previewPoint = snap;
+                if (cutState.isCircleCut) updateScissorsBarUI();
                 renderCutOverlay();
             }
             else if (interactionState.mode === 'cut_adjust_node') {
                 const idx = interactionState.targetCutNodeIndex;
                 let snap;
-                if (cutState.isHoleCut) {
+                if (cutState.isCircleCut) {
+                    snap = snapHoleCutPoint(pt.x, pt.y, cutState.targetShapeId);
+                    if (idx === 0 && cutState.points.length >= 2) {
+                        const dx = snap.x - cutState.points[0].x;
+                        const dy = snap.y - cutState.points[0].y;
+                        cutState.points[1] = { ...cutState.points[1], x: cutState.points[1].x + dx, y: cutState.points[1].y + dy };
+                    }
+                } else if (cutState.isHoleCut) {
                     snap = snapHoleCutPoint(pt.x, pt.y, cutState.targetShapeId);
                 } else {
                     const isEndpoint = (idx === 0 || idx === cutState.points.length - 1);
@@ -4081,6 +4097,7 @@
                     }
                 }
                 cutState.points[idx] = snap;
+                if (cutState.isCircleCut) updateScissorsBarUI();
                 renderCutOverlay();
                 if (cutState.phase === 'confirm') updateConfirmUIPosition();
             }
@@ -4355,9 +4372,10 @@
         }
 
         function setScissorsSubMode(mode, keepCurrentPath = false) {
-            scissorsSubMode = mode === 'hole' ? 'hole' : 'line';
+            scissorsSubMode = (mode === 'hole' || mode === 'circle') ? mode : 'line';
             if (btnCutModeLine) btnCutModeLine.classList.toggle('active', scissorsSubMode === 'line');
             if (btnCutModeHole) btnCutModeHole.classList.toggle('active', scissorsSubMode === 'hole');
+            if (btnCutModeCircle) btnCutModeCircle.classList.toggle('active', scissorsSubMode === 'circle');
             if (!keepCurrentPath) {
                 cancelCut();
             } else {
@@ -4447,6 +4465,27 @@
             }
 
             if (cutState.phase === 'idle') {
+                // 0) 「まるく切り抜く」モード：中心→半径の2点で円形切り抜き
+                if (scissorsSubMode === 'circle') {
+                    const host = findShapeForHoleCut(pt);
+                    const snap = snapHoleCutPoint(pt.x, pt.y, host ? host.id : -1);
+                    cutState = {
+                        points: [snap],
+                        targetShapeId: host ? host.id : -1,
+                        phase: 'building',
+                        previewPoint: snap,
+                        isHoleCut: false,
+                        isCircleCut: true
+                    };
+                    interactionState.mode = 'cut_drag';
+                    interactionState.startClientX = e.clientX;
+                    interactionState.startClientY = e.clientY;
+                    interactionState.hasMoved = false;
+                    updateScissorsBarUI();
+                    renderCutOverlay();
+                    return;
+                }
+
                 // 1) 「中をくりぬく」モード時は境界上の角からでも開始可能
                 if (scissorsSubMode === 'hole') {
                     const host = findShapeForHoleCut(pt);
@@ -4460,7 +4499,8 @@
                         targetShapeId: host.id,
                         phase: 'building',
                         previewPoint: snap,
-                        isHoleCut: true
+                        isHoleCut: true,
+                        isCircleCut: false
                     };
                     interactionState.mode = 'cut_drag';
                     interactionState.startClientX = e.clientX;
@@ -4483,7 +4523,8 @@
                             targetShapeId: host.id,
                             phase: 'building',
                             previewPoint: snap,
-                            isHoleCut: true
+                            isHoleCut: true,
+                            isCircleCut: false
                         };
                         interactionState.mode = 'cut_drag';
                         interactionState.startClientX = e.clientX;
@@ -4501,7 +4542,8 @@
                     targetShapeId: bSnap.shapeId,
                     phase: 'building',
                     previewPoint: bSnap,
-                    isHoleCut: false
+                    isHoleCut: false,
+                    isCircleCut: false
                 };
                 interactionState.mode = 'cut_drag';
                 interactionState.startClientX = e.clientX;
@@ -4510,7 +4552,7 @@
                 updateScissorsBarUI();
                 renderCutOverlay();
             } else if (cutState.phase === 'building') {
-                const snap = cutState.isHoleCut
+                const snap = (cutState.isHoleCut || cutState.isCircleCut)
                     ? snapHoleCutPoint(pt.x, pt.y, cutState.targetShapeId)
                     : snapCutPoint(pt.x, pt.y, cutState.targetShapeId);
                 cutState.previewPoint = snap;
@@ -4523,6 +4565,32 @@
         }
 
         function handleScissorsPointerUp(e, pt) {
+            if (cutState.isCircleCut) {
+                const snap = snapHoleCutPoint(pt.x, pt.y, cutState.targetShapeId);
+                const center = cutState.points[0];
+                const distFromCenter = Math.hypot(snap.x - center.x, snap.y - center.y);
+                if (!interactionState.hasMoved && distFromCenter < 12) {
+                    cutState.previewPoint = null;
+                    updateScissorsBarUI();
+                    renderCutOverlay();
+                    return;
+                }
+                if (distFromCenter < 15) {
+                    showMessage('もう少し おおきく ひろげてね！');
+                    cutState.previewPoint = null;
+                    updateScissorsBarUI();
+                    renderCutOverlay();
+                    return;
+                }
+                cutState.points = [center, snap];
+                cutState.previewPoint = null;
+                cutState.phase = 'confirm';
+                updateScissorsBarUI();
+                renderCutOverlay();
+                updateConfirmUIPosition();
+                return;
+            }
+
             const targetShape = shapes.find(s => s.id === cutState.targetShapeId);
             if (!targetShape) {
                 cancelCut();
@@ -4721,8 +4789,31 @@
             if (!isScissorsMode) return;
             if (btnCutModeLine) btnCutModeLine.classList.toggle('active', scissorsSubMode === 'line');
             if (btnCutModeHole) btnCutModeHole.classList.toggle('active', scissorsSubMode === 'hole');
+            if (btnCutModeCircle) btnCutModeCircle.classList.toggle('active', scissorsSubMode === 'circle');
 
-            if (cutState.isHoleCut || scissorsSubMode === 'hole') {
+            if (cutState.isCircleCut || scissorsSubMode === 'circle') {
+                const center = cutState.points[0];
+                const edgePt = cutState.points[1] || cutState.previewPoint;
+                const rPx = (center && edgePt) ? Math.hypot(edgePt.x - center.x, edgePt.y - center.y) : 0;
+                const rCells = (rPx / GRID_SIZE).toFixed(1).replace(/\.0$/, '');
+                if (cutState.phase === 'idle') {
+                    updateModeGuidePill('① まあるく 切り抜きたい 中心を タッチ（またはドラッグ）してね', 'scissors');
+                    btnCutUndoPt.style.display = 'none';
+                    btnCutClear.style.display = 'none';
+                    if (btnCutFinish) btnCutFinish.style.display = 'none';
+                } else if (cutState.phase === 'confirm') {
+                    updateModeGuidePill(`③ 半径 ${rCells}マス — ✔ で まるく 切り抜けるよ！（丸で位置や大きさ調整）`, 'scissors');
+                    btnCutUndoPt.style.display = 'inline-flex';
+                    btnCutClear.style.display = 'inline-flex';
+                    if (btnCutFinish) btnCutFinish.style.display = 'inline-flex';
+                } else {
+                    const rHint = rPx >= 15 ? `半径 ${rCells}マス — ` : '';
+                    updateModeGuidePill(`② ${rHint}広げたい 半径のところまで ドラッグかタッチしてね！`, 'scissors');
+                    btnCutUndoPt.style.display = 'inline-flex';
+                    btnCutClear.style.display = 'inline-flex';
+                    if (btnCutFinish) btnCutFinish.style.display = 'none';
+                }
+            } else if (cutState.isHoleCut || scissorsSubMode === 'hole') {
                 const n = cutState.points.length;
                 if (cutState.phase === 'idle') {
                     updateModeGuidePill('① くりぬきたい 図形の 中を タッチしてね', 'scissors');
@@ -4764,6 +4855,20 @@
             positionModeSubBars();
         }
 
+        function buildCircleCutterVertices(center, radius) {
+            const n = radius <= 60 ? 24 : radius <= 140 ? 32 : 40;
+            const pts = [];
+            for (let i = 0; i < n; i++) {
+                const a = (i * 2 * Math.PI) / n;
+                pts.push({
+                    x: center.x + radius * Math.cos(a),
+                    y: center.y + radius * Math.sin(a),
+                    isCurvePoint: true
+                });
+            }
+            return pts;
+        }
+
         function renderCutOverlay() {
             const pts = cutState.points;
 
@@ -4777,36 +4882,63 @@
                 cutPreviewDotEl.style.opacity = 0;
             }
 
-            if (cutHolePreviewEl) {
-                if (cutState.isHoleCut && pts.length >= 3) {
-                    cutHolePreviewEl.setAttribute('points', pts.map(p => `${p.x},${p.y}`).join(' '));
-                    cutHolePreviewEl.style.strokeWidth = 3 / viewState.scale;
-                    cutHolePreviewEl.style.display = 'block';
-                } else {
-                    cutHolePreviewEl.setAttribute('points', '');
-                    cutHolePreviewEl.style.display = 'none';
+            if (cutState.isCircleCut && pts.length >= 1) {
+                const center = pts[0];
+                const edgePt = pts[1] || cutState.previewPoint;
+                const rCircle = edgePt ? Math.hypot(edgePt.x - center.x, edgePt.y - center.y) : 0;
+                if (cutHolePreviewEl) {
+                    if (rCircle >= 4) {
+                        const circleVerts = buildCircleCutterVertices(center, rCircle);
+                        cutHolePreviewEl.setAttribute('points', circleVerts.map(p => `${p.x},${p.y}`).join(' '));
+                        cutHolePreviewEl.style.strokeWidth = 3 / viewState.scale;
+                        cutHolePreviewEl.style.display = 'block';
+                    } else {
+                        cutHolePreviewEl.setAttribute('points', '');
+                        cutHolePreviewEl.style.display = 'none';
+                    }
                 }
-            }
-
-            if (pts.length === 0) {
                 cutPolylineEl.setAttribute('points', '');
-                cutPreviewLineEl.style.opacity = 0;
-                cutMarkersLayer.innerHTML = '';
-                return;
-            }
-
-            cutPolylineEl.setAttribute('points', pts.map(p => `${p.x},${p.y}`).join(' '));
-            cutPolylineEl.style.strokeWidth = 4 / viewState.scale;
-
-            if (cutState.previewPoint && cutState.phase === 'building') {
-                const last = pts[pts.length - 1];
-                cutPreviewLineEl.setAttribute('x1', last.x);
-                cutPreviewLineEl.setAttribute('y1', last.y);
-                cutPreviewLineEl.setAttribute('x2', cutState.previewPoint.x);
-                cutPreviewLineEl.setAttribute('y2', cutState.previewPoint.y);
-                cutPreviewLineEl.style.opacity = 1;
+                if (edgePt && rCircle >= 4) {
+                    cutPreviewLineEl.setAttribute('x1', center.x);
+                    cutPreviewLineEl.setAttribute('y1', center.y);
+                    cutPreviewLineEl.setAttribute('x2', edgePt.x);
+                    cutPreviewLineEl.setAttribute('y2', edgePt.y);
+                    cutPreviewLineEl.style.opacity = 1;
+                } else {
+                    cutPreviewLineEl.style.opacity = 0;
+                }
             } else {
-                cutPreviewLineEl.style.opacity = 0;
+                if (cutHolePreviewEl) {
+                    if (cutState.isHoleCut && pts.length >= 3) {
+                        cutHolePreviewEl.setAttribute('points', pts.map(p => `${p.x},${p.y}`).join(' '));
+                        cutHolePreviewEl.style.strokeWidth = 3 / viewState.scale;
+                        cutHolePreviewEl.style.display = 'block';
+                    } else {
+                        cutHolePreviewEl.setAttribute('points', '');
+                        cutHolePreviewEl.style.display = 'none';
+                    }
+                }
+
+                if (pts.length === 0) {
+                    cutPolylineEl.setAttribute('points', '');
+                    cutPreviewLineEl.style.opacity = 0;
+                    cutMarkersLayer.innerHTML = '';
+                    return;
+                }
+
+                cutPolylineEl.setAttribute('points', pts.map(p => `${p.x},${p.y}`).join(' '));
+                cutPolylineEl.style.strokeWidth = 4 / viewState.scale;
+
+                if (cutState.previewPoint && cutState.phase === 'building') {
+                    const last = pts[pts.length - 1];
+                    cutPreviewLineEl.setAttribute('x1', last.x);
+                    cutPreviewLineEl.setAttribute('y1', last.y);
+                    cutPreviewLineEl.setAttribute('x2', cutState.previewPoint.x);
+                    cutPreviewLineEl.setAttribute('y2', cutState.previewPoint.y);
+                    cutPreviewLineEl.style.opacity = 1;
+                } else {
+                    cutPreviewLineEl.style.opacity = 0;
+                }
             }
 
             cutMarkersLayer.innerHTML = '';
@@ -4839,7 +4971,11 @@
             const pts = isAddPolyMode ? addPolyState.points : cutState.points;
             if (pts.length < 2) return;
             let targetX = 0, targetY = 0;
-            if (isAddPolyMode || cutState.isHoleCut) {
+            if (!isAddPolyMode && cutState.isCircleCut) {
+                const r = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                targetX = pts[0].x;
+                targetY = pts[0].y - r;
+            } else if (isAddPolyMode || cutState.isHoleCut) {
                 const c = getCentroid(pts);
                 targetX = c.x;
                 targetY = Math.min(...pts.map(p => p.y));
@@ -4886,7 +5022,8 @@
                 targetShapeId: -1,
                 phase: 'idle',
                 previewPoint: null,
-                isHoleCut: scissorsSubMode === 'hole'
+                isHoleCut: scissorsSubMode === 'hole',
+                isCircleCut: scissorsSubMode === 'circle'
             };
             updateScissorsBarUI();
             renderCutOverlay();
@@ -7192,6 +7329,52 @@
             return { ok: true, pieces: outerLoops };
         }
 
+        function buildCutCreatedPieces(host, pieces, curveVerts = []) {
+            const oldVerts = [];
+            host.vertices.forEach(v => oldVerts.push(v));
+            (host.holes || []).forEach(h => h.forEach(v => oldVerts.push(v)));
+            const hostRings = [host.vertices, ...(Array.isArray(host.holes) ? host.holes : [])];
+
+            const attachAngleColors = (ring) => ring.map((pt, idx) => {
+                let matched = null;
+                for (let k = 0; k < oldVerts.length; k++) {
+                    if (Math.hypot(pt.x - oldVerts[k].x, pt.y - oldVerts[k].y) <= 4) {
+                        matched = oldVerts[k];
+                        break;
+                    }
+                }
+                if (matched && matched.isCurvePoint) {
+                    return {
+                        x: pt.x,
+                        y: pt.y,
+                        isCurvePoint: true,
+                        ...(matched.isSnapAnchor ? { isSnapAnchor: true } : {})
+                    };
+                }
+                if (!matched && curveVerts.length > 0) {
+                    const nearCurve = curveVerts.some(cv => Math.hypot(pt.x - cv.x, pt.y - cv.y) <= 4);
+                    const onHostBoundary = hostRings.some(r => isPointOnPolyEdge(pt, r, 3));
+                    if (nearCurve && !onHostBoundary) {
+                        return { x: pt.x, y: pt.y, isCurvePoint: true };
+                    }
+                }
+                const angleColor = matched && matched.angleColor ? matched.angleColor : null;
+                return { x: pt.x, y: pt.y, angleColor: angleColor || ANGLE_COLORS[idx % ANGLE_COLORS.length] };
+            });
+
+            return pieces.map((piece, idx) => ({
+                id: nextShapeId++,
+                vertices: attachAngleColors(piece.verts),
+                ...(piece.holes.length > 0 ? { holes: piece.holes.map(h => attachAngleColors(h)) } : {}),
+                color: idx === 0 ? host.color : getRandomColor(),
+                isCut: true,
+                canRotate: true,
+                canFlip: true,
+                isClone: host.isClone || false,
+                rotationDeg: host.rotationDeg || 0
+            }));
+        }
+
         function executeHoleCut() {
             const pts = cutState.points;
             if (pts.length < 3) {
@@ -7222,43 +7405,9 @@
                 return;
             }
 
-            // 既存の頂点の色を近傍座標から引き継ぐ
-            const oldVerts = [];
-            host.vertices.forEach(v => oldVerts.push(v));
-            (host.holes || []).forEach(h => h.forEach(v => oldVerts.push(v)));
-            const attachAngleColors = (ring) => ring.map((pt, idx) => {
-                let matched = null;
-                for (let k = 0; k < oldVerts.length; k++) {
-                    if (Math.hypot(pt.x - oldVerts[k].x, pt.y - oldVerts[k].y) <= 4) {
-                        matched = oldVerts[k];
-                        break;
-                    }
-                }
-                if (matched && matched.isCurvePoint) {
-                    return {
-                        x: pt.x,
-                        y: pt.y,
-                        isCurvePoint: true,
-                        ...(matched.isSnapAnchor ? { isSnapAnchor: true } : {})
-                    };
-                }
-                const angleColor = matched && matched.angleColor ? matched.angleColor : null;
-                return { x: pt.x, y: pt.y, angleColor: angleColor || ANGLE_COLORS[idx % ANGLE_COLORS.length] };
-            });
-
             pushUndoSnapshot();
             const hostIdx = shapes.findIndex(s => s.id === host.id);
-            const created = res.pieces.map((piece, idx) => ({
-                id: nextShapeId++,
-                vertices: attachAngleColors(piece.verts),
-                ...(piece.holes.length > 0 ? { holes: piece.holes.map(h => attachAngleColors(h)) } : {}),
-                color: idx === 0 ? host.color : getRandomColor(),
-                isCut: true,
-                canRotate: true,
-                canFlip: true,
-                isClone: host.isClone || false,
-                rotationDeg: host.rotationDeg || 0
-            }));
+            const created = buildCutCreatedPieces(host, res.pieces);
             shapes.splice(hostIdx, 1, ...created);
 
             const hasHoleCreated = created.some(p => Array.isArray(p.holes) && p.holes.length > 0);
@@ -7276,7 +7425,87 @@
             }
         }
 
+        function executeCircleCut() {
+            const pts = cutState.points;
+            if (pts.length < 2) {
+                showMessage('円の まんなか と 半径を きめてね！');
+                return;
+            }
+            const center = pts[0];
+            const radius = Math.hypot(pts[1].x - center.x, pts[1].y - center.y);
+            if (radius < 15) {
+                showMessage('もう少し おおきな 円に してね！');
+                return;
+            }
+            const circleVerts = buildCircleCutterVertices(center, radius);
+            const circleBBox = getPolyBBox(circleVerts);
+
+            const candidates = cutState.targetShapeId !== -1
+                ? shapes.filter(s => s.id === cutState.targetShapeId)
+                : shapes.filter(s => boxesOverlap(getPolyBBox(s.vertices), circleBBox));
+
+            if (candidates.length === 0) {
+                showMessage('切り抜く 図形に かさなるように 円をかいてね！');
+                return;
+            }
+
+            const snapshot = cloneShapesData();
+            const newShapesList = [];
+            let firstCreatedId = -1;
+            let cutOccurred = false;
+            let anySplit = false;
+            let anyHole = false;
+            let lastError = null;
+
+            shapes.forEach(shape => {
+                if (!candidates.some(c => c.id === shape.id)) {
+                    newShapesList.push(shape);
+                    return;
+                }
+                const res = subtractPolygonFromShape(shape, circleVerts);
+                if (res.ok) {
+                    cutOccurred = true;
+                    const created = buildCutCreatedPieces(shape, res.pieces, circleVerts);
+                    if (firstCreatedId === -1 && created.length > 0) firstCreatedId = created[0].id;
+                    if (created.length > 1) anySplit = true;
+                    if (created.some(p => Array.isArray(p.holes) && p.holes.length > 0)) anyHole = true;
+                    newShapesList.push(...created);
+                } else {
+                    lastError = res.error;
+                    newShapesList.push(shape);
+                }
+            });
+
+            if (!cutOccurred) {
+                if (lastError === 'swallowed') {
+                    showMessage('図形ぜんぶが 消えてしまうよ！ すこし小さく してね');
+                } else {
+                    showMessage('もとの 図形と かさなるように まるく かこんでね！');
+                }
+                return;
+            }
+
+            pushUndoSnapshot(snapshot);
+            shapes = newShapesList;
+            cancelCut();
+            toggleScissors();
+            selectedShapeId = firstCreatedId;
+            rightPanelPriority = 'shape';
+            updateView();
+            if (anySplit) {
+                showMessage('⭕ まるく くりぬいて 切り分けたよ！');
+            } else if (anyHole) {
+                showMessage('⭕ まあるく くりぬいたよ！');
+            } else {
+                showMessage('⭕ まあるく 切り抜いたよ！');
+            }
+        }
+
         function executeCut() {
+            if (cutState.isCircleCut) {
+                executeCircleCut();
+                return;
+            }
             if (cutState.isHoleCut) {
                 executeHoleCut();
                 return;
