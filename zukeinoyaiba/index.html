@@ -4856,7 +4856,7 @@
         }
 
         function buildCircleCutterVertices(center, radius) {
-            const n = radius <= 60 ? 24 : radius <= 140 ? 32 : 40;
+            const n = radius <= 60 ? 32 : radius <= 120 ? 48 : 64;
             const pts = [];
             for (let i = 0; i < n; i++) {
                 const a = (i * 2 * Math.PI) / n;
@@ -7097,8 +7097,17 @@
         }
 
         function subtractPolygonFromShape(host, rawCutPts) {
+            const isExactCut = rawCutPts.some(v => v.isCurvePoint) ||
+                host.vertices.some(v => v.isCurvePoint) ||
+                (Array.isArray(host.holes) && host.holes.some(h => h.some(v => v.isCurvePoint)));
+            const WELD_TOL = isExactCut ? 0.25 : 3.5;
+            const SNAP_TOL = isExactCut ? 0.25 : 1.5;
+            const EDGE_TOL = isExactCut ? 0.25 : 1.8;
+            const MIN_SEG = isExactCut ? 0.15 : 0.5;
+            const COLLINEAR_TOL = isExactCut ? 0.05 : 0.75;
+
             const cleanOrient = (vs, wantPos) => {
-                const clean = cleanPolygonVertices(vs.map(v => ({ x: v.x, y: v.y })));
+                const clean = cleanPolygonVertices(vs.map(v => ({ x: v.x, y: v.y })), MIN_SEG);
                 if (clean.length < 3) return clean;
                 const signed = getSignedArea(clean);
                 if (wantPos && signed < 0) return clean.slice().reverse();
@@ -7132,7 +7141,6 @@
                 return p;
             });
 
-            const WELD_TOL = 3.5;
             const initialHostRings = [hostOuter, ...hostHoles];
             cutInv = cleanOrient(snapPtsToRings(cutInv, initialHostRings, WELD_TOL), false);
             hostOuter = cleanOrient(snapPtsToRings(hostOuter, [cutInv], WELD_TOL), true);
@@ -7163,11 +7171,11 @@
                     }
                     [eC.p0, eC.p1].forEach(pt => {
                         const c = getClosestPointOnSegment(pt, eH.p0, eH.p1);
-                        if (c.dist <= 1.5) eH.ts.push(c.t);
+                        if (c.dist <= SNAP_TOL) eH.ts.push(c.t);
                     });
                     [eH.p0, eH.p1].forEach(pt => {
                         const c = getClosestPointOnSegment(pt, eC.p0, eC.p1);
-                        if (c.dist <= 1.5) eC.ts.push(c.t);
+                        if (c.dist <= SNAP_TOL) eC.ts.push(c.t);
                     });
                 });
             });
@@ -7175,7 +7183,7 @@
             const nodes = [];
             const getNode = (x, y) => {
                 for (let k = 0; k < nodes.length; k++) {
-                    if (Math.hypot(nodes[k].x - x, nodes[k].y - y) <= 1.5) return k;
+                    if (Math.hypot(nodes[k].x - x, nodes[k].y - y) <= SNAP_TOL) return k;
                 }
                 nodes.push({ x, y });
                 return nodes.length - 1;
@@ -7197,7 +7205,7 @@
                         const y0 = edge.p0.y + t0 * (edge.p1.y - edge.p0.y);
                         const x1 = edge.p0.x + t1 * (edge.p1.x - edge.p0.x);
                         const y1 = edge.p0.y + t1 * (edge.p1.y - edge.p0.y);
-                        if (Math.hypot(x1 - x0, y1 - y0) < 0.5) continue;
+                        if (Math.hypot(x1 - x0, y1 - y0) < MIN_SEG) continue;
                         const u = getNode(x0, y0);
                         const v = getNode(x1, y1);
                         if (u === v) continue;
@@ -7228,7 +7236,7 @@
                 const revKey = `${seg.v}->${seg.u}`;
                 if (resC.dirSet.has(revKey)) return;
                 if (!resC.dirSet.has(`${seg.u}->${seg.v}`)) {
-                    if (isPointInPolygon(seg.mid, cutPos) && !isPointOnPolyEdge(seg.mid, cutPos, 1.8)) return;
+                    if (isPointInPolygon(seg.mid, cutPos) && !isPointOnPolyEdge(seg.mid, cutPos, EDGE_TOL)) return;
                 }
                 pushKept(seg.u, seg.v);
             });
@@ -7237,7 +7245,7 @@
                 const key = `${seg.u}->${seg.v}`;
                 const revKey = `${seg.v}->${seg.u}`;
                 if (resH.dirSet.has(revKey) || resH.dirSet.has(key)) return;
-                if (isPointInShapeSolid(seg.mid, weldedHost) && !isOnAnyHostRing(seg.mid, 1.8)) {
+                if (isPointInShapeSolid(seg.mid, weldedHost) && !isOnAnyHostRing(seg.mid, EDGE_TOL)) {
                     pushKept(seg.u, seg.v);
                 }
             });
@@ -7262,7 +7270,7 @@
                 let steps = 0;
                 let closed = false;
 
-                while (steps < 300) {
+                while (steps < 600) {
                     if (curU === startEdge.u && loopPts.length >= 3) {
                         closed = true;
                         break;
@@ -7277,7 +7285,7 @@
                         let bestTurn = Infinity;
                         candidates.forEach(cand => {
                             const outAng = Math.atan2(nodes[cand.v].y - nodes[curU].y, nodes[cand.v].x - nodes[curU].x);
-                            let turn = (outAng - backAng) % (Math.PI * 2);
+                            let turn = (backAng - outAng) % (Math.PI * 2);
                             if (turn < 0) turn += Math.PI * 2;
                             if (turn < 1e-6) turn = Math.PI * 2;
                             if (turn < bestTurn) {
@@ -7293,7 +7301,7 @@
                 }
 
                 if (closed && loopPts.length >= 3) {
-                    const simplified = simplifyCollinearVertices(cleanPolygonVertices(loopPts));
+                    const simplified = simplifyCollinearVertices(cleanPolygonVertices(loopPts, MIN_SEG), COLLINEAR_TOL);
                     if (simplified.length < 3 || polylineSelfIntersects([...simplified, simplified[0]])) continue;
                     const signed = getSignedArea(simplified);
                     if (signed > 50) {
@@ -7773,14 +7781,14 @@
             return [poly1, poly2];
         }
 
-        function cleanPolygonVertices(verts) {
+        function cleanPolygonVertices(verts, minDist = 0.5) {
             const cleaned = [];
             verts.forEach(v => {
                 if (cleaned.length === 0) {
                     cleaned.push(v);
                 } else {
                     const prev = cleaned[cleaned.length - 1];
-                    if (Math.hypot(v.x - prev.x, v.y - prev.y) > 0.5) {
+                    if (Math.hypot(v.x - prev.x, v.y - prev.y) > minDist) {
                         cleaned.push(v);
                     } else if (v.angleColor && !prev.angleColor) {
                         prev.angleColor = v.angleColor;
@@ -7790,7 +7798,7 @@
             if (cleaned.length >= 2) {
                 const first = cleaned[0];
                 const last = cleaned[cleaned.length - 1];
-                if (Math.hypot(first.x - last.x, first.y - last.y) <= 0.5) {
+                if (Math.hypot(first.x - last.x, first.y - last.y) <= minDist) {
                     if (last.angleColor && !first.angleColor) first.angleColor = last.angleColor;
                     cleaned.pop();
                 }
@@ -8016,7 +8024,7 @@
             return connected;
         }
 
-        function simplifyCollinearVertices(verts) {
+        function simplifyCollinearVertices(verts, collinearTol = 0.75) {
             if (!verts || verts.length < 3) return verts || [];
             let cur = verts.map(v => ({ ...v }));
             let changed = true;
@@ -8036,7 +8044,7 @@
                     const perpDist = Math.abs((pt.x - prev.x) * dy - (pt.y - prev.y) * dx) / len;
                     const dot1 = (pt.x - prev.x) * dx + (pt.y - prev.y) * dy;
                     const dot2 = (next.x - pt.x) * dx + (next.y - pt.y) * dy;
-                    if (perpDist < 0.75 && dot1 > 0 && dot2 > 0) {
+                    if (perpDist < collinearTol && dot1 > 0 && dot2 > 0) {
                         cur.splice(i, 1);
                         changed = true;
                         break;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zukeinoyaiba-v40-25';
+const CACHE_NAME = 'zukeinoyaiba-v40-26';
 const ASSETS = [
   './',
   './index.html',
