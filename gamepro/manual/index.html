@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>使い方マニュアル｜妖怪退散！お札シューティング・プログラミング</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+    }
+    header {
+      background: linear-gradient(135deg, #312e81, #4f46e5);
+      color: #fff;
+      padding: 20px 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    }
+    header h1 { margin: 0 0 6px 0; font-size: 1.45rem; }
+    header p { margin: 0; opacity: 0.92; font-size: 0.94rem; }
+    .header-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .back-link {
+      display: inline-block;
+      background: #ffffff;
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 800;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      border: none;
+      cursor: pointer;
+    }
+    main {
+      max-width: 940px;
+      margin: 24px auto;
+      padding: 0 16px 48px;
+    }
+    .toc {
+      background: #eef2ff;
+      border: 2px solid #c7d2fe;
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+    }
+    .toc h2 { margin: 0 0 8px 0; font-size: 1.05rem; color: #312e81; border: none; padding: 0; }
+    .toc ul { margin: 0; padding-left: 20px; display: flex; flex-wrap: wrap; gap: 6px 24px; }
+    .toc a { color: #4338ca; font-weight: 700; text-decoration: none; }
+    section {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      border: 1px solid #e2e8f0;
+    }
+    h2 {
+      margin-top: 0;
+      color: #312e81;
+      border-bottom: 2px solid #e0e7ff;
+      padding-bottom: 6px;
+      font-size: 1.2rem;
+    }
+    h3 { color: #0f172a; font-size: 1.02rem; margin: 14px 0 6px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #eef2ff; color: #312e81; font-weight: 800; }
+    .callout {
+      background: #fefce8;
+      border: 1px solid #fde047;
+      border-left: 5px solid #eab308;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin: 12px 0;
+    }
+    .callout-teal {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      border-left: 5px solid #0d9488;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin: 12px 0;
+    }
+    code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: Consolas, monospace;
+      font-size: 0.88em;
+    }
+    @media print {
+      .header-links { display: none; }
+      section { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🧿 妖怪退散！お札シューティング・プログラミング 使い方マニュアル</h1>
+    <p>中学生向けプログラミング教材（スモールステップ・インベーダーゲーム制作）／ 生徒・先生用ガイド</p>
+    <div class="header-links">
+      <a href="../index.html" class="back-link">← アプリに戻る</a>
+      <button type="button" class="back-link" onclick="window.print()">🖨 このマニュアルを印刷 / PDF保存</button>
+    </div>
+  </header>
+
+  <main>
+    <nav class="toc">
+      <h2>もくじ</h2>
+      <ul>
+        <li><a href="#sec1">1. この教材のねらいと特徴</a></li>
+        <li><a href="#sec2">2. 画面の見方・基本操作</a></li>
+        <li><a href="#sec3">3. 全8ステップの学習内容</a></li>
+        <li><a href="#sec4">4. 自分で描いた妖怪画像の読み込み</a></li>
+        <li><a href="#sec5">5. 数学とのつながり（座標〜偏微分）</a></li>
+        <li><a href="#sec6">6. iPad / スマホでの全画面・キャッシュ対策</a></li>
+        <li><a href="#sec7">7. 先生向け指導ガイド</a></li>
+      </ul>
+    </nav>
+
+    <section id="sec1">
+      <h2>1. この教材のねらいと特徴</h2>
+      <p>
+        本アプリは、中学生がブロックプログラミング（Blockly）を用いて、スモールステップで<strong>インベーダー風シューティングゲーム</strong>を完成させる教材です。
+      </p>
+      <ul>
+        <li><strong>平和的で安心なテーマ：</strong>弾で相手を倒す（傷つける）のではなく、<strong>お札を当てて妖怪を「退散！」させる</strong>表現にしています。</li>
+        <li><strong>「■・枠」からスタート：</strong>最初はシンプルな四角（■・枠）で座標や動きのアルゴリズムを考え、仕組みが理解できてから自分が描いた妖怪イラストを読み込めます。</li>
+        <li><strong>数学の知識と直結：</strong>正負の数、平面座標、不等式（変域）、1次関数、三平方の定理（2点間の距離）、確率に加え、複数弾では高校数学の<strong>「偏微分」</strong>につながる見方を体験できます。</li>
+      </ul>
+    </section>
+
+    <section id="sec2">
+      <h2>2. 画面の見方・基本操作</h2>
+      <table>
+        <thead>
+          <tr><th>場所・ボタン</th><th>はたらき</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>上部のステップタブ（1〜7・自由制作）</td><td>学習ステップを切り替えます。クリアすると★がつき、次のステージが解放されます。</td></tr>
+          <tr><td>左側：ミッション＆ブロックエリア</td><td>課題の説明、「💡 ヒント」ボタン、ブロックを組み立てるワークスペースがあります。</td></tr>
+          <tr><td>右側：ステージ画面</td><td>自機（青■）、お札（黄■）、妖怪（赤■・紫■）が動くゲーム画面です。上部に現在の <code>x座標</code>・<code>スコア</code> が表示されます。</td></tr>
+          <tr><td>右下の操作パッド</td><td><code>◀ 左</code>・<code>右 ▶</code> で移動、<code>🧿 お札をはなつ</code> で発射します。iPadでは左手で移動を押しながら右手で発射するマルチタッチ操作に対応しています。PCでは矢印キーとスペースキーが使えます。</td></tr>
+          <tr><td><code>▶ 実行</code> ／ <code>■ 停止</code></td><td>組み立てたブロックでゲームを動かします。調整したいときは <code>■ 停止</code> または <code>↺ リセット</code> を押します。</td></tr>
+          <tr><td><code>📐 数学・解説</code></td><td>そのステップで使われている数学の考え方とプログラムの仕組みを図解で見られます。</td></tr>
+          <tr><td><code>🖼 画像</code> / <code>■ 枠表示</code></td><td>図形（■枠）表示と、自作妖怪画像表示を切り替えます。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="sec3">
+      <h2>3. 全8ステップの学習内容</h2>
+      <table>
+        <thead>
+          <tr><th>ステップ</th><th>タイトル</th><th>学ぶプログラミング概念</th><th>関連する数学</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>ステップ1</td><td>自機を左右に動かそう</td><td>ボタン入力イベント・値の増減</td><td>正負の数・数直線・x座標</td></tr>
+          <tr><td>ステップ2</td><td>画面からはみ出さないようにしよう</td><td>条件分岐（もし〜なら）・デバッグ</td><td>不等式（x &gt; -160, x &lt; 160）・変域</td></tr>
+          <tr><td>ステップ3</td><td>お札をまっすぐ飛ばそう</td><td>オブジェクトの生成・毎コマの更新</td><td>1次関数（y = y₀ + vt）・変化の割合</td></tr>
+          <tr><td>ステップ4</td><td>当たり判定で妖怪を「退散」させよう</td><td>衝突判定・スコア加算</td><td>2点間の距離（三平方の定理）</td></tr>
+          <tr><td>ステップ5</td><td>インベーダーのように隊列を動かそう</td><td>複数要素の一括制御・向きの反転</td><td>符号の反転（× -1）・周期的な動き</td></tr>
+          <tr><td>ステップ6</td><td>3方向お札と「偏微分」のヒミツ</td><td>複数弾の同時管理・角度指定・ループ</td><td>三角比の入口・2変数関数と偏微分（∂/∂t, ∂/∂θ）</td></tr>
+          <tr><td>ステップ7（集大成）</td><td>妖怪退散インベーダー完成</td><td>確率による攻撃・防衛ライン判定</td><td>確率（乱数）・不等式による終了条件</td></tr>
+          <tr><td>自由制作</td><td>オリジナル妖怪シューティング</td><td>パラメータ調整・自作画像統合</td><td>数学モデルの応用と検証</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="sec4">
+      <h2>4. 自分で描いた妖怪画像の読み込み</h2>
+      <p>
+        美術や総合的な学習の時間などで生徒自身が描いた妖怪やキャラクターの絵を、そのままゲームに登場させられます。
+      </p>
+      <ol>
+        <li>画面上部の <code>🖼 画像</code> ボタンをタップします。</li>
+        <li>「自機（お札使い）」「お札（弾）」「妖怪A（前列）」「妖怪B（後列）」「レア妖怪」のいずれかで <strong>「📁 画像を選ぶ」</strong> を押し、iPadの写真フォルダやファイルから PNG / JPG / SVG 等を選択します。</li>
+        <li>読み込んだ画像は自動的に軽量サイズ（128×128px）に変換され、端末内に保存されます。</li>
+        <li>ステージ右上の <code>■ 枠表示 / 🎨 画像表示</code> ボタンでいつでも元の■枠表示に戻せます。</li>
+      </ol>
+      <div class="callout">
+        <strong>おすすめの授業展開：</strong> ステップ1〜5までは「■・枠モード」で座標や当たり判定の仕組みに集中させ、ステップ6〜自由制作で自分の妖怪イラストを読み込むと、学習の焦点がぶれずに盛り上がります。
+      </div>
+    </section>
+
+    <section id="sec5">
+      <h2>5. 数学とのつながり（座標 〜 高校数学の「偏微分」）</h2>
+      <div class="callout-teal">
+        <h3>なぜ「弾が1つのとき」と「複数のとき」で数学が変わるのか？</h3>
+        <p>
+          <strong>お札が1枚だけ（ステップ3）のとき：</strong> お札の高さは「時間 <code>t</code>」だけの関数 <code>y(t) = y₀ + v·t</code> で決まります（中学2年の1次関数・高校の1変数微分 <code>dy/dt = v</code>）。
+        </p>
+        <p>
+          <strong>複数のお札（3方向ショット・ステップ6）のとき：</strong> それぞれのお札の位置は「時間 <code>t</code>」と「発射角度 <code>θ</code>」という<strong>2つの変数</strong>に依存する関数になります。
+        </p>
+        <p style="text-align:center;font-weight:800;">
+          x(t, θ) = v · t · sinθ　／　y(t, θ) = y₀ + v · t · cosθ
+        </p>
+        <ul>
+          <li><strong>角度 θ を固定して時間 t だけ動かす（∂/∂t）：</strong> 1枚のお札がまっすぐ進む「速度」がわかります。</li>
+          <li><strong>時間 t を固定して角度 θ だけ動かす（∂/∂θ）：</strong> 同じ瞬間に隣のお札とどれくらい広がるか（扇状の広がり方）がわかります。</li>
+        </ul>
+        <p>
+          このように「他の変数をいったん止めて、1つの変数だけを動かしたときの変化を調べる」考え方が、高校・大学で学ぶ<strong>偏微分</strong>です。ステップ6の「📐 数学・解説」では、スライダーを動かしてこの2つの変化を視覚的に確かめられます。
+        </p>
+      </div>
+    </section>
+
+    <section id="sec6">
+      <h2>6. iPad / スマホでの全画面・キャッシュ対策</h2>
+      <h3>iPad Safari で全画面アプリとして使う（ホーム画面に追加）</h3>
+      <ol>
+        <li>Safari で本アプリを開きます。</li>
+        <li>画面上部の共有ボタン（四角から上矢印 <code>□↑</code>）をタップします。</li>
+        <li><strong>「ホーム画面に追加」</strong> をタップすると、アドレスバーのない全画面アプリとして起動できます。</li>
+      </ol>
+      <h3>横画面専用・誤操作防止について</h3>
+      <ul>
+        <li>タブレット・スマホを縦向きにすると画面がグレーアウトし、「横向きにしてください」と案内が表示されます。</li>
+        <li>授業中の誤操作を防ぐため、ピンチイン・ピンチアウト・画面全体のドラッグスクロールは無効化しています。</li>
+        <li>教材を更新したのに古い画面が表示される場合は、右上の <code>⚙</code> → <strong>「キャッシュ削除」</strong> を押すと、Service Worker とブラウザキャッシュを強制破棄して最新版を再読み込みします（学習記録と自作画像は消えません）。</li>
+      </ul>
+    </section>
+
+    <section id="sec7">
+      <h2>7. 先生向け指導ガイド</h2>
+      <ul>
+        <li><strong>先生用パスワード：</strong> <code>⚙</code> → <strong>「🔓 全ステージ解放」</strong> でパスワード <code>youkai</code> を入力すると、ロック中のステップ7もすぐに開いて演示できます。</li>
+        <li><strong>Word / PowerPoint 用マニュアル：</strong> 配布フォルダ内の <code>manual/</code> に、そのまま Word や PowerPoint に落とし込める原稿ファイル（<code>生徒用ガイド_Word用.md</code>、<code>先生用指導案・解説_Word用.md</code>、<code>授業スライド構成案_PowerPoint用.md</code>）も同梱しています。</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

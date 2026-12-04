@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+
+  <!-- PWA / Chrome / Android / iOS Safari 全画面・インストール対応 -->
+  <meta name="theme-color" content="#312e81">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="妖怪退散プロ">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261204-1">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261204-1">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=20261204-1">
+
+  <title>妖怪退散！お札シューティング・プログラミング</title>
+  <link rel="stylesheet" href="./css/style.css?v=20261204-1">
+  <script src="./vendor/blockly/blockly.min.js?v=20261204-1"></script>
+</head>
+<body>
+  <div id="app-shell">
+    <header>
+      <div class="header-left">
+        <h1 class="app-title">🧿 <span class="title-sub">妖怪退散</span></h1>
+        <nav class="step-nav" id="stepNav" aria-label="学習ステップ"></nav>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-explain" id="explainBtn" style="display:none;">📐 数学・解説</button>
+        <button type="button" class="btn btn-run" id="runBtn">▶ 実行</button>
+        <button type="button" class="btn btn-clear" id="resetBtn">↺ リセット</button>
+        <button type="button" class="btn btn-images" id="imagesBtn" title="自分の妖怪画像を読み込む">🖼 画像</button>
+        <button type="button" class="btn btn-icon" id="fullscreenBtn" title="全画面表示">⛶</button>
+        <button type="button" class="btn btn-icon" id="settingsBtn" title="メニュー・マニュアル・キャッシュ管理">⚙</button>
+      </div>
+    </header>
+
+    <div id="main-container">
+      <!-- 左：ミッション＆Blockly -->
+      <section id="workspace-pane">
+        <div class="mission-bar">
+          <div class="mission-text-wrap">
+            <div class="mission-title">
+              <span class="mission-badge" id="missionBadge">ステップ 1</span>
+              <span id="missionTitle">ステップ1：自機を左右に動かそう</span>
+            </div>
+            <p class="mission-desc" id="missionDesc"></p>
+          </div>
+          <div class="mission-actions">
+            <button type="button" class="btn btn-hint" id="hintBtn">💡 ヒント</button>
+          </div>
+        </div>
+        <div id="blocklyDiv"></div>
+      </section>
+
+      <!-- 右：ゲームステージ＆操作パッド -->
+      <section id="stage-pane">
+        <div class="stage-topbar">
+          <div class="hud-group">
+            <span class="hud-pill" id="hudCoord">x: 0</span>
+            <span class="hud-pill" id="hudOfuda">お札: 0</span>
+            <span class="hud-pill" id="hudRemain">妖怪: 0</span>
+            <span class="hud-pill hud-score" id="hudScore">スコア: 0</span>
+            <span class="hud-pill hud-life" id="hudLife" style="display:none;">集中力: ♥♥♥</span>
+          </div>
+          <button type="button" class="mode-toggle-btn" id="renderModeBtn" title="表示を「■枠」と「イラスト/自分の画像」で切り替え">■ 枠表示</button>
+        </div>
+
+        <div class="canvas-wrapper">
+          <canvas id="gameCanvas" width="480" height="360"></canvas>
+          <div class="stage-feedback" id="stageFeedback"></div>
+        </div>
+
+        <!-- 自由制作モード用パラメータバー（ステップ8のみ表示） -->
+        <div class="free-config-bar" id="freeConfigBar" style="display:none;">
+          <label>妖怪の数 <select id="freeEnemyCols"><option value="3">3×2</option><option value="4" selected>4×2</option><option value="5">5×3</option></select></label>
+          <label>最大連射 <select id="freeMaxShots"><option value="1">1枚</option><option value="3" selected>3枚</option><option value="6">6枚</option><option value="12">12枚</option></select></label>
+          <label><input type="checkbox" id="freeEnemyAttack" checked> おどかし玉</label>
+        </div>
+
+        <!-- タッチ操作コントローラー（マルチタッチ対応） -->
+        <div class="game-pad" aria-label="ゲーム操作ボタン">
+          <div class="pad-move-group">
+            <button type="button" class="pad-btn pad-dir" id="padLeftBtn" aria-label="左へ移動">◀ 左</button>
+            <button type="button" class="pad-btn pad-dir" id="padRightBtn" aria-label="右へ移動">右 ▶</button>
+          </div>
+          <div class="pad-hint-text">← → / Space</div>
+          <button type="button" class="pad-btn pad-shoot" id="padShootBtn" aria-label="お札をはなつ">🧿 お札をはなつ</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- 紙吹雪キャンバス -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- 縦向き警告オーバーレイ（グレーアウト＋横向き指示） -->
+  <div id="orientation-overlay" role="alert" aria-live="assertive">
+    <div class="rotate-icon">📱↻</div>
+    <h2>画面を「横向き」にしてください</h2>
+    <p>このアプリは横向き専用です。<br>iPad・タブレット・スマホを横に回転させてご使用ください。</p>
+  </div>
+
+  <!-- 数学・解説モーダル（偏微分の視覚シミュレーター含む） -->
+  <div class="modal-backdrop" id="explainModal">
+    <div class="modal-card wide">
+      <div class="modal-header explain-header">
+        <h2 id="explainModalTitle">📐 数学とプログラミングの解説</h2>
+        <button type="button" class="modal-close" id="closeExplainBtn">✕</button>
+      </div>
+      <div class="modal-body" id="explainModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="okExplainBtn">わかった！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- クリアお祝いモーダル -->
+  <div class="modal-backdrop" id="clearModal">
+    <div class="modal-card compact">
+      <div class="modal-header success-header">
+        <h2 id="clearModalHeader">🎉 ステップクリア！</h2>
+        <button type="button" class="modal-close" id="closeClearBtn">✕</button>
+      </div>
+      <div class="modal-body clear-center">
+        <div class="clear-emoji" id="clearEmoji">🧿✨</div>
+        <div class="clear-title" id="clearTitle">クリアおめでとう！</div>
+        <p class="clear-message" id="clearMessage"></p>
+        <div class="unlock-banner" id="unlockBanner" style="display:none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="replayStepBtn">もう一度あそぶ</button>
+        <button type="button" class="btn btn-primary" id="nextStepBtn">次のステップへ ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自作画像読み込み＆表示設定モーダル -->
+  <div class="modal-backdrop" id="imagesModal">
+    <div class="modal-card wide">
+      <div class="modal-header images-header">
+        <h2>🖼 自分の絵（妖怪・お札・自機）を読み込む</h2>
+        <button type="button" class="modal-close" id="closeImagesBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="image-mode-banner">
+          <div>
+            <strong>現在の表示モード：</strong>
+            <span id="currentRenderModeLabel">■・枠モード（図形で考えよう）</span>
+          </div>
+          <div class="mode-switch-group">
+            <button type="button" class="btn btn-secondary" id="selectBoxModeBtn">■ 枠モード</button>
+            <button type="button" class="btn btn-primary" id="selectImgModeBtn">🎨 イラスト・自作画像モード</button>
+          </div>
+        </div>
+        <p class="image-help-note">
+          最初は「■・枠」で座標や動きを確かめ、慣れてきたら自分が描いた妖怪やキャラクターの画像（PNG / JPG / SVG など）を読み込んで登場させましょう！読み込んだ画像は端末内に保存されます。
+        </p>
+        <div class="image-slot-grid" id="imageSlotGrid"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger" id="resetAllImagesBtn">画像をすべて初期状態に戻す</button>
+        <button type="button" class="btn btn-primary" id="okImagesBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定・マニュアル・キャッシュ管理モーダル -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⚙ メニュー・マニュアル・設定</h2>
+        <button type="button" class="modal-close" id="closeSettingsBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-list">
+          <div class="setting-card">
+            <div class="setting-info">
+              <h3>📖 使い方マニュアル（生徒・先生用）</h3>
+              <p>各ステップの解説や、数学（座標〜偏微分）とのつながりを確認できます。</p>
+            </div>
+            <a href="./manual/index.html" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;">開く</a>
+          </div>
+
+          <div class="setting-card" id="installAppRow" style="display:none;">
+            <div class="setting-info">
+              <h3>📲 アプリをインストール</h3>
+              <p>ホーム画面に追加して、全画面アプリとして使えます。</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="installAppBtn">インストール</button>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h3>🔊 効果音</h3>
+              <p>お札発射・妖怪退散などの効果音をオン／オフします。</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="soundToggleBtn">🔊 効果音：ON</button>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h3>🔄 キャッシュを削除して最新にする</h3>
+              <p id="netStatusLabel">通信状態を確認中...</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="clearCacheBtn">キャッシュ削除</button>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h3>👩‍🏫 先生用：全ステージ解放</h3>
+              <p>発展・ひみつステージをすぐに開いて動作確認できます。</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="teacherUnlockBtn">🔓 全ステージ解放</button>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <h3>🗑 進捗を最初からリセット</h3>
+              <p>クリア記録を消去して、ステップ1からやり直します。</p>
+            </div>
+            <button type="button" class="btn btn-danger" id="resetProgressBtn">リセット</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 先生用パスワード入力モーダル -->
+  <div class="modal-backdrop" id="teacherPwdModal" style="z-index:120;">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2>🔑 先生用パスワード</h2>
+        <button type="button" class="modal-close" id="closeTeacherPwdBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 10px 0;font-size:0.95rem;">全ステージを解放するには、先生用パスワードを入力してください。</p>
+        <input type="password" id="teacherPwdInput" placeholder="パスワードを入力" autocomplete="off" autocapitalize="none" autocorrect="off" style="width:100%;padding:10px 12px;font-size:1.05rem;border:2px solid #cbd5e1;border-radius:10px;">
+        <p id="teacherPwdError" style="margin:8px 0 0 0;color:#dc2626;font-size:0.86rem;font-weight:700;display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelTeacherPwdBtn">キャンセル</button>
+        <button type="button" class="btn btn-primary" id="submitTeacherPwdBtn">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 汎用情報・ヒントモーダル -->
+  <div class="modal-backdrop" id="infoModal">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 id="infoModalTitle">お知らせ</h2>
+        <button type="button" class="modal-close" id="closeInfoBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="infoModalBody" style="margin:0;font-size:0.96rem;line-height:1.6;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="okInfoBtn">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="./js/steps.js?v=20261204-1"></script>
+  <script defer src="./js/blocks.js?v=20261204-1"></script>
+  <script defer src="./js/images.js?v=20261204-1"></script>
+  <script defer src="./js/engine.js?v=20261204-1"></script>
+  <script defer src="./js/explain.js?v=20261204-1"></script>
+  <script defer src="./js/confetti.js?v=20261204-1"></script>
+  <script defer src="./js/pwa.js?v=20261204-1"></script>
+  <script defer src="./js/app.js?v=20261204-1"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "name": "妖怪退散！お札シューティング・プログラミング（中学生向け）",
+  "short_name": "妖怪退散プロ",
+  "description": "中学生向けプログラミング教材：ブロックを組み立ててスモールステップでインベーダー風の妖怪退散シューティングゲームを作ろう",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0f172a",
+  "theme_color": "#312e81",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
