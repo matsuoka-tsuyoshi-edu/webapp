@@ -100,6 +100,104 @@
   }
 
   /**
+   * 行または列の挿入・削除時に数式内のセル参照および範囲参照を自動調整する
+   * @param {string} formula
+   * @param {'row'|'col'} axis
+   * @param {number} index 0始まりの挿入/削除位置
+   * @param {number} delta 挿入は正、削除は負
+   */
+  function shiftFormulaOnInsertDelete(formula, axis, index, delta) {
+    if (typeof formula !== 'string' || !formula.startsWith('=') || delta === 0) return formula;
+    const isRow = axis === 'row';
+    const delCount = delta < 0 ? -delta : 0;
+
+    function formatRef(parsed, col, row) {
+      const pCol = parsed.absCol ? '$' : '';
+      const pRow = parsed.absRow ? '$' : '';
+      return `${pCol}${colToLetter(col)}${pRow}${row + 1}`;
+    }
+
+    function shiftCoord(coord) {
+      if (delta > 0) {
+        return coord >= index ? coord + delta : coord;
+      }
+      if (coord >= index && coord < index + delCount) return null; // #REF!
+      return coord >= index + delCount ? coord - delCount : coord;
+    }
+
+    let out = '';
+    let inString = false;
+    let i = 0;
+    while (i < formula.length) {
+      const ch = formula[i];
+      if (ch === '"') {
+        inString = !inString;
+        out += ch;
+        i++;
+        continue;
+      }
+      if (!inString) {
+        const rest = formula.slice(i);
+        const rangeMatch = /^(\$?[A-Za-z]{1,3}\$?[1-9][0-9]*)(?:\s*:\s*(\$?[A-Za-z]{1,3}\$?[1-9][0-9]*))?(?![A-Za-z0-9_])/.exec(rest);
+        const prev = i > 0 ? formula[i - 1] : '';
+        if (rangeMatch && !/[A-Za-z0-9_.]/.test(prev)) {
+          const p1 = parseCellRef(rangeMatch[1]);
+          const p2 = rangeMatch[2] ? parseCellRef(rangeMatch[2]) : null;
+          if (p1 && p2) {
+            const c1 = isRow ? p1.col : p1.col;
+            const c2 = isRow ? p2.col : p2.col;
+            const r1 = p1.row;
+            const r2 = p2.row;
+            const v1 = isRow ? r1 : c1;
+            const v2 = isRow ? r2 : c2;
+            const minV = Math.min(v1, v2);
+            const maxV = Math.max(v1, v2);
+            let newMinV = minV;
+            let newMaxV = maxV;
+            let refError = false;
+
+            if (delta > 0) {
+              if (minV >= index) newMinV = minV + delta;
+              if (maxV >= index) newMaxV = maxV + delta;
+            } else {
+              if (minV >= index && maxV < index + delCount) {
+                refError = true;
+              } else {
+                if (minV >= index + delCount) newMinV = minV - delCount;
+                else if (minV >= index) newMinV = index;
+
+                if (maxV >= index + delCount) newMaxV = maxV - delCount;
+                else if (maxV >= index) newMaxV = index - 1;
+              }
+            }
+
+            if (refError || newMaxV < newMinV) {
+              out += '#REF!';
+            } else {
+              const nv1 = v1 <= v2 ? newMinV : newMaxV;
+              const nv2 = v1 <= v2 ? newMaxV : newMinV;
+              const s1 = formatRef(p1, isRow ? c1 : nv1, isRow ? nv1 : r1);
+              const s2 = formatRef(p2, isRow ? c2 : nv2, isRow ? nv2 : r2);
+              out += `${s1}:${s2}`;
+            }
+            i += rangeMatch[0].length;
+            continue;
+          } else if (p1) {
+            const nc = isRow ? p1.col : shiftCoord(p1.col);
+            const nr = isRow ? shiftCoord(p1.row) : p1.row;
+            out += (nc === null || nr === null) ? '#REF!' : formatRef(p1, nc, nr);
+            i += rangeMatch[1].length;
+            continue;
+          }
+        }
+      }
+      out += ch;
+      i++;
+    }
+    return out;
+  }
+
+  /**
    * 数値変換ユーティリティ
    */
   function toNumber(val) {
@@ -708,6 +806,7 @@
     parseCellRef,
     formatCellAddress,
     adjustFormulaReferences,
+    shiftFormulaOnInsertDelete,
     toNumber,
     isNumericValue,
     evaluateFormula,

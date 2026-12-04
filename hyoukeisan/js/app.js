@@ -24,6 +24,7 @@
     colToLetter,
     formatCellAddress,
     adjustFormulaReferences,
+    shiftFormulaOnInsertDelete,
     isNumericValue,
     toNumber,
     recalculateSheet
@@ -53,6 +54,7 @@
     deferredInstallPrompt: null,
     manualPureFocus: false,
     keyboardOpen: false,
+    headerBarDismissed: false,
     baselineHeights: { portrait: 0, landscape: 0 },
     chart: {
       open: false,
@@ -103,7 +105,10 @@
       'btn-align-left', 'btn-align-center', 'btn-align-right',
       'select-numfmt', 'btn-col-wider', 'btn-col-narrower',
       'btn-sort-asc', 'btn-sort-desc', 'chk-sort-header', 'chk-sort-row-lock',
+      'btn-rib-insert-row-above', 'btn-rib-insert-col-left', 'btn-rib-delete-rowcol',
       'btn-insert-row', 'btn-insert-col', 'btn-delete-row',
+      'header-action-bar', 'header-action-label',
+      'btn-ctx-insert-before', 'btn-ctx-insert-after', 'btn-ctx-delete', 'btn-ctx-close',
       'btn-new-book', 'input-file-open', 'btn-share-xlsx', 'btn-save-xlsx', 'btn-save-csv',
       'btn-open-print', 'btn-direct-print', 'print-modal', 'btn-print-modal-close', 'btn-print-cancel',
       'btn-print-exec', 'btn-export-share-png', 'btn-export-share-pdf', 'btn-export-save-png', 'btn-export-save-pdf',
@@ -668,6 +673,40 @@
     els['btn-bold'].classList.toggle('active', Boolean(activeCell?.style?.bold));
     els['select-numfmt'].value = activeCell?.style?.numFmt || '';
     updateStatusStats(sheet, norm);
+    updateHeaderActionBar(sheet, norm);
+  }
+
+  function updateHeaderActionBar(sheet, norm) {
+    const bar = els['header-action-bar'];
+    if (!bar) return;
+    const isFullRows = norm.c1 === 0 && norm.c2 === sheet.cols - 1;
+    const isFullCols = norm.r1 === 0 && norm.r2 === sheet.rows - 1;
+
+    if (state.headerBarDismissed || (isFullRows && isFullCols) || (!isFullRows && !isFullCols)) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    if (isFullRows) {
+      const count = norm.r2 - norm.r1 + 1;
+      els['header-action-label'].textContent = count === 1
+        ? `${norm.r1 + 1}行目`
+        : `${norm.r1 + 1}〜${norm.r2 + 1}行目 (${count}行)`;
+      els['btn-ctx-insert-before'].textContent = `⬆ 上に${count}行挿入`;
+      els['btn-ctx-insert-after'].textContent = `⬇ 下に${count}行挿入`;
+      els['btn-ctx-delete'].textContent = `🗑 ${count}行を削除`;
+      bar.dataset.mode = 'row';
+    } else {
+      const count = norm.c2 - norm.c1 + 1;
+      els['header-action-label'].textContent = count === 1
+        ? `${colToLetter(norm.c1)}列`
+        : `${colToLetter(norm.c1)}〜${colToLetter(norm.c2)}列 (${count}列)`;
+      els['btn-ctx-insert-before'].textContent = `⬅ 左に${count}列挿入`;
+      els['btn-ctx-insert-after'].textContent = `➡ 右に${count}列挿入`;
+      els['btn-ctx-delete'].textContent = `🗑 ${count}列を削除`;
+      bar.dataset.mode = 'col';
+    }
   }
 
   function showFormulaPickOverlay(c1, r1, c2, r2) {
@@ -928,6 +967,7 @@
   function setupGridInteractions() {
     let draggingSelect = false;
     let draggingFill = false;
+    let headerDrag = null; // { type: 'col' | 'row', anchor: number }
     let formulaPick = null;
     let twoFingerPan = null;
     let inertiaRaf = null;
@@ -986,6 +1026,7 @@
         e.preventDefault();
         draggingSelect = false;
         draggingFill = false;
+        headerDrag = null;
         formulaPick = null;
         hideFormulaPickOverlay();
 
@@ -1146,6 +1187,21 @@
         return;
       }
 
+      if (headerDrag) {
+        autoPanViewportNearEdge(e.clientX, e.clientY);
+        const hit = getCellFromClientPoint(e.clientX, e.clientY);
+        if (hit) {
+          const sheet = currentSheet();
+          if (headerDrag.type === 'col') {
+            state.sel = { anchorCol: headerDrag.anchor, anchorRow: 0, focusCol: hit.col, focusRow: sheet.rows - 1 };
+          } else {
+            state.sel = { anchorCol: 0, anchorRow: headerDrag.anchor, focusCol: sheet.cols - 1, focusRow: hit.row };
+          }
+          updateSelectionVisuals();
+        }
+        return;
+      }
+
       if (draggingSelect) {
         autoPanViewportNearEdge(e.clientX, e.clientY);
         const hit = getCellFromClientPoint(e.clientX, e.clientY);
@@ -1193,30 +1249,50 @@
       }
       draggingSelect = false;
       draggingFill = false;
+      headerDrag = null;
     });
 
     els['grid-corner'].addEventListener('click', () => {
       commitEditIfActive();
       const sheet = currentSheet();
+      state.headerBarDismissed = false;
       state.sel = { anchorCol: 0, anchorRow: 0, focusCol: sheet.cols - 1, focusRow: sheet.rows - 1 };
       updateSelectionVisuals();
     });
 
-    els['col-headers-layer'].addEventListener('click', (e) => {
+    // ★ 列見出しのタップ／スワイプで単一列・複数列選択
+    els['col-headers-layer'].addEventListener('pointerdown', (e) => {
+      if (twoFingerPan) return;
       const ch = e.target.closest('.col-header');
       if (!ch) return;
+      e.preventDefault();
       commitEditIfActive();
       const c = Number(ch.dataset.col);
-      state.sel = { anchorCol: c, anchorRow: 0, focusCol: c, focusRow: currentSheet().rows - 1 };
+      state.headerBarDismissed = false;
+      if (e.shiftKey) {
+        state.sel = { anchorCol: state.sel.anchorCol, anchorRow: 0, focusCol: c, focusRow: currentSheet().rows - 1 };
+      } else {
+        state.sel = { anchorCol: c, anchorRow: 0, focusCol: c, focusRow: currentSheet().rows - 1 };
+        headerDrag = { type: 'col', anchor: c };
+      }
       updateSelectionVisuals();
     });
 
-    els['row-headers-sticky'].addEventListener('click', (e) => {
+    // ★ 行見出しのタップ／スワイプで単一行・複数行選択
+    els['row-headers-sticky'].addEventListener('pointerdown', (e) => {
+      if (twoFingerPan) return;
       const rh = e.target.closest('.row-header');
       if (!rh) return;
+      e.preventDefault();
       commitEditIfActive();
       const r = Number(rh.dataset.row);
-      state.sel = { anchorCol: 0, anchorRow: r, focusCol: currentSheet().cols - 1, focusRow: r };
+      state.headerBarDismissed = false;
+      if (e.shiftKey) {
+        state.sel = { anchorCol: 0, anchorRow: state.sel.anchorRow, focusCol: currentSheet().cols - 1, focusRow: r };
+      } else {
+        state.sel = { anchorCol: 0, anchorRow: r, focusCol: currentSheet().cols - 1, focusRow: r };
+        headerDrag = { type: 'row', anchor: r };
+      }
       updateSelectionVisuals();
     });
 
@@ -2386,6 +2462,263 @@
 
     els['btn-sort-asc'].addEventListener('click', () => sortData(true));
     els['btn-sort-desc'].addEventListener('click', () => sortData(false));
+
+    function shiftChartRangeOnInsertDelete(axis, index, delta) {
+      if (!state.chart.open) return;
+      const rng = state.chart.range;
+      const isRow = axis === 'row';
+      const v1 = isRow ? rng.r1 : rng.c1;
+      const v2 = isRow ? rng.r2 : rng.c2;
+      let nv1 = v1;
+      let nv2 = v2;
+      if (delta > 0) {
+        if (v1 >= index) nv1 += delta;
+        if (v2 >= index) nv2 += delta;
+      } else {
+        const del = -delta;
+        if (v1 >= index + del) nv1 = Math.max(0, v1 - del);
+        else if (v1 >= index) nv1 = index;
+        if (v2 >= index + del) nv2 = Math.max(nv1, v2 - del);
+        else if (v2 >= index) nv2 = Math.max(nv1, index - 1);
+      }
+      if (isRow) {
+        rng.r1 = nv1;
+        rng.r2 = nv2;
+      } else {
+        rng.c1 = nv1;
+        rng.c2 = nv2;
+      }
+      syncChartControlsFromState();
+    }
+
+    function insertRowsAt(insertIndex, count = 1) {
+      commitEditIfActive();
+      const sheet = currentSheet();
+      pushUndo();
+
+      let maxRowNeeded = sheet.rows;
+      for (const key of Object.keys(sheet.cells)) {
+        const [, r] = key.split(',').map(Number);
+        if (r >= insertIndex && r + count >= maxRowNeeded) {
+          maxRowNeeded = Math.min(MAX_ROWS, r + count + 1);
+        }
+      }
+      sheet.rows = Math.max(sheet.rows, maxRowNeeded);
+
+      const nextCells = {};
+      for (const [key, cell] of Object.entries(sheet.cells)) {
+        const [c, r] = key.split(',').map(Number);
+        const nr = r >= insertIndex ? r + count : r;
+        if (nr >= sheet.rows) continue;
+        const cloned = {
+          ...cell,
+          style: cell.style ? { ...cell.style } : {}
+        };
+        if (typeof cloned.raw === 'string' && cloned.raw.startsWith('=')) {
+          cloned.raw = shiftFormulaOnInsertDelete(cloned.raw, 'row', insertIndex, count);
+        }
+        nextCells[`${c},${nr}`] = cloned;
+      }
+      sheet.cells = nextCells;
+      shiftChartRangeOnInsertDelete('row', insertIndex, count);
+
+      state.sel = {
+        anchorCol: 0,
+        anchorRow: insertIndex,
+        focusCol: sheet.cols - 1,
+        focusRow: Math.min(sheet.rows - 1, insertIndex + count - 1)
+      };
+      recalculateAll();
+      renderGrid();
+      if (state.chart.open) renderChartPanel();
+      saveToLocalStorage();
+      showToast(`${insertIndex + 1}行目に ${count} 行を挿入しました`);
+    }
+
+    function insertColsAt(insertIndex, count = 1) {
+      commitEditIfActive();
+      const sheet = currentSheet();
+      pushUndo();
+
+      let maxColNeeded = sheet.cols;
+      for (const key of Object.keys(sheet.cells)) {
+        const [c] = key.split(',').map(Number);
+        if (c >= insertIndex && c + count >= maxColNeeded) {
+          maxColNeeded = Math.min(MAX_COLS, c + count + 1);
+        }
+      }
+      sheet.cols = Math.max(sheet.cols, maxColNeeded);
+
+      const nextWidths = {};
+      for (const [cStr, w] of Object.entries(sheet.colWidths || {})) {
+        const c = Number(cStr);
+        const nc = c >= insertIndex ? c + count : c;
+        if (nc < sheet.cols) nextWidths[nc] = w;
+      }
+      sheet.colWidths = nextWidths;
+
+      const nextCells = {};
+      for (const [key, cell] of Object.entries(sheet.cells)) {
+        const [c, r] = key.split(',').map(Number);
+        const nc = c >= insertIndex ? c + count : c;
+        if (nc >= sheet.cols) continue;
+        const cloned = {
+          ...cell,
+          style: cell.style ? { ...cell.style } : {}
+        };
+        if (typeof cloned.raw === 'string' && cloned.raw.startsWith('=')) {
+          cloned.raw = shiftFormulaOnInsertDelete(cloned.raw, 'col', insertIndex, count);
+        }
+        nextCells[`${nc},${r}`] = cloned;
+      }
+      sheet.cells = nextCells;
+      shiftChartRangeOnInsertDelete('col', insertIndex, count);
+
+      state.sel = {
+        anchorCol: insertIndex,
+        anchorRow: 0,
+        focusCol: Math.min(sheet.cols - 1, insertIndex + count - 1),
+        focusRow: sheet.rows - 1
+      };
+      recalculateAll();
+      renderGrid();
+      if (state.chart.open) renderChartPanel();
+      saveToLocalStorage();
+      showToast(`${colToLetter(insertIndex)}列の位置に ${count} 列を挿入しました`);
+    }
+
+    function deleteRowsAt(delIndex, count = 1) {
+      commitEditIfActive();
+      const sheet = currentSheet();
+      if (count >= sheet.rows) {
+        showToast('すべての行を削除することはできません');
+        return;
+      }
+      pushUndo();
+
+      const nextCells = {};
+      for (const [key, cell] of Object.entries(sheet.cells)) {
+        const [c, r] = key.split(',').map(Number);
+        if (r >= delIndex && r < delIndex + count) continue;
+        const nr = r >= delIndex + count ? r - count : r;
+        const cloned = {
+          ...cell,
+          style: cell.style ? { ...cell.style } : {}
+        };
+        if (typeof cloned.raw === 'string' && cloned.raw.startsWith('=')) {
+          cloned.raw = shiftFormulaOnInsertDelete(cloned.raw, 'row', delIndex, -count);
+        }
+        nextCells[`${c},${nr}`] = cloned;
+      }
+      sheet.cells = nextCells;
+      shiftChartRangeOnInsertDelete('row', delIndex, -count);
+
+      const focusR = Math.min(sheet.rows - 1, delIndex);
+      state.sel = { anchorCol: 0, anchorRow: focusR, focusCol: sheet.cols - 1, focusRow: focusR };
+      recalculateAll();
+      renderGrid();
+      if (state.chart.open) renderChartPanel();
+      saveToLocalStorage();
+      showToast(`${delIndex + 1}行目から ${count} 行を削除しました`);
+    }
+
+    function deleteColsAt(delIndex, count = 1) {
+      commitEditIfActive();
+      const sheet = currentSheet();
+      if (count >= sheet.cols) {
+        showToast('すべての列を削除することはできません');
+        return;
+      }
+      pushUndo();
+
+      const nextWidths = {};
+      for (const [cStr, w] of Object.entries(sheet.colWidths || {})) {
+        const c = Number(cStr);
+        if (c >= delIndex && c < delIndex + count) continue;
+        const nc = c >= delIndex + count ? c - count : c;
+        nextWidths[nc] = w;
+      }
+      sheet.colWidths = nextWidths;
+
+      const nextCells = {};
+      for (const [key, cell] of Object.entries(sheet.cells)) {
+        const [c, r] = key.split(',').map(Number);
+        if (c >= delIndex && c < delIndex + count) continue;
+        const nc = c >= delIndex + count ? c - count : c;
+        const cloned = {
+          ...cell,
+          style: cell.style ? { ...cell.style } : {}
+        };
+        if (typeof cloned.raw === 'string' && cloned.raw.startsWith('=')) {
+          cloned.raw = shiftFormulaOnInsertDelete(cloned.raw, 'col', delIndex, -count);
+        }
+        nextCells[`${nc},${r}`] = cloned;
+      }
+      sheet.cells = nextCells;
+      shiftChartRangeOnInsertDelete('col', delIndex, -count);
+
+      const focusC = Math.min(sheet.cols - 1, delIndex);
+      state.sel = { anchorCol: focusC, anchorRow: 0, focusCol: focusC, focusRow: sheet.rows - 1 };
+      recalculateAll();
+      renderGrid();
+      if (state.chart.open) renderChartPanel();
+      saveToLocalStorage();
+      showToast(`${colToLetter(delIndex)}列から ${count} 列を削除しました`);
+    }
+
+    // 見出し選択フローティングバー操作
+    els['btn-ctx-insert-before'].addEventListener('click', () => {
+      const norm = getNormSel();
+      if (els['header-action-bar'].dataset.mode === 'row') {
+        insertRowsAt(norm.r1, norm.r2 - norm.r1 + 1);
+      } else {
+        insertColsAt(norm.c1, norm.c2 - norm.c1 + 1);
+      }
+    });
+    els['btn-ctx-insert-after'].addEventListener('click', () => {
+      const norm = getNormSel();
+      if (els['header-action-bar'].dataset.mode === 'row') {
+        insertRowsAt(norm.r2 + 1, norm.r2 - norm.r1 + 1);
+      } else {
+        insertColsAt(norm.c2 + 1, norm.c2 - norm.c1 + 1);
+      }
+    });
+    els['btn-ctx-delete'].addEventListener('click', () => {
+      const norm = getNormSel();
+      if (els['header-action-bar'].dataset.mode === 'row') {
+        deleteRowsAt(norm.r1, norm.r2 - norm.r1 + 1);
+      } else {
+        deleteColsAt(norm.c1, norm.c2 - norm.c1 + 1);
+      }
+    });
+    els['btn-ctx-close'].addEventListener('click', () => {
+      state.headerBarDismissed = true;
+      els['header-action-bar'].classList.add('hidden');
+    });
+
+    // リボン側の行/列挿入・削除ボタン
+    els['btn-rib-insert-row-above'].addEventListener('click', () => {
+      const norm = getNormSel();
+      insertRowsAt(norm.r1, norm.r2 - norm.r1 + 1);
+    });
+    els['btn-rib-insert-col-left'].addEventListener('click', () => {
+      const norm = getNormSel();
+      insertColsAt(norm.c1, norm.c2 - norm.c1 + 1);
+    });
+    els['btn-rib-delete-rowcol'].addEventListener('click', () => {
+      const sheet = currentSheet();
+      const norm = getNormSel();
+      const isFullRows = norm.c1 === 0 && norm.c2 === sheet.cols - 1;
+      const isFullCols = norm.r1 === 0 && norm.r2 === sheet.rows - 1;
+      if (isFullRows && !isFullCols) {
+        deleteRowsAt(norm.r1, norm.r2 - norm.r1 + 1);
+      } else if (isFullCols && !isFullRows) {
+        deleteColsAt(norm.c1, norm.c2 - norm.c1 + 1);
+      } else {
+        showToast('削除したい行見出し（数字）または列見出し（A,B...）を選んでください');
+      }
+    });
+
     els['btn-insert-row'].addEventListener('click', () => {
       const sheet = currentSheet();
       if (sheet.rows >= MAX_ROWS) {

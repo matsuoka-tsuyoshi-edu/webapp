@@ -14,8 +14,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>まなび表計算 - 小・中学生向け表計算Webアプリ</title>
-  <link rel="stylesheet" href="css/style.css?v=0.3.1-20261202-04">
-  <script src="js/cache-guard.js?v=0.3.1-20261202-04"></script>
+  <link rel="stylesheet" href="css/style.css?v=0.4.0-20261204-01">
+  <script src="js/cache-guard.js?v=0.4.0-20261204-01"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -249,9 +249,12 @@
 
           <div class="ribbon-group">
             <div class="ribbon-group-controls">
-              <button class="rib-btn" id="btn-insert-row" type="button"><span class="rib-ico">＋行</span><span>行を増やす</span></button>
-              <button class="rib-btn" id="btn-insert-col" type="button"><span class="rib-ico">＋列</span><span>列を増やす</span></button>
-              <button class="rib-btn" id="btn-delete-row" type="button"><span class="rib-ico">－行</span><span>選択範囲消去</span></button>
+              <button class="rib-btn rib-btn-primary" id="btn-rib-insert-row-above" type="button" title="選んだ行の上に新しい行を挿入"><span class="rib-ico">⬆行</span><span>上に行挿入</span></button>
+              <button class="rib-btn rib-btn-primary" id="btn-rib-insert-col-left" type="button" title="選んだ列の左に新しい列を挿入"><span class="rib-ico">⬅列</span><span>左に列挿入</span></button>
+              <button class="rib-btn" id="btn-rib-delete-rowcol" type="button" title="選択中の行全体または列全体を削除"><span class="rib-ico">🗑</span><span>行/列を削除</span></button>
+              <button class="rib-btn" id="btn-insert-row" type="button"><span class="rib-ico">＋行</span><span>末尾に行追加</span></button>
+              <button class="rib-btn" id="btn-insert-col" type="button"><span class="rib-ico">＋列</span><span>末尾に列追加</span></button>
+              <button class="rib-btn" id="btn-delete-row" type="button"><span class="rib-ico">🧹</span><span>選択範囲消去</span></button>
             </div>
             <div class="ribbon-group-title">行と列（最大2000行×100列）</div>
           </div>
@@ -349,6 +352,15 @@
         <div class="sheet-tabs-bar">
           <div id="sheet-tabs" class="sheet-tabs"></div>
           <button id="btn-add-sheet" class="add-sheet-btn" type="button" title="シートを追加">＋ シート</button>
+        </div>
+
+        <!-- 行・列見出し選択時の挿入/削除フローティングバー -->
+        <div id="header-action-bar" class="header-action-bar hidden" role="toolbar" aria-label="行・列操作">
+          <span id="header-action-label" class="header-action-label">1行目</span>
+          <button id="btn-ctx-insert-before" class="header-act-btn primary" type="button">⬆ 上に挿入</button>
+          <button id="btn-ctx-insert-after" class="header-act-btn" type="button">⬇ 下に挿入</button>
+          <button id="btn-ctx-delete" class="header-act-btn danger" type="button">🗑 削除</button>
+          <button id="btn-ctx-close" class="header-act-btn" type="button" aria-label="閉じる">✕</button>
         </div>
       </section>
 
@@ -497,11 +509,11 @@
   <!-- 印刷専用領域 -->
   <div id="print-area" class="print-only"></div>
 
-  <script src="js/formula-engine.js?v=0.3.1-20261202-04"></script>
-  <script src="js/zip-xlsx.js?v=0.3.1-20261202-04"></script>
-  <script src="js/charts.js?v=0.3.1-20261202-04"></script>
-  <script src="js/card-exporter.js?v=0.3.1-20261202-04"></script>
-  <script src="js/samples.js?v=0.3.1-20261202-04"></script>
-  <script src="js/app.js?v=0.3.1-20261202-04"></script>
+  <script src="js/formula-engine.js?v=0.4.0-20261204-01"></script>
+  <script src="js/zip-xlsx.js?v=0.4.0-20261204-01"></script>
+  <script src="js/charts.js?v=0.4.0-20261204-01"></script>
+  <script src="js/card-exporter.js?v=0.4.0-20261204-01"></script>
+  <script src="js/samples.js?v=0.4.0-20261204-01"></script>
+  <script src="js/app.js?v=0.4.0-20261204-01"></script>
 </body>
 </html>
