@@ -935,6 +935,9 @@ body.is-portrait .orientation-overlay {
   padding: 8px 20px;
   border-radius: 999px;
   cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
