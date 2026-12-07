@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.7.1';
+  const APP_VERSION = '0.8.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const TEACHER_PASSWORD = 'school';
 
@@ -54,6 +54,7 @@
     whisperPipeline: null,
     whisperLoading: false,
     questionRunId: 0,
+    prepareRunId: 0,
 
     // Phrase Editor / Voice Self-Study Prep State
     dictionary: null,
@@ -65,6 +66,7 @@
   // ---- DOM References ----
   const screens = {
     setup: document.getElementById('screen-setup'),
+    preparing: document.getElementById('screen-preparing'),
     countdown: document.getElementById('screen-countdown'),
     quiz: document.getElementById('screen-quiz'),
     complete: document.getElementById('screen-complete'),
@@ -99,6 +101,14 @@
 
   const countdownLabel = document.getElementById('countdown-label');
   const countdownNumber = document.getElementById('countdown-number');
+
+  // Preparing Screen DOM
+  const preparingProgressFill = document.getElementById('preparing-progress-fill');
+  const preparingProgressPct = document.getElementById('preparing-progress-pct');
+  const preparingError = document.getElementById('preparing-error');
+  const btnPrepRetry = document.getElementById('btn-prep-retry');
+  const btnPrepHandwriting = document.getElementById('btn-prep-handwriting');
+  const btnPrepCancel = document.getElementById('btn-prep-cancel');
 
   const problemCard = document.getElementById('problem-card');
   const probA = document.getElementById('prob-a');
@@ -341,6 +351,7 @@
 
   function clearTimers() {
     state.questionRunId += 1;
+    state.prepareRunId += 1;
     if (state.countdownTimer) {
       clearTimeout(state.countdownTimer);
       state.countdownTimer = null;
@@ -436,7 +447,7 @@
     Object.entries(screens).forEach(([key, el]) => {
       el.classList.toggle('active', key === name);
     });
-    topBar.classList.toggle('hidden', name === 'setup' || name === 'phrases');
+    topBar.classList.toggle('hidden', name === 'setup' || name === 'phrases' || name === 'preparing');
   }
 
   function getModeLabel() {
@@ -617,20 +628,50 @@
     return state.micInitPromise;
   }
 
+  async function runVoicePreparationThenStart() {
+    const prepId = ++state.prepareRunId;
+    showScreen('preparing');
+    preparingError.classList.add('hidden');
+    btnPrepRetry.classList.add('hidden');
+    preparingProgressFill.style.width = '10%';
+    preparingProgressPct.textContent = 'マイクと AIを じゅんびしています…';
+
+    const [, transcriber] = await Promise.all([
+      initPersistentMicrophoneSync(),
+      ensureWhisperPipeline(),
+    ]);
+
+    if (state.prepareRunId !== prepId || !screens.preparing.classList.contains('active')) {
+      return;
+    }
+
+    if (!transcriber) {
+      preparingProgressPct.textContent = 'じゅんび できませんでした';
+      preparingError.textContent =
+        '音声認識AIの 読み込みに失敗しました。ネットワークを確認するか、「✏️ てがき入力で はじめる」をつかってね。';
+      preparingError.classList.remove('hidden');
+      btnPrepRetry.classList.remove('hidden');
+      playTone(260, 0.18, 'triangle', 0.14);
+      return;
+    }
+
+    preparingProgressFill.style.width = '100%';
+    preparingProgressPct.textContent = '100% じゅんび できたよ！';
+    playChime();
+
+    state.countdownTimer = setTimeout(() => {
+      if (state.prepareRunId !== prepId || !screens.preparing.classList.contains('active')) {
+        return;
+      }
+      showScreen('countdown');
+      runCountdown(3);
+    }, 300);
+  }
+
   function startQuiz() {
     clearTimers();
     unlockSpeechSynthesis();
     getAudioCtx();
-
-    if (state.playMode === 'voice') {
-      // Trigger mic & Whisper pre-load directly inside user click gesture
-      initPersistentMicrophoneSync();
-      if (state.voiceEngine === 'whisper') {
-        ensureWhisperPipeline();
-      }
-    } else {
-      releasePersistentMic();
-    }
 
     state.questions = generateQuestions();
     state.currentIndex = 0;
@@ -647,6 +688,20 @@
     playmodeBadge.textContent = playLabels[state.playMode];
     progressPill.textContent = `1 / ${state.questions.length}`;
     countdownLabel.textContent = `${label}（${playLabels[state.playMode]}）`;
+
+    if (state.playMode === 'voice') {
+      if (state.voiceEngine === 'whisper') {
+        initPersistentMicrophoneSync();
+        if (!state.whisperPipeline) {
+          runVoicePreparationThenStart();
+          return;
+        }
+      } else if (state.voiceEngine === 'handwriting') {
+        releasePersistentMic();
+      }
+    } else {
+      releasePersistentMic();
+    }
 
     showScreen('countdown');
     runCountdown(3);
@@ -1145,6 +1200,8 @@
             const pct = Math.min(100, Math.round(info.progress));
             whisperProgressFill.style.width = `${pct}%`;
             whisperProgressText.textContent = `AIモデル準備中… ${pct}%（初回のみ）`;
+            if (preparingProgressFill) preparingProgressFill.style.width = `${Math.max(10, pct)}%`;
+            if (preparingProgressPct) preparingProgressPct.textContent = `じゅんびちゅう… ${pct}%`;
           }
         },
       });
@@ -1810,6 +1867,30 @@
   btnRetry.addEventListener('click', startQuiz);
   btnHome.addEventListener('click', goHome);
   btnBackHome.addEventListener('click', goHome);
+
+  if (btnPrepRetry) {
+    btnPrepRetry.addEventListener('click', () => {
+      playPop();
+      initPersistentMicrophoneSync();
+      runVoicePreparationThenStart();
+    });
+  }
+  if (btnPrepHandwriting) {
+    btnPrepHandwriting.addEventListener('click', () => {
+      playPop();
+      state.prepareRunId += 1;
+      state.voiceEngine = 'handwriting';
+      releasePersistentMic();
+      showScreen('countdown');
+      runCountdown(3);
+    });
+  }
+  if (btnPrepCancel) {
+    btnPrepCancel.addEventListener('click', () => {
+      playPop();
+      goHome();
+    });
+  }
 
   btnSound.addEventListener('click', toggleSound);
   btnSoundHome.addEventListener('click', toggleSound);

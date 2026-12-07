@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.7.1">
+<html lang="ja" data-app-version="0.8.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12,7 +12,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load) */
     (function () {
-      var CURRENT_VER = '0.7.1';
+      var CURRENT_VER = '0.8.0';
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
 
@@ -73,7 +73,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.7.1">
+  <link rel="stylesheet" href="style.css?v=0.8.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -136,7 +136,7 @@
           <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
             🔐 先生メニュー
           </button>
-          <span class="version-tag" id="version-tag">v0.7.1</span>
+          <span class="version-tag" id="version-tag">v0.8.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -240,6 +240,30 @@
         </div>
       </div>
     </main>
+
+    <!-- Screen 1.5: Full-screen Voice / Model Preparing -->
+    <section id="screen-preparing" class="screen screen-preparing" aria-live="polite">
+      <div class="preparing-card">
+        <div class="preparing-icon" aria-hidden="true">🎙️</div>
+        <h2 id="preparing-title">あなたの声を聞く準備をしています</h2>
+        <p id="preparing-subtitle" class="preparing-subtitle">はじめてのときは すこし じかんが かかります（そのまま まってね）</p>
+
+        <div class="preparing-progress-wrap">
+          <div class="preparing-progress-bar">
+            <div id="preparing-progress-fill" class="preparing-progress-fill"></div>
+          </div>
+          <div id="preparing-progress-pct" class="preparing-progress-pct">じゅんびちゅう…</div>
+        </div>
+
+        <div id="preparing-error" class="preparing-error hidden"></div>
+
+        <div class="preparing-actions">
+          <button id="btn-prep-retry" class="pill-btn pill-btn-primary hidden" type="button">🔄 もういちど ためす</button>
+          <button id="btn-prep-handwriting" class="pill-btn pill-btn-secondary" type="button">✏️ てがき入力で はじめる</button>
+          <button id="btn-prep-cancel" class="pill-btn" type="button">🏠 もどる</button>
+        </div>
+      </div>
+    </section>
 
     <!-- Screen 2: Countdown -->
     <section id="screen-countdown" class="screen screen-countdown" aria-live="assertive">
@@ -511,10 +535,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.7.1" defer></script>
-  <script src="mnist-weights.js?v=0.7.1" defer></script>
-  <script src="mnist.js?v=0.7.1" defer></script>
-  <script src="handwriting.js?v=0.7.1" defer></script>
-  <script src="app.js?v=0.7.1" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.8.0" defer></script>
+  <script src="mnist-weights.js?v=0.8.0" defer></script>
+  <script src="mnist.js?v=0.8.0" defer></script>
+  <script src="handwriting.js?v=0.8.0" defer></script>
+  <script src="app.js?v=0.8.0" defer></script>
 </body>
 </html>
