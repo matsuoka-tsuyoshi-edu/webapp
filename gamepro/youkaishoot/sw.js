@@ -2,7 +2,7 @@
  * sw.js - Service Worker
  * 方針：Network-First（オンライン時はHTTPキャッシュを完全に無視して最新を取得し、オフライン時のみキャッシュを返す）
  */
-const CACHE_NAME = 'youkaishoot-cache-v1.0.0';
+const CACHE_NAME = 'youkaishoot-cache-v1.1.0';
 
 const PRECACHE_URLS = [
   './',

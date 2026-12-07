@@ -13,13 +13,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="妖怪退散プロ">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261204-1">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261204-1">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=20261204-1">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261204-2">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261204-2">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=20261204-2">
 
   <title>妖怪退散！お札シューティング・プログラミング</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261204-1">
-  <script src="./vendor/blockly/blockly.min.js?v=20261204-1"></script>
+  <link rel="stylesheet" href="./css/style.css?v=20261204-2">
+  <script src="./vendor/blockly/blockly.min.js?v=20261204-2"></script>
 </head>
 <body>
   <div id="app-shell">
@@ -75,10 +75,10 @@
           <div class="stage-feedback" id="stageFeedback"></div>
         </div>
 
-        <!-- 自由制作モード用パラメータバー（ステップ8のみ表示） -->
+        <!-- 自由制作モード用パラメータバー（自由制作のみ表示） -->
         <div class="free-config-bar" id="freeConfigBar" style="display:none;">
           <label>妖怪の数 <select id="freeEnemyCols"><option value="3">3×2</option><option value="4" selected>4×2</option><option value="5">5×3</option></select></label>
-          <label>最大連射 <select id="freeMaxShots"><option value="1">1枚</option><option value="3" selected>3枚</option><option value="6">6枚</option><option value="12">12枚</option></select></label>
+          <label>画面内のお札 <select id="freeMaxShots"><option value="1" selected>1枚（標準）</option><option value="2">2枚</option><option value="3">3枚</option></select></label>
           <label><input type="checkbox" id="freeEnemyAttack" checked> おどかし玉</label>
         </div>
 
@@ -105,7 +105,7 @@
     <p>このアプリは横向き専用です。<br>iPad・タブレット・スマホを横に回転させてご使用ください。</p>
   </div>
 
-  <!-- 数学・解説モーダル（偏微分の視覚シミュレーター含む） -->
+  <!-- 数学・解説モーダル -->
   <div class="modal-backdrop" id="explainModal">
     <div class="modal-card wide">
       <div class="modal-header explain-header">
@@ -130,10 +130,9 @@
         <div class="clear-emoji" id="clearEmoji">🧿✨</div>
         <div class="clear-title" id="clearTitle">クリアおめでとう！</div>
         <p class="clear-message" id="clearMessage"></p>
-        <div class="unlock-banner" id="unlockBanner" style="display:none;"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" id="replayStepBtn">もう一度あそぶ</button>
+        <button type="button" class="btn btn-secondary" id="replayStepBtn">再度学習</button>
         <button type="button" class="btn btn-primary" id="nextStepBtn">次のステップへ ▶</button>
       </div>
     </div>
@@ -181,7 +180,7 @@
           <div class="setting-card">
             <div class="setting-info">
               <h3>📖 使い方マニュアル（生徒・先生用）</h3>
-              <p>各ステップの解説や、数学（座標〜偏微分）とのつながりを確認できます。</p>
+              <p>各ステップの解説や、数学（座標・1次関数・三平方の定理など）とのつながりを確認できます。</p>
             </div>
             <a href="./manual/index.html" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;">開く</a>
           </div>
@@ -212,39 +211,12 @@
 
           <div class="setting-card">
             <div class="setting-info">
-              <h3>👩‍🏫 先生用：全ステージ解放</h3>
-              <p>発展・ひみつステージをすぐに開いて動作確認できます。</p>
-            </div>
-            <button type="button" class="btn btn-secondary" id="teacherUnlockBtn">🔓 全ステージ解放</button>
-          </div>
-
-          <div class="setting-card">
-            <div class="setting-info">
               <h3>🗑 進捗を最初からリセット</h3>
               <p>クリア記録を消去して、ステップ1からやり直します。</p>
             </div>
             <button type="button" class="btn btn-danger" id="resetProgressBtn">リセット</button>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 先生用パスワード入力モーダル -->
-  <div class="modal-backdrop" id="teacherPwdModal" style="z-index:120;">
-    <div class="modal-card compact">
-      <div class="modal-header">
-        <h2>🔑 先生用パスワード</h2>
-        <button type="button" class="modal-close" id="closeTeacherPwdBtn">✕</button>
-      </div>
-      <div class="modal-body">
-        <p style="margin:0 0 10px 0;font-size:0.95rem;">全ステージを解放するには、先生用パスワードを入力してください。</p>
-        <input type="password" id="teacherPwdInput" placeholder="パスワードを入力" autocomplete="off" autocapitalize="none" autocorrect="off" style="width:100%;padding:10px 12px;font-size:1.05rem;border:2px solid #cbd5e1;border-radius:10px;">
-        <p id="teacherPwdError" style="margin:8px 0 0 0;color:#dc2626;font-size:0.86rem;font-weight:700;display:none;"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" id="cancelTeacherPwdBtn">キャンセル</button>
-        <button type="button" class="btn btn-primary" id="submitTeacherPwdBtn">OK</button>
       </div>
     </div>
   </div>
@@ -265,13 +237,13 @@
     </div>
   </div>
 
-  <script defer src="./js/steps.js?v=20261204-1"></script>
-  <script defer src="./js/blocks.js?v=20261204-1"></script>
-  <script defer src="./js/images.js?v=20261204-1"></script>
-  <script defer src="./js/engine.js?v=20261204-1"></script>
-  <script defer src="./js/explain.js?v=20261204-1"></script>
-  <script defer src="./js/confetti.js?v=20261204-1"></script>
-  <script defer src="./js/pwa.js?v=20261204-1"></script>
-  <script defer src="./js/app.js?v=20261204-1"></script>
+  <script defer src="./js/steps.js?v=20261204-2"></script>
+  <script defer src="./js/blocks.js?v=20261204-2"></script>
+  <script defer src="./js/images.js?v=20261204-2"></script>
+  <script defer src="./js/engine.js?v=20261204-2"></script>
+  <script defer src="./js/explain.js?v=20261204-2"></script>
+  <script defer src="./js/confetti.js?v=20261204-2"></script>
+  <script defer src="./js/pwa.js?v=20261204-2"></script>
+  <script defer src="./js/app.js?v=20261204-2"></script>
 </body>
 </html>

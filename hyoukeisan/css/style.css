@@ -782,6 +782,13 @@ html, body {
   -webkit-user-select: text;
 }
 
+.cell-inline-editor.standby {
+  opacity: 0;
+  pointer-events: none;
+  border-color: transparent;
+  background: transparent;
+}
+
 /* 行・列見出し選択時の挿入/削除フローティングバー */
 .header-action-bar {
   position: absolute;

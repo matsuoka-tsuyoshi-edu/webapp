@@ -46,6 +46,7 @@
       initialText: ''
     },
     touchMode: 'select', // 'select' | 'pan'
+    lastPointerType: 'mouse',
     clipboard: null,
     undoStack: [],
     redoStack: [],
@@ -845,6 +846,63 @@
   /* =========================================================================
      セル編集（インライン＆数式バー、1本指なぞり範囲入力対応）
      ========================================================================= */
+  function armStandbyInlineEditor() {
+    if (state.editing.active || state.lastPointerType === 'touch') return;
+    const sheet = currentSheet();
+    const col = state.sel.anchorCol;
+    const row = state.sel.anchorRow;
+    const ed = els['cell-inline-editor'];
+    ed.style.left = `${state.colOffsets[col]}px`;
+    ed.style.top = `${COL_HEADER_H + row * ROW_HEIGHT}px`;
+    ed.style.width = `${Math.max(getColWidth(sheet, col), 60)}px`;
+    ed.style.height = `${ROW_HEIGHT}px`;
+    ed.value = '';
+    ed.classList.add('standby');
+    ed.classList.remove('hidden');
+    if (document.activeElement !== ed) {
+      ed.focus({ preventScroll: true });
+    }
+  }
+
+  function promoteStandbyToActiveEdit() {
+    if (state.editing.active) return;
+    const sheet = currentSheet();
+    const col = state.sel.anchorCol;
+    const row = state.sel.anchorRow;
+    const cell = sheet.cells[`${col},${row}`];
+    const ed = els['cell-inline-editor'];
+
+    state.editing = {
+      active: true,
+      mode: 'inline',
+      col,
+      row,
+      initialText: cell ? String(cell.raw ?? '') : ''
+    };
+
+    ed.classList.remove('standby', 'hidden');
+    ed.style.left = `${state.colOffsets[col]}px`;
+    ed.style.top = `${COL_HEADER_H + row * ROW_HEIGHT}px`;
+    ed.style.width = `${Math.max(getColWidth(sheet, col), 120)}px`;
+    ed.style.height = `${ROW_HEIGHT}px`;
+    els['formula-input'].value = ed.value;
+    updateKeyboardFocusMode();
+  }
+
+  function rearmSelectionFocus() {
+    if (state.editing.active) return;
+    if (state.lastPointerType !== 'touch') {
+      armStandbyInlineEditor();
+    } else {
+      els['cell-inline-editor'].classList.add('hidden');
+      els['cell-inline-editor'].classList.remove('standby');
+      if (document.activeElement === els['cell-inline-editor']) {
+        els['cell-inline-editor'].blur();
+      }
+      els['sheet-viewport'].focus({ preventScroll: true });
+    }
+  }
+
   function startInlineEdit(col, row, initialOverride = null) {
     const sheet = currentSheet();
     scrollCellIntoView(col, row);
@@ -865,22 +923,26 @@
     ed.style.width = `${Math.max(getColWidth(sheet, col), 120)}px`;
     ed.style.height = `${ROW_HEIGHT}px`;
     ed.value = currentRaw;
-    ed.classList.remove('hidden');
+    ed.classList.remove('standby', 'hidden');
     ed.focus();
 
     if (initialOverride === null) {
+      ed.setSelectionRange(ed.value.length, ed.value.length);
+    } else {
       ed.setSelectionRange(ed.value.length, ed.value.length);
     }
     els['formula-input'].value = currentRaw;
     updateKeyboardFocusMode();
   }
 
-  function commitEditIfActive(moveAfter = false) {
+  function commitEditIfActive(moveAfter = false, restoreSelectionFocus = false) {
     if (!state.editing.active) return;
     const { col, row, mode } = state.editing;
     const rawValue = mode === 'inline' ? els['cell-inline-editor'].value : els['formula-input'].value;
 
     els['cell-inline-editor'].classList.add('hidden');
+    els['cell-inline-editor'].classList.remove('standby');
+    els['cell-inline-editor'].value = '';
     hideFormulaPickOverlay();
     state.editing.active = false;
     state.editing.mode = null;
@@ -895,16 +957,24 @@
       updateSelectionVisuals();
     }
     updateKeyboardFocusMode();
+    if (restoreSelectionFocus) {
+      rearmSelectionFocus();
+    }
   }
 
-  function cancelEdit() {
+  function cancelEdit(restoreSelectionFocus = false) {
     if (!state.editing.active) return;
     els['cell-inline-editor'].classList.add('hidden');
+    els['cell-inline-editor'].classList.remove('standby');
+    els['cell-inline-editor'].value = '';
     hideFormulaPickOverlay();
     state.editing.active = false;
     state.editing.mode = null;
     updateSelectionVisuals();
     updateKeyboardFocusMode();
+    if (restoreSelectionFocus) {
+      rearmSelectionFocus();
+    }
   }
 
   function setCellRawValue(col, row, rawValue, skipUndo = false) {
@@ -1129,6 +1199,7 @@
     // ★ セルクリック／1本指選択／数式編集中の1本指なぞり範囲指定
     els['grid-cells-layer'].addEventListener('pointerdown', (e) => {
       if (twoFingerPan) return;
+      state.lastPointerType = e.pointerType || 'mouse';
       const cellEl = e.target.closest('.grid-cell');
       const hit = cellEl
         ? { col: Number(cellEl.dataset.col), row: Number(cellEl.dataset.row) }
@@ -1159,6 +1230,7 @@
         return;
       }
 
+      e.preventDefault();
       const now = Date.now();
       const sameCell = lastTapCell && lastTapCell.col === col && lastTapCell.row === row;
       if (sameCell && now - lastTapTime < 360) {
@@ -1272,9 +1344,13 @@
         }
         updateSelectionVisuals();
       }
+      const wasDraggingSelect = draggingSelect;
       draggingSelect = false;
       draggingFill = false;
       headerDrag = null;
+      if (wasDraggingSelect && !state.editing.active) {
+        rearmSelectionFocus();
+      }
     });
 
     els['grid-corner'].addEventListener('click', () => {
@@ -1321,27 +1397,123 @@
       updateSelectionVisuals();
     });
 
+    function handleSelectionModeKeydown(e, allowPrintableFallback = false) {
+      const sheet = currentSheet();
+      const ctrl = e.ctrlKey || e.metaKey;
+
+      if (ctrl && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undo();
+        return true;
+      }
+      if (ctrl && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+        return true;
+      }
+      if (ctrl && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        copySelection(false);
+        return true;
+      }
+      if (ctrl && e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        copySelection(true);
+        return true;
+      }
+      if (ctrl && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        pasteSelection('all');
+        return true;
+      }
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        clearSelectedCells('all');
+        return true;
+      }
+      if (e.key === 'F2') {
+        e.preventDefault();
+        startInlineEdit(state.sel.anchorCol, state.sel.anchorRow);
+        return true;
+      }
+
+      // 選択モード中の Enter / Arrow / Tab はセル移動のみ行い、編集モードには入らない
+      const moves = {
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        Enter: [0, e.shiftKey ? -1 : 1],
+        Tab: [e.shiftKey ? -1 : 1, 0]
+      };
+      if (moves[e.key]) {
+        e.preventDefault();
+        const [dc, dr] = moves[e.key];
+        const nc = Math.max(0, Math.min(sheet.cols - 1, state.sel.focusCol + dc));
+        const nr = Math.max(0, Math.min(sheet.rows - 1, state.sel.focusRow + dr));
+        if (e.shiftKey && e.key !== 'Tab' && e.key !== 'Enter') {
+          state.sel.focusCol = nc;
+          state.sel.focusRow = nr;
+        } else {
+          state.sel = { anchorCol: nc, anchorRow: nr, focusCol: nc, focusRow: nr };
+        }
+        scrollCellIntoView(nc, nr);
+        updateSelectionVisuals();
+        rearmSelectionFocus();
+        return true;
+      }
+
+      if (allowPrintableFallback && !ctrl && !e.altKey && e.key.length === 1) {
+        e.preventDefault();
+        startInlineEdit(state.sel.anchorCol, state.sel.anchorRow, e.key);
+        return true;
+      }
+      return false;
+    }
+
+    els['cell-inline-editor'].addEventListener('compositionstart', () => {
+      if (!state.editing.active) {
+        promoteStandbyToActiveEdit();
+      }
+    });
     els['cell-inline-editor'].addEventListener('input', () => {
-      els['formula-input'].value = els['cell-inline-editor'].value;
+      if (!state.editing.active) {
+        promoteStandbyToActiveEdit();
+      } else {
+        els['formula-input'].value = els['cell-inline-editor'].value;
+      }
     });
     els['cell-inline-editor'].addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return;
+      if (!state.editing.active) {
+        handleSelectionModeKeydown(e, false);
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
-        commitEditIfActive(true);
+        commitEditIfActive(true, true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        cancelEdit();
+        cancelEdit(true);
       } else if (e.key === 'Tab') {
         e.preventDefault();
         const { col, row } = state.editing;
-        commitEditIfActive(false);
+        commitEditIfActive(false, false);
         const nextC = Math.max(0, Math.min(currentSheet().cols - 1, col + (e.shiftKey ? -1 : 1)));
         state.sel = { anchorCol: nextC, anchorRow: row, focusCol: nextC, focusRow: row };
         scrollCellIntoView(nextC, row);
         updateSelectionVisuals();
+        rearmSelectionFocus();
       }
     });
     els['cell-inline-editor'].addEventListener('blur', () => {
+      if (!state.editing.active) {
+        els['cell-inline-editor'].classList.add('hidden');
+        els['cell-inline-editor'].classList.remove('standby');
+        return;
+      }
       setTimeout(updateKeyboardFocusMode, 80);
     });
 
@@ -1366,88 +1538,21 @@
       }
     });
     els['formula-input'].addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter') {
         e.preventDefault();
-        commitEditIfActive(true);
-        els['sheet-viewport'].focus();
+        commitEditIfActive(true, true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        cancelEdit();
-        els['sheet-viewport'].focus();
+        cancelEdit(true);
       }
     });
-    els['btn-formula-ok'].addEventListener('click', () => commitEditIfActive(false));
-    els['btn-formula-cancel'].addEventListener('click', () => cancelEdit());
+    els['btn-formula-ok'].addEventListener('click', () => commitEditIfActive(false, true));
+    els['btn-formula-cancel'].addEventListener('click', () => cancelEdit(true));
 
     els['sheet-viewport'].addEventListener('keydown', (e) => {
       if (state.editing.active) return;
-      const sheet = currentSheet();
-      const ctrl = e.ctrlKey || e.metaKey;
-
-      if (ctrl && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        undo();
-        return;
-      }
-      if (ctrl && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        redo();
-        return;
-      }
-      if (ctrl && e.key.toLowerCase() === 'c') {
-        e.preventDefault();
-        copySelection();
-        return;
-      }
-      if (ctrl && e.key.toLowerCase() === 'x') {
-        e.preventDefault();
-        copySelection(true);
-        return;
-      }
-      if (ctrl && e.key.toLowerCase() === 'v') {
-        e.preventDefault();
-        pasteSelection();
-        return;
-      }
-
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        clearSelectedCells();
-        return;
-      }
-      if (e.key === 'F2' || e.key === 'Enter') {
-        e.preventDefault();
-        startInlineEdit(state.sel.anchorCol, state.sel.anchorRow);
-        return;
-      }
-
-      const moves = {
-        ArrowUp: [0, -1],
-        ArrowDown: [0, 1],
-        ArrowLeft: [-1, 0],
-        ArrowRight: [1, 0],
-        Tab: [e.shiftKey ? -1 : 1, 0]
-      };
-      if (moves[e.key]) {
-        e.preventDefault();
-        const [dc, dr] = moves[e.key];
-        const nc = Math.max(0, Math.min(sheet.cols - 1, state.sel.focusCol + dc));
-        const nr = Math.max(0, Math.min(sheet.rows - 1, state.sel.focusRow + dr));
-        if (e.shiftKey && e.key !== 'Tab') {
-          state.sel.focusCol = nc;
-          state.sel.focusRow = nr;
-        } else {
-          state.sel = { anchorCol: nc, anchorRow: nr, focusCol: nc, focusRow: nr };
-        }
-        scrollCellIntoView(nc, nr);
-        updateSelectionVisuals();
-        return;
-      }
-
-      if (!ctrl && !e.altKey && e.key.length === 1) {
-        e.preventDefault();
-        startInlineEdit(state.sel.anchorCol, state.sel.anchorRow, e.key);
-      }
+      handleSelectionModeKeydown(e, true);
     });
   }
 
@@ -2116,14 +2221,13 @@
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
-  async function shareOrDownloadBlob(blob, fileName, title) {
+  async function shareOrDownloadBlob(blob, fileName) {
     const file = new File([blob], fileName, { type: blob.type || 'application/octet-stream' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
+        // ロイロノート等でテキストカードが余分に作られないよう、ファイル単体のみ共有する
         await navigator.share({
-          files: [file],
-          title: title || fileName,
-          text: `${fileName}（まなび表計算）`
+          files: [file]
         });
         showToast('共有メニューを開きました');
         return;

@@ -59,10 +59,11 @@ window.YoukaiApp.createEngine = function (options) {
 
   // ゲーム状態
   let currentStep = null;
-  let freeConfig = { cols: 4, rows: 2, maxShots: 3, enemyAttack: true };
+  let freeConfig = { cols: 4, rows: 2, maxShots: 1, enemyAttack: true };
   let compiledHandlers = null;
   let running = false;
   let rafId = null;
+  let clearDelayTimer = null;
   let lastTs = 0;
   let tick = 0;
 
@@ -208,6 +209,10 @@ window.YoukaiApp.createEngine = function (options) {
 
   function stop() {
     running = false;
+    if (clearDelayTimer) {
+      clearTimeout(clearDelayTimer);
+      clearDelayTimer = null;
+    }
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -452,8 +457,39 @@ window.YoukaiApp.createEngine = function (options) {
   }
 
   function stepFrame() {
-    if (!state || state.cleared || state.gameOver || !compiledHandlers) return;
+    if (!state || state.gameOver || !compiledHandlers) return;
     tick++;
+
+    // クリア後の2秒間のタメ中：退散アニメ・パーティクルのみ継続
+    if (state.cleared) {
+      for (const yk of state.youkai) {
+        if (yk.fleeing && yk.alive) {
+          yk.x += yk.vx;
+          yk.y += yk.vy;
+          yk.alpha -= 0.045;
+          if (yk.alpha <= 0) yk.alive = false;
+        }
+      }
+      if (state.rareYoukai && state.rareYoukai.fleeing) {
+        const r = state.rareYoukai;
+        r.x += r.vx;
+        r.y += r.vy;
+        r.alpha -= 0.04;
+        if (r.alpha <= 0) state.rareYoukai = null;
+      }
+      for (const p of state.particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+      }
+      state.particles = state.particles.filter((p) => p.life > 0);
+      for (const ft of state.floatingTexts) {
+        ft.y += 0.7;
+        ft.life--;
+      }
+      state.floatingTexts = state.floatingTexts.filter((f) => f.life > 0);
+      return;
+    }
 
     const activeOfudaRef = { current: null };
     const api = buildApi(activeOfudaRef);
@@ -604,12 +640,12 @@ window.YoukaiApp.createEngine = function (options) {
         }
       }
     } else if (goal === 'banish_static') {
-      const remaining = state.youkai.filter((y) => y.alive).length;
+      const remaining = state.youkai.filter((y) => y.alive && !y.fleeing).length;
       if (remaining === 0) {
         markCleared();
       }
     } else if (goal === 'invader_basic') {
-      const remaining = state.youkai.filter((y) => y.alive).length;
+      const remaining = state.youkai.filter((y) => y.alive && !y.fleeing).length;
       if (remaining === 0) {
         if (state.youkaiMovedDist < 20) {
           if (onFeedback) onFeedback('妖怪の隊列が動いていないよ！「妖怪の隊列が動くとき」ブロックも組もう！', 'error');
@@ -618,23 +654,13 @@ window.YoukaiApp.createEngine = function (options) {
           markCleared();
         }
       }
-    } else if (goal === 'multi_shot') {
-      const remaining = state.youkai.filter((y) => y.alive).length;
-      if (remaining === 0) {
-        if (state.distinctAngles.size < 2 && state.maxSimultaneousShots < 2) {
-          if (onFeedback) onFeedback('1枚ずつだけでなく、角度を変えた複数のお札（3方向ショットなど）に挑戦してみよう！', 'error');
-          running = false;
-        } else {
-          markCleared();
-        }
-      }
     } else if (goal === 'full_game') {
-      const remaining = state.youkai.filter((y) => y.alive).length;
+      const remaining = state.youkai.filter((y) => y.alive && !y.fleeing).length;
       if (remaining === 0) {
         markCleared();
       }
     } else if (goal === 'free') {
-      const remaining = state.youkai.filter((y) => y.alive).length;
+      const remaining = state.youkai.filter((y) => y.alive && !y.fleeing).length;
       if (remaining === 0) {
         // 自由モードはウェーブおかわり！
         spawnBanishEffect(0, 20, 'ウェーブクリア！次の妖怪が出現！');
@@ -647,11 +673,20 @@ window.YoukaiApp.createEngine = function (options) {
   }
 
   function markCleared() {
+    if (state.cleared) return;
     state.cleared = true;
-    running = false;
+    playTone(587, 0.08, 'sine', 0.08);
+    setTimeout(() => playTone(880, 0.16, 'sine', 0.09), 90);
     render();
     emitHud();
-    if (onClear) onClear(currentStep, state.score);
+    // 達成した余韻を味わう2秒のタメの後に「正解！」モーダルを表示
+    clearDelayTimer = setTimeout(() => {
+      clearDelayTimer = null;
+      running = false;
+      render();
+      emitHud();
+      if (onClear) onClear(currentStep, state.score);
+    }, 2000);
   }
 
   function loop(ts) {
@@ -853,6 +888,24 @@ window.YoukaiApp.createEngine = function (options) {
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(ft.text, toCx(ft.x), toCy(ft.y));
+      ctx.restore();
+    }
+
+    // クリア達成後の2秒タメ演出バナー
+    if (state.cleared) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 150, 105, 0.9)';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(115, 14, 250, 38, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✨ 達成！ 正解！ ✨', LOGICAL_W / 2, 33);
       ctx.restore();
     }
 

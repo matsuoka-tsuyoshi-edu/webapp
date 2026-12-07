@@ -1,11 +1,10 @@
 /**
  * app.js
- * メインアプリケーション制御（Blockly・スモールステップ・実行・自作画像・先生モード・PWA）
+ * メインアプリケーション制御（Blockly・スモールステップ・実行・自作画像・PWA）
  */
 (function () {
   const App = window.YoukaiApp;
-  const STORAGE_KEY = 'youkaishoot_progress_v1';
-  const TEACHER_PASSWORD = 'youkai';
+  const STORAGE_KEY = 'youkaishoot_progress_v2';
 
   // DOM 参照
   const stepNavEl = document.getElementById('stepNav');
@@ -46,7 +45,6 @@
   const clearEmojiEl = document.getElementById('clearEmoji');
   const clearTitleEl = document.getElementById('clearTitle');
   const clearMessageEl = document.getElementById('clearMessage');
-  const unlockBannerEl = document.getElementById('unlockBanner');
   const closeClearBtn = document.getElementById('closeClearBtn');
   const replayStepBtn = document.getElementById('replayStepBtn');
   const nextStepBtn = document.getElementById('nextStepBtn');
@@ -67,15 +65,7 @@
   const soundToggleBtn = document.getElementById('soundToggleBtn');
   const netStatusLabel = document.getElementById('netStatusLabel');
   const clearCacheBtn = document.getElementById('clearCacheBtn');
-  const teacherUnlockBtn = document.getElementById('teacherUnlockBtn');
   const resetProgressBtn = document.getElementById('resetProgressBtn');
-
-  const teacherPwdModal = document.getElementById('teacherPwdModal');
-  const closeTeacherPwdBtn = document.getElementById('closeTeacherPwdBtn');
-  const cancelTeacherPwdBtn = document.getElementById('cancelTeacherPwdBtn');
-  const submitTeacherPwdBtn = document.getElementById('submitTeacherPwdBtn');
-  const teacherPwdInput = document.getElementById('teacherPwdInput');
-  const teacherPwdError = document.getElementById('teacherPwdError');
 
   const infoModal = document.getElementById('infoModal');
   const infoTitleEl = document.getElementById('infoModalTitle');
@@ -86,7 +76,6 @@
   // 進捗ロード
   let progress = {
     cleared: [],
-    teacherUnlock: false,
     currentStepId: 1,
     stepXmls: {},
     soundOn: true
@@ -160,18 +149,11 @@
       renderStepNav();
       App.launchConfetti();
 
-      clearEmojiEl.textContent = step.id >= 7 ? '🏆✨' : '🧿✨';
-      clearTitleEl.textContent = `${step.badge} クリア！`;
+      clearEmojiEl.textContent = step.id >= 6 ? '🏆✨' : '🧿✨';
+      clearTitleEl.textContent = `正解！ ${step.badge} クリア！`;
       clearMessageEl.textContent = `${step.clearMessage}\n（スコア: ${score} 点）`;
 
-      const nextStep = getStepById(step.id + 1);
-      if (nextStep && nextStep.isSecret && nextStep.unlockAfter === step.id) {
-        unlockBannerEl.style.display = 'block';
-        unlockBannerEl.textContent = `🔓 新ステージ「${nextStep.shortName}」が解放されました！`;
-      } else {
-        unlockBannerEl.style.display = 'none';
-      }
-
+      const nextStep = App.STEPS.find((s) => s.id === step.id + 1) || null;
       nextStepBtn.style.display = nextStep ? 'inline-flex' : 'none';
       clearModal.classList.add('open');
     }
@@ -207,30 +189,17 @@
     return App.STEPS.find((s) => s.id === id) || App.STEPS[0];
   }
 
-  function isStepUnlocked(step) {
-    if (!step.isSecret) return true;
-    if (progress.teacherUnlock) return true;
-    return progress.cleared.includes(step.unlockAfter);
-  }
-
   function renderStepNav() {
     stepNavEl.innerHTML = '';
     App.STEPS.forEach((step) => {
-      const unlocked = isStepUnlocked(step);
       const cleared = progress.cleared.includes(step.id);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'step-pill';
       if (step.id === currentStepId) btn.classList.add('active');
       if (cleared) btn.classList.add('cleared');
-      if (!unlocked) btn.classList.add('locked');
-      if (step.isSecret && unlocked) btn.classList.add('secret-unlocked');
-      btn.textContent = unlocked ? step.shortName : `🔒 ${step.shortName}`;
+      btn.textContent = step.shortName;
       btn.addEventListener('click', () => {
-        if (!unlocked) {
-          showInfo('🔒 まだロックされています', `ステップ ${step.unlockAfter} をクリアすると挑戦できるようになります！（先生モードで先行解放も可能）`);
-          return;
-        }
         selectStep(step.id);
       });
       stepNavEl.appendChild(btn);
@@ -618,76 +587,21 @@
     }
   });
 
-  function closeTeacherPwdModal() {
-    teacherPwdModal.classList.remove('open');
-    teacherPwdInput.value = '';
-    teacherPwdError.style.display = 'none';
-  }
-
-  function submitTeacherPwd() {
-    const entered = String(teacherPwdInput.value || '').trim();
-    if (entered === TEACHER_PASSWORD) {
-      progress.teacherUnlock = true;
-      saveProgress();
-      renderStepNav();
-      teacherUnlockBtn.textContent = '🔒 通常モードに戻す';
-      closeTeacherPwdModal();
-      settingsModal.classList.remove('open');
-      showInfo('🔓 先生モード', 'すべてのステージを解放しました。（初期パスワード：youkai）');
-    } else {
-      teacherPwdError.textContent = 'パスワードが違います。';
-      teacherPwdError.style.display = 'block';
-      teacherPwdInput.focus();
-      teacherPwdInput.select();
-    }
-  }
-
-  closeTeacherPwdBtn.addEventListener('click', closeTeacherPwdModal);
-  cancelTeacherPwdBtn.addEventListener('click', closeTeacherPwdModal);
-  submitTeacherPwdBtn.addEventListener('click', submitTeacherPwd);
-  teacherPwdModal.addEventListener('click', (e) => {
-    if (e.target === teacherPwdModal) closeTeacherPwdModal();
-  });
-  teacherPwdInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      submitTeacherPwd();
-    }
-  });
-
-  teacherUnlockBtn.addEventListener('click', () => {
-    if (progress.teacherUnlock) {
-      progress.teacherUnlock = false;
-      saveProgress();
-      renderStepNav();
-      teacherUnlockBtn.textContent = '🔓 全ステージ解放';
-      showInfo('🔒 通常モード', 'ステップ順の解放モードに戻しました。');
-    } else {
-      teacherPwdInput.value = '';
-      teacherPwdError.style.display = 'none';
-      teacherPwdModal.classList.add('open');
-      setTimeout(() => teacherPwdInput.focus(), 60);
-    }
-  });
-
   resetProgressBtn.addEventListener('click', () => {
     if (confirm('すべてのクリア記録と各ステップのブロックを初期状態に戻しますか？')) {
       progress = {
         cleared: [],
-        teacherUnlock: false,
         currentStepId: 1,
         stepXmls: {},
         soundOn: progress.soundOn
       };
       saveProgress();
-      teacherUnlockBtn.textContent = '🔓 全ステージ解放';
       settingsModal.classList.remove('open');
       selectStep(1);
     }
   });
 
   // 10. 初期描画
-  teacherUnlockBtn.textContent = progress.teacherUnlock ? '🔒 通常モードに戻す' : '🔓 全ステージ解放';
   updateRenderModeUI();
   selectStep(currentStepId);
 })();
