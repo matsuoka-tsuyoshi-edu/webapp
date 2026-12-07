@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.7.0';
+  const APP_VERSION = '0.7.1';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const TEACHER_PASSWORD = 'school';
 
@@ -861,7 +861,7 @@
       // Pre-warm mic & model; wait for child to press & hold button so background noise is ignored
       initPersistentMicrophoneSync();
       ensureWhisperPipeline();
-      voiceStatusText.textContent = '🎙️ ボタンを おしたまま こたえてね！';
+      voiceStatusText.textContent = 'ボタンを おしたまま こたえてね！';
       return;
     }
     // Auto capture mode or WebSpeech
@@ -888,7 +888,7 @@
       }
       if (state.playMode === 'voice' && state.stage === 'question') {
         if (nextEngine === 'whisper' && state.voiceCaptureMode === 'ptt') {
-          voiceStatusText.textContent = '🎙️ ボタンを おしたまま こたえてね！';
+          voiceStatusText.textContent = 'ボタンを おしたまま こたえてね！';
         } else {
           beginVoiceListening(state.questionRunId);
         }
@@ -991,7 +991,7 @@
       voiceJudgeBadge.textContent = '🔇 ざつおんを ひろったよ。ちかくで もういちど いってね（かいてこたえてもOK！）';
       voiceStatusText.textContent =
         state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'ptt'
-          ? '🎙️ ボタンを おしたまま こたえてね！'
+          ? 'ボタンを おしたまま こたえてね！'
           : 'タップして もういちど こたえてね';
       playPop();
       return;
@@ -1031,7 +1031,7 @@
       voiceJudgeBadge.textContent = `❌ もういちど！（${result.reason}）`;
       voiceStatusText.textContent =
         state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'ptt'
-          ? '🎙️ ボタンを おしたまま もういちど！'
+          ? 'ボタンを おしたまま もういちど！'
           : 'タップして もういちど こたえてね';
       playTone(260, 0.18, 'triangle', 0.14);
     }
@@ -1746,7 +1746,7 @@
       updateVoiceEngineChips();
       if (state.playMode === 'voice' && state.stage === 'question' && state.voiceEngine === 'whisper') {
         if (state.voiceCaptureMode === 'ptt') {
-          voiceStatusText.textContent = '🎙️ ボタンを おしたまま こたえてね！';
+          voiceStatusText.textContent = 'ボタンを おしたまま こたえてね！';
         } else {
           beginVoiceListening(state.questionRunId);
         }
@@ -2015,16 +2015,16 @@
 
   // ---- Pronunciation Dictionary, Normalization & Judge Engine ----
   const WHISPER_NUMBER_ALIASES = {
-    1: ['いっち', 'いっ', '位置', '市'],
-    2: ['にい', 'にぃ', '荷'],
-    3: ['さあん', '山', '産'],
-    4: ['しい', 'しぃ', 'よお', '死', '詩', '氏', '市'],
-    5: ['お', 'おう', 'ごう', 'うぉ', '午後', '後'],
-    6: ['ろっく', 'ろっ', 'ロック', '録'],
-    7: ['ひち', 'なあ', '質'],
-    8: ['はっち', 'はっ', '蜂', '鉢'],
-    9: ['くう', 'きゅ', 'きゅうう', '区', '苦', '急', '球'],
-    10: ['じゅ', 'じゅうう', 'ゆう', 'ゆー', 'う', 'うー', '銃', '住', '重', '中'],
+    1: ['いっち', 'いっ', 'いちっ', '位置', '市'],
+    2: ['にい', 'にぃ', 'にっ', '荷'],
+    3: ['さあん', 'さんっ', '山', '産'],
+    4: ['しい', 'しぃ', 'しっ', 'よっ', 'よお', '死', '詩', '氏', '市'],
+    5: ['ごっ', 'お', 'おっ', 'おう', 'ごう', 'うぉ', '午後', '後'],
+    6: ['ろっく', 'ろっ', 'ろくっ', 'ロック', '録'],
+    7: ['ひち', 'しちっ', 'なあ', 'ななっ', '質'],
+    8: ['はっち', 'はっ', 'はちっ', '蜂', '鉢'],
+    9: ['くう', 'くっ', 'きゅ', 'きゅっ', 'きゅうう', '区', '苦', '急', '球'],
+    10: ['じゅ', 'じゅっ', 'じゅうう', 'ゆう', 'ゆー', 'う', 'うー', 'うっ', '銃', '住', '重', '中'],
   };
 
   function normalizeText(str) {
@@ -2044,8 +2044,10 @@
   }
 
   function normalizePhonetics(norm) {
-    // Handle Whisper vowel elongations & truncated "じゅ"/"ゆう" ("ジュー" -> "じゅう", "ゴー" -> "ご", "ニー" -> "に")
+    // Handle trailing sokuon ("ごっ" -> "ご", "しっ" -> "し", "じゅっ" -> "じゅう"),
+    // vowel elongations & truncated "じゅ"/"ゆう" ("ジュー" -> "じゅう", "ゴー" -> "ご", "ニー" -> "に")
     return norm
+      .replace(/っ+$/g, '')
       .replace(/じゅー/g, 'じゅう')
       .replace(/にゆう/g, 'にじゅう')
       .replace(/さんゆう/g, 'さんじゅう')
@@ -2058,7 +2060,8 @@
       .replace(/はちゆう/g, 'はちじゅう')
       .replace(/じゅ(?=$|[いちにさんしよんごろくしちななはちくきゅう])/g, 'じゅう')
       .replace(/きゅー/g, 'きゅう')
-      .replace(/ー/g, '');
+      .replace(/ー/g, '')
+      .replace(/っ+$/g, '');
   }
 
   function stripPoliteSuffix(norm) {
