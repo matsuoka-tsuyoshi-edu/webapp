@@ -377,10 +377,17 @@
     }
 
     // Styles (最低限の太字・背景色・文字色・配置・表示形式)
-    const styles = { fonts: [], fills: [], xfs: [] };
+    const styles = { fonts: [], fills: [], xfs: [], numFmts: {} };
     const styleBytes = getFile('xl/styles.xml');
     if (styleBytes) {
       const sDoc = parseXml(styleBytes);
+      const nfNodes = sDoc.getElementsByTagName('numFmt');
+      for (let i = 0; i < nfNodes.length; i++) {
+        const nf = nfNodes[i];
+        const id = parseInt(nf.getAttribute('numFmtId') || '0', 10);
+        const code = nf.getAttribute('formatCode') || '';
+        if (id && code) styles.numFmts[id] = code;
+      }
       const fontNodes = sDoc.getElementsByTagName('font');
       for (let i = 0; i < fontNodes.length; i++) {
         const f = fontNodes[i];
@@ -520,7 +527,27 @@
           if (xf.align === 'center' || xf.align === 'right' || xf.align === 'left') {
             styleObj.align = xf.align;
           }
-          if (xf.numFmtId === 9 || xf.numFmtId === 10) styleObj.numFmt = 'percent';
+          if (xf.numFmtId === 9 || xf.numFmtId === 10) {
+            styleObj.numFmt = 'percent';
+          } else if (xf.numFmtId === 1) {
+            styleObj.numFmt = 'int';
+            styleObj.decimals = 0;
+          } else if (xf.numFmtId === 2) {
+            styleObj.numFmt = 'dec2';
+            styleObj.decimals = 2;
+          } else if (styles.numFmts[xf.numFmtId]) {
+            const code = styles.numFmts[xf.numFmtId];
+            const decMatch = /\.(0+)(%?)/.exec(code);
+            if (code.includes('%')) {
+              styleObj.numFmt = 'percent';
+              if (decMatch) styleObj.decimals = decMatch[1].length;
+            } else if (decMatch) {
+              const d = decMatch[1].length;
+              styleObj.decimals = d;
+              if (d === 1) styleObj.numFmt = 'dec1';
+              else if (d === 2) styleObj.numFmt = 'dec2';
+            }
+          }
         }
 
         if (raw !== '' || Object.keys(styleObj).length > 0) {
@@ -566,6 +593,16 @@
     const fillMap = new Map([['', 0]]);
     const xfs = [{ fontId: 0, fillId: 0, numFmtId: 0, borderId: 0, align: null }];
     const xfMap = new Map([['0|0|0|0|', 0]]);
+    const customNumFmts = [];
+    const customNumFmtMap = new Map();
+
+    function getCustomNumFmtId(formatCode) {
+      if (customNumFmtMap.has(formatCode)) return customNumFmtMap.get(formatCode);
+      const id = 164 + customNumFmts.length;
+      customNumFmts.push({ id, code: formatCode });
+      customNumFmtMap.set(formatCode, id);
+      return id;
+    }
 
     function getStyleIndex(style = {}) {
       const bold = style.bold ? 1 : 0;
@@ -587,7 +624,28 @@
         fillMap.set(bg || '', fillId);
       }
 
-      const numFmtId = style.numFmt === 'percent' ? 10 : (style.numFmt === 'yen' ? 3 : 0);
+      let numFmtId = 0;
+      const hasDec = typeof style.decimals === 'number';
+      if (style.numFmt === 'percent') {
+        if (!hasDec || style.decimals === 2) numFmtId = 10;
+        else if (style.decimals === 0) numFmtId = 9;
+        else numFmtId = getCustomNumFmtId(`0.${'0'.repeat(style.decimals)}%`);
+      } else if (style.numFmt === 'yen') {
+        numFmtId = hasDec && style.decimals > 0
+          ? getCustomNumFmtId(`"¥"#,##0.${'0'.repeat(style.decimals)}`)
+          : 3;
+      } else if (hasDec) {
+        if (style.decimals === 0) numFmtId = 1;
+        else if (style.decimals === 2) numFmtId = 2;
+        else numFmtId = getCustomNumFmtId(`#,##0.${'0'.repeat(style.decimals)}`);
+      } else if (style.numFmt === 'int') {
+        numFmtId = 1;
+      } else if (style.numFmt === 'dec1') {
+        numFmtId = getCustomNumFmtId('#,##0.0');
+      } else if (style.numFmt === 'dec2') {
+        numFmtId = 2;
+      }
+
       const borderId = style.border ? 1 : 0;
       const align = style.align || '';
       const xfKey = `${fontId}|${fillId}|${numFmtId}|${borderId}|${align}`;
@@ -730,10 +788,13 @@ ${wbRels}
         return `<fill><patternFill patternType="solid"><fgColor rgb="${f.bg}"/><bgColor indexed="64"/></patternFill></fill>`;
       })
       .join('');
+    const numFmtsXml = customNumFmts.length > 0
+      ? `<numFmts count="${customNumFmts.length}">${customNumFmts.map((nf) => `<numFmt numFmtId="${nf.id}" formatCode="${escapeXml(nf.code)}"/>`).join('')}</numFmts>`
+      : '';
     const xfsXml = xfs
       .map((x) => {
         const alignXml = x.align ? `<alignment horizontal="${x.align}" vertical="center"/>` : '';
-        return `<xf numFmtId="${x.numFmtId}" fontId="${x.fontId}" fillId="${x.fillId}" borderId="${x.borderId}" xfId="0"${x.fontId ? ' applyFont="1"' : ''}${x.fillId ? ' applyFill="1"' : ''}${x.borderId ? ' applyBorder="1"' : ''}${x.align ? ' applyAlignment="1"' : ''}>${alignXml}</xf>`;
+        return `<xf numFmtId="${x.numFmtId}" fontId="${x.fontId}" fillId="${x.fillId}" borderId="${x.borderId}" xfId="0"${x.numFmtId ? ' applyNumberFormat="1"' : ''}${x.fontId ? ' applyFont="1"' : ''}${x.fillId ? ' applyFill="1"' : ''}${x.borderId ? ' applyBorder="1"' : ''}${x.align ? ' applyAlignment="1"' : ''}>${alignXml}</xf>`;
       })
       .join('');
 
@@ -741,7 +802,7 @@ ${wbRels}
       name: 'xl/styles.xml',
       content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="${fonts.length}">${fontsXml}</fonts>
+${numFmtsXml}<fonts count="${fonts.length}">${fontsXml}</fonts>
 <fills count="${fills.length}">${fillsXml}</fills>
 <borders count="2">
 <border><left/><right/><top/><bottom/><diagonal/></border>

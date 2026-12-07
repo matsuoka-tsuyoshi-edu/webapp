@@ -108,7 +108,8 @@
       'longpress-menu', 'font-size-modal', 'btn-fs-modal-close', 'btn-fs-minus', 'btn-fs-plus',
       'input-custom-fontsize', 'btn-fs-cancel', 'btn-fs-apply',
       'btn-align-left', 'btn-align-center', 'btn-align-right',
-      'select-numfmt', 'btn-col-wider', 'btn-col-narrower',
+      'select-numfmt', 'btn-dec-inc', 'btn-dec-dec', 'select-round-mode',
+      'btn-col-wider', 'btn-col-narrower',
       'btn-sort-asc', 'btn-sort-desc', 'chk-sort-header', 'chk-sort-row-lock',
       'btn-rib-insert-row-above', 'btn-rib-insert-col-left', 'btn-rib-delete-rowcol',
       'btn-insert-row', 'btn-insert-col', 'btn-delete-row',
@@ -463,6 +464,39 @@
     return { c1, c2, r1, r2 };
   }
 
+  function applyRounding(val, decimals, roundMode = 'round') {
+    const d = Math.max(0, Math.min(10, decimals));
+    const factor = 10 ** d;
+    const sign = val < 0 ? -1 : 1;
+    const absScaled = Math.abs(val) * factor;
+    let res;
+    if (roundMode === 'ceil') {
+      res = (sign * Math.ceil(absScaled - 1e-11)) / factor;
+    } else if (roundMode === 'floor') {
+      res = (sign * Math.floor(absScaled + 1e-11)) / factor;
+    } else {
+      res = (sign * Math.round(absScaled + 1e-11)) / factor;
+    }
+    return Object.is(res, -0) ? 0 : res;
+  }
+
+  function inferCurrentDecimals(cell) {
+    const st = cell?.style || {};
+    if (typeof st.decimals === 'number') return st.decimals;
+    const fmt = st.numFmt || '';
+    if (fmt === 'int' || fmt === 'yen') return 0;
+    if (fmt === 'dec1' || fmt === 'percent') return 1;
+    if (fmt === 'dec2') return 2;
+    const val = cell ? (cell.value !== undefined ? cell.value : cell.raw) : '';
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      if (Number.isInteger(val)) return 0;
+      const trimmed = Number(val.toFixed(6)).toString();
+      const dotIdx = trimmed.indexOf('.');
+      return dotIdx >= 0 ? trimmed.length - dotIdx - 1 : 0;
+    }
+    return 0;
+  }
+
   function formatDisplayValue(cell) {
     if (!cell || cell.raw === '' || cell.raw === undefined || cell.raw === null) return '';
     const val = cell.value !== undefined ? cell.value : cell.raw;
@@ -470,12 +504,32 @@
     if (typeof val === 'boolean') return val ? 'TRUE' : 'FALSE';
     if (typeof val !== 'number' || !Number.isFinite(val)) return String(val ?? '');
 
-    const fmt = cell.style?.numFmt || '';
-    if (fmt === 'percent') return `${(val * 100).toFixed(1)}%`;
-    if (fmt === 'yen') return `¥${Math.round(val).toLocaleString('ja-JP')}`;
-    if (fmt === 'int') return Math.round(val).toLocaleString('ja-JP');
-    if (fmt === 'dec1') return val.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    if (fmt === 'dec2') return val.toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const st = cell.style || {};
+    const fmt = st.numFmt || '';
+    const roundMode = st.roundMode || 'round';
+    let dec = typeof st.decimals === 'number' ? st.decimals : null;
+    if (dec === null) {
+      if (fmt === 'int') dec = 0;
+      else if (fmt === 'dec1') dec = 1;
+      else if (fmt === 'dec2') dec = 2;
+      else if (fmt === 'percent') dec = 1;
+      else if (fmt === 'yen') dec = 0;
+    }
+
+    if (fmt === 'percent') {
+      const d = dec !== null ? dec : 1;
+      const pctVal = applyRounding(val * 100, d, roundMode);
+      return `${pctVal.toFixed(d)}%`;
+    }
+    if (fmt === 'yen') {
+      const d = dec !== null ? dec : 0;
+      const yenVal = applyRounding(val, d, roundMode);
+      return `¥${yenVal.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+    }
+    if (dec !== null) {
+      const rVal = applyRounding(val, dec, roundMode);
+      return rVal.toLocaleString('ja-JP', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
     if (Number.isInteger(val)) return val.toString();
     return Number(val.toFixed(6)).toString();
   }
@@ -679,6 +733,7 @@
 
     els['btn-bold'].classList.toggle('active', Boolean(activeCell?.style?.bold));
     els['select-numfmt'].value = activeCell?.style?.numFmt || '';
+    els['select-round-mode'].value = activeCell?.style?.roundMode || 'round';
     syncFontSizeSelect(activeCell?.style?.fontSize);
     updateStatusStats(sheet, norm);
     updateHeaderActionBar(sheet, norm);
@@ -2777,9 +2832,48 @@
     els['select-numfmt'].addEventListener('change', (e) => {
       const val = e.target.value;
       mutateSelectedStyles((st) => {
-        if (val) st.numFmt = val;
-        else delete st.numFmt;
+        if (val) {
+          st.numFmt = val;
+          if (val === 'int') st.decimals = 0;
+          else if (val === 'dec1') st.decimals = 1;
+          else if (val === 'dec2') st.decimals = 2;
+          else delete st.decimals;
+        } else {
+          delete st.numFmt;
+          delete st.decimals;
+        }
       });
+    });
+
+    function adjustDecimals(delta) {
+      mutateSelectedStyles((st, cell) => {
+        const cur = inferCurrentDecimals(cell);
+        const next = Math.max(0, Math.min(10, cur + delta));
+        st.decimals = next;
+        if (st.numFmt !== 'percent' && st.numFmt !== 'yen') {
+          if (next === 0) st.numFmt = 'int';
+          else if (next === 1) st.numFmt = 'dec1';
+          else if (next === 2) st.numFmt = 'dec2';
+          else delete st.numFmt;
+        }
+      });
+    }
+
+    els['btn-dec-inc'].addEventListener('click', () => adjustDecimals(1));
+    els['btn-dec-dec'].addEventListener('click', () => adjustDecimals(-1));
+    els['select-round-mode'].addEventListener('change', (e) => {
+      const mode = e.target.value || 'round';
+      mutateSelectedStyles((st) => {
+        if (mode === 'round') delete st.roundMode;
+        else st.roundMode = mode;
+      });
+      const activeCell = currentSheet().cells[`${state.sel.anchorCol},${state.sel.anchorRow}`];
+      const hasExplicitDec = typeof activeCell?.style?.decimals === 'number' ||
+        ['int', 'dec1', 'dec2', 'percent', 'yen'].includes(activeCell?.style?.numFmt || '');
+      if (!hasExplicitDec) {
+        const label = mode === 'ceil' ? '切り上げ' : (mode === 'floor' ? '切り捨て' : '四捨五入');
+        showToast(`まるめ方を「${label}」にしました（「小数減 / 小数増」で桁数を変えると反映されます）`);
+      }
     });
 
     els['btn-col-wider'].addEventListener('click', () => {
