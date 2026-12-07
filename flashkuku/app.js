@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.5.0';
+  const APP_VERSION = '0.5.1';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const TEACHER_PASSWORD = 'school';
 
@@ -81,6 +81,7 @@
   const soundIcon = document.getElementById('sound-icon');
   const soundLabel = document.getElementById('sound-label');
   const btnSoundHome = document.getElementById('btn-sound-home');
+  const btnClearCache = document.getElementById('btn-clear-cache');
 
   const danButtons = Array.from(document.querySelectorAll('.dan-btn'));
   const mixButtons = Array.from(document.querySelectorAll('.mix-btn'));
@@ -921,6 +922,10 @@
       const { pipeline, env } = transformers;
       env.allowLocalModels = false;
       env.useBrowserCache = true;
+      // Required for iPadOS Safari / GitHub Pages (no Cross-Origin-Isolation headers)
+      if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
+        env.backends.onnx.wasm.numThreads = 1;
+      }
 
       state.whisperPipeline = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
         progress_callback: (info) => {
@@ -934,9 +939,10 @@
       whisperProgressWrap.classList.add('hidden');
       state.whisperLoading = false;
       return state.whisperPipeline;
-    } catch (_) {
+    } catch (err) {
       state.whisperLoading = false;
-      whisperProgressText.textContent = 'AIモデルの読み込みに失敗しました（ネットワーク接続を確認してください）';
+      const msg = err && err.message ? ` (${err.message})` : '';
+      whisperProgressText.textContent = `AIモデルの読み込みに失敗しました${msg}`;
       return null;
     }
   }
@@ -985,6 +991,8 @@
     let speechStarted = false;
     let speechStartTime = null;
     let silenceStart = null;
+    let ambientRms = 0.004;
+    let ambientSamples = 0;
     const listenStartTime = performance.now();
 
     state.vadOnFrame = (frame) => {
@@ -1008,10 +1016,17 @@
         sum += v * v;
       }
       const rms = Math.sqrt(sum / dataArr.length);
-      voiceMeterFill.style.width = `${Math.min(100, Math.round(rms * 500))}%`;
+      voiceMeterFill.style.width = `${Math.min(100, Math.round(rms * 600))}%`;
 
       const now = performance.now();
-      if (rms > 0.018) {
+      // Calibrate noise floor during first 240ms
+      if (!speechStarted && now - listenStartTime < 240) {
+        ambientSamples += 1;
+        ambientRms = ambientRms + (rms - ambientRms) / ambientSamples;
+      }
+
+      const onsetThreshold = Math.max(0.010, Math.min(0.035, ambientRms * 2.4));
+      if (rms > onsetThreshold) {
         if (!speechStarted) {
           speechStarted = true;
           speechStartTime = now;
@@ -1049,8 +1064,9 @@
           const out = await transcriber(pcm16k, { language: 'japanese', task: 'transcribe' });
           const text = out && out.text ? out.text.trim() : '';
           handleRecognizedTranscript(text, [], runId);
-        } catch (_) {
-          voiceStatusText.textContent = 'にんしき に しっぱいしました。もういちど ためしてね';
+        } catch (err) {
+          const msg = err && err.message ? ` (${err.message})` : '';
+          voiceStatusText.textContent = `にんしき に しっぱいしました${msg}`;
         }
         return;
       }
@@ -1461,6 +1477,57 @@
   });
 
   // ---- Strict Cache Invalidation & Version Check ----
+  async function forceFullCachePurgeAndReload() {
+    if (btnClearCache) {
+      btnClearCache.disabled = true;
+      btnClearCache.textContent = '🧹 削除中…';
+    }
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch (_) {}
+
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch (_) {}
+
+    try {
+      localStorage.removeItem('flashkuku_installed_version');
+      sessionStorage.removeItem('flashkuku_reloaded_for');
+    } catch (_) {}
+
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      const assets = [
+        './index.html',
+        './style.css',
+        './app.js',
+        './version.json',
+        './kuku-pronunciation.json',
+        './kuku-pronunciation-data.js',
+      ];
+      await Promise.all(
+        assets.map((u) => fetch(`${u}?_ts=${Date.now()}`, { cache: 'reload' }).catch(() => {}))
+      );
+      const url = new URL(window.location.href);
+      url.searchParams.set('_ts', String(Date.now()));
+      window.location.replace(url.toString());
+    } else {
+      window.location.reload();
+    }
+  }
+
+  if (btnClearCache) {
+    btnClearCache.addEventListener('click', () => {
+      playPop();
+      forceFullCachePurgeAndReload();
+    });
+  }
+
   async function enforceNoCache() {
     try {
       if ('serviceWorker' in navigator) {

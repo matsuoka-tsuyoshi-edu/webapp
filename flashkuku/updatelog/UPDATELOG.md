@@ -1,5 +1,19 @@
 # アップデートログ（UPDATELOG）
 
+## v0.5.1（2026-12-07）
+### 起動時キャッシュ強力削除（`<head>` 先頭実行・HTTPキャッシュ強制更新）＆iPad Whisper安定化
+- **HTML `<head>` 先頭での即時キャッシュパージ**
+  - CSS・JS読み込み前に Service Worker 解除、Cache Storage 削除、`version.json` 照合を実行。バージョン更新時は `fetch(..., { cache: 'reload' })` でSafariのHTTPディスクキャッシュを上書き更新し、関連キャッシュ（バージョン更新時は破損したWhisperモデルキャッシュ含む）を一掃してリロードする構成を実装。
+- **サブリソースのバージョン付きURL化**
+  - `style.css?v=0.5.1`、`kuku-pronunciation-data.js?v=0.5.1`、`app.js?v=0.5.1` により、GitHub Pages（`max-age=600`）配下のiPad Safariでも旧版JS/CSSの残留を防止。
+- **手動「🧹 キャッシュ削除」ボタン追加**
+  - スタート画面右上に、すべてのCache Storage（Whisperキャッシュ含む）・SW・HTTPキャッシュを強制削除して最新版を再読み込みするボタンを追加。
+- **iPad Safari向け Whisper WASMシングルスレッド化＆適応的VAD**
+  - GitHub Pages等のCOOP/COEP非対応環境でのハングを防ぐため `env.backends.onnx.wasm.numThreads = 1` を設定。
+  - 環境音ベースラインに応じた適応的VAD閾値（`ambientRms * 2.4`、最小 `0.010`）と詳細エラー表示を追加。
+
+---
+
 ## v0.5.0（2026-12-07）
 ### チェック表示約2倍拡大・読み上げモード1秒待機＆色変化・iPadマイク修正・Whisper揺らぎ強化
 - **【チェックモード】ヒント削除＆文字約2倍拡大**
