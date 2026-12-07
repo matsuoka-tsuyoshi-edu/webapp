@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.2.0';
+  const APP_VERSION = '0.3.0';
+  const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
 
   // ---- State ----
   const state = {
@@ -23,6 +24,12 @@
     countdownTimer: null,
     tokkunTimer: null,
     audioCtx: null,
+
+    // Phrase Editor / Voice Self-Study Prep State
+    dictionary: null,
+    customPhrases: {},     // { "2x2": ["..."] }
+    editorDan: 2,          // 1..9
+    editorKey: '2x2',      // "axb"
   };
 
   // ---- DOM References ----
@@ -31,6 +38,7 @@
     countdown: document.getElementById('screen-countdown'),
     quiz: document.getElementById('screen-quiz'),
     complete: document.getElementById('screen-complete'),
+    phrases: document.getElementById('screen-phrases'),
   };
 
   const orientationOverlay = document.getElementById('orientation-overlay');
@@ -95,6 +103,25 @@
   const completeSummary = document.getElementById('complete-summary');
   const btnRetry = document.getElementById('btn-retry');
   const btnBackHome = document.getElementById('btn-back-home');
+
+  // Phrase Editor DOM
+  const btnOpenPhrases = document.getElementById('btn-open-phrases');
+  const btnPhrasesBack = document.getElementById('btn-phrases-back');
+  const btnImportJson = document.getElementById('btn-import-json');
+  const inputImportJson = document.getElementById('input-import-json');
+  const btnExportJson = document.getElementById('btn-export-json');
+  const btnResetPhrases = document.getElementById('btn-reset-phrases');
+  const phrasesDanTabs = document.getElementById('phrases-dan-tabs');
+  const phrasesFactList = document.getElementById('phrases-fact-list');
+  const detailEqTitle = document.getElementById('detail-eq-title');
+  const detailCustomChips = document.getElementById('detail-custom-chips');
+  const detailPhraseChips = document.getElementById('detail-phrase-chips');
+  const detailAliasChips = document.getElementById('detail-alias-chips');
+  const formAddPhrase = document.getElementById('form-add-phrase');
+  const inputAddPhrase = document.getElementById('input-add-phrase');
+  const formTestPhrase = document.getElementById('form-test-phrase');
+  const inputTestPhrase = document.getElementById('input-test-phrase');
+  const testResultBox = document.getElementById('test-result-box');
 
   // ---- Audio Helper (Web Audio API) ----
   function getAudioCtx() {
@@ -181,7 +208,7 @@
     Object.entries(screens).forEach(([key, el]) => {
       el.classList.toggle('active', key === name);
     });
-    topBar.classList.toggle('hidden', name === 'setup');
+    topBar.classList.toggle('hidden', name === 'setup' || name === 'phrases');
   }
 
   function getModeLabel() {
@@ -739,10 +766,13 @@
       { passive: false }
     );
 
-    // Prevent drag scrolling / rubber-band bounce on iPad Safari
+    // Prevent drag scrolling / rubber-band bounce on iPad Safari (allow inside .scrollable)
     document.addEventListener(
       'touchmove',
       (e) => {
+        if (e.target && e.target.closest && e.target.closest('.scrollable')) {
+          return;
+        }
         e.preventDefault();
       },
       { passive: false }
@@ -773,10 +803,553 @@
     setTimeout(syncOrientation, 120);
   });
 
+  // ---- Pronunciation Dictionary, Normalization & Judge Engine ----
+  function normalizeText(str) {
+    if (!str) return '';
+    // Full-width alphanumeric to half-width, katakana to hiragana
+    let out = String(str)
+      .trim()
+      .replace(/[０-９Ａ-Ｚａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+      .replace(/＝/g, '=')
+      .replace(/[×✕*＊]/g, 'x')
+      .toLowerCase();
+
+    // Strip spaces and Japanese/ASCII punctuation
+    out = out.replace(/[\s、。．，,!！?？・･「」『』()（）]/g, '');
+    return out;
+  }
+
+  function stripPoliteSuffix(norm) {
+    return norm.replace(/(ですよ|だよ|です|だね|だ|ね|よ)$/, '');
+  }
+
+  function parseJapaneseNumber(rawNorm) {
+    const text = stripPoliteSuffix(rawNorm);
+    if (!text) return null;
+
+    if (/^\d+$/.test(text)) {
+      const n = Number(text);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    const kanjiMap = { '〇': 0, '零': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+    if (/^[一二三四五六七八九十〇零]+$/.test(text)) {
+      if (text === '十') return 10;
+      const parts = text.split('十');
+      if (parts.length === 1) {
+        return text.length === 1 ? kanjiMap[text] : null;
+      }
+      if (parts.length === 2) {
+        const tens = parts[0] === '' ? 1 : kanjiMap[parts[0]];
+        const ones = parts[1] === '' ? 0 : kanjiMap[parts[1]];
+        if (tens !== undefined && ones !== undefined) {
+          return tens * 10 + ones;
+        }
+      }
+      return null;
+    }
+
+    const kanaOnes = {
+      'いち': 1, 'に': 2, 'さん': 3, 'し': 4, 'よん': 4,
+      'ご': 5, 'ろく': 6, 'しち': 7, 'なな': 7, 'はち': 8,
+      'く': 9, 'きゅう': 9,
+    };
+    const kanaTens = {
+      'じゅう': 10,
+      'にじゅう': 20,
+      'さんじゅう': 30,
+      'しじゅう': 40,
+      'よんじゅう': 40,
+      'ごじゅう': 50,
+      'ろくじゅう': 60,
+      'しちじゅう': 70,
+      'ななじゅう': 70,
+      'はちじゅう': 80,
+      'きゅうじゅう': 90,
+      'くじゅう': 90,
+    };
+
+    if (kanaOnes[text] !== undefined) return kanaOnes[text];
+    if (kanaTens[text] !== undefined) return kanaTens[text];
+
+    for (const [tWord, tVal] of Object.entries(kanaTens)) {
+      if (text.startsWith(tWord)) {
+        const rest = text.slice(tWord.length);
+        if (kanaOnes[rest] !== undefined) {
+          return tVal + kanaOnes[rest];
+        }
+      }
+    }
+    return null;
+  }
+
+  function loadCustomPhrasesFromStorage() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_PHRASES_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveCustomPhrasesToStorage() {
+    try {
+      localStorage.setItem(CUSTOM_PHRASES_STORAGE_KEY, JSON.stringify(state.customPhrases));
+    } catch (_) {
+      // Ignore storage quota errors
+    }
+  }
+
+  async function initDictionary() {
+    // 1. Load embedded default dictionary immediately (supports file:// and offline)
+    if (window.KUKU_DEFAULT_DICTIONARY && window.KUKU_DEFAULT_DICTIONARY.entries) {
+      state.dictionary = JSON.parse(JSON.stringify(window.KUKU_DEFAULT_DICTIONARY));
+    } else {
+      state.dictionary = { version: '1.0.0', entries: {} };
+    }
+
+    // 2. Load any saved custom phrases from localStorage
+    state.customPhrases = loadCustomPhrasesFromStorage();
+
+    // 3. On HTTP/HTTPS, refresh from kuku-pronunciation.json with cache: 'no-store'
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      try {
+        const res = await fetch(`./kuku-pronunciation.json?_ts=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const remote = await res.json();
+          if (remote && remote.entries) {
+            state.dictionary = remote;
+            // If remote JSON already includes customPhrases, merge them cleanly
+            for (const [key, entry] of Object.entries(remote.entries)) {
+              if (Array.isArray(entry.customPhrases) && entry.customPhrases.length > 0) {
+                const existing = state.customPhrases[key] || [];
+                state.customPhrases[key] = Array.from(new Set([...existing, ...entry.customPhrases]));
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Fallback to embedded dictionary cleanly
+      }
+    }
+
+    if (screens.phrases.classList.contains('active')) {
+      renderPhraseEditor();
+    }
+  }
+
+  function getEntryForKey(key) {
+    const base = (state.dictionary && state.dictionary.entries && state.dictionary.entries[key]) || {
+      a: Number(key.split('x')[0]),
+      b: Number(key.split('x')[1]),
+      answer: Number(key.split('x')[0]) * Number(key.split('x')[1]),
+      phrases: [],
+      answerReadings: [],
+      aliases: [],
+    };
+    const custom = state.customPhrases[key] || [];
+    return {
+      ...base,
+      customPhrases: custom,
+    };
+  }
+
+  function judgeKukuUtterance(a, b, rawTranscript) {
+    const key = `${a}x${b}`;
+    const entry = getEntryForKey(key);
+    const norm = normalizeText(rawTranscript);
+
+    if (!norm) {
+      return { correct: false, reason: 'ことば が にゅうりょく されていません。' };
+    }
+
+    // 1. Custom phrases (highest priority: school / teacher / child variations)
+    for (const p of entry.customPhrases) {
+      if (normalizeText(p) === norm) {
+        return {
+          correct: true,
+          matchType: 'custom',
+          reason: `ついかフレーズ「${p}」に 一致（いっち）しました！`,
+        };
+      }
+    }
+
+    // 2. Standard preset phrases
+    for (const p of entry.phrases || []) {
+      if (normalizeText(p) === norm) {
+        return {
+          correct: true,
+          matchType: 'phrase',
+          reason: `標準フレーズ「${p}」に 一致（いっち）しました！`,
+        };
+      }
+    }
+
+    // 3. Whisper kanji/kana aliases
+    for (const al of entry.aliases || []) {
+      if (normalizeText(al) === norm) {
+        return {
+          correct: true,
+          matchType: 'alias',
+          reason: `ゆらぎ候補「${al}」に 一致（いっち）しました！`,
+        };
+      }
+    }
+
+    // 4. Standalone answer reading or numeric parser
+    for (const ar of entry.answerReadings || []) {
+      if (normalizeText(ar) === stripPoliteSuffix(norm)) {
+        return {
+          correct: true,
+          matchType: 'answer',
+          reason: `こたえ「${ar}」に 一致（いっち）しました！`,
+        };
+      }
+    }
+
+    const parsedNum = parseJapaneseNumber(norm);
+    if (parsedNum === entry.answer) {
+      return {
+        correct: true,
+        matchType: 'number',
+        reason: `こたえの数字「${entry.answer}」として 正解です！`,
+      };
+    }
+
+    // 5. Equation pattern e.g. "2x2=4" or "5x6は30"
+    const eqMatch = norm.match(/^(\d+)x(\d+)[=は](.+)$/);
+    if (eqMatch) {
+      const lhsA = Number(eqMatch[1]);
+      const lhsB = Number(eqMatch[2]);
+      const rhsVal = parseJapaneseNumber(eqMatch[3]);
+      if (lhsA === a && lhsB === b && rhsVal === entry.answer) {
+        return {
+          correct: true,
+          matchType: 'equation',
+          reason: `式と答え「${a}×${b}=${entry.answer}」に 一致しました！`,
+        };
+      }
+    }
+
+    // 6. Diagnostic feedback: did it match a DIFFERENT multiplication fact?
+    if (state.dictionary && state.dictionary.entries) {
+      for (const [otherKey, otherEntry] of Object.entries(state.dictionary.entries)) {
+        if (otherKey === key) continue;
+        const mergedOther = getEntryForKey(otherKey);
+        const candidates = [
+          ...(mergedOther.customPhrases || []),
+          ...(mergedOther.phrases || []),
+          ...(mergedOther.aliases || []),
+        ];
+        if (candidates.some((c) => normalizeText(c) === norm)) {
+          return {
+            correct: false,
+            reason: `「${otherEntry.a} × ${otherEntry.b} ＝ ${otherEntry.answer}」の フレーズになっています（今は ${a} × ${b} ＝ ${entry.answer}）。`,
+          };
+        }
+      }
+    }
+
+    if (parsedNum !== null) {
+      return {
+        correct: false,
+        reason: `こたえが「${parsedNum}」になっています（正解は ${entry.answer}）。`,
+      };
+    }
+
+    return {
+      correct: false,
+      reason: `登録フレーズ・正解「${entry.answer}」と 一致しませんでした（必要なら「＋ついか」で登録できます）。`,
+    };
+  }
+
+  // Expose matching API for future Whisper self-study integration
+  window.KukuVoiceMatcher = {
+    normalizeText,
+    parseJapaneseNumber,
+    judgeKukuUtterance,
+    getEntryForKey,
+  };
+
+  // ---- Phrase Editor Screen Rendering & Actions ----
+  function getDanCustomCount(dan) {
+    let count = 0;
+    for (let b = 1; b <= 9; b++) {
+      const list = state.customPhrases[`${dan}x${b}`];
+      if (Array.isArray(list)) count += list.length;
+    }
+    return count;
+  }
+
+  function renderPhraseEditor() {
+    if (!state.dictionary) return;
+
+    // 1. Dan tabs
+    phrasesDanTabs.innerHTML = '';
+    for (let d = 1; d <= 9; d++) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'dan-tab-btn' + (state.editorDan === d ? ' active' : '');
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(state.editorDan === d));
+      tab.textContent = `${d}の段`;
+
+      const customCount = getDanCustomCount(d);
+      if (customCount > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'tab-custom-badge';
+        badge.textContent = `+${customCount}`;
+        tab.appendChild(badge);
+      }
+
+      tab.addEventListener('click', () => {
+        state.editorDan = d;
+        state.editorKey = `${d}x1`;
+        testResultBox.classList.add('hidden');
+        renderPhraseEditor();
+        playPop();
+      });
+      phrasesDanTabs.appendChild(tab);
+    }
+
+    // 2. Left list of 9 equations for selected Dan
+    phrasesFactList.innerHTML = '';
+    for (let b = 1; b <= 9; b++) {
+      const key = `${state.editorDan}x${b}`;
+      const entry = getEntryForKey(key);
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'fact-list-item' + (state.editorKey === key ? ' active' : '');
+
+      const eqSpan = document.createElement('span');
+      eqSpan.className = 'fact-list-eq';
+      eqSpan.textContent = `${entry.a} × ${entry.b} ＝ ${entry.answer}`;
+
+      const readSpan = document.createElement('span');
+      readSpan.className = 'fact-list-reading';
+      const primaryRead = (entry.customPhrases[0] || (entry.phrases && entry.phrases[0])) || '';
+      readSpan.textContent = primaryRead;
+
+      item.appendChild(eqSpan);
+      item.appendChild(readSpan);
+
+      if (entry.customPhrases.length > 0) {
+        const cnt = document.createElement('span');
+        cnt.className = 'fact-custom-count';
+        cnt.textContent = `+${entry.customPhrases.length}`;
+        item.appendChild(cnt);
+      }
+
+      item.addEventListener('click', () => {
+        state.editorKey = key;
+        testResultBox.classList.add('hidden');
+        renderPhraseEditor();
+        playPop();
+      });
+
+      phrasesFactList.appendChild(item);
+    }
+
+    // 3. Right detail pane
+    const entry = getEntryForKey(state.editorKey);
+    detailEqTitle.textContent = `${entry.a} × ${entry.b} ＝ ${entry.answer}`;
+
+    // Custom chips
+    detailCustomChips.innerHTML = '';
+    if (entry.customPhrases.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'chip-empty';
+      empty.textContent = 'まだ ついかされていません（下の入力らんから ついかできます）';
+      detailCustomChips.appendChild(empty);
+    } else {
+      entry.customPhrases.forEach((phrase, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'phrase-chip custom-chip';
+        chip.textContent = phrase;
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'chip-delete-btn';
+        delBtn.setAttribute('aria-label', `${phrase} を さくじょ`);
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', () => {
+          const list = state.customPhrases[state.editorKey] || [];
+          list.splice(idx, 1);
+          if (list.length === 0) {
+            delete state.customPhrases[state.editorKey];
+          } else {
+            state.customPhrases[state.editorKey] = list;
+          }
+          saveCustomPhrasesToStorage();
+          renderPhraseEditor();
+          playPop();
+        });
+
+        chip.appendChild(delBtn);
+        detailCustomChips.appendChild(chip);
+      });
+    }
+
+    // Preset phrases
+    detailPhraseChips.innerHTML = '';
+    (entry.phrases || []).forEach((p) => {
+      const chip = document.createElement('span');
+      chip.className = 'phrase-chip';
+      chip.textContent = p;
+      detailPhraseChips.appendChild(chip);
+    });
+
+    // Answer readings + aliases
+    detailAliasChips.innerHTML = '';
+    const mergedAliases = Array.from(
+      new Set([...(entry.answerReadings || []), ...(entry.aliases || [])])
+    );
+    mergedAliases.forEach((al) => {
+      const chip = document.createElement('span');
+      chip.className = 'phrase-chip alias-chip';
+      chip.textContent = al;
+      detailAliasChips.appendChild(chip);
+    });
+  }
+
+  function openPhraseEditor() {
+    clearTimers();
+    showScreen('phrases');
+    renderPhraseEditor();
+    playPop();
+  }
+
+  function exportDictionaryJson() {
+    const entriesOut = {};
+    for (let a = 1; a <= 9; a++) {
+      for (let b = 1; b <= 9; b++) {
+        const key = `${a}x${b}`;
+        const merged = getEntryForKey(key);
+        entriesOut[key] = {
+          a: merged.a,
+          b: merged.b,
+          answer: merged.answer,
+          phrases: merged.phrases || [],
+          customPhrases: merged.customPhrases || [],
+          answerReadings: merged.answerReadings || [],
+          aliases: merged.aliases || [],
+        };
+      }
+    }
+
+    const payload = {
+      version: (state.dictionary && state.dictionary.version) || '1.0.0',
+      description: '九九 音声認識・正誤判定用 フレーズ辞書（カスタム追加反映版）',
+      exportedAt: new Date().toISOString(),
+      entries: entriesOut,
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'kuku-pronunciation.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    playChime();
+  }
+
+  function handleImportJsonFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        if (!parsed || !parsed.entries) {
+          alert('九九フレーズ用の JSON ファイルではありません。');
+          return;
+        }
+        state.dictionary = parsed;
+        const importedCustom = {};
+        for (const [key, entry] of Object.entries(parsed.entries)) {
+          if (Array.isArray(entry.customPhrases) && entry.customPhrases.length > 0) {
+            importedCustom[key] = Array.from(new Set(entry.customPhrases));
+          }
+        }
+        state.customPhrases = importedCustom;
+        saveCustomPhrasesToStorage();
+        renderPhraseEditor();
+        playChime();
+      } catch (_) {
+        alert('JSONファイルの 読み込みに しっぱいしました。');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  // Phrase Editor Event Listeners
+  btnOpenPhrases.addEventListener('click', openPhraseEditor);
+  btnPhrasesBack.addEventListener('click', () => {
+    goHome();
+    playPop();
+  });
+
+  formAddPhrase.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = inputAddPhrase.value.trim();
+    if (!val) return;
+    const existing = state.customPhrases[state.editorKey] || [];
+    const normNew = normalizeText(val);
+    if (!existing.some((p) => normalizeText(p) === normNew)) {
+      state.customPhrases[state.editorKey] = [...existing, val];
+      saveCustomPhrasesToStorage();
+    }
+    inputAddPhrase.value = '';
+    renderPhraseEditor();
+    playChime();
+  });
+
+  formTestPhrase.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const entry = getEntryForKey(state.editorKey);
+    const result = judgeKukuUtterance(entry.a, entry.b, inputTestPhrase.value);
+    testResultBox.classList.remove('hidden', 'is-correct', 'is-wrong');
+    testResultBox.classList.add(result.correct ? 'is-correct' : 'is-wrong');
+    testResultBox.textContent = `${result.correct ? '⭕ せいかい！' : '❌ まちがい'}（${result.reason}）`;
+    if (result.correct) {
+      playChime();
+    } else {
+      playPop();
+    }
+  });
+
+  btnExportJson.addEventListener('click', exportDictionaryJson);
+  btnImportJson.addEventListener('click', () => {
+    inputImportJson.value = '';
+    inputImportJson.click();
+  });
+  inputImportJson.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    handleImportJsonFile(file);
+  });
+  btnResetPhrases.addEventListener('click', () => {
+    if (Object.keys(state.customPhrases).length === 0) return;
+    if (confirm('ついかした フレーズを すべて リセットしますか？（標準の読み方は 残ります）')) {
+      state.customPhrases = {};
+      saveCustomPhrasesToStorage();
+      testResultBox.classList.add('hidden');
+      renderPhraseEditor();
+      playPop();
+    }
+  });
+
   // ---- Init ----
   enforceNoCache();
   setupTabletLocks();
   syncOrientation();
+  initDictionary();
   updateSoundUI();
   renderSetup();
 })();

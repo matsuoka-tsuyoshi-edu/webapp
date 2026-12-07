@@ -1708,18 +1708,59 @@
     els['btn-formula-ok'].addEventListener('click', () => commitEditIfActive(false, true));
     els['btn-formula-cancel'].addEventListener('click', () => cancelEdit(true));
 
+    const IME_SWITCH_KEYS = new Set([
+      'Lang1', 'Lang2', 'KanaMode', 'Hiragana', 'Katakana',
+      'HiraganaKatakana', 'Hankaku', 'Zenkaku', 'Process'
+    ]);
+
     els['sheet-viewport'].addEventListener('keydown', (e) => {
       if (state.editing.active) return;
-      const imeSwitchKeys = new Set([
-        'Lang1', 'Lang2', 'KanaMode', 'Hiragana', 'Katakana',
-        'HiraganaKatakana', 'Hankaku', 'Zenkaku', 'Process'
-      ]);
-      if (imeSwitchKeys.has(e.key) || e.keyCode === 229) {
+      if (IME_SWITCH_KEYS.has(e.key) || e.keyCode === 229) {
         noteHardwareKeyboardActivity(state.hwKbMode !== 'off');
         return;
       }
       noteHardwareKeyboardActivity(false);
       handleSelectionModeKeydown(e, true);
+    });
+
+    // 起動直後やボタン押下後などシート外にフォーカスがある状態でも矢印キー等で即移動可能にする
+    document.addEventListener('keydown', (e) => {
+      if (state.editing.active) return;
+      if (
+        e.target === els['cell-inline-editor'] ||
+        e.target === els['formula-input'] ||
+        els['sheet-viewport'].contains(e.target)
+      ) {
+        return;
+      }
+      const hasOpenModal =
+        !els['print-modal'].classList.contains('hidden') ||
+        !els['help-modal'].classList.contains('hidden') ||
+        !els['font-size-modal'].classList.contains('hidden');
+      if (hasOpenModal) return;
+
+      const activeEl = document.activeElement;
+      const activeTag = activeEl ? activeEl.tagName : '';
+      if (
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        activeTag === 'SELECT' ||
+        (activeEl && activeEl.isContentEditable)
+      ) {
+        return;
+      }
+
+      const isInteractiveBtn = activeTag === 'BUTTON' || activeTag === 'A' || activeTag === 'LABEL';
+      if (isInteractiveBtn && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        return;
+      }
+
+      if (IME_SWITCH_KEYS.has(e.key) || e.keyCode === 229) {
+        noteHardwareKeyboardActivity(state.hwKbMode !== 'off');
+        return;
+      }
+      noteHardwareKeyboardActivity(false);
+      handleSelectionModeKeydown(e, !isInteractiveBtn);
     });
   }
 
@@ -3477,6 +3518,9 @@
       els['chart-drawer'].classList.remove('hidden');
       syncChartControlsFromState();
       renderChartPanel();
+    }
+    if (!document.activeElement || document.activeElement === document.body) {
+      rearmSelectionFocus();
     }
   }
 

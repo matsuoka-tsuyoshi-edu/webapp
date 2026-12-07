@@ -49,7 +49,7 @@
           <span class="role-badge">おとな・先生 チェック用</span>
         </div>
         <div class="setup-header-right">
-          <span class="version-tag" id="version-tag">v0.2.0</span>
+          <span class="version-tag" id="version-tag">v0.3.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -126,14 +126,19 @@
             <span class="start-summary" id="start-summary">5の段・最初から（全9問）</span>
           </button>
 
-          <aside class="self-study-banner" aria-label="自習モードのご案内">
+          <aside class="self-study-banner" aria-label="自習モードのご案内とフレーズ設定">
             <div class="self-study-icon" aria-hidden="true">🎤</div>
             <div class="self-study-text">
               <div class="self-study-title">
                 <strong>じしゅうモード（こえで こたえる）</strong>
                 <span class="soon-pill">じゅんびちゅう</span>
               </div>
-              <p>いまは 先生・おとなと チェックしよう！ これから「ににんがし！」と 声に出して ひとりでも れんしゅうできる機能を ついかするよていです。</p>
+              <p>いまは 先生・おとなと チェックしよう！ 「ににんがし！」など地域・学校の読み方を登録できます。</p>
+              <div class="self-study-actions">
+                <button id="btn-open-phrases" class="phrase-open-btn" type="button">
+                  📝 よみかた を みる・ついかする
+                </button>
+              </div>
             </div>
           </aside>
         </div>
@@ -251,8 +256,70 @@
         </div>
       </div>
     </section>
+
+    <!-- Screen 5: Pronunciation / Phrase Editor (for Voice Self-Study) -->
+    <section id="screen-phrases" class="screen screen-phrases" aria-labelledby="phrases-title">
+      <div class="phrases-topbar">
+        <div class="phrases-topbar-left">
+          <button id="btn-phrases-back" class="pill-btn" type="button">← もどる</button>
+          <h2 id="phrases-title">よみかた・フレーズ設定（自習モード準備）</h2>
+        </div>
+        <div class="phrases-topbar-right">
+          <input id="input-import-json" type="file" accept=".json,application/json" hidden>
+          <button id="btn-import-json" class="pill-btn" type="button">📥 JSONよみこみ</button>
+          <button id="btn-export-json" class="pill-btn pill-btn-secondary" type="button">📤 JSONかきだし</button>
+          <button id="btn-reset-phrases" class="pill-btn pill-btn-danger" type="button">↺ ついか分リセット</button>
+        </div>
+      </div>
+
+      <div id="phrases-dan-tabs" class="phrases-dan-tabs" role="tablist" aria-label="段の切り替え"></div>
+
+      <div class="phrases-workspace">
+        <!-- Left: 9 equations in selected Dan -->
+        <div id="phrases-fact-list" class="phrases-fact-list scrollable" role="listbox" aria-label="九九の式一覧"></div>
+
+        <!-- Right: Selected equation details, add custom phrase, live test -->
+        <div class="phrases-detail-pane scrollable">
+          <div class="detail-header">
+            <div id="detail-eq-title" class="detail-eq-title">2 × 2 ＝ 4</div>
+            <span class="detail-sub-note">音声認識で正解にする言葉</span>
+          </div>
+
+          <div class="detail-block">
+            <h3>ついかした 佐伯・先生・子どものフレーズ</h3>
+            <div id="detail-custom-chips" class="chip-list"></div>
+            <form id="form-add-phrase" class="inline-form">
+              <input id="input-add-phrase" class="text-input" type="text" placeholder="例：ににんがし / ににがし（ひらがな・漢字OK）" autocomplete="off">
+              <button class="pill-btn pill-btn-primary" type="submit">＋ ついか</button>
+            </form>
+          </div>
+
+          <div class="detail-block">
+            <h3>一般の標準フレーズ・こたえ・ゆらぎ候補</h3>
+            <div class="preset-group">
+              <span class="preset-label">フレーズ</span>
+              <div id="detail-phrase-chips" class="chip-list"></div>
+            </div>
+            <div class="preset-group">
+              <span class="preset-label">こたえ・ゆらぎ</span>
+              <div id="detail-alias-chips" class="chip-list"></div>
+            </div>
+          </div>
+
+          <div class="detail-block test-block">
+            <h3>はんていテスト（ためしうち）</h3>
+            <form id="form-test-phrase" class="inline-form">
+              <input id="input-test-phrase" class="text-input" type="text" placeholder="例：ににんがし / 二人が市 / 4 / ににんがご" autocomplete="off">
+              <button class="pill-btn pill-btn-secondary" type="submit">はんてい！</button>
+            </form>
+            <div id="test-result-box" class="test-result-box hidden" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
+  <script src="kuku-pronunciation-data.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

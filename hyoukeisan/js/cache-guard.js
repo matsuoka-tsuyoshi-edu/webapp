@@ -8,8 +8,8 @@
 (function (global) {
   'use strict';
 
-  const APP_VERSION = '0.7.1';
-  const APP_BUILD = '20261207-03';
+  const APP_VERSION = '0.7.2';
+  const APP_BUILD = '20261207-04';
   const RELOAD_GUARD_KEY = 'manabi_cache_reload_guard';
 
   global.__MANABI_VERSION__ = {
