@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.5.1">
+<html lang="ja" data-app-version="0.6.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12,7 +12,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load) */
     (function () {
-      var CURRENT_VER = '0.5.1';
+      var CURRENT_VER = '0.6.0';
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
 
@@ -55,8 +55,12 @@
             './index.html',
             './style.css',
             './app.js',
+            './version.json',
             './kuku-pronunciation.json',
-            './kuku-pronunciation-data.js'
+            './kuku-pronunciation-data.js',
+            './mnist-weights.js',
+            './mnist.js',
+            './handwriting.js'
           ];
           await Promise.all(assets.map(function (u) {
             return fetch(u + '?_ts=' + Date.now(), { cache: 'reload' }).catch(function () {});
@@ -69,7 +73,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.5.1">
+  <link rel="stylesheet" href="style.css?v=0.6.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -132,7 +136,7 @@
           <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
             🔐 先生メニュー
           </button>
-          <span class="version-tag" id="version-tag">v0.5.1</span>
+          <span class="version-tag" id="version-tag">v0.6.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -274,44 +278,82 @@
           </div>
         </section>
 
-        <!-- Voice Self-Study Mode Panel -->
+        <!-- Voice & Handwriting Self-Study Mode Panel -->
         <section id="voice-mode-panel" class="assist-panel voice-panel hidden" aria-live="polite">
           <div class="voice-panel-header">
-            <span class="assist-badge voice-badge">🎤 こえで こたえる（じしゅうモード）</span>
-            <div class="voice-engine-toggle" role="group" aria-label="音声認識エンジン切替">
+            <span id="selfstudy-mode-badge" class="assist-badge voice-badge">🎤 じしゅうモード（こえ・てがき）</span>
+            <div class="voice-engine-toggle" role="group" aria-label="こたえかた切替">
               <button class="engine-chip active" type="button" data-engine="whisper">オフラインAI(Whisper)</button>
               <button class="engine-chip" type="button" data-engine="webspeech">ブラウザ認識</button>
+              <button class="engine-chip" type="button" data-engine="handwriting">✏️ てがき入力</button>
             </div>
           </div>
 
-          <div id="whisper-progress-wrap" class="whisper-progress-wrap hidden">
-            <span id="whisper-progress-text">AIモデルを じゅんびしています…</span>
-            <div class="whisper-progress-bar"><div id="whisper-progress-fill" class="whisper-progress-fill"></div></div>
-          </div>
-
-          <div class="voice-center-row">
-            <button id="btn-voice-listen" class="mic-listen-btn" type="button">
-              <span class="mic-icon" aria-hidden="true">🎙️</span>
-              <span id="voice-status-text">もんだい を よんでいます…</span>
-            </button>
-            <button id="btn-voice-replay-q" class="pill-btn" type="button">🔄 ききなおす</button>
-          </div>
-
-          <div class="voice-meter-wrap" aria-hidden="true">
-            <div id="voice-meter-fill" class="voice-meter-fill"></div>
-          </div>
-
-          <div id="voice-result-area" class="voice-result-area">
-            <div id="voice-heard-box" class="voice-heard-box">
-              きこえた ことば：<strong id="voice-heard-text">（まだ ありません）</strong>
+          <div id="voice-live-area" class="voice-live-area">
+            <div id="whisper-progress-wrap" class="whisper-progress-wrap hidden">
+              <span id="whisper-progress-text">AIモデルを じゅんびしています…</span>
+              <div class="whisper-progress-bar"><div id="whisper-progress-fill" class="whisper-progress-fill"></div></div>
             </div>
-            <div id="voice-judge-badge" class="voice-judge-badge hidden"></div>
+
+            <div class="voice-center-row">
+              <button id="btn-voice-listen" class="mic-listen-btn" type="button">
+                <span class="mic-icon" aria-hidden="true">🎙️</span>
+                <span id="voice-status-text">きいています… こたえを いってね！</span>
+              </button>
+              <button id="btn-voice-replay-q" class="pill-btn" type="button">🔄 ききなおす</button>
+              <button id="btn-switch-handwriting" class="pill-btn pill-btn-secondary" type="button">✏️ かいてこたえる</button>
+            </div>
+
+            <div class="voice-meter-wrap" aria-hidden="true">
+              <div id="voice-meter-fill" class="voice-meter-fill"></div>
+            </div>
+
+            <div id="voice-result-area" class="voice-result-area">
+              <div id="voice-heard-box" class="voice-heard-box">
+                きこえた ことば：<strong id="voice-heard-text">（まだ ありません）</strong>
+              </div>
+              <div id="voice-judge-badge" class="voice-judge-badge hidden"></div>
+            </div>
+
+            <form id="form-voice-fallback" class="voice-fallback-form">
+              <input id="input-voice-fallback" class="text-input voice-fallback-input" type="text" placeholder="マイクが使えない時は ここに入力して判定（例：ににんがし / 4）" autocomplete="off">
+              <button class="pill-btn pill-btn-secondary" type="submit">こたえる</button>
+            </form>
           </div>
 
-          <form id="form-voice-fallback" class="voice-fallback-form">
-            <input id="input-voice-fallback" class="text-input voice-fallback-input" type="text" placeholder="マイクが使えない時は ここに入力して判定（例：ににんがし / 4）" autocomplete="off">
-            <button class="pill-btn pill-btn-secondary" type="submit">こたえる</button>
-          </form>
+          <!-- Offline MNIST Handwriting Area (from ktatsujin) -->
+          <div id="handwriting-area" class="handwriting-area hidden">
+            <div class="hw-pads-row">
+              <div class="hw-pad-col">
+                <div class="hw-pad-header">
+                  <span class="hw-place-label">じゅうの くらい</span>
+                  <button id="btn-clear-tens" class="hw-mini-clear" type="button">けす</button>
+                </div>
+                <div class="hw-canvas-wrap">
+                  <canvas id="canvas-tens" class="digit-canvas" aria-label="じゅうのくらいのてがきわく"></canvas>
+                </div>
+                <div id="bubble-tens" class="hw-bubble">ここに かいてね</div>
+              </div>
+
+              <div class="hw-pad-col">
+                <div class="hw-pad-header">
+                  <span class="hw-place-label">いちの くらい</span>
+                  <button id="btn-clear-ones" class="hw-mini-clear" type="button">けす</button>
+                </div>
+                <div class="hw-canvas-wrap">
+                  <canvas id="canvas-ones" class="digit-canvas" aria-label="いちのくらいのてがきわく"></canvas>
+                </div>
+                <div id="bubble-ones" class="hw-bubble">ここに かいてね</div>
+              </div>
+
+              <div class="hw-side-controls">
+                <button id="btn-hw-submit" class="hw-submit-btn" type="button">✅ こたえあわせ！</button>
+                <button id="btn-hw-clear-all" class="pill-btn" type="button">🗑️ ぜんぶけす</button>
+                <button id="btn-switch-voice" class="pill-btn pill-btn-secondary" type="button">🎤 こえに もどる</button>
+                <div id="hw-judge-badge" class="voice-judge-badge hidden"></div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- Tashikame (Check) Mode Panel -->
@@ -468,7 +510,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.5.1" defer></script>
-  <script src="app.js?v=0.5.1" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.6.0" defer></script>
+  <script src="mnist-weights.js?v=0.6.0" defer></script>
+  <script src="mnist.js?v=0.6.0" defer></script>
+  <script src="handwriting.js?v=0.6.0" defer></script>
+  <script src="app.js?v=0.6.0" defer></script>
 </body>
 </html>

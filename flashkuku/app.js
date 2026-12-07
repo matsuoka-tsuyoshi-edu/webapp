@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.5.1';
+  const APP_VERSION = '0.6.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const TEACHER_PASSWORD = 'school';
 
@@ -12,7 +12,8 @@
     mix: '2345',           // '2345' | '6789' | 'all'
     order: 'asc',          // 'asc' | 'desc' | 'random'
     playMode: 'check',     // 'check' | 'read' | 'voice'
-    voiceEngine: 'whisper', // 'whisper' (default) | 'webspeech'
+    voiceEngine: 'whisper', // 'whisper' (default) | 'webspeech' | 'handwriting'
+    lastVoiceEngine: 'whisper',
     soundOn: true,
 
     questions: [],         // Array of { a, b }
@@ -110,6 +111,9 @@
   const btnReadPause = document.getElementById('btn-read-pause');
 
   const voiceModePanel = document.getElementById('voice-mode-panel');
+  const selfstudyModeBadge = document.getElementById('selfstudy-mode-badge');
+  const voiceLiveArea = document.getElementById('voice-live-area');
+  const handwritingArea = document.getElementById('handwriting-area');
   const engineChips = Array.from(document.querySelectorAll('.engine-chip'));
   const whisperProgressWrap = document.getElementById('whisper-progress-wrap');
   const whisperProgressText = document.getElementById('whisper-progress-text');
@@ -117,11 +121,26 @@
   const btnVoiceListen = document.getElementById('btn-voice-listen');
   const voiceStatusText = document.getElementById('voice-status-text');
   const btnVoiceReplayQ = document.getElementById('btn-voice-replay-q');
+  const btnSwitchHandwriting = document.getElementById('btn-switch-handwriting');
   const voiceMeterFill = document.getElementById('voice-meter-fill');
   const voiceHeardText = document.getElementById('voice-heard-text');
   const voiceJudgeBadge = document.getElementById('voice-judge-badge');
   const formVoiceFallback = document.getElementById('form-voice-fallback');
   const inputVoiceFallback = document.getElementById('input-voice-fallback');
+
+  // Handwriting DOM (MNIST from ktatsujin)
+  const canvasTens = document.getElementById('canvas-tens');
+  const canvasOnes = document.getElementById('canvas-ones');
+  const bubbleTens = document.getElementById('bubble-tens');
+  const bubbleOnes = document.getElementById('bubble-ones');
+  const btnClearTens = document.getElementById('btn-clear-tens');
+  const btnClearOnes = document.getElementById('btn-clear-ones');
+  const btnHwSubmit = document.getElementById('btn-hw-submit');
+  const btnHwClearAll = document.getElementById('btn-hw-clear-all');
+  const btnSwitchVoice = document.getElementById('btn-switch-voice');
+  const hwJudgeBadge = document.getElementById('hw-judge-badge');
+  let padTens = null;
+  let padOnes = null;
 
   // Tashikame DOM
   const tashikamePanel = document.getElementById('tashikame-panel');
@@ -765,11 +784,50 @@
     }, 1000);
   }
 
-  // ---- Mode 3: Voice Self-Study (Immediate Listen -> Display & Judge) ----
+  // ---- Mode 3: Voice & Handwriting Self-Study ----
+  function ensureHandwritingPads() {
+    if (padTens && padOnes) return;
+    if (typeof window.DigitPad !== 'function') return;
+    padTens = new window.DigitPad({
+      canvas: canvasTens,
+      bubbleEl: bubbleTens,
+      placeholderText: 'ここに かいてね',
+      disallowZero: true,
+    });
+    padOnes = new window.DigitPad({
+      canvas: canvasOnes,
+      bubbleEl: bubbleOnes,
+      placeholderText: 'ここに かいてね',
+    });
+  }
+
+  function clearHandwritingPads() {
+    if (padTens) padTens.clear();
+    if (padOnes) padOnes.clear();
+    if (hwJudgeBadge) hwJudgeBadge.classList.add('hidden');
+  }
+
+  function checkDigitTolerance(pred, expectedDigit) {
+    if (!pred) return false;
+    if (pred.digit === expectedDigit) return true;
+    if (pred.confidence < 0.60 && pred.probs && pred.probs[expectedDigit] >= 0.26) {
+      return true;
+    }
+    return false;
+  }
+
   function updateVoiceEngineChips() {
     engineChips.forEach((chip) => {
       chip.classList.toggle('active', chip.dataset.engine === state.voiceEngine);
     });
+    const isHw = state.voiceEngine === 'handwriting';
+    voiceLiveArea.classList.toggle('hidden', isHw);
+    handwritingArea.classList.toggle('hidden', !isHw);
+    if (selfstudyModeBadge) {
+      selfstudyModeBadge.textContent = isHw
+        ? '✏️ じしゅうモード（てがき入力・オフライン）'
+        : '🎤 じしゅうモード（こえで こたえる）';
+    }
   }
 
   function startVoiceQuestionSequence(runId) {
@@ -778,10 +836,105 @@
     voiceHeardText.textContent = '（きいています…）';
     voiceJudgeBadge.classList.add('hidden');
     inputVoiceFallback.value = '';
+    ensureHandwritingPads();
+    clearHandwritingPads();
     updateVoiceEngineChips();
 
+    if (state.voiceEngine === 'handwriting') {
+      return;
+    }
     // Immediately start listening without TTS prompt
     beginVoiceListening(runId);
+  }
+
+  function switchSelfStudyEngine(nextEngine) {
+    if (nextEngine !== 'handwriting') {
+      state.lastVoiceEngine = nextEngine;
+    }
+    state.voiceEngine = nextEngine;
+    stopVoiceListening();
+    updateVoiceEngineChips();
+
+    if (nextEngine === 'handwriting') {
+      ensureHandwritingPads();
+      clearHandwritingPads();
+    } else {
+      if (nextEngine === 'webspeech') {
+        releasePersistentMic();
+      } else {
+        initPersistentMicrophoneSync();
+      }
+      if (state.playMode === 'voice' && state.stage === 'question') {
+        beginVoiceListening(state.questionRunId);
+      }
+    }
+  }
+
+  function handleHandwritingSubmit() {
+    if (state.playMode !== 'voice' || state.stage !== 'question') return;
+    ensureHandwritingPads();
+    if (!padTens || !padOnes) return;
+
+    const runId = state.questionRunId;
+    const tensPred = padTens.recognizeNow();
+    const onesPred = padOnes.recognizeNow();
+    const { a, b } = currentProblem();
+    const expected = a * b;
+
+    const showHwFeedback = (correct, msg) => {
+      hwJudgeBadge.classList.remove('hidden', 'is-correct', 'is-wrong');
+      hwJudgeBadge.classList.add(correct ? 'is-correct' : 'is-wrong');
+      hwJudgeBadge.textContent = msg;
+    };
+
+    if (!tensPred && !onesPred) {
+      showHwFeedback(false, '✏️ わくの なかに すうじを かいてね！');
+      playPop();
+      return;
+    }
+
+    if (tensPred && !onesPred) {
+      const msg = expected < 10
+        ? '👉 ひとけたの こたえは みぎの「いちの くらい」に かいてね！'
+        : '👉 みぎの「いちの くらい」も かいてね！';
+      showHwFeedback(false, msg);
+      playPop();
+      return;
+    }
+
+    if (tensPred && tensPred.digit === 0) {
+      showHwFeedback(false, '🚫 じゅうの くらいの「0」は いらないよ！');
+      playTone(260, 0.18, 'triangle', 0.14);
+      return;
+    }
+
+    const tensVal = tensPred ? tensPred.digit : 0;
+    const onesVal = onesPred.digit;
+    const rawUserAnswer = tensPred ? tensVal * 10 + onesVal : onesVal;
+
+    let isCorrect = rawUserAnswer === expected;
+    if (!isCorrect) {
+      const expTens = Math.floor(expected / 10);
+      const expOnes = expected % 10;
+      const tensOk = expTens === 0 ? !tensPred : Boolean(tensPred) && checkDigitTolerance(tensPred, expTens);
+      const onesOk = checkDigitTolerance(onesPred, expOnes);
+      if (tensOk && onesOk) {
+        isCorrect = true;
+      }
+    }
+
+    if (isCorrect) {
+      showHwFeedback(true, `⭕ せいかい！（${a} × ${b} ＝ ${expected}）`);
+      setAnswerVisible(true);
+      playSuccess();
+      state.modeTimer = setTimeout(() => {
+        if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
+        handleNextAction();
+      }, 1300);
+    } else {
+      showHwFeedback(false, `❌「${rawUserAnswer}」と よめたよ。もういちど けして かいてみよう！`);
+      playTone(260, 0.18, 'triangle', 0.14);
+    }
   }
 
   function handleRecognizedTranscript(transcript, alternatives = [], runId = state.questionRunId) {
@@ -1401,16 +1554,39 @@
 
   engineChips.forEach((chip) => {
     chip.addEventListener('click', () => {
-      state.voiceEngine = chip.dataset.engine;
-      updateVoiceEngineChips();
-      stopVoiceListening();
-      if (state.voiceEngine === 'webspeech') {
-        releasePersistentMic();
-      }
-      voiceStatusText.textContent = 'タップして こえを きく';
+      switchSelfStudyEngine(chip.dataset.engine);
       playPop();
     });
   });
+
+  btnSwitchHandwriting.addEventListener('click', () => {
+    switchSelfStudyEngine('handwriting');
+    playPop();
+  });
+
+  btnSwitchVoice.addEventListener('click', () => {
+    switchSelfStudyEngine(state.lastVoiceEngine || 'whisper');
+    playPop();
+  });
+
+  btnClearTens.addEventListener('click', () => {
+    if (padTens) padTens.clear();
+    hwJudgeBadge.classList.add('hidden');
+    playPop();
+  });
+
+  btnClearOnes.addEventListener('click', () => {
+    if (padOnes) padOnes.clear();
+    hwJudgeBadge.classList.add('hidden');
+    playPop();
+  });
+
+  btnHwClearAll.addEventListener('click', () => {
+    clearHandwritingPads();
+    playPop();
+  });
+
+  btnHwSubmit.addEventListener('click', handleHandwritingSubmit);
 
   btnVoiceListen.addEventListener('click', () => {
     if (state.playMode !== 'voice' || state.stage !== 'question') return;
@@ -1509,6 +1685,9 @@
         './version.json',
         './kuku-pronunciation.json',
         './kuku-pronunciation-data.js',
+        './mnist-weights.js',
+        './mnist.js',
+        './handwriting.js',
       ];
       await Promise.all(
         assets.map((u) => fetch(`${u}?_ts=${Date.now()}`, { cache: 'reload' }).catch(() => {}))
