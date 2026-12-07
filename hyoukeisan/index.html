@@ -14,8 +14,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>まなび表計算 - 小・中学生向け表計算Webアプリ</title>
-  <link rel="stylesheet" href="css/style.css?v=0.7.0-20261207-02">
-  <script src="js/cache-guard.js?v=0.7.0-20261207-02"></script>
+  <link rel="stylesheet" href="css/style.css?v=0.7.1-20261207-03">
+  <script src="js/cache-guard.js?v=0.7.1-20261207-03"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -50,6 +50,9 @@
         </button>
         <button id="btn-touch-mode" class="pill-btn mode-select" type="button" title="1本指でセル選択／2本指でスクロール（切り替えて1本指スクロールも可）">
           <span id="touch-mode-label">1本指:選択 / 2本指:移動</span>
+        </button>
+        <button id="btn-hw-kb" class="pill-btn hwkb-auto" type="button" title="物理キーボード接続時の日本語(かな)1文字目入力待機（自動／常時ON／タッチ専用OFF）" aria-label="物理キーボード入力待機モード">
+          <span id="hw-kb-label">⌨ KB:自動</span>
         </button>
         <button id="btn-pure-focus" class="icon-btn" type="button" title="メニューを隠してセルだけの画面にします（キーボード表示時は自動）" aria-label="セル集中モード">
           <span>🎯</span>
@@ -565,11 +568,11 @@
   <!-- 印刷専用領域 -->
   <div id="print-area" class="print-only"></div>
 
-  <script src="js/formula-engine.js?v=0.7.0-20261207-02"></script>
-  <script src="js/zip-xlsx.js?v=0.7.0-20261207-02"></script>
-  <script src="js/charts.js?v=0.7.0-20261207-02"></script>
-  <script src="js/card-exporter.js?v=0.7.0-20261207-02"></script>
-  <script src="js/samples.js?v=0.7.0-20261207-02"></script>
-  <script src="js/app.js?v=0.7.0-20261207-02"></script>
+  <script src="js/formula-engine.js?v=0.7.1-20261207-03"></script>
+  <script src="js/zip-xlsx.js?v=0.7.1-20261207-03"></script>
+  <script src="js/charts.js?v=0.7.1-20261207-03"></script>
+  <script src="js/card-exporter.js?v=0.7.1-20261207-03"></script>
+  <script src="js/samples.js?v=0.7.1-20261207-03"></script>
+  <script src="js/app.js?v=0.7.1-20261207-03"></script>
 </body>
 </html>

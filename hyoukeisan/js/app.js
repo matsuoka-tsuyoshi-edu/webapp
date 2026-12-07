@@ -10,6 +10,7 @@
   'use strict';
 
   const STORAGE_KEY = 'manabi_hyoukeisan_workbook_v1';
+  const HW_KB_STORAGE_KEY = 'manabi_sheet_hwkb_v1';
   const DEFAULT_COL_WIDTH = 96;
   const ROW_HEIGHT = 32;
   const COL_HEADER_H = 32;
@@ -47,6 +48,10 @@
     },
     touchMode: 'select', // 'select' | 'pan'
     lastPointerType: 'mouse',
+    hwKbMode: 'auto', // 'auto' | 'on' | 'off'
+    hwKbDetected: false,
+    isImeComposing: false,
+    lastCompositionEndAt: 0,
     clipboard: null,
     undoStack: [],
     redoStack: [],
@@ -87,7 +92,7 @@
   function cacheDom() {
     const ids = [
       'app', 'doc-title-input', 'btn-undo', 'btn-redo', 'btn-quick-share-card',
-      'btn-touch-mode', 'touch-mode-label', 'btn-pure-focus',
+      'btn-touch-mode', 'touch-mode-label', 'btn-hw-kb', 'hw-kb-label', 'btn-pure-focus',
       'btn-fullscreen', 'fullscreen-label', 'btn-install-app', 'btn-file-install',
       'kb-floating-bar', 'btn-kb-eq', 'btn-kb-next', 'btn-kb-done',
       'btn-cache-refresh', 'btn-ribbon-toggle', 'ribbon-body',
@@ -136,7 +141,7 @@
     const activeEl = document.activeElement;
     const isInlineActive = state.editing.active && state.editing.mode === 'inline';
     const isFormulaActive = (state.editing.active && state.editing.mode === 'formula') || activeEl === els['formula-input'];
-    const isEditingCellOrFormula = isInlineActive || isFormulaActive || activeEl === els['cell-inline-editor'];
+    const isEditingCellOrFormula = isInlineActive || isFormulaActive;
 
     const shouldFocus = state.manualPureFocus || (state.keyboardOpen && isEditingCellOrFormula);
     const wasFocus = els['app'].classList.contains('keyboard-focus-mode');
@@ -901,12 +906,81 @@
   /* =========================================================================
      セル編集（インライン＆数式バー、1本指なぞり範囲入力対応）
      ========================================================================= */
+  function loadHwKbMode() {
+    try {
+      const saved = localStorage.getItem(HW_KB_STORAGE_KEY);
+      if (saved === 'auto' || saved === 'on' || saved === 'off') {
+        state.hwKbMode = saved;
+      }
+    } catch (_) {}
+  }
+
+  function saveHwKbMode() {
+    try {
+      localStorage.setItem(HW_KB_STORAGE_KEY, state.hwKbMode);
+    } catch (_) {}
+  }
+
+  function updateHwKbButtonUi() {
+    const btn = els['btn-hw-kb'];
+    const label = els['hw-kb-label'];
+    if (!btn || !label) return;
+    btn.classList.remove('hwkb-auto', 'hwkb-on', 'hwkb-off');
+    if (state.hwKbMode === 'on') {
+      btn.classList.add('hwkb-on');
+      label.textContent = '⌨ KB:ON';
+    } else if (state.hwKbMode === 'off') {
+      btn.classList.add('hwkb-off');
+      label.textContent = '⌨ KB:OFF';
+    } else if (state.hwKbDetected) {
+      btn.classList.add('hwkb-on');
+      label.textContent = '⌨ KB:自動(検出)';
+    } else {
+      btn.classList.add('hwkb-auto');
+      label.textContent = '⌨ KB:自動';
+    }
+  }
+
+  function getStandbyFocusStrategy() {
+    if (state.lastPointerType !== 'touch') return 'normal';
+    if (state.hwKbMode === 'off') return 'none';
+    if (state.hwKbMode === 'on' || state.hwKbDetected) return 'normal';
+    return 'inputmode-none';
+  }
+
+  function noteHardwareKeyboardActivity(armNow = false) {
+    if (!state.hwKbDetected) {
+      state.hwKbDetected = true;
+      updateHwKbButtonUi();
+    }
+    if (armNow && !state.editing.active) {
+      armStandbyInlineEditor();
+    }
+  }
+
   function armStandbyInlineEditor() {
-    if (state.editing.active || state.lastPointerType === 'touch') return;
+    if (state.editing.active) return;
+    const strategy = getStandbyFocusStrategy();
+    const ed = els['cell-inline-editor'];
+    if (strategy === 'none') {
+      ed.classList.add('hidden');
+      ed.classList.remove('standby');
+      ed.removeAttribute('inputmode');
+      if (document.activeElement === ed) {
+        ed.blur();
+      }
+      els['sheet-viewport'].focus({ preventScroll: true });
+      return;
+    }
+
     const sheet = currentSheet();
     const col = state.sel.anchorCol;
     const row = state.sel.anchorRow;
-    const ed = els['cell-inline-editor'];
+    if (strategy === 'inputmode-none') {
+      ed.setAttribute('inputmode', 'none');
+    } else {
+      ed.removeAttribute('inputmode');
+    }
     ed.style.left = `${state.colOffsets[col]}px`;
     ed.style.top = `${COL_HEADER_H + row * ROW_HEIGHT}px`;
     ed.style.width = `${Math.max(getColWidth(sheet, col), 60)}px`;
@@ -935,6 +1009,9 @@
       initialText: cell ? String(cell.raw ?? '') : ''
     };
 
+    if (!state.isImeComposing) {
+      ed.removeAttribute('inputmode');
+    }
     ed.classList.remove('standby', 'hidden');
     ed.style.left = `${state.colOffsets[col]}px`;
     ed.style.top = `${COL_HEADER_H + row * ROW_HEIGHT}px`;
@@ -946,16 +1023,7 @@
 
   function rearmSelectionFocus() {
     if (state.editing.active) return;
-    if (state.lastPointerType !== 'touch') {
-      armStandbyInlineEditor();
-    } else {
-      els['cell-inline-editor'].classList.add('hidden');
-      els['cell-inline-editor'].classList.remove('standby');
-      if (document.activeElement === els['cell-inline-editor']) {
-        els['cell-inline-editor'].blur();
-      }
-      els['sheet-viewport'].focus({ preventScroll: true });
-    }
+    armStandbyInlineEditor();
   }
 
   function startInlineEdit(col, row, initialOverride = null) {
@@ -973,6 +1041,7 @@
     };
 
     const ed = els['cell-inline-editor'];
+    ed.removeAttribute('inputmode');
     ed.style.left = `${state.colOffsets[col]}px`;
     ed.style.top = `${COL_HEADER_H + row * ROW_HEIGHT}px`;
     ed.style.width = `${Math.max(getColWidth(sheet, col), 120)}px`;
@@ -997,8 +1066,10 @@
 
     els['cell-inline-editor'].classList.add('hidden');
     els['cell-inline-editor'].classList.remove('standby');
+    els['cell-inline-editor'].removeAttribute('inputmode');
     els['cell-inline-editor'].value = '';
     hideFormulaPickOverlay();
+    state.isImeComposing = false;
     state.editing.active = false;
     state.editing.mode = null;
 
@@ -1021,8 +1092,10 @@
     if (!state.editing.active) return;
     els['cell-inline-editor'].classList.add('hidden');
     els['cell-inline-editor'].classList.remove('standby');
+    els['cell-inline-editor'].removeAttribute('inputmode');
     els['cell-inline-editor'].value = '';
     hideFormulaPickOverlay();
+    state.isImeComposing = false;
     state.editing.active = false;
     state.editing.mode = null;
     updateSelectionVisuals();
@@ -1528,12 +1601,26 @@
     }
 
     els['cell-inline-editor'].addEventListener('compositionstart', () => {
+      state.isImeComposing = true;
+      noteHardwareKeyboardActivity(false);
       if (!state.editing.active) {
         promoteStandbyToActiveEdit();
       }
     });
+    els['cell-inline-editor'].addEventListener('compositionend', () => {
+      state.isImeComposing = false;
+      state.lastCompositionEndAt = performance.now();
+      els['cell-inline-editor'].removeAttribute('inputmode');
+      if (state.editing.active) {
+        els['formula-input'].value = els['cell-inline-editor'].value;
+      }
+    });
     els['cell-inline-editor'].addEventListener('input', () => {
+      if (!state.isImeComposing) {
+        els['cell-inline-editor'].removeAttribute('inputmode');
+      }
       if (!state.editing.active) {
+        noteHardwareKeyboardActivity(false);
         promoteStandbyToActiveEdit();
       } else {
         els['formula-input'].value = els['cell-inline-editor'].value;
@@ -1541,7 +1628,12 @@
     });
     els['cell-inline-editor'].addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.isComposing || e.keyCode === 229) return;
+      noteHardwareKeyboardActivity(false);
+      const isSafariImeConfirmEnter =
+        e.key === 'Enter' &&
+        state.lastCompositionEndAt > 0 &&
+        (performance.now() - state.lastCompositionEndAt) < 35;
+      if (state.isImeComposing || e.isComposing || e.keyCode === 229 || isSafariImeConfirmEnter) return;
       if (!state.editing.active) {
         handleSelectionModeKeydown(e, false);
         return;
@@ -1592,8 +1684,19 @@
         els['cell-inline-editor'].value = els['formula-input'].value;
       }
     });
+    els['formula-input'].addEventListener('compositionstart', () => {
+      state.isImeComposing = true;
+    });
+    els['formula-input'].addEventListener('compositionend', () => {
+      state.isImeComposing = false;
+      state.lastCompositionEndAt = performance.now();
+    });
     els['formula-input'].addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      const isSafariImeConfirmEnter =
+        e.key === 'Enter' &&
+        state.lastCompositionEndAt > 0 &&
+        (performance.now() - state.lastCompositionEndAt) < 35;
+      if (state.isImeComposing || e.isComposing || e.keyCode === 229 || isSafariImeConfirmEnter) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         commitEditIfActive(true, true);
@@ -1607,6 +1710,15 @@
 
     els['sheet-viewport'].addEventListener('keydown', (e) => {
       if (state.editing.active) return;
+      const imeSwitchKeys = new Set([
+        'Lang1', 'Lang2', 'KanaMode', 'Hiragana', 'Katakana',
+        'HiraganaKatakana', 'Hankaku', 'Zenkaku', 'Process'
+      ]);
+      if (imeSwitchKeys.has(e.key) || e.keyCode === 229) {
+        noteHardwareKeyboardActivity(state.hwKbMode !== 'off');
+        return;
+      }
+      noteHardwareKeyboardActivity(false);
       handleSelectionModeKeydown(e, true);
     });
   }
@@ -2650,6 +2762,26 @@
       els['sheet-viewport'].classList.toggle('pan-touch-mode', !isSelect);
     });
 
+    els['btn-hw-kb'].addEventListener('click', () => {
+      const order = ['auto', 'on', 'off'];
+      const next = order[(order.indexOf(state.hwKbMode) + 1) % order.length];
+      state.hwKbMode = next;
+      if (next === 'off') {
+        state.hwKbDetected = false;
+      }
+      saveHwKbMode();
+      updateHwKbButtonUi();
+      if (!state.editing.active) {
+        rearmSelectionFocus();
+      }
+      const messages = {
+        auto: '物理KB待機: 自動（かな入力を自動検知します）',
+        on: '物理KB待機: 常時ON（タッチ後も1文字目からかな入力可）',
+        off: '物理KB待機: OFF（タッチ専用／画面キーボードを抑止）'
+      };
+      showToast(messages[next]);
+    });
+
     function hideLongPressMenu() {
       els['longpress-menu'].classList.add('hidden');
     }
@@ -3332,6 +3464,8 @@
      ========================================================================= */
   function init() {
     cacheDom();
+    loadHwKbMode();
+    updateHwKbButtonUi();
     setupViewportAndTouchGuards();
     loadInitialWorkbook();
     bindUiEvents();

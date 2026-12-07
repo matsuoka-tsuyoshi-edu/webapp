@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>九九チェック！ - かけ算九九 掲示・確認アプリ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Portrait Orientation Lock Overlay -->
+  <div id="orientation-overlay" class="orientation-overlay" role="dialog" aria-modal="true" aria-labelledby="orientation-title" hidden>
+    <div class="orientation-card">
+      <div class="rotate-icon" aria-hidden="true">📱↻</div>
+      <h2 id="orientation-title">iPadを 横むき（よこむき）にして つかってね</h2>
+      <p>このアプリは よこむき せんようです。<br>がめんを よこに まわすと つかえるよ！</p>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell">
+    <!-- Top Header (shown during active quiz/modes) -->
+    <header id="top-bar" class="top-bar hidden">
+      <div class="top-bar-left">
+        <button id="btn-home" class="pill-btn pill-btn-ghost" type="button" aria-label="さいしょにもどる">
+          <span class="icon-home" aria-hidden="true">🏠</span>
+          <span>もどる</span>
+        </button>
+        <div id="mode-badge" class="mode-badge">5の段・最初から</div>
+      </div>
+      <div class="top-bar-right">
+        <div id="progress-pill" class="progress-pill">1 / 9</div>
+        <button id="btn-sound" class="pill-btn pill-btn-ghost" type="button" aria-pressed="true" aria-label="おとのオン・オフ">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+          <span id="sound-label">おと ON</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Screen 1: Setup / Home -->
+    <main id="screen-setup" class="screen screen-setup active">
+      <div class="setup-header">
+        <div class="app-logo">
+          <span class="logo-badge">2ねんせい</span>
+          <h1>九九チェック！</h1>
+          <span class="role-badge">おとな・先生 チェック用</span>
+        </div>
+        <div class="setup-header-right">
+          <span class="version-tag" id="version-tag">v0.2.0</span>
+          <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
+            <span class="sound-home-icon" aria-hidden="true">🔊</span>
+            <span class="sound-home-label">おと ON</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="setup-columns">
+        <!-- Left: Step 1 -->
+        <section class="setup-card setup-col-left" aria-labelledby="step1-title">
+          <div class="step-heading">
+            <span class="step-num">1</span>
+            <h2 id="step1-title">どの 段（だん）にする？</h2>
+          </div>
+
+          <div class="dan-grid" role="group" aria-label="1から9の段">
+            <button class="choice-card dan-btn" type="button" data-dan="1"><span class="dan-num">1</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="2"><span class="dan-num">2</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="3"><span class="dan-num">3</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="4"><span class="dan-num">4</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="5"><span class="dan-num">5</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="6"><span class="dan-num">6</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="7"><span class="dan-num">7</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="8"><span class="dan-num">8</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="9"><span class="dan-num">9</span><span class="dan-unit">の段</span></button>
+          </div>
+
+          <div class="mix-grid" role="group" aria-label="ランダムまとめ">
+            <button class="choice-card mix-btn" type="button" data-mix="2345">
+              <span class="mix-title">2・3・4・5の段</span>
+              <span class="mix-tag">ランダム 10問</span>
+            </button>
+            <button class="choice-card mix-btn" type="button" data-mix="6789">
+              <span class="mix-title">6・7・8・9の段</span>
+              <span class="mix-tag">ランダム 10問</span>
+            </button>
+            <button class="choice-card mix-btn mix-all" type="button" data-mix="all">
+              <span class="mix-title">全部（1〜9の段）</span>
+              <span class="mix-tag">ランダム 10問</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Right: Step 2 + Start + Self-study notice -->
+        <div class="setup-col-right">
+          <section id="order-section" class="setup-card" aria-labelledby="step2-title">
+            <div class="step-heading">
+              <span class="step-num">2</span>
+              <h2 id="step2-title">でる じゅんばん</h2>
+              <span id="order-note" class="order-note">全9問</span>
+            </div>
+
+            <div class="order-grid" role="group" aria-label="出題の順番">
+              <button class="choice-card order-btn" type="button" data-order="asc">
+                <span class="order-icon" aria-hidden="true">⬆️</span>
+                <span class="order-title">最初から</span>
+                <span class="order-desc">×1 → ×9</span>
+              </button>
+              <button class="choice-card order-btn" type="button" data-order="desc">
+                <span class="order-icon" aria-hidden="true">⬇️</span>
+                <span class="order-title">後ろから</span>
+                <span class="order-desc">×9 → ×1</span>
+              </button>
+              <button class="choice-card order-btn" type="button" data-order="random">
+                <span class="order-icon" aria-hidden="true">🔀</span>
+                <span class="order-title">ランダム</span>
+                <span class="order-desc">ばらばら</span>
+              </button>
+            </div>
+          </section>
+
+          <button id="btn-start" class="start-btn" type="button">
+            <span>しゅつだい！</span>
+            <span class="start-summary" id="start-summary">5の段・最初から（全9問）</span>
+          </button>
+
+          <aside class="self-study-banner" aria-label="自習モードのご案内">
+            <div class="self-study-icon" aria-hidden="true">🎤</div>
+            <div class="self-study-text">
+              <div class="self-study-title">
+                <strong>じしゅうモード（こえで こたえる）</strong>
+                <span class="soon-pill">じゅんびちゅう</span>
+              </div>
+              <p>いまは 先生・おとなと チェックしよう！ これから「ににんがし！」と 声に出して ひとりでも れんしゅうできる機能を ついかするよていです。</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+
+    <!-- Screen 2: Countdown -->
+    <section id="screen-countdown" class="screen screen-countdown" aria-live="assertive">
+      <div class="countdown-stage">
+        <div id="countdown-label" class="countdown-label">5の段・最初から</div>
+        <div id="countdown-number" class="countdown-number">3</div>
+      </div>
+    </section>
+
+    <!-- Screen 3: Question & Check Mode -->
+    <main id="screen-quiz" class="screen screen-quiz">
+      <div class="quiz-stage">
+        <!-- Main Problem Card -->
+        <div id="problem-card" class="problem-card">
+          <div class="problem-expression" aria-live="polite">
+            <span id="prob-a" class="num-a">5</span>
+            <span class="op-times">×</span>
+            <span id="prob-b" class="num-b">6</span>
+          </div>
+        </div>
+
+        <!-- Tashikame (Check) Mode Panel -->
+        <section id="tashikame-panel" class="tashikame-panel hidden" aria-live="polite">
+          <div class="tashikame-badge">たしかめモード</div>
+
+          <!-- Interactive step row: 5×5 -> 25 -> 25 + 5 -->
+          <div id="tashikame-equation-area" class="tashikame-equation-area">
+            <button id="btn-prev-fact" class="fact-tap-btn" type="button">
+              <span id="prev-fact-text">5 × 5</span>
+              <span class="tap-hint" id="hint-tap-fact">タップして こたえ</span>
+            </button>
+
+            <div id="prev-answer-wrap" class="prev-answer-wrap hidden">
+              <span class="eq-sign">=</span>
+              <button id="btn-prev-answer" class="answer-tap-btn" type="button">
+                <span id="prev-answer-num">25</span>
+                <span class="tap-hint" id="hint-tap-answer">タップで ＋</span>
+              </button>
+              <div id="plus-chunk" class="plus-chunk hidden" aria-hidden="true">
+                <span class="plus-sign">＋</span>
+                <span id="plus-num" class="plus-num">5</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Message for B = 1 case where there is no B-1 -->
+          <div id="tashikame-base1-note" class="tashikame-base1-note hidden">
+            <span id="base1-text">5 が 1こぶん だよ！</span>
+          </div>
+
+          <!-- Visual Block / Dot Array Diagram -->
+          <div class="visual-box">
+            <div class="visual-caption" id="visual-caption">
+              <span id="visual-caption-text">5 が 5こぶん（5×5）</span>
+            </div>
+            <div id="visual-groups" class="visual-groups"></div>
+          </div>
+        </section>
+
+        <!-- Tokkun (Drill) Mode Panel -->
+        <section id="tokkun-panel" class="tokkun-panel hidden" aria-live="polite">
+          <div class="tokkun-header">
+            <span class="tokkun-badge">とっくんモード（<span id="tokkun-dan-label">5</span>の段）</span>
+            <span id="tokkun-goal-badge" class="tokkun-goal-badge">めざせ！ <strong id="tokkun-target-text">5 × 6</strong></span>
+          </div>
+
+          <div id="tokkun-steps" class="tokkun-steps" aria-label="しんちょく"></div>
+
+          <button id="btn-tokkun-eq" class="tokkun-eq-btn" type="button">
+            <span class="tokkun-eq-main">
+              <span id="tokkun-a">5</span>
+              <span class="op-times">×</span>
+              <span id="tokkun-k">1</span>
+              <span id="tokkun-eq-sign" class="tokkun-eq-sign hidden">＝</span>
+              <span id="tokkun-ans" class="tokkun-ans hidden">5</span>
+            </span>
+            <span id="tokkun-tap-hint" class="tokkun-tap-hint">しき を タップすると こたえ が でるよ</span>
+          </button>
+
+          <div id="tokkun-after-actions" class="tokkun-after-actions hidden">
+            <button id="btn-tokkun-continue" class="pill-btn pill-btn-secondary hidden" type="button">つづきも やる</button>
+            <button id="btn-tokkun-back-q" class="pill-btn" type="button">もんだい に もどる</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bottom Control Bar: ◯？ (Check/Drill) and ◯→ (Next) -->
+      <footer class="quiz-controls">
+        <button id="btn-hint" class="circle-action-btn btn-hint" type="button" aria-label="たしかめ・とっくんモード">
+          <span class="circle-badge" aria-hidden="true">？</span>
+          <span id="btn-hint-label" class="btn-action-label">たしかめ</span>
+        </button>
+
+        <button id="btn-next" class="circle-action-btn btn-next" type="button" aria-label="つぎのもんだいへ">
+          <span class="circle-badge" aria-hidden="true">→</span>
+          <span id="btn-next-label" class="btn-action-label">つぎへ</span>
+        </button>
+      </footer>
+    </main>
+
+    <!-- Screen 4: Complete -->
+    <section id="screen-complete" class="screen screen-complete">
+      <div class="complete-card">
+        <div class="complete-stars" aria-hidden="true">🌟 🎉 🌟</div>
+        <h2>よく がんばりました！</h2>
+        <p id="complete-summary" class="complete-summary">5の段・最初から（全9問）クリア！</p>
+        <div class="complete-actions">
+          <button id="btn-retry" class="start-btn" type="button">もういちど やる</button>
+          <button id="btn-back-home" class="pill-btn pill-btn-secondary big-secondary" type="button">えらぶ がめんへ</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
