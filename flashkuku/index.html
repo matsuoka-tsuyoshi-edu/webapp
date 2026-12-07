@@ -69,7 +69,7 @@
           <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
             🔐 先生メニュー
           </button>
-          <span class="version-tag" id="version-tag">v0.4.0</span>
+          <span class="version-tag" id="version-tag">v0.5.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -194,16 +194,20 @@
             <span id="prob-eq" class="prob-eq hidden">＝</span>
             <span id="prob-ans" class="prob-ans hidden">30</span>
           </div>
-          <span id="problem-tap-hint" class="problem-tap-hint">タップすると こたえ が でるよ</span>
         </button>
 
-        <!-- Read-Aloud Auto Mode Panel -->
+        <!-- Read-Aloud Mode Panel -->
         <section id="read-mode-panel" class="assist-panel read-panel hidden" aria-live="polite">
-          <div class="assist-badge read-badge">🎧 よみあげ れんしゅうモード</div>
-          <div id="read-phrase-display" class="read-phrase-display">「ごろくさんじゅう」</div>
+          <div class="read-top-row">
+            <span class="assist-badge read-badge">🎧 よみあげ れんしゅうモード</span>
+            <span id="read-wait-status" class="read-wait-status">1びょう まってるよ…</span>
+          </div>
+          <div id="read-phrase-display" class="read-phrase-display">
+            <span id="read-part-prefix" class="read-part-prefix">ごご</span><span id="read-part-answer" class="read-part-answer">にじゅうご</span>
+          </div>
           <div class="read-panel-actions">
-            <button id="btn-read-replay" class="pill-btn pill-btn-secondary" type="button">🔊 もういちど よむ</button>
-            <button id="btn-read-pause" class="pill-btn" type="button">⏸ いったんていし</button>
+            <button id="btn-read-replay" class="pill-btn pill-btn-secondary" type="button">🔊 もういちど（1びょう後）</button>
+            <button id="btn-read-pause" class="pill-btn" type="button">⏸ ていし</button>
           </div>
         </section>
 
@@ -212,8 +216,8 @@
           <div class="voice-panel-header">
             <span class="assist-badge voice-badge">🎤 こえで こたえる（じしゅうモード）</span>
             <div class="voice-engine-toggle" role="group" aria-label="音声認識エンジン切替">
-              <button class="engine-chip active" type="button" data-engine="webspeech">ブラウザ認識</button>
-              <button class="engine-chip" type="button" data-engine="whisper">オフラインAI(Whisper)</button>
+              <button class="engine-chip active" type="button" data-engine="whisper">オフラインAI(Whisper)</button>
+              <button class="engine-chip" type="button" data-engine="webspeech">ブラウザ認識</button>
             </div>
           </div>
 

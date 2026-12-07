@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.4.0';
+  const APP_VERSION = '0.5.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const TEACHER_PASSWORD = 'school';
 
@@ -12,7 +12,7 @@
     mix: '2345',           // '2345' | '6789' | 'all'
     order: 'asc',          // 'asc' | 'desc' | 'random'
     playMode: 'check',     // 'check' | 'read' | 'voice'
-    voiceEngine: 'webspeech', // 'webspeech' | 'whisper'
+    voiceEngine: 'whisper', // 'whisper' (default) | 'webspeech'
     soundOn: true,
 
     questions: [],         // Array of { a, b }
@@ -29,14 +29,21 @@
     countdownTimer: null,
     tokkunTimer: null,
     modeTimer: null,
+    readColorTimer: null,
     speechFallbackTimer: null,
     audioCtx: null,
 
-    // Voice recognition runtime
+    // Voice recognition runtime (kept alive across questions for iPad Safari)
     speechRec: null,
     micStream: null,
+    micInitPromise: null,
     vadAudioCtx: null,
+    vadSource: null,
+    vadAnalyser: null,
+    vadProcessor: null,
     vadRafId: null,
+    vadPreRoll: [],
+    vadOnFrame: null,
     isListening: false,
     whisperPipeline: null,
     whisperLoading: false,
@@ -91,11 +98,13 @@
   const probB = document.getElementById('prob-b');
   const probEq = document.getElementById('prob-eq');
   const probAns = document.getElementById('prob-ans');
-  const problemTapHint = document.getElementById('problem-tap-hint');
 
   // Read-Aloud & Voice Mode DOM
   const readModePanel = document.getElementById('read-mode-panel');
+  const readWaitStatus = document.getElementById('read-wait-status');
   const readPhraseDisplay = document.getElementById('read-phrase-display');
+  const readPartPrefix = document.getElementById('read-part-prefix');
+  const readPartAnswer = document.getElementById('read-part-answer');
   const btnReadReplay = document.getElementById('btn-read-replay');
   const btnReadPause = document.getElementById('btn-read-pause');
 
@@ -234,6 +243,7 @@
   // ---- Utilities ----
   function stopVoiceListening() {
     state.isListening = false;
+    state.vadOnFrame = null;
     if (btnVoiceListen) {
       btnVoiceListen.classList.remove('listening');
     }
@@ -252,6 +262,31 @@
     if (state.vadRafId) {
       cancelAnimationFrame(state.vadRafId);
       state.vadRafId = null;
+    }
+  }
+
+  function releasePersistentMic() {
+    stopVoiceListening();
+    state.micInitPromise = null;
+    state.vadPreRoll = [];
+    if (state.vadProcessor) {
+      try {
+        state.vadProcessor.onaudioprocess = null;
+        state.vadProcessor.disconnect();
+      } catch (_) {}
+      state.vadProcessor = null;
+    }
+    if (state.vadAnalyser) {
+      try {
+        state.vadAnalyser.disconnect();
+      } catch (_) {}
+      state.vadAnalyser = null;
+    }
+    if (state.vadSource) {
+      try {
+        state.vadSource.disconnect();
+      } catch (_) {}
+      state.vadSource = null;
     }
     if (state.micStream) {
       state.micStream.getTracks().forEach((t) => t.stop());
@@ -288,6 +323,10 @@
     if (state.modeTimer) {
       clearTimeout(state.modeTimer);
       state.modeTimer = null;
+    }
+    if (state.readColorTimer) {
+      clearTimeout(state.readColorTimer);
+      state.readColorTimer = null;
     }
     stopSpeechSynthesis();
     stopVoiceListening();
@@ -474,10 +513,95 @@
   }
 
   // ---- Countdown & Quiz Start ----
+  function initPersistentMicrophoneSync() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.resolve(false);
+    }
+    if (state.micStream && state.micStream.active && state.vadAudioCtx) {
+      if (state.vadAudioCtx.state === 'suspended') {
+        state.vadAudioCtx.resume().catch(() => {});
+      }
+      return Promise.resolve(true);
+    }
+    if (state.micInitPromise) {
+      return state.micInitPromise;
+    }
+
+    // Create AudioContext synchronously inside user click gesture for iPadOS Safari
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!state.vadAudioCtx && AudioCtx) {
+      state.vadAudioCtx = new AudioCtx();
+    }
+    if (state.vadAudioCtx && state.vadAudioCtx.state === 'suspended') {
+      state.vadAudioCtx.resume().catch(() => {});
+    }
+
+    // Call getUserMedia synchronously inside user click gesture
+    state.micInitPromise = navigator.mediaDevices
+      .getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      })
+      .then((stream) => {
+        state.micStream = stream;
+        if (!state.vadAudioCtx) return true;
+        if (state.vadAudioCtx.state === 'suspended') {
+          state.vadAudioCtx.resume().catch(() => {});
+        }
+        const source = state.vadAudioCtx.createMediaStreamSource(stream);
+        const analyser = state.vadAudioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        const processor = state.vadAudioCtx.createScriptProcessor(2048, 1, 1);
+        const silentGain = state.vadAudioCtx.createGain();
+        silentGain.gain.value = 0;
+
+        processor.onaudioprocess = (e) => {
+          const input = new Float32Array(e.inputBuffer.getChannelData(0));
+          // Maintain ~350ms pre-roll ring buffer so initial consonants like "ご" are never clipped
+          state.vadPreRoll.push(input);
+          if (state.vadPreRoll.length > 8) {
+            state.vadPreRoll.shift();
+          }
+          if (state.isListening && typeof state.vadOnFrame === 'function') {
+            state.vadOnFrame(input);
+          }
+        };
+
+        source.connect(analyser);
+        analyser.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(state.vadAudioCtx.destination);
+
+        state.vadSource = source;
+        state.vadAnalyser = analyser;
+        state.vadProcessor = processor;
+        return true;
+      })
+      .catch(() => {
+        state.micInitPromise = null;
+        return false;
+      });
+
+    return state.micInitPromise;
+  }
+
   function startQuiz() {
     clearTimers();
     unlockSpeechSynthesis();
     getAudioCtx();
+
+    if (state.playMode === 'voice') {
+      // Trigger mic & Whisper pre-load directly inside user click gesture
+      initPersistentMicrophoneSync();
+      if (state.voiceEngine === 'whisper') {
+        ensureWhisperPipeline();
+      }
+    } else {
+      releasePersistentMic();
+    }
 
     state.questions = generateQuestions();
     state.currentIndex = 0;
@@ -530,12 +654,7 @@
     probEq.classList.toggle('hidden', !visible);
     probAns.textContent = String(a * b);
     probAns.classList.toggle('hidden', !visible);
-
-    if (state.playMode === 'check' && state.stage === 'question') {
-      problemTapHint.textContent = visible
-        ? 'もういちど タップで かくす'
-        : 'タップすると こたえ が でるよ';
-    }
+    problemCard.classList.toggle('has-answer', visible);
   }
 
   function renderQuestion() {
@@ -550,9 +669,11 @@
     probB.textContent = String(b);
     setAnswerVisible(false);
 
+    const hasAssist = state.playMode === 'read' || state.playMode === 'voice';
     problemCard.classList.remove('hidden', 'compact');
+    problemCard.classList.toggle('hero-card', !hasAssist);
+    problemCard.classList.toggle('assist-top', hasAssist);
     problemCard.classList.toggle('tappable', state.playMode === 'check');
-    problemTapHint.classList.toggle('hidden', state.playMode !== 'check');
 
     // Re-trigger card pop animation
     const expr = problemCard.querySelector('.problem-expression');
@@ -578,33 +699,72 @@
     }
   }
 
-  // ---- Mode 2: Read-Aloud + Auto-Advance ----
+  // ---- Mode 2: Read-Aloud (Wait 1s -> Color Highlight + Speak -> Wait for Next) ----
+  function splitReadingParts(a, b, reading) {
+    const entry = getEntryForKey(`${a}x${b}`);
+    const kanaAnswers = (entry.answerReadings || [])
+      .filter((r) => /^[ぁ-んー]+$/.test(r))
+      .sort((x, y) => y.length - x.length);
+    for (const ansWord of kanaAnswers) {
+      if (reading.endsWith(ansWord) && reading.length > ansWord.length) {
+        return {
+          prefix: reading.slice(0, reading.length - ansWord.length),
+          answerPart: ansWord,
+        };
+      }
+    }
+    return { prefix: reading, answerPart: '' };
+  }
+
   function startReadAloudSequence(runId) {
     const { a, b } = currentProblem();
     const reading = getPrimaryReading(a, b);
-    readPhraseDisplay.textContent = `「${reading}」`;
-    btnReadPause.textContent = state.readPaused ? '▶ つづける' : '⏸ いったんていし';
+    const { prefix, answerPart } = splitReadingParts(a, b, reading);
+
+    readPartPrefix.textContent = prefix;
+    readPartAnswer.textContent = answerPart;
+    readPhraseDisplay.classList.remove('speaking-active');
+    readPartPrefix.classList.remove('speaking');
+    readPartAnswer.classList.remove('speaking');
     setAnswerVisible(false);
 
-    if (state.readPaused) return;
+    btnReadPause.textContent = state.readPaused ? '▶ 1びょう後にさいせい' : '⏸ ていし';
+    if (state.readPaused) {
+      readWaitStatus.textContent = 'ていしちゅう（おすと 1びょう後に よむよ）';
+      return;
+    }
 
-    speakJapanese(reading, {
-      rate: 0.9,
-      fallbackMs: 2100,
-      onDone: () => {
+    readWaitStatus.textContent = '1びょう まってるよ…';
+    state.modeTimer = setTimeout(() => {
+      if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'read' || state.readPaused) {
+        return;
+      }
+
+      readWaitStatus.textContent = '🔊 よみあげちゅう！';
+      readPhraseDisplay.classList.add('speaking-active');
+      readPartPrefix.classList.add('speaking');
+
+      state.readColorTimer = setTimeout(() => {
         if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'read') return;
+        readPartAnswer.classList.add('speaking');
         setAnswerVisible(true);
-        playChime();
-        if (state.readPaused) return;
-        state.modeTimer = setTimeout(() => {
-          if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'read' || state.readPaused) return;
-          handleNextAction();
-        }, 1200);
-      },
-    });
+      }, 480);
+
+      speakJapanese(reading, {
+        rate: 0.9,
+        fallbackMs: 1800,
+        onDone: () => {
+          if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'read') return;
+          readPartAnswer.classList.add('speaking');
+          setAnswerVisible(true);
+          readWaitStatus.textContent = '「つぎへ →」で すすもう！';
+          playChime();
+        },
+      });
+    }, 1000);
   }
 
-  // ---- Mode 3: Voice Self-Study (Prompt -> Recognize -> Display & Judge) ----
+  // ---- Mode 3: Voice Self-Study (Immediate Listen -> Display & Judge) ----
   function updateVoiceEngineChips() {
     engineChips.forEach((chip) => {
       chip.classList.toggle('active', chip.dataset.engine === state.voiceEngine);
@@ -612,27 +772,15 @@
   }
 
   function startVoiceQuestionSequence(runId) {
-    const { a, b } = currentProblem();
     stopVoiceListening();
     setAnswerVisible(false);
     voiceHeardText.textContent = '（きいています…）';
     voiceJudgeBadge.classList.add('hidden');
     inputVoiceFallback.value = '';
-    voiceStatusText.textContent = 'もんだい を よんでいます…';
     updateVoiceEngineChips();
 
-    speakJapanese(buildQuestionSpeech(a, b), {
-      rate: 0.95,
-      fallbackMs: 2000,
-      onDone: () => {
-        if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
-        // Brief guard against speaker echo before opening microphone
-        state.modeTimer = setTimeout(() => {
-          if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
-          beginVoiceListening(runId);
-        }, 260);
-      },
-    });
+    // Immediately start listening without TTS prompt
+    beginVoiceListening(runId);
   }
 
   function handleRecognizedTranscript(transcript, alternatives = [], runId = state.questionRunId) {
@@ -755,7 +903,13 @@
 
   async function ensureWhisperPipeline() {
     if (state.whisperPipeline) return state.whisperPipeline;
-    if (state.whisperLoading) return null;
+    if (state.whisperLoading) {
+      // Wait for ongoing load triggered at startQuiz()
+      while (state.whisperLoading) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return state.whisperPipeline;
+    }
 
     state.whisperLoading = true;
     whisperProgressWrap.classList.remove('hidden');
@@ -763,12 +917,12 @@
     whisperProgressFill.style.width = '10%';
 
     try {
-      const transformers = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.1.2');
+      const transformers = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
       const { pipeline, env } = transformers;
       env.allowLocalModels = false;
       env.useBrowserCache = true;
 
-      state.whisperPipeline = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+      state.whisperPipeline = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
         progress_callback: (info) => {
           if (info && typeof info.progress === 'number') {
             const pct = Math.min(100, Math.round(info.progress));
@@ -798,111 +952,113 @@
     return out;
   }
 
-  async function beginWhisperVadListening(runId) {
-    voiceStatusText.textContent = 'AIモデルを じゅんびしています…';
-    const transcriber = await ensureWhisperPipeline();
-    if (!transcriber || state.questionRunId !== runId) return;
+  function padSilence16k(pcm16k, padSamples = 3200) {
+    const out = new Float32Array(pcm16k.length + padSamples * 2);
+    out.set(pcm16k, padSamples);
+    return out;
+  }
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      voiceStatusText.textContent = 'マイクに対応していません（下の入力で試せます）';
+  async function beginWhisperVadListening(runId) {
+    voiceStatusText.textContent = 'AIモデルと マイクを じゅんびしています…';
+    const [micOk, transcriber] = await Promise.all([
+      initPersistentMicrophoneSync(),
+      ensureWhisperPipeline(),
+    ]);
+
+    if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') {
+      return;
+    }
+    if (!micOk || !state.vadAudioCtx || !state.vadAnalyser) {
+      voiceStatusText.textContent = 'マイクが使えません（Safariのマイクきょかを確認するか 下から入力してね）';
+      return;
+    }
+    if (!transcriber) {
+      voiceStatusText.textContent = 'AIの読み込みに失敗しました（ブラウザ認識へ切替か 下から入力してね）';
       return;
     }
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (state.questionRunId !== runId) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
+    if (state.vadAudioCtx.state === 'suspended') {
+      await state.vadAudioCtx.resume().catch(() => {});
+    }
+
+    const chunks = [];
+    let speechStarted = false;
+    let speechStartTime = null;
+    let silenceStart = null;
+    const listenStartTime = performance.now();
+
+    state.vadOnFrame = (frame) => {
+      if (!speechStarted) return;
+      chunks.push(frame);
+    };
+
+    state.isListening = true;
+    btnVoiceListen.classList.add('listening');
+    voiceStatusText.textContent = '🎤 きいています… こたえを いってね！';
+
+    const analyser = state.vadAnalyser;
+    const dataArr = new Uint8Array(analyser.fftSize);
+
+    const monitorVad = async () => {
+      if (!state.isListening || state.questionRunId !== runId) return;
+      analyser.getByteTimeDomainData(dataArr);
+      let sum = 0;
+      for (let i = 0; i < dataArr.length; i++) {
+        const v = (dataArr[i] - 128) / 128;
+        sum += v * v;
       }
-      state.micStream = stream;
-      state.isListening = true;
-      btnVoiceListen.classList.add('listening');
-      voiceStatusText.textContent = '🎤 きいています… こたえを いってね！';
+      const rms = Math.sqrt(sum / dataArr.length);
+      voiceMeterFill.style.width = `${Math.min(100, Math.round(rms * 500))}%`;
 
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      state.vadAudioCtx = audioCtx;
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
-      }
-
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 1024;
-      const processor = audioCtx.createScriptProcessor(2048, 1, 1);
-
-      const chunks = [];
-      let speechStarted = false;
-      let silenceStart = null;
-      const startTime = performance.now();
-
-      processor.onaudioprocess = (e) => {
-        if (!state.isListening || state.questionRunId !== runId) return;
-        const input = e.inputBuffer.getChannelData(0);
-        chunks.push(new Float32Array(input));
-      };
-
-      source.connect(analyser);
-      analyser.connect(processor);
-      processor.connect(audioCtx.destination);
-
-      const dataArr = new Uint8Array(analyser.fftSize);
-      const monitorVad = async () => {
-        if (!state.isListening || state.questionRunId !== runId) return;
-        analyser.getByteTimeDomainData(dataArr);
-        let sum = 0;
-        for (let i = 0; i < dataArr.length; i++) {
-          const v = (dataArr[i] - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / dataArr.length);
-        voiceMeterFill.style.width = `${Math.min(100, Math.round(rms * 420))}%`;
-
-        const now = performance.now();
-        if (rms > 0.03) {
+      const now = performance.now();
+      if (rms > 0.018) {
+        if (!speechStarted) {
           speechStarted = true;
-          silenceStart = null;
-        } else if (speechStarted && silenceStart === null) {
-          silenceStart = now;
+          speechStartTime = now;
+          // Prepend ~350ms pre-roll audio so initial consonants ("ご", "し", "に") are preserved
+          for (const pre of state.vadPreRoll) {
+            chunks.push(pre);
+          }
         }
+        silenceStart = null;
+      } else if (speechStarted && silenceStart === null) {
+        silenceStart = now;
+      }
 
-        const enoughSilence = speechStarted && silenceStart && now - silenceStart > 850;
-        const maxDuration = now - startTime > 3600;
+      const enoughSilence = speechStarted && silenceStart && now - silenceStart > 750;
+      const maxSpeechLen = speechStarted && speechStartTime && now - speechStartTime > 3200;
+      const idleTimeout = !speechStarted && now - listenStartTime > 9000;
 
-        if (enoughSilence || maxDuration) {
-          const sampleRate = audioCtx.sampleRate;
-          stopVoiceListening();
-          if (!speechStarted) {
-            voiceStatusText.textContent = 'こえが きこえなかったよ。タップして もういちど！';
-            return;
-          }
-          voiceStatusText.textContent = '🤖 こえを かんがえています…';
-          const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
-          const merged = new Float32Array(totalLen);
-          let offset = 0;
-          for (const c of chunks) {
-            merged.set(c, offset);
-            offset += c.length;
-          }
-          const pcm16k = resampleTo16k(merged, sampleRate);
-          try {
-            const out = await transcriber(pcm16k, { language: 'japanese', task: 'transcribe' });
-            const text = out && out.text ? out.text.trim() : '';
-            handleRecognizedTranscript(text, [], runId);
-          } catch (_) {
-            voiceStatusText.textContent = 'にんしき に しっぱいしました。もういちど ためしてね';
-          }
+      if (enoughSilence || maxSpeechLen || idleTimeout) {
+        const sampleRate = state.vadAudioCtx ? state.vadAudioCtx.sampleRate : 48000;
+        stopVoiceListening();
+        if (!speechStarted) {
+          voiceStatusText.textContent = 'こえが きこえなかったよ。タップして もういちど！';
           return;
         }
-
-        state.vadRafId = requestAnimationFrame(monitorVad);
-      };
+        voiceStatusText.textContent = '🤖 こえを かんがえています…';
+        const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+        const merged = new Float32Array(totalLen);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+        const pcm16k = padSilence16k(resampleTo16k(merged, sampleRate));
+        try {
+          const out = await transcriber(pcm16k, { language: 'japanese', task: 'transcribe' });
+          const text = out && out.text ? out.text.trim() : '';
+          handleRecognizedTranscript(text, [], runId);
+        } catch (_) {
+          voiceStatusText.textContent = 'にんしき に しっぱいしました。もういちど ためしてね';
+        }
+        return;
+      }
 
       state.vadRafId = requestAnimationFrame(monitorVad);
-    } catch (_) {
-      stopVoiceListening();
-      voiceStatusText.textContent = 'マイクの きょか が ひつようです（下の入力で試せます）';
-    }
+    };
+
+    state.vadRafId = requestAnimationFrame(monitorVad);
   }
 
   // ---- Tashikame (Verification) Mode ----
@@ -942,7 +1098,7 @@
     state.tashikameStep = 0;
     setAnswerVisible(false);
 
-    problemCard.classList.remove('hidden', 'tappable');
+    problemCard.classList.remove('hidden', 'tappable', 'hero-card', 'assist-top');
     problemCard.classList.add('compact');
     tashikamePanel.classList.remove('hidden');
     tokkunPanel.classList.add('hidden');
@@ -1020,6 +1176,7 @@
     state.tokkunContinuedPastTarget = false;
 
     problemCard.classList.add('hidden');
+    problemCard.classList.remove('hero-card', 'assist-top');
     tashikamePanel.classList.add('hidden');
     readModePanel.classList.add('hidden');
     voiceModePanel.classList.add('hidden');
@@ -1146,6 +1303,7 @@
       renderQuestion();
       playPop();
     } else {
+      releasePersistentMic();
       completeSummary.textContent = `${getModeLabel()}（${getQuestionCountLabel()}）クリア！`;
       showScreen('complete');
       playSuccess();
@@ -1154,6 +1312,7 @@
 
   function goHome() {
     clearTimers();
+    releasePersistentMic();
     showScreen('setup');
     renderSetup();
   }
@@ -1215,9 +1374,10 @@
     state.readPaused = !state.readPaused;
     if (state.readPaused) {
       clearTimers();
-      btnReadPause.textContent = '▶ つづける';
+      btnReadPause.textContent = '▶ 1びょう後にさいせい';
+      readWaitStatus.textContent = 'ていしちゅう（おすと 1びょう後に よむよ）';
     } else {
-      btnReadPause.textContent = '⏸ いったんていし';
+      btnReadPause.textContent = '⏸ ていし';
       startReadAloudSequence(state.questionRunId);
     }
     playPop();
@@ -1228,6 +1388,9 @@
       state.voiceEngine = chip.dataset.engine;
       updateVoiceEngineChips();
       stopVoiceListening();
+      if (state.voiceEngine === 'webspeech') {
+        releasePersistentMic();
+      }
       voiceStatusText.textContent = 'タップして こえを きく';
       playPop();
     });
@@ -1236,6 +1399,9 @@
   btnVoiceListen.addEventListener('click', () => {
     if (state.playMode !== 'voice' || state.stage !== 'question') return;
     stopSpeechSynthesis();
+    if (state.voiceEngine === 'whisper') {
+      initPersistentMicrophoneSync();
+    }
     beginVoiceListening(state.questionRunId);
   });
 
@@ -1408,6 +1574,19 @@
   });
 
   // ---- Pronunciation Dictionary, Normalization & Judge Engine ----
+  const WHISPER_NUMBER_ALIASES = {
+    1: ['いっち', 'いっ', '位置', '市'],
+    2: ['にい', 'にぃ', '荷'],
+    3: ['さあん', '山', '産'],
+    4: ['しい', 'しぃ', 'よお', '死', '詩', '氏', '市'],
+    5: ['お', 'おう', 'ごう', 'うぉ', '午後', '後'],
+    6: ['ろっく', 'ろっ', 'ロック', '録'],
+    7: ['ひち', 'なあ', '質'],
+    8: ['はっち', 'はっ', '蜂', '鉢'],
+    9: ['くう', 'きゅ', 'きゅうう', '区', '苦', '急', '球'],
+    10: ['じゅ', 'じゅうう', '銃', '住', '重', '中'],
+  };
+
   function normalizeText(str) {
     if (!str) return '';
     // Full-width alphanumeric to half-width, katakana to hiragana
@@ -1424,64 +1603,75 @@
     return out;
   }
 
+  function normalizePhonetics(norm) {
+    // Handle Whisper vowel elongations & truncated "じゅ" ("ジュー" -> "じゅう", "ゴー" -> "ご", "ニー" -> "に")
+    return norm
+      .replace(/じゅー/g, 'じゅう')
+      .replace(/じゅ(?=$|[いちにさんしよんごろくしちななはちくきゅう])/g, 'じゅう')
+      .replace(/きゅー/g, 'きゅう')
+      .replace(/ー/g, '');
+  }
+
   function stripPoliteSuffix(norm) {
     return norm.replace(/(ですよ|だよ|です|だね|だ|ね|よ)$/, '');
   }
 
   function parseJapaneseNumber(rawNorm) {
-    const text = stripPoliteSuffix(rawNorm);
-    if (!text) return null;
+    const baseText = stripPoliteSuffix(rawNorm);
+    const candidates = [baseText, normalizePhonetics(baseText)];
 
-    if (/^\d+$/.test(text)) {
-      const n = Number(text);
-      return Number.isFinite(n) ? n : null;
-    }
+    for (const text of candidates) {
+      if (!text) continue;
 
-    const kanjiMap = { '〇': 0, '零': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
-    if (/^[一二三四五六七八九十〇零]+$/.test(text)) {
-      if (text === '十') return 10;
-      const parts = text.split('十');
-      if (parts.length === 1) {
-        return text.length === 1 ? kanjiMap[text] : null;
+      if (/^\d+$/.test(text)) {
+        const n = Number(text);
+        if (Number.isFinite(n)) return n;
       }
-      if (parts.length === 2) {
-        const tens = parts[0] === '' ? 1 : kanjiMap[parts[0]];
-        const ones = parts[1] === '' ? 0 : kanjiMap[parts[1]];
-        if (tens !== undefined && ones !== undefined) {
-          return tens * 10 + ones;
+
+      const kanjiMap = { '〇': 0, '零': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+      if (/^[一二三四五六七八九十〇零]+$/.test(text)) {
+        if (text === '十') return 10;
+        const parts = text.split('十');
+        if (parts.length === 1) {
+          if (text.length === 1) return kanjiMap[text];
+        } else if (parts.length === 2) {
+          const tens = parts[0] === '' ? 1 : kanjiMap[parts[0]];
+          const ones = parts[1] === '' ? 0 : kanjiMap[parts[1]];
+          if (tens !== undefined && ones !== undefined) {
+            return tens * 10 + ones;
+          }
         }
       }
-      return null;
-    }
 
-    const kanaOnes = {
-      'いち': 1, 'に': 2, 'さん': 3, 'し': 4, 'よん': 4,
-      'ご': 5, 'ろく': 6, 'しち': 7, 'なな': 7, 'はち': 8,
-      'く': 9, 'きゅう': 9,
-    };
-    const kanaTens = {
-      'じゅう': 10,
-      'にじゅう': 20,
-      'さんじゅう': 30,
-      'しじゅう': 40,
-      'よんじゅう': 40,
-      'ごじゅう': 50,
-      'ろくじゅう': 60,
-      'しちじゅう': 70,
-      'ななじゅう': 70,
-      'はちじゅう': 80,
-      'きゅうじゅう': 90,
-      'くじゅう': 90,
-    };
+      const kanaOnes = {
+        'いち': 1, 'に': 2, 'さん': 3, 'し': 4, 'よん': 4,
+        'ご': 5, 'ろく': 6, 'しち': 7, 'なな': 7, 'はち': 8,
+        'く': 9, 'きゅう': 9,
+      };
+      const kanaTens = {
+        'じゅう': 10,
+        'にじゅう': 20,
+        'さんじゅう': 30,
+        'しじゅう': 40,
+        'よんじゅう': 40,
+        'ごじゅう': 50,
+        'ろくじゅう': 60,
+        'しちじゅう': 70,
+        'ななじゅう': 70,
+        'はちじゅう': 80,
+        'きゅうじゅう': 90,
+        'くじゅう': 90,
+      };
 
-    if (kanaOnes[text] !== undefined) return kanaOnes[text];
-    if (kanaTens[text] !== undefined) return kanaTens[text];
+      if (kanaOnes[text] !== undefined) return kanaOnes[text];
+      if (kanaTens[text] !== undefined) return kanaTens[text];
 
-    for (const [tWord, tVal] of Object.entries(kanaTens)) {
-      if (text.startsWith(tWord)) {
-        const rest = text.slice(tWord.length);
-        if (kanaOnes[rest] !== undefined) {
-          return tVal + kanaOnes[rest];
+      for (const [tWord, tVal] of Object.entries(kanaTens)) {
+        if (text.startsWith(tWord)) {
+          const rest = text.slice(tWord.length);
+          if (kanaOnes[rest] !== undefined) {
+            return tVal + kanaOnes[rest];
+          }
         }
       }
     }
@@ -1567,14 +1757,20 @@
     const key = `${a}x${b}`;
     const entry = getEntryForKey(key);
     const norm = normalizeText(rawTranscript);
+    const phon = normalizePhonetics(norm);
 
     if (!norm) {
       return { correct: false, reason: 'ことば が にゅうりょく されていません。' };
     }
 
+    const matchesText = (target) => {
+      const tNorm = normalizeText(target);
+      return tNorm === norm || normalizePhonetics(tNorm) === phon;
+    };
+
     // 1. Custom phrases (highest priority: school / teacher / child variations)
     for (const p of entry.customPhrases) {
-      if (normalizeText(p) === norm) {
+      if (matchesText(p)) {
         return {
           correct: true,
           matchType: 'custom',
@@ -1585,7 +1781,7 @@
 
     // 2. Standard preset phrases
     for (const p of entry.phrases || []) {
-      if (normalizeText(p) === norm) {
+      if (matchesText(p)) {
         return {
           correct: true,
           matchType: 'phrase',
@@ -1596,7 +1792,7 @@
 
     // 3. Whisper kanji/kana aliases
     for (const al of entry.aliases || []) {
-      if (normalizeText(al) === norm) {
+      if (matchesText(al)) {
         return {
           correct: true,
           matchType: 'alias',
@@ -1605,13 +1801,25 @@
       }
     }
 
-    // 4. Standalone answer reading or numeric parser
+    // 4. Standalone answer reading, numeric parser, or Whisper phonetic distortion alias
+    const cleanPhon = stripPoliteSuffix(phon);
     for (const ar of entry.answerReadings || []) {
-      if (normalizeText(ar) === stripPoliteSuffix(norm)) {
+      if (normalizePhonetics(normalizeText(ar)) === cleanPhon) {
         return {
           correct: true,
           matchType: 'answer',
           reason: `こたえ「${ar}」に 一致（いっち）しました！`,
+        };
+      }
+    }
+
+    const whisperDistortions = WHISPER_NUMBER_ALIASES[entry.answer] || [];
+    for (const wd of whisperDistortions) {
+      if (normalizePhonetics(normalizeText(wd)) === cleanPhon) {
+        return {
+          correct: true,
+          matchType: 'whisper-phonetic',
+          reason: `音声のゆらぎ（「${rawTranscript}」→ ${entry.answer}）として 正解です！`,
         };
       }
     }
