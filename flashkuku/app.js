@@ -1,8 +1,9 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.3.0';
+  const APP_VERSION = '0.4.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
+  const TEACHER_PASSWORD = 'school';
 
   // ---- State ----
   const state = {
@@ -10,11 +11,15 @@
     dan: 5,                // 1..9
     mix: '2345',           // '2345' | '6789' | 'all'
     order: 'asc',          // 'asc' | 'desc' | 'random'
+    playMode: 'check',     // 'check' | 'read' | 'voice'
+    voiceEngine: 'webspeech', // 'webspeech' | 'whisper'
     soundOn: true,
 
     questions: [],         // Array of { a, b }
     currentIndex: 0,
     stage: 'question',     // 'question' | 'tashikame' | 'tokkun'
+    answerRevealed: false,
+    readPaused: false,
 
     tashikameStep: 0,      // 0: initial (A×(B-1)), 1: answer revealed, 2: +A attached
     tokkunK: 1,            // 1..9
@@ -23,7 +28,19 @@
 
     countdownTimer: null,
     tokkunTimer: null,
+    modeTimer: null,
+    speechFallbackTimer: null,
     audioCtx: null,
+
+    // Voice recognition runtime
+    speechRec: null,
+    micStream: null,
+    vadAudioCtx: null,
+    vadRafId: null,
+    isListening: false,
+    whisperPipeline: null,
+    whisperLoading: false,
+    questionRunId: 0,
 
     // Phrase Editor / Voice Self-Study Prep State
     dictionary: null,
@@ -42,8 +59,15 @@
   };
 
   const orientationOverlay = document.getElementById('orientation-overlay');
+  const teacherAuthModal = document.getElementById('teacher-auth-modal');
+  const formTeacherAuth = document.getElementById('form-teacher-auth');
+  const inputTeacherPw = document.getElementById('input-teacher-pw');
+  const teacherAuthError = document.getElementById('teacher-auth-error');
+  const btnTeacherCancel = document.getElementById('btn-teacher-cancel');
+
   const topBar = document.getElementById('top-bar');
   const modeBadge = document.getElementById('mode-badge');
+  const playmodeBadge = document.getElementById('playmode-badge');
   const progressPill = document.getElementById('progress-pill');
   const btnHome = document.getElementById('btn-home');
   const btnSound = document.getElementById('btn-sound');
@@ -54,6 +78,7 @@
   const danButtons = Array.from(document.querySelectorAll('.dan-btn'));
   const mixButtons = Array.from(document.querySelectorAll('.mix-btn'));
   const orderButtons = Array.from(document.querySelectorAll('.order-btn'));
+  const playmodeButtons = Array.from(document.querySelectorAll('.playmode-btn'));
   const orderNote = document.getElementById('order-note');
   const startSummary = document.getElementById('start-summary');
   const btnStart = document.getElementById('btn-start');
@@ -64,6 +89,29 @@
   const problemCard = document.getElementById('problem-card');
   const probA = document.getElementById('prob-a');
   const probB = document.getElementById('prob-b');
+  const probEq = document.getElementById('prob-eq');
+  const probAns = document.getElementById('prob-ans');
+  const problemTapHint = document.getElementById('problem-tap-hint');
+
+  // Read-Aloud & Voice Mode DOM
+  const readModePanel = document.getElementById('read-mode-panel');
+  const readPhraseDisplay = document.getElementById('read-phrase-display');
+  const btnReadReplay = document.getElementById('btn-read-replay');
+  const btnReadPause = document.getElementById('btn-read-pause');
+
+  const voiceModePanel = document.getElementById('voice-mode-panel');
+  const engineChips = Array.from(document.querySelectorAll('.engine-chip'));
+  const whisperProgressWrap = document.getElementById('whisper-progress-wrap');
+  const whisperProgressText = document.getElementById('whisper-progress-text');
+  const whisperProgressFill = document.getElementById('whisper-progress-fill');
+  const btnVoiceListen = document.getElementById('btn-voice-listen');
+  const voiceStatusText = document.getElementById('voice-status-text');
+  const btnVoiceReplayQ = document.getElementById('btn-voice-replay-q');
+  const voiceMeterFill = document.getElementById('voice-meter-fill');
+  const voiceHeardText = document.getElementById('voice-heard-text');
+  const voiceJudgeBadge = document.getElementById('voice-judge-badge');
+  const formVoiceFallback = document.getElementById('form-voice-fallback');
+  const inputVoiceFallback = document.getElementById('input-voice-fallback');
 
   // Tashikame DOM
   const tashikamePanel = document.getElementById('tashikame-panel');
@@ -184,7 +232,51 @@
   }
 
   // ---- Utilities ----
+  function stopVoiceListening() {
+    state.isListening = false;
+    if (btnVoiceListen) {
+      btnVoiceListen.classList.remove('listening');
+    }
+    if (voiceMeterFill) {
+      voiceMeterFill.style.width = '0%';
+    }
+    if (state.speechRec) {
+      try {
+        state.speechRec.onresult = null;
+        state.speechRec.onerror = null;
+        state.speechRec.onend = null;
+        state.speechRec.abort();
+      } catch (_) {}
+      state.speechRec = null;
+    }
+    if (state.vadRafId) {
+      cancelAnimationFrame(state.vadRafId);
+      state.vadRafId = null;
+    }
+    if (state.micStream) {
+      state.micStream.getTracks().forEach((t) => t.stop());
+      state.micStream = null;
+    }
+    if (state.vadAudioCtx) {
+      state.vadAudioCtx.close().catch(() => {});
+      state.vadAudioCtx = null;
+    }
+  }
+
+  function stopSpeechSynthesis() {
+    if (state.speechFallbackTimer) {
+      clearTimeout(state.speechFallbackTimer);
+      state.speechFallbackTimer = null;
+    }
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+  }
+
   function clearTimers() {
+    state.questionRunId += 1;
     if (state.countdownTimer) {
       clearTimeout(state.countdownTimer);
       state.countdownTimer = null;
@@ -193,6 +285,74 @@
       clearTimeout(state.tokkunTimer);
       state.tokkunTimer = null;
     }
+    if (state.modeTimer) {
+      clearTimeout(state.modeTimer);
+      state.modeTimer = null;
+    }
+    stopSpeechSynthesis();
+    stopVoiceListening();
+  }
+
+  function unlockSpeechSynthesis() {
+    try {
+      if ('speechSynthesis' in window) {
+        const u = new SpeechSynthesisUtterance('');
+        u.volume = 0;
+        window.speechSynthesis.speak(u);
+      }
+    } catch (_) {}
+  }
+
+  function speakJapanese(text, { rate = 0.95, fallbackMs = 2200, onDone = null } = {}) {
+    stopSpeechSynthesis();
+    let finished = false;
+    const finishOnce = () => {
+      if (finished) return;
+      finished = true;
+      if (state.speechFallbackTimer) {
+        clearTimeout(state.speechFallbackTimer);
+        state.speechFallbackTimer = null;
+      }
+      if (typeof onDone === 'function') {
+        onDone();
+      }
+    };
+
+    state.speechFallbackTimer = setTimeout(finishOnce, fallbackMs);
+
+    if (!('speechSynthesis' in window)) {
+      return;
+    }
+
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ja-JP';
+      utter.rate = rate;
+      utter.pitch = 1.05;
+      utter.volume = state.soundOn ? 1 : 0;
+
+      const voices = window.speechSynthesis.getVoices();
+      const jaVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('ja'));
+      if (jaVoice) {
+        utter.voice = jaVoice;
+      }
+
+      utter.onend = finishOnce;
+      utter.onerror = finishOnce;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {
+      // Fallback timer will handle completion
+    }
+  }
+
+  function buildQuestionSpeech(a, b) {
+    const words = ['', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう'];
+    return `${words[a] || a} かける ${words[b] || b} は？`;
+  }
+
+  function getPrimaryReading(a, b) {
+    const entry = getEntryForKey(`${a}x${b}`);
+    return (entry.customPhrases && entry.customPhrases[0]) || (entry.phrases && entry.phrases[0]) || `${a} かける ${b} は ${a * b}`;
   }
 
   function shuffle(array) {
@@ -277,8 +437,13 @@
       btn.classList.toggle('selected', state.order === ord);
     });
 
+    playmodeButtons.forEach((btn) => {
+      btn.classList.toggle('selected', state.playMode === btn.dataset.playmode);
+    });
+
     orderNote.textContent = isMix ? 'ランダム 10問' : '全9問';
-    startSummary.textContent = `${getModeLabel()}（${getQuestionCountLabel()}）`;
+    const playLabels = { check: 'チェック', read: 'よみあげ', voice: 'じしゅう' };
+    startSummary.textContent = `${getModeLabel()}・${playLabels[state.playMode]}（${getQuestionCountLabel()}）`;
   }
 
   function generateQuestions() {
@@ -311,14 +476,24 @@
   // ---- Countdown & Quiz Start ----
   function startQuiz() {
     clearTimers();
+    unlockSpeechSynthesis();
+    getAudioCtx();
+
     state.questions = generateQuestions();
     state.currentIndex = 0;
     state.stage = 'question';
+    state.readPaused = false;
 
     const label = getModeLabel();
+    const playLabels = {
+      check: '👩‍🏫 チェック',
+      read: '🎧 よみあげ',
+      voice: '🎤 じしゅう',
+    };
     modeBadge.textContent = label;
+    playmodeBadge.textContent = playLabels[state.playMode];
     progressPill.textContent = `1 / ${state.questions.length}`;
-    countdownLabel.textContent = label;
+    countdownLabel.textContent = `${label}（${playLabels[state.playMode]}）`;
 
     showScreen('countdown');
     runCountdown(3);
@@ -349,17 +524,36 @@
     return state.questions[state.currentIndex];
   }
 
+  function setAnswerVisible(visible) {
+    state.answerRevealed = visible;
+    const { a, b } = currentProblem();
+    probEq.classList.toggle('hidden', !visible);
+    probAns.textContent = String(a * b);
+    probAns.classList.toggle('hidden', !visible);
+
+    if (state.playMode === 'check' && state.stage === 'question') {
+      problemTapHint.textContent = visible
+        ? 'もういちど タップで かくす'
+        : 'タップすると こたえ が でるよ';
+    }
+  }
+
   function renderQuestion() {
     clearTimers();
+    const runId = state.questionRunId;
     const { a, b } = currentProblem();
     state.stage = 'question';
-    state.tashikameStep = 0;
+    state.answerRevealed = false;
 
     progressPill.textContent = `${state.currentIndex + 1} / ${state.questions.length}`;
     probA.textContent = String(a);
     probB.textContent = String(b);
+    setAnswerVisible(false);
 
     problemCard.classList.remove('hidden', 'compact');
+    problemCard.classList.toggle('tappable', state.playMode === 'check');
+    problemTapHint.classList.toggle('hidden', state.playMode !== 'check');
+
     // Re-trigger card pop animation
     const expr = problemCard.querySelector('.problem-expression');
     expr.style.animation = 'none';
@@ -368,12 +562,347 @@
 
     tashikamePanel.classList.add('hidden');
     tokkunPanel.classList.add('hidden');
+    readModePanel.classList.toggle('hidden', state.playMode !== 'read');
+    voiceModePanel.classList.toggle('hidden', state.playMode !== 'voice');
 
     btnHint.disabled = false;
     btnHint.classList.remove('tokkun-active');
     btnHintLabel.textContent = 'たしかめ';
     btnNextLabel.textContent =
       state.currentIndex === state.questions.length - 1 ? 'おわる' : 'つぎへ';
+
+    if (state.playMode === 'read') {
+      startReadAloudSequence(runId);
+    } else if (state.playMode === 'voice') {
+      startVoiceQuestionSequence(runId);
+    }
+  }
+
+  // ---- Mode 2: Read-Aloud + Auto-Advance ----
+  function startReadAloudSequence(runId) {
+    const { a, b } = currentProblem();
+    const reading = getPrimaryReading(a, b);
+    readPhraseDisplay.textContent = `「${reading}」`;
+    btnReadPause.textContent = state.readPaused ? '▶ つづける' : '⏸ いったんていし';
+    setAnswerVisible(false);
+
+    if (state.readPaused) return;
+
+    speakJapanese(reading, {
+      rate: 0.9,
+      fallbackMs: 2100,
+      onDone: () => {
+        if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'read') return;
+        setAnswerVisible(true);
+        playChime();
+        if (state.readPaused) return;
+        state.modeTimer = setTimeout(() => {
+          if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'read' || state.readPaused) return;
+          handleNextAction();
+        }, 1200);
+      },
+    });
+  }
+
+  // ---- Mode 3: Voice Self-Study (Prompt -> Recognize -> Display & Judge) ----
+  function updateVoiceEngineChips() {
+    engineChips.forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.engine === state.voiceEngine);
+    });
+  }
+
+  function startVoiceQuestionSequence(runId) {
+    const { a, b } = currentProblem();
+    stopVoiceListening();
+    setAnswerVisible(false);
+    voiceHeardText.textContent = '（きいています…）';
+    voiceJudgeBadge.classList.add('hidden');
+    inputVoiceFallback.value = '';
+    voiceStatusText.textContent = 'もんだい を よんでいます…';
+    updateVoiceEngineChips();
+
+    speakJapanese(buildQuestionSpeech(a, b), {
+      rate: 0.95,
+      fallbackMs: 2000,
+      onDone: () => {
+        if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
+        // Brief guard against speaker echo before opening microphone
+        state.modeTimer = setTimeout(() => {
+          if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
+          beginVoiceListening(runId);
+        }, 260);
+      },
+    });
+  }
+
+  function handleRecognizedTranscript(transcript, alternatives = [], runId = state.questionRunId) {
+    if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
+    stopVoiceListening();
+
+    const { a, b } = currentProblem();
+    const candidates = [transcript, ...alternatives].filter(Boolean);
+    let chosenText = transcript || '';
+    let result = judgeKukuUtterance(a, b, chosenText);
+
+    // If primary transcript didn't match, check alternative hypotheses from speech engine
+    if (!result.correct && candidates.length > 1) {
+      for (const alt of candidates.slice(1)) {
+        const altRes = judgeKukuUtterance(a, b, alt);
+        if (altRes.correct) {
+          chosenText = alt;
+          result = altRes;
+          break;
+        }
+      }
+    }
+
+    voiceHeardText.textContent = chosenText ? `「${chosenText}」` : '（ききとれませんでした）';
+    voiceJudgeBadge.classList.remove('hidden', 'is-correct', 'is-wrong');
+    voiceJudgeBadge.classList.add(result.correct ? 'is-correct' : 'is-wrong');
+
+    if (result.correct) {
+      voiceJudgeBadge.textContent = `⭕ せいかい！（${result.reason}）`;
+      voiceStatusText.textContent = 'せいかい！ つぎへ すすむよ';
+      setAnswerVisible(true);
+      playSuccess();
+      state.modeTimer = setTimeout(() => {
+        if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
+        handleNextAction();
+      }, 1450);
+    } else {
+      voiceJudgeBadge.textContent = `❌ もういちど！（${result.reason}）`;
+      voiceStatusText.textContent = 'タップして もういちど こたえてね';
+      playTone(260, 0.18, 'triangle', 0.14);
+    }
+  }
+
+  function beginVoiceListening(runId) {
+    if (state.isListening) {
+      stopVoiceListening();
+      voiceStatusText.textContent = 'タップして こえを きく';
+      return;
+    }
+
+    if (state.voiceEngine === 'whisper') {
+      beginWhisperVadListening(runId);
+    } else {
+      beginWebSpeechListening(runId);
+    }
+  }
+
+  function beginWebSpeechListening(runId) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      voiceStatusText.textContent = 'このブラウザでは オフラインAI か 下の入力をつかってね';
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'ja-JP';
+      rec.interimResults = true;
+      rec.maxAlternatives = 4;
+      rec.continuous = false;
+
+      state.speechRec = rec;
+      state.isListening = true;
+      btnVoiceListen.classList.add('listening');
+      voiceStatusText.textContent = '🎤 きいています… こたえを いってね！';
+
+      let settled = false;
+      rec.onresult = (event) => {
+        if (state.questionRunId !== runId) return;
+        const lastIdx = event.results.length - 1;
+        const res = event.results[lastIdx];
+        const primary = res[0] ? res[0].transcript : '';
+        voiceHeardText.textContent = primary ? `「${primary}」` : '（きいています…）';
+
+        if (res.isFinal) {
+          settled = true;
+          const alts = [];
+          for (let i = 1; i < res.length; i++) {
+            if (res[i] && res[i].transcript) alts.push(res[i].transcript);
+          }
+          handleRecognizedTranscript(primary, alts, runId);
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (settled || state.questionRunId !== runId) return;
+        stopVoiceListening();
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          voiceStatusText.textContent = 'マイクの きょか を オンにするか 下から入力してね';
+        } else if (event.error === 'no-speech') {
+          voiceStatusText.textContent = 'こえが きこえなかったよ。タップして もういちど！';
+        } else {
+          voiceStatusText.textContent = 'タップして もういちど こたえてね（オフライン時はWhisperへ）';
+        }
+      };
+
+      rec.onend = () => {
+        if (!settled && state.questionRunId === runId && state.isListening) {
+          stopVoiceListening();
+          voiceStatusText.textContent = 'タップして こえを きく';
+        }
+      };
+
+      rec.start();
+    } catch (_) {
+      stopVoiceListening();
+      voiceStatusText.textContent = 'マイクを ひらけませんでした（下の入力で試せます）';
+    }
+  }
+
+  async function ensureWhisperPipeline() {
+    if (state.whisperPipeline) return state.whisperPipeline;
+    if (state.whisperLoading) return null;
+
+    state.whisperLoading = true;
+    whisperProgressWrap.classList.remove('hidden');
+    whisperProgressText.textContent = 'オフラインAI (Whisper) を 読み込んでいます…';
+    whisperProgressFill.style.width = '10%';
+
+    try {
+      const transformers = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.1.2');
+      const { pipeline, env } = transformers;
+      env.allowLocalModels = false;
+      env.useBrowserCache = true;
+
+      state.whisperPipeline = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+        progress_callback: (info) => {
+          if (info && typeof info.progress === 'number') {
+            const pct = Math.min(100, Math.round(info.progress));
+            whisperProgressFill.style.width = `${pct}%`;
+            whisperProgressText.textContent = `AIモデル準備中… ${pct}%（初回のみ）`;
+          }
+        },
+      });
+      whisperProgressWrap.classList.add('hidden');
+      state.whisperLoading = false;
+      return state.whisperPipeline;
+    } catch (_) {
+      state.whisperLoading = false;
+      whisperProgressText.textContent = 'AIモデルの読み込みに失敗しました（ネットワーク接続を確認してください）';
+      return null;
+    }
+  }
+
+  function resampleTo16k(float32Data, srcSampleRate) {
+    if (srcSampleRate === 16000) return float32Data;
+    const ratio = srcSampleRate / 16000;
+    const outLen = Math.floor(float32Data.length / ratio);
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      out[i] = float32Data[Math.floor(i * ratio)];
+    }
+    return out;
+  }
+
+  async function beginWhisperVadListening(runId) {
+    voiceStatusText.textContent = 'AIモデルを じゅんびしています…';
+    const transcriber = await ensureWhisperPipeline();
+    if (!transcriber || state.questionRunId !== runId) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      voiceStatusText.textContent = 'マイクに対応していません（下の入力で試せます）';
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (state.questionRunId !== runId) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      state.micStream = stream;
+      state.isListening = true;
+      btnVoiceListen.classList.add('listening');
+      voiceStatusText.textContent = '🎤 きいています… こたえを いってね！';
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioCtx();
+      state.vadAudioCtx = audioCtx;
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
+
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      const processor = audioCtx.createScriptProcessor(2048, 1, 1);
+
+      const chunks = [];
+      let speechStarted = false;
+      let silenceStart = null;
+      const startTime = performance.now();
+
+      processor.onaudioprocess = (e) => {
+        if (!state.isListening || state.questionRunId !== runId) return;
+        const input = e.inputBuffer.getChannelData(0);
+        chunks.push(new Float32Array(input));
+      };
+
+      source.connect(analyser);
+      analyser.connect(processor);
+      processor.connect(audioCtx.destination);
+
+      const dataArr = new Uint8Array(analyser.fftSize);
+      const monitorVad = async () => {
+        if (!state.isListening || state.questionRunId !== runId) return;
+        analyser.getByteTimeDomainData(dataArr);
+        let sum = 0;
+        for (let i = 0; i < dataArr.length; i++) {
+          const v = (dataArr[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / dataArr.length);
+        voiceMeterFill.style.width = `${Math.min(100, Math.round(rms * 420))}%`;
+
+        const now = performance.now();
+        if (rms > 0.03) {
+          speechStarted = true;
+          silenceStart = null;
+        } else if (speechStarted && silenceStart === null) {
+          silenceStart = now;
+        }
+
+        const enoughSilence = speechStarted && silenceStart && now - silenceStart > 850;
+        const maxDuration = now - startTime > 3600;
+
+        if (enoughSilence || maxDuration) {
+          const sampleRate = audioCtx.sampleRate;
+          stopVoiceListening();
+          if (!speechStarted) {
+            voiceStatusText.textContent = 'こえが きこえなかったよ。タップして もういちど！';
+            return;
+          }
+          voiceStatusText.textContent = '🤖 こえを かんがえています…';
+          const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+          const merged = new Float32Array(totalLen);
+          let offset = 0;
+          for (const c of chunks) {
+            merged.set(c, offset);
+            offset += c.length;
+          }
+          const pcm16k = resampleTo16k(merged, sampleRate);
+          try {
+            const out = await transcriber(pcm16k, { language: 'japanese', task: 'transcribe' });
+            const text = out && out.text ? out.text.trim() : '';
+            handleRecognizedTranscript(text, [], runId);
+          } catch (_) {
+            voiceStatusText.textContent = 'にんしき に しっぱいしました。もういちど ためしてね';
+          }
+          return;
+        }
+
+        state.vadRafId = requestAnimationFrame(monitorVad);
+      };
+
+      state.vadRafId = requestAnimationFrame(monitorVad);
+    } catch (_) {
+      stopVoiceListening();
+      voiceStatusText.textContent = 'マイクの きょか が ひつようです（下の入力で試せます）';
+    }
   }
 
   // ---- Tashikame (Verification) Mode ----
@@ -411,11 +940,14 @@
     const { a, b } = currentProblem();
     state.stage = 'tashikame';
     state.tashikameStep = 0;
+    setAnswerVisible(false);
 
-    problemCard.classList.remove('hidden');
+    problemCard.classList.remove('hidden', 'tappable');
     problemCard.classList.add('compact');
     tashikamePanel.classList.remove('hidden');
     tokkunPanel.classList.add('hidden');
+    readModePanel.classList.add('hidden');
+    voiceModePanel.classList.add('hidden');
 
     btnHint.disabled = false;
     btnHint.classList.add('tokkun-active');
@@ -489,6 +1021,8 @@
 
     problemCard.classList.add('hidden');
     tashikamePanel.classList.add('hidden');
+    readModePanel.classList.add('hidden');
+    voiceModePanel.classList.add('hidden');
     tokkunPanel.classList.remove('hidden');
 
     tokkunDanLabel.textContent = String(a);
@@ -652,6 +1186,74 @@
     });
   });
 
+  playmodeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.playMode = btn.dataset.playmode;
+      renderSetup();
+      playPop();
+    });
+  });
+
+  problemCard.addEventListener('click', () => {
+    if (state.playMode !== 'check' || state.stage !== 'question') return;
+    setAnswerVisible(!state.answerRevealed);
+    if (state.answerRevealed) {
+      playChime();
+    } else {
+      playPop();
+    }
+  });
+
+  btnReadReplay.addEventListener('click', () => {
+    if (state.playMode !== 'read' || state.stage !== 'question') return;
+    clearTimers();
+    startReadAloudSequence(state.questionRunId);
+  });
+
+  btnReadPause.addEventListener('click', () => {
+    if (state.playMode !== 'read') return;
+    state.readPaused = !state.readPaused;
+    if (state.readPaused) {
+      clearTimers();
+      btnReadPause.textContent = '▶ つづける';
+    } else {
+      btnReadPause.textContent = '⏸ いったんていし';
+      startReadAloudSequence(state.questionRunId);
+    }
+    playPop();
+  });
+
+  engineChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      state.voiceEngine = chip.dataset.engine;
+      updateVoiceEngineChips();
+      stopVoiceListening();
+      voiceStatusText.textContent = 'タップして こえを きく';
+      playPop();
+    });
+  });
+
+  btnVoiceListen.addEventListener('click', () => {
+    if (state.playMode !== 'voice' || state.stage !== 'question') return;
+    stopSpeechSynthesis();
+    beginVoiceListening(state.questionRunId);
+  });
+
+  btnVoiceReplayQ.addEventListener('click', () => {
+    if (state.playMode !== 'voice' || state.stage !== 'question') return;
+    clearTimers();
+    startVoiceQuestionSequence(state.questionRunId);
+  });
+
+  formVoiceFallback.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (state.playMode !== 'voice' || state.stage !== 'question') return;
+    const val = inputVoiceFallback.value.trim();
+    if (!val) return;
+    stopSpeechSynthesis();
+    handleRecognizedTranscript(val, [], state.questionRunId);
+  });
+
   btnStart.addEventListener('click', startQuiz);
   btnRetry.addEventListener('click', startQuiz);
   btnHome.addEventListener('click', goHome);
@@ -706,7 +1308,9 @@
     try {
       if ('caches' in window) {
         const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+        // Preserve Whisper ML model cache while strictly deleting app caches
+        const appKeys = keys.filter((k) => !k.includes('transformers'));
+        await Promise.all(appKeys.map((k) => caches.delete(k)));
       }
     } catch (_) {
       // Ignore if Cache Storage is unavailable
@@ -1289,8 +1893,37 @@
     reader.readAsText(file, 'utf-8');
   }
 
-  // Phrase Editor Event Listeners
-  btnOpenPhrases.addEventListener('click', openPhraseEditor);
+  // Teacher Password Gate & Phrase Editor Event Listeners
+  function openTeacherAuthModal() {
+    teacherAuthError.classList.add('hidden');
+    inputTeacherPw.value = '';
+    teacherAuthModal.classList.remove('hidden');
+    setTimeout(() => inputTeacherPw.focus(), 40);
+    playPop();
+  }
+
+  function closeTeacherAuthModal() {
+    teacherAuthModal.classList.add('hidden');
+  }
+
+  formTeacherAuth.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (inputTeacherPw.value.trim() === TEACHER_PASSWORD) {
+      closeTeacherAuthModal();
+      openPhraseEditor();
+    } else {
+      teacherAuthError.classList.remove('hidden');
+      playTone(220, 0.18, 'triangle', 0.14);
+      inputTeacherPw.select();
+    }
+  });
+
+  btnTeacherCancel.addEventListener('click', () => {
+    closeTeacherAuthModal();
+    playPop();
+  });
+
+  btnOpenPhrases.addEventListener('click', openTeacherAuthModal);
   btnPhrasesBack.addEventListener('click', () => {
     goHome();
     playPop();
