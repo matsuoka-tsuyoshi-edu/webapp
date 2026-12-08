@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.9.0">
+<html lang="ja" data-app-version="0.9.1">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12,7 +12,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load) */
     (function () {
-      var CURRENT_VER = '0.9.0';
+      var CURRENT_VER = '0.9.1';
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
 
@@ -73,7 +73,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.9.0">
+  <link rel="stylesheet" href="style.css?v=0.9.1">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -136,7 +136,7 @@
           <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
             🔐 先生メニュー
           </button>
-          <span class="version-tag" id="version-tag">v0.9.0</span>
+          <span class="version-tag" id="version-tag">v0.9.1</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -556,9 +556,13 @@
 
           <div class="detail-block ai-capture-block">
             <div class="ai-capture-row">
-              <button id="btn-ai-listen" class="mic-listen-btn" type="button">
+              <button id="btn-ai-listen" class="mic-listen-btn ai-listen-btn" type="button">
                 <span class="mic-icon" aria-hidden="true">🎙️</span>
-                <span id="ai-listen-status">おして 発音テスト</span>
+                <span id="ai-listen-status">1回テスト</span>
+              </button>
+              <button id="btn-ai-continuous" class="mic-listen-btn ai-continuous-btn" type="button" title="何回か発音して聞こえた誤認識を自動で正解ゆらぎに追加します">
+                <span class="mic-icon" aria-hidden="true">🔁</span>
+                <span id="ai-continuous-status">連続で自動登録</span>
               </button>
               <form id="form-ai-manual" class="inline-form ai-manual-form">
                 <input id="input-ai-manual" class="text-input" type="text" placeholder="手入力テスト（例：ごっ）" autocomplete="off">
@@ -598,10 +602,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.9.0" defer></script>
-  <script src="mnist-weights.js?v=0.9.0" defer></script>
-  <script src="mnist.js?v=0.9.0" defer></script>
-  <script src="handwriting.js?v=0.9.0" defer></script>
-  <script src="app.js?v=0.9.0" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.9.1" defer></script>
+  <script src="mnist-weights.js?v=0.9.1" defer></script>
+  <script src="mnist.js?v=0.9.1" defer></script>
+  <script src="handwriting.js?v=0.9.1" defer></script>
+  <script src="app.js?v=0.9.1" defer></script>
 </body>
 </html>

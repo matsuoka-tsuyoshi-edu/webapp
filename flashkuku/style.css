@@ -2281,9 +2281,30 @@ input, textarea {
   flex-wrap: wrap;
 }
 
+.ai-listen-btn {
+  padding: 7px 14px;
+  font-size: 0.86rem;
+}
+
+.ai-continuous-btn {
+  padding: 7px 14px;
+  font-size: 0.86rem;
+  border-color: #fb923c;
+  background: #fff7ed;
+  color: #c2410c;
+  box-shadow: 0 3px 0 #fdba74;
+}
+
+.ai-continuous-btn.continuous-active:not(.ready-go) {
+  border-color: #f97316;
+  background: #ffedd5;
+  color: #9a3412;
+  box-shadow: 0 3px 0 #ea580c;
+}
+
 .ai-manual-form {
   flex: 1;
-  min-width: 180px;
+  min-width: 170px;
 }
 
 .ai-result-row {
