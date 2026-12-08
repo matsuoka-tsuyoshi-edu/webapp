@@ -6,6 +6,7 @@ import {
   STROKE_WIDTHS,
   buildAngleArcPaths,
   buildArcSvgPath,
+  buildSectorSvgPath,
   cloneObject,
   createPresetShape,
   detectAngleAtTap,
@@ -14,8 +15,10 @@ import {
   findPerpendicularSnap,
   flipObjectHorizontal,
   getObjectCenter,
+  getSectorEndpoints,
   getTransformHandles,
   hitTestObject,
+  resizeObjectByGrid,
   resolveColor,
   resolveFillColor,
   snapPoint,
@@ -225,6 +228,9 @@ function collectOtherVertices(excludeId) {
       pts.push({ x: obj.x, y: obj.y });
     } else if (obj.kind === 'circle' || obj.kind === 'arc') {
       pts.push({ x: obj.cx, y: obj.cy });
+    } else if (obj.kind === 'sector') {
+      const { p1, p2 } = getSectorEndpoints(obj);
+      pts.push({ x: obj.cx, y: obj.cy }, p1, p2);
     }
   }
   return pts;
@@ -265,6 +271,13 @@ function computeMoveDeltaWithSnap(obj, rawDx, rawDy, baseObj) {
     candidateVerts = [{ x: baseObj.x + rawDx, y: baseObj.y + rawDy }];
   } else if (baseObj.kind === 'circle' || baseObj.kind === 'arc') {
     candidateVerts = [{ x: baseObj.cx + rawDx, y: baseObj.cy + rawDy }];
+  } else if (baseObj.kind === 'sector') {
+    const { p1, p2 } = getSectorEndpoints(baseObj);
+    candidateVerts = [
+      { x: baseObj.cx + rawDx, y: baseObj.cy + rawDy },
+      { x: p1.x + rawDx, y: p1.y + rawDy },
+      { x: p2.x + rawDx, y: p2.y + rawDy }
+    ];
   } else {
     return { dx: rawDx, dy: rawDy };
   }
@@ -625,6 +638,12 @@ function bindUIEvents() {
     pushHistory();
     renderAll();
   });
+  document.getElementById('btn-multi-shrink').addEventListener('click', () => {
+    resizeSelectedByGrid(-1);
+  });
+  document.getElementById('btn-multi-grow').addEventListener('click', () => {
+    resizeSelectedByGrid(1);
+  });
   document.getElementById('btn-multi-clear').addEventListener('click', () => {
     if (state.selectedIds.length === 0) {
       state.clipboard = [];
@@ -688,6 +707,10 @@ function bindUIEvents() {
   document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
   document.getElementById('btn-toggle-ui').addEventListener('click', () => {
     const hidden = document.body.classList.toggle('ui-hidden');
+    if (hidden) {
+      clearSelectionAndTransform();
+      renderOverlay();
+    }
     const lbl = document.getElementById('ui-toggle-label');
     if (lbl) {
       lbl.setAttribute('data-i18n', hidden ? 'show_ui' : 'hide_ui');
@@ -1128,6 +1151,29 @@ function setEdgeMarkMode(mode) {
   });
 }
 
+function resizeSelectedByGrid(deltaSteps) {
+  if (state.selectedIds.length === 0) return;
+  let anyChanged = false;
+  let lastInfo = '';
+  for (const id of state.selectedIds) {
+    const obj = state.objects.find((o) => o.id === id);
+    if (!obj) continue;
+    const res = resizeObjectByGrid(obj, deltaSteps);
+    if (res.changed) {
+      anyChanged = true;
+      lastInfo = res.infoText;
+    }
+  }
+  if (!anyChanged) return;
+  pushHistory();
+  renderAll();
+  if (state.selectedIds.length === 1 && lastInfo) {
+    showToast(lastInfo);
+  } else {
+    showToast(deltaSteps > 0 ? '方眼に合わせて拡大しました' : '方眼に合わせて縮小しました');
+  }
+}
+
 function updateMultiBarUI() {
   const hasTransform = Boolean(getTransformTarget());
   const isSpecialBar = state.tool === 'angle' || state.tool === 'edge_mark' || state.tool === 'text';
@@ -1143,7 +1189,11 @@ function updateMultiBarUI() {
   const selectedObjs = state.objects.filter((o) => state.selectedIds.includes(o.id));
   const hasGroup = selectedObjs.some((o) => Boolean(o.groupId));
   const distinctGroups = new Set(selectedObjs.map((o) => o.groupId || o.id));
+  const resizableKinds = new Set(['polygon', 'circle', 'sector', 'arc', 'line', 'text', 'angle_arc']);
+  const canResize = selectedObjs.some((o) => resizableKinds.has(o.kind));
 
+  const btnShrink = document.getElementById('btn-multi-shrink');
+  const btnGrow = document.getElementById('btn-multi-grow');
   const btnAdd = document.getElementById('btn-multi-add');
   const btnGroup = document.getElementById('btn-multi-group');
   const btnUngroup = document.getElementById('btn-multi-ungroup');
@@ -1152,6 +1202,8 @@ function updateMultiBarUI() {
   const btnPaste = document.getElementById('btn-multi-paste');
   const btnDelete = document.getElementById('btn-multi-delete');
 
+  if (btnShrink) btnShrink.disabled = !canResize;
+  if (btnGrow) btnGrow.disabled = !canResize;
   btnAdd.classList.toggle('active', state.multiSelectAddMode);
   btnAdd.disabled = count === 0;
   btnGroup.disabled = !(count >= 2 && distinctGroups.size > 1);
@@ -1673,7 +1725,7 @@ function onPointerDown(e) {
       return;
     }
     const mode = state.edgeMarkMode; // 'parallel' | 'equal'
-    if (edge.obj.kind === 'polygon') {
+    if (edge.obj.kind === 'polygon' || edge.obj.kind === 'sector') {
       if (!edge.obj.edgeMarks) edge.obj.edgeMarks = {};
       const cur = edge.obj.edgeMarks[edge.edgeIndex] || { parallel: 0, equal: 0 };
       cur[mode] = ((cur[mode] || 0) + 1) % 4;
@@ -1799,8 +1851,8 @@ function onPointerDown(e) {
     };
     dragSnapshotDirty = false;
 
-    // 長押しタイマー起動（単一図形 polygon / circle / line / text のみ回転・拡大縮小対象）
-    if (moveIds.length === 1 && (hitObj.kind === 'polygon' || hitObj.kind === 'circle' || hitObj.kind === 'line' || hitObj.kind === 'text')) {
+    // 長押しタイマー起動（単一図形のみ回転・拡大縮小・頂点編集対象）
+    if (moveIds.length === 1 && (hitObj.kind === 'polygon' || hitObj.kind === 'circle' || hitObj.kind === 'sector' || hitObj.kind === 'arc' || hitObj.kind === 'line' || hitObj.kind === 'text')) {
       cancelLongPress();
       longPressTimer = setTimeout(() => {
         if (!interaction || interaction.type !== 'move_obj' || interaction.moved) return;
@@ -2373,6 +2425,27 @@ function applyHandleTransform(obj, session, world) {
       } else {
         obj.rx = Math.max(12, Math.abs(lx));
       }
+    } else if (obj.kind === 'sector' || obj.kind === 'arc') {
+      const dist = Math.max(16, Math.hypot(snapped.x - obj.cx, snapped.y - obj.cy));
+      const ang = Math.atan2(snapped.y - obj.cy, snapped.x - obj.cx);
+      if (obj.kind === 'arc' && obj.isFullCircle) {
+        obj.r = dist;
+      } else if (session.handleIdx === 0) {
+        obj.r = dist;
+        obj.startAngle = ang;
+      } else if (session.handleIdx === 1) {
+        obj.r = dist;
+      } else if (session.handleIdx === 2) {
+        obj.r = dist;
+        if (obj.kind === 'sector') {
+          let sweep = ((ang - obj.startAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          obj.sweepAngle = Math.max(0.15, sweep);
+        } else {
+          let delta = ((ang - obj.startAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          if ((obj.deltaAngle || 0) < 0) delta = -(Math.PI * 2 - delta);
+          obj.deltaAngle = delta;
+        }
+      }
     }
     return;
   }
@@ -2441,6 +2514,12 @@ function applyHandleTransform(obj, session, world) {
     obj.y1 = c.y + p1x * sin + p1y * cos;
     obj.x2 = c.x + p2x * cos - p2y * sin;
     obj.y2 = c.y + p2x * sin + p2y * cos;
+  } else if (obj.kind === 'sector') {
+    obj.r = Math.max(16, (base.r || GRID_SIZE * 2) * scale);
+    obj.startAngle = (base.startAngle || 0) + dTheta;
+  } else if (obj.kind === 'arc') {
+    obj.r = Math.max(16, (base.r || GRID_SIZE * 2) * scale);
+    obj.startAngle = (base.startAngle || 0) + dTheta;
   } else if (obj.kind === 'text') {
     obj.fontSize = Math.max(14, Math.min(96, Math.round((base.fontSize || 28) * scale)));
     obj.rotation = (base.rotation || 0) + dTheta;
@@ -2454,6 +2533,11 @@ function restoreObjectFromBase(target, base) {
     target.cx = base.cx; target.cy = base.cy;
     target.rx = base.rx; target.ry = base.ry;
     target.rotation = base.rotation || 0;
+  } else if (target.kind === 'sector') {
+    target.cx = base.cx; target.cy = base.cy;
+    target.r = base.r;
+    target.startAngle = base.startAngle;
+    target.sweepAngle = base.sweepAngle;
   } else if (target.kind === 'line') {
     target.x1 = base.x1; target.y1 = base.y1;
     target.x2 = base.x2; target.y2 = base.y2;
@@ -2468,6 +2552,9 @@ function restoreObjectFromBase(target, base) {
     target.radius = base.radius || 26;
   } else if (target.kind === 'arc') {
     target.cx = base.cx; target.cy = base.cy;
+    target.r = base.r;
+    target.startAngle = base.startAngle;
+    target.deltaAngle = base.deltaAngle;
   } else if (target.kind === 'freehand') {
     target.points = base.points.map((p) => ({ ...p }));
   }
@@ -2746,7 +2833,7 @@ function renderObjects() {
       applyLineStyleAndAppend(
         g,
         'polygon',
-        { points: obj.vertices.map((v) => `${v.x},${v.y}`).join(' '), 'stroke-linejoin': 'round' },
+        { points: obj.vertices.map((v) => `${v.x},${v.y}`).join(' '), 'stroke-linejoin': 'miter' },
         stroke,
         sw,
         ls,
@@ -2760,6 +2847,21 @@ function renderObjects() {
             const b = obj.vertices[(i + 1) % n];
             appendEdgeMarks(g, a.x, a.y, b.x, b.y, obj.edgeMarks[i], stroke, sw);
           }
+        }
+      }
+      objectsLayer.appendChild(g);
+    } else if (obj.kind === 'sector') {
+      const g = createSvgEl('g');
+      const d = buildSectorSvgPath(obj.cx, obj.cy, obj.r, obj.startAngle, obj.sweepAngle, obj.subType);
+      const fill = obj.fillEnabled ? resolveFillColor(obj.strokeColor, state.darkMode) : 'transparent';
+      applyLineStyleAndAppend(g, 'path', { d, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round' }, stroke, sw, ls, fill);
+      if (obj.edgeMarks) {
+        const { p1, p2 } = getSectorEndpoints(obj);
+        if (obj.subType === 'circle_semi' && obj.edgeMarks[0]) {
+          appendEdgeMarks(g, p1.x, p1.y, p2.x, p2.y, obj.edgeMarks[0], stroke, sw);
+        } else if (obj.subType !== 'circle_semi') {
+          if (obj.edgeMarks[0]) appendEdgeMarks(g, obj.cx, obj.cy, p1.x, p1.y, obj.edgeMarks[0], stroke, sw);
+          if (obj.edgeMarks[1]) appendEdgeMarks(g, obj.cx, obj.cy, p2.x, p2.y, obj.edgeMarks[1], stroke, sw);
         }
       }
       objectsLayer.appendChild(g);
@@ -3109,6 +3211,30 @@ function renderOverlay() {
       if (sel.kind === 'polygon') {
         const outline = createSvgEl('polygon');
         outline.setAttribute('points', sel.vertices.map((v) => `${v.x},${v.y}`).join(' '));
+        outline.setAttribute('fill', 'none');
+        outline.setAttribute('stroke', sel.groupId ? '#10b981' : '#3b82f6');
+        outline.setAttribute('stroke-width', String(2 * s));
+        outline.setAttribute('stroke-dasharray', `${5 * s} ${4 * s}`);
+        outline.setAttribute('opacity', '0.75');
+        overlayLayer.appendChild(outline);
+      } else if (sel.kind === 'sector') {
+        const outline = createSvgEl('path');
+        outline.setAttribute('d', buildSectorSvgPath(sel.cx, sel.cy, sel.r, sel.startAngle, sel.sweepAngle, sel.subType));
+        outline.setAttribute('fill', 'none');
+        outline.setAttribute('stroke', sel.groupId ? '#10b981' : '#3b82f6');
+        outline.setAttribute('stroke-width', String(2 * s));
+        outline.setAttribute('stroke-dasharray', `${5 * s} ${4 * s}`);
+        outline.setAttribute('opacity', '0.75');
+        overlayLayer.appendChild(outline);
+      } else if (sel.kind === 'circle') {
+        const outline = createSvgEl('ellipse');
+        outline.setAttribute('cx', String(sel.cx));
+        outline.setAttribute('cy', String(sel.cy));
+        outline.setAttribute('rx', String(sel.rx));
+        outline.setAttribute('ry', String(sel.ry));
+        if (sel.rotation) {
+          outline.setAttribute('transform', `rotate(${(sel.rotation * 180) / Math.PI} ${sel.cx} ${sel.cy})`);
+        }
         outline.setAttribute('fill', 'none');
         outline.setAttribute('stroke', sel.groupId ? '#10b981' : '#3b82f6');
         outline.setAttribute('stroke-width', String(2 * s));

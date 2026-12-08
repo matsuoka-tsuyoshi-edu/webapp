@@ -99,6 +99,20 @@ export function createPresetShape(subType, wx, wy, style, snapEnabled = true) {
     };
   }
 
+  if (subType === 'circle_semi' || subType === 'circle_quarter') {
+    return {
+      id: uid('sec'),
+      kind: 'sector',
+      subType,
+      cx,
+      cy,
+      r: G * 2,
+      startAngle: subType === 'circle_semi' ? Math.PI : -Math.PI / 2,
+      sweepAngle: subType === 'circle_semi' ? Math.PI : Math.PI / 2,
+      ...baseStyle
+    };
+  }
+
   let pts = [];
   if (subType === 'tri_general') {
     pts = [
@@ -206,7 +220,7 @@ export function getObjectCenter(obj) {
     }
     return { x: sx / n, y: sy / n };
   }
-  if (obj.kind === 'circle' || obj.kind === 'arc') {
+  if (obj.kind === 'circle' || obj.kind === 'arc' || obj.kind === 'sector') {
     return { x: obj.cx, y: obj.cy };
   }
   if (obj.kind === 'line') {
@@ -244,6 +258,114 @@ export function estimateTextBoxSize(obj) {
   return { w, h };
 }
 
+export function getSectorEndpoints(obj) {
+  const start = obj.startAngle || 0;
+  const sweep = obj.sweepAngle ?? obj.deltaAngle ?? Math.PI;
+  const r = obj.r || GRID_SIZE * 2;
+  return {
+    p1: { x: obj.cx + r * Math.cos(start), y: obj.cy + r * Math.sin(start) },
+    mid: { x: obj.cx + r * Math.cos(start + sweep / 2), y: obj.cy + r * Math.sin(start + sweep / 2) },
+    p2: { x: obj.cx + r * Math.cos(start + sweep), y: obj.cy + r * Math.sin(start + sweep) }
+  };
+}
+
+export function buildSectorSvgPath(cx, cy, r, startAngle, sweepAngle, subType) {
+  const x1 = cx + r * Math.cos(startAngle);
+  const y1 = cy + r * Math.sin(startAngle);
+  const x2 = cx + r * Math.cos(startAngle + sweepAngle);
+  const y2 = cy + r * Math.sin(startAngle + sweepAngle);
+  const largeArc = Math.abs(sweepAngle) > Math.PI ? 1 : 0;
+  const sweep = sweepAngle >= 0 ? 1 : 0;
+  if (subType === 'circle_semi') {
+    return `M ${x1} ${y1} A ${r} ${r} 0 ${largeArc} ${sweep} ${x2} ${y2} Z`;
+  }
+  return `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} ${sweep} ${x2} ${y2} Z`;
+}
+
+export function resizeObjectByGrid(obj, deltaSteps) {
+  const HALF_G = GRID_SIZE / 2;
+  const fmt = (px) => {
+    const v = Math.round((px / GRID_SIZE) * 10) / 10;
+    return String(v);
+  };
+
+  if (obj.kind === 'circle') {
+    const curMax = Math.max(obj.rx, obj.ry);
+    const nextMax = Math.max(HALF_G, Math.min(GRID_SIZE * 10, (Math.round(curMax / HALF_G) + deltaSteps) * HALF_G));
+    if (Math.abs(nextMax - curMax) < 0.5) return { changed: false, infoText: '' };
+    const ratio = nextMax / Math.max(4, curMax);
+    obj.rx = Math.max(HALF_G * 0.5, obj.rx * ratio);
+    obj.ry = Math.max(HALF_G * 0.5, obj.ry * ratio);
+    if (Math.abs(obj.rx - obj.ry) < 1) {
+      obj.rx = nextMax;
+      obj.ry = nextMax;
+      return { changed: true, infoText: `半径 ${fmt(nextMax)}マス` };
+    }
+    return { changed: true, infoText: `横幅 ${fmt(obj.rx * 2)}マス` };
+  }
+
+  if (obj.kind === 'sector' || obj.kind === 'arc') {
+    const curR = obj.r || GRID_SIZE * 2;
+    const nextR = Math.max(HALF_G, Math.min(GRID_SIZE * 10, (Math.round(curR / HALF_G) + deltaSteps) * HALF_G));
+    if (Math.abs(nextR - curR) < 0.5) return { changed: false, infoText: '' };
+    obj.r = nextR;
+    return { changed: true, infoText: `半径 ${fmt(nextR)}マス` };
+  }
+
+  if (obj.kind === 'polygon' && obj.vertices.length > 0) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const v of obj.vertices) {
+      if (v.x < minX) minX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y > maxY) maxY = v.y;
+    }
+    const curSpan = Math.max(maxX - minX, maxY - minY);
+    const nextSpan = Math.max(GRID_SIZE, Math.min(GRID_SIZE * 20, (Math.round(curSpan / GRID_SIZE) + deltaSteps) * GRID_SIZE));
+    if (Math.abs(nextSpan - curSpan) < 1) return { changed: false, infoText: '' };
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const ratio = nextSpan / Math.max(8, curSpan);
+    obj.vertices.forEach((v) => {
+      v.x = cx + (v.x - cx) * ratio;
+      v.y = cy + (v.y - cy) * ratio;
+    });
+    return { changed: true, infoText: `大きさ ${fmt(nextSpan)}マス` };
+  }
+
+  if (obj.kind === 'line') {
+    const len = Math.hypot(obj.x2 - obj.x1, obj.y2 - obj.y1);
+    const nextLen = Math.max(GRID_SIZE, Math.min(GRID_SIZE * 20, (Math.round(len / GRID_SIZE) + deltaSteps) * GRID_SIZE));
+    if (Math.abs(nextLen - len) < 1) return { changed: false, infoText: '' };
+    const mx = (obj.x1 + obj.x2) / 2;
+    const my = (obj.y1 + obj.y2) / 2;
+    const ratio = nextLen / Math.max(4, len);
+    obj.x1 = mx + (obj.x1 - mx) * ratio;
+    obj.y1 = my + (obj.y1 - my) * ratio;
+    obj.x2 = mx + (obj.x2 - mx) * ratio;
+    obj.y2 = my + (obj.y2 - my) * ratio;
+    return { changed: true, infoText: `長さ ${fmt(nextLen)}マス` };
+  }
+
+  if (obj.kind === 'text') {
+    const cur = obj.fontSize || 28;
+    const next = Math.max(14, Math.min(96, cur + deltaSteps * 4));
+    if (next === cur) return { changed: false, infoText: '' };
+    obj.fontSize = next;
+    return { changed: true, infoText: `文字 ${next}px` };
+  }
+
+  if (obj.kind === 'angle_arc') {
+    const cur = obj.radius || 26;
+    const next = Math.max(14, Math.min(160, cur + deltaSteps * 8));
+    if (next === cur) return { changed: false, infoText: '' };
+    obj.radius = next;
+    return { changed: true, infoText: `円弧半径 ${next}px` };
+  }
+
+  return { changed: false, infoText: '' };
+}
+
 /**
  * 変形ハンドル用の頂点リストを返す
  */
@@ -265,6 +387,30 @@ export function getTransformHandles(obj) {
       x: obj.cx + p.x * cos - p.y * sin,
       y: obj.cy + p.x * sin + p.y * cos
     }));
+  }
+  if (obj.kind === 'sector') {
+    const { p1, mid, p2 } = getSectorEndpoints(obj);
+    return [
+      { idx: 0, x: p1.x, y: p1.y },
+      { idx: 1, x: mid.x, y: mid.y },
+      { idx: 2, x: p2.x, y: p2.y }
+    ];
+  }
+  if (obj.kind === 'arc') {
+    if (obj.isFullCircle) {
+      return [
+        { idx: 0, x: obj.cx, y: obj.cy - obj.r },
+        { idx: 1, x: obj.cx + obj.r, y: obj.cy },
+        { idx: 2, x: obj.cx, y: obj.cy + obj.r },
+        { idx: 3, x: obj.cx - obj.r, y: obj.cy }
+      ];
+    }
+    const { p1, mid, p2 } = getSectorEndpoints(obj);
+    return [
+      { idx: 0, x: p1.x, y: p1.y },
+      { idx: 1, x: mid.x, y: mid.y },
+      { idx: 2, x: p2.x, y: p2.y }
+    ];
   }
   if (obj.kind === 'line') {
     return [
@@ -301,7 +447,7 @@ export function getTransformHandles(obj) {
 export function translateObject(obj, dx, dy) {
   if (obj.kind === 'polygon') {
     obj.vertices.forEach((v) => { v.x += dx; v.y += dy; });
-  } else if (obj.kind === 'circle' || obj.kind === 'arc') {
+  } else if (obj.kind === 'circle' || obj.kind === 'arc' || obj.kind === 'sector') {
     obj.cx += dx;
     obj.cy += dy;
   } else if (obj.kind === 'line') {
@@ -327,6 +473,14 @@ export function flipObjectHorizontal(obj) {
     obj.vertices.reverse();
   } else if (obj.kind === 'circle') {
     obj.rotation = -(obj.rotation || 0);
+  } else if (obj.kind === 'sector') {
+    const end = (obj.startAngle || 0) + (obj.sweepAngle || Math.PI);
+    obj.startAngle = normalizeAngle(Math.PI - end);
+  } else if (obj.kind === 'arc' && !obj.isFullCircle) {
+    const sign = (obj.deltaAngle || 0) >= 0 ? 1 : -1;
+    const end = (obj.startAngle || 0) + (obj.deltaAngle || 0);
+    obj.startAngle = normalizeAngle(Math.PI - end);
+    obj.deltaAngle = Math.abs(obj.deltaAngle || 0) * sign;
   } else if (obj.kind === 'line') {
     obj.x1 = 2 * c.x - obj.x1;
     obj.x2 = 2 * c.x - obj.x2;
@@ -453,6 +607,21 @@ export function hitTestObject(obj, wx, wy, tolerance = 14) {
     if (obj.isFullCircle) return true;
     const ang = Math.atan2(wy - obj.cy, wx - obj.cx);
     return isAngleInArc(ang, obj.startAngle, obj.deltaAngle);
+  }
+  if (obj.kind === 'sector') {
+    const d = Math.hypot(wx - obj.cx, wy - obj.cy);
+    const { p1, p2 } = getSectorEndpoints(obj);
+    const edgeHit = obj.subType === 'circle_semi'
+      ? distToSegment(wx, wy, p1.x, p1.y, p2.x, p2.y) <= tolerance
+      : Math.min(distToSegment(wx, wy, obj.cx, obj.cy, p1.x, p1.y), distToSegment(wx, wy, obj.cx, obj.cy, p2.x, p2.y)) <= tolerance;
+    if (edgeHit) return true;
+    if (d > obj.r + Math.max(14, tolerance)) return false;
+    const ang = Math.atan2(wy - obj.cy, wx - obj.cx);
+    const inArc = isAngleInArc(ang, obj.startAngle, obj.sweepAngle);
+    if (obj.fillEnabled) {
+      return d <= obj.r + tolerance * 0.5 && inArc;
+    }
+    return Math.abs(d - obj.r) <= Math.max(14, tolerance) && inArc;
   }
   if (obj.kind === 'polygon') {
     if (pointInPolygon(wx, wy, obj.vertices)) return true;
@@ -728,6 +897,14 @@ function collectAllLineSegments(objects) {
     } else if (obj.kind === 'line') {
       if (Math.hypot(obj.x2 - obj.x1, obj.y2 - obj.y1) >= 6) {
         segs.push({ obj, edgeIndex: -1, ax: obj.x1, ay: obj.y1, bx: obj.x2, by: obj.y2 });
+      }
+    } else if (obj.kind === 'sector') {
+      const { p1, p2 } = getSectorEndpoints(obj);
+      if (obj.subType === 'circle_semi') {
+        segs.push({ obj, edgeIndex: 0, ax: p1.x, ay: p1.y, bx: p2.x, by: p2.y });
+      } else {
+        segs.push({ obj, edgeIndex: 0, ax: obj.cx, ay: obj.cy, bx: p1.x, by: p1.y });
+        segs.push({ obj, edgeIndex: 1, ax: obj.cx, ay: obj.cy, bx: p2.x, by: p2.y });
       }
     }
   }

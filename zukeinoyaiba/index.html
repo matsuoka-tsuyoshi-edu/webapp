@@ -718,6 +718,22 @@
             border-radius: 12px;
         }
 
+        .scale-step-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 4px;
+        }
+
+        .scale-nudge-btn {
+            min-width: 0;
+            border-color: #0284c7;
+            color: #0369a1;
+            background: #f0f9ff;
+            padding: 6px 2px;
+            font-size: 11.5px;
+            border-radius: 10px;
+        }
+
         /* --- 縦型モード専用操作バー（きる・つけたす・ペン共通） --- */
         .vertical-mode-bar {
             position: absolute;
@@ -1698,6 +1714,14 @@
 
         <div class="action-section-title" style="margin-top:2px;">🎨 いろ</div>
         <div class="shape-color-grid" id="shape-color-grid"></div>
+
+        <div class="action-section-title" id="shape-size-label" style="margin-top:4px;">🔍 おおきさ（方眼）</div>
+        <div class="scale-step-row">
+            <button class="scale-nudge-btn" id="btn-scale-m1" onclick="scaleSelectedShapeByGrid(-1)" title="1マス ちいさくする">-1</button>
+            <button class="scale-nudge-btn" id="btn-scale-m05" onclick="scaleSelectedShapeByGrid(-0.5)" title="0.5マス ちいさくする">-0.5</button>
+            <button class="scale-nudge-btn" id="btn-scale-p05" onclick="scaleSelectedShapeByGrid(0.5)" title="0.5マス おおきくする">+0.5</button>
+            <button class="scale-nudge-btn" id="btn-scale-p1" onclick="scaleSelectedShapeByGrid(1)" title="1マス おおきくする">+1</button>
+        </div>
 
         <div class="action-section-title" style="margin-top:4px;">↻ かいてん（きざみ）</div>
         <div class="step-chips" id="rotate-step-chips">
@@ -7855,10 +7879,62 @@
                     const touchers = getConnectedTouchingShapes(shape.id);
                     btnMergeShapes.style.display = touchers.length > 0 ? 'flex' : 'none';
                 }
+                const sizeLabelEl = document.getElementById('shape-size-label');
+                if (sizeLabelEl && shape.vertices.length >= 3) {
+                    const bbox = getPolyBBox(shape.vertices);
+                    const wCells = ((bbox.maxX - bbox.minX) / GRID_SIZE).toFixed(1).replace(/\.0$/, '');
+                    const hCells = ((bbox.maxY - bbox.minY) / GRID_SIZE).toFixed(1).replace(/\.0$/, '');
+                    sizeLabelEl.textContent = `🔍 おおきさ（${wCells}×${hCells}マス）`;
+                }
             } else if (btnMergeShapes) {
                 btnMergeShapes.style.display = 'none';
             }
             updateRightPanelsVisibility();
+        }
+
+        function scaleSelectedShapeByGrid(deltaCells) {
+            if (selectedShapeId === -1) return;
+            const shape = shapes.find(s => s.id === selectedShapeId);
+            if (!shape || shape.vertices.length < 3) return;
+            const bbox = getPolyBBox(shape.vertices);
+            const curW = bbox.maxX - bbox.minX;
+            const curH = bbox.maxY - bbox.minY;
+            const curMax = Math.max(curW, curH);
+            if (curMax < 1e-3) return;
+
+            const stepPx = Math.abs(deltaCells) * GRID_SIZE;
+            const snappedCur = Math.abs(curMax - Math.round(curMax / SUB_GRID_SIZE) * SUB_GRID_SIZE) <= 4
+                ? Math.round(curMax / SUB_GRID_SIZE) * SUB_GRID_SIZE
+                : curMax;
+            let targetMax;
+            if (deltaCells < 0) {
+                targetMax = Math.max(SUB_GRID_SIZE, snappedCur - stepPx);
+                if (targetMax >= curMax - 0.5 && curMax <= SUB_GRID_SIZE + 0.5) {
+                    showMessage('これ以上 ちいさく できないよ！');
+                    return;
+                }
+            } else {
+                targetMax = Math.min(GRID_SIZE * 32, snappedCur + stepPx);
+                if (targetMax <= curMax + 0.5 && curMax >= GRID_SIZE * 32 - 0.5) {
+                    showMessage('これ以上 おおきく できないよ！');
+                    return;
+                }
+            }
+
+            const ratio = targetMax / curMax;
+            const cx = (bbox.minX + bbox.maxX) / 2;
+            const cy = (bbox.minY + bbox.maxY) / 2;
+            pushUndoSnapshot();
+            mapShapeAllVertices(shape, v => ({
+                ...v,
+                x: cx + (v.x - cx) * ratio,
+                y: cy + (v.y - cy) * ratio
+            }));
+            updateView();
+            const newBBox = getPolyBBox(shape.vertices);
+            const nw = ((newBBox.maxX - newBBox.minX) / GRID_SIZE).toFixed(1).replace(/\.0$/, '');
+            const nh = ((newBBox.maxY - newBBox.minY) / GRID_SIZE).toFixed(1).replace(/\.0$/, '');
+            showMessage(`おおきさ ${nw}×${nh}マス にしたよ！`);
         }
 
         function cloneSelectedShape() {
@@ -8367,7 +8443,7 @@
 
             shapes.forEach(shape => {
                 const isSelected = (shape.id === selectedShapeId);
-                if (!shape.isCut || isSelected) {
+                if (isSelected) {
                     shape.vertices.forEach((v, vIndex) => {
                         if (!v.isCurvePoint) createVertexHandle(v.x, v.y, shape.id, vIndex, false, -1);
                     });
@@ -8378,10 +8454,7 @@
                             });
                         });
                     }
-                }
-
-                // 選択中の図形にはすべて専用の回転ハンドル（↻）を表示
-                if (isSelected) {
+                    // 選択中の図形には専用の回転ハンドル（↻）を表示
                     createTopRotateHandle(shape);
                 }
             });

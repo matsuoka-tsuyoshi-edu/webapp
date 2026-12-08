@@ -293,6 +293,18 @@ const DICT = {
     junior: '<ruby>楕円<rt>だえん</rt></ruby>',
     teacher: '楕円'
   },
+  circle_semi: {
+    elem_low: 'はんえん',
+    elem_high: '<ruby>半円<rt>はんえん</rt></ruby>',
+    junior: '半円',
+    teacher: '半円'
+  },
+  circle_quarter: {
+    elem_low: '１／４えん',
+    elem_high: '1/4<ruby>円<rt>えん</rt></ruby>',
+    junior: '1/4円（おうぎ形）',
+    teacher: '1/4円（弧）'
+  },
   tool_compass: {
     elem_low: 'コンパス',
     elem_high: 'コンパス',
@@ -628,6 +640,18 @@ const DICT = {
     elem_high: '<ruby>解除<rt>かいじょ</rt></ruby>',
     junior: '解除',
     teacher: '解除'
+  },
+  multi_shrink: {
+    elem_low: 'ちいさく',
+    elem_high: '<ruby>縮小<rt>しゅくしょう</rt></ruby>',
+    junior: '縮小',
+    teacher: '縮小'
+  },
+  multi_grow: {
+    elem_low: 'おおきく',
+    elem_high: '<ruby>拡大<rt>かくだい</rt></ruby>',
+    junior: '拡大',
+    teacher: '拡大'
   }
 };
 

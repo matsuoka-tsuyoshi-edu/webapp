@@ -182,9 +182,11 @@
     <button id="tab-expand-main" class="rail-expand-tab" type="button" title="バーをひらく">▶<br>ﾂｰﾙ</button>
   </aside>
 
-  <!-- 左上寄せの状況表示バー（選択中・グループ化・クリップボード） -->
+  <!-- 左上寄せの状況表示バー（選択中・方眼拡大縮小・グループ化・クリップボード） -->
   <div id="multi-bar">
     <span id="multi-count-badge" class="tf-badge">選択中</span>
+    <button id="btn-multi-shrink" class="ui-btn" type="button" title="方眼に合わせて縮小">－ <span data-i18n="multi_shrink">縮小</span></button>
+    <button id="btn-multi-grow" class="ui-btn" type="button" title="方眼に合わせて拡大">＋ <span data-i18n="multi_grow">拡大</span></button>
     <button id="btn-multi-add" class="ui-btn" type="button">➕ <span data-i18n="multi_add">複数</span></button>
     <button id="btn-multi-group" class="ui-btn" type="button">🔗 <span data-i18n="multi_group">グループ化</span></button>
     <button id="btn-multi-ungroup" class="ui-btn" type="button">🔓 <span data-i18n="multi_ungroup">グループ解除</span></button>
@@ -289,10 +291,12 @@
     </div>
   </div>
 
-  <!-- サブメニュー：円 -->
+  <!-- サブメニュー：円（正円・楕円・半円・1/4円） -->
   <div id="menu-circle" class="popover-menu">
     <button class="pop-item" data-tool="place" data-sub="circle_regular" type="button">◯ <span data-i18n="circle_regular">正円</span></button>
     <button class="pop-item" data-tool="place" data-sub="circle_ellipse" type="button">⬭ <span data-i18n="circle_ellipse">楕円</span></button>
+    <button class="pop-item" data-tool="place" data-sub="circle_semi" type="button">🌓 <span data-i18n="circle_semi">半円</span></button>
+    <button class="pop-item" data-tool="place" data-sub="circle_quarter" type="button">◔ <span data-i18n="circle_quarter">1/4円</span></button>
   </div>
 
   <!-- サブメニュー：辺の記号 -->
