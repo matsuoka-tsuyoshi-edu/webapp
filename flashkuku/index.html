@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.9.2">
+<html lang="ja" data-app-version="0.10.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12,7 +12,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load) */
     (function () {
-      var CURRENT_VER = '0.9.2';
+      var CURRENT_VER = '0.10.0';
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
 
@@ -73,7 +73,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.9.2">
+  <link rel="stylesheet" href="style.css?v=0.10.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -136,7 +136,7 @@
           <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
             🔐 先生メニュー
           </button>
-          <span class="version-tag" id="version-tag">v0.9.2</span>
+          <span class="version-tag" id="version-tag">v0.10.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -276,16 +276,20 @@
     <!-- Screen 3: Question & Modes -->
     <main id="screen-quiz" class="screen screen-quiz">
       <div class="quiz-stage">
-        <!-- Main Problem Card (Tappable in check mode to toggle answer) -->
-        <button id="problem-card" class="problem-card" type="button" aria-label="もんだいカード">
+        <!-- Main Problem Card (Tappable in check mode: tap question to toggle, tap answer for next) -->
+        <div id="problem-card" class="problem-card" aria-label="もんだいカード">
           <div class="problem-expression" aria-live="polite">
-            <span id="prob-a" class="num-a">5</span>
-            <span class="op-times">×</span>
-            <span id="prob-b" class="num-b">6</span>
-            <span id="prob-eq" class="prob-eq hidden">＝</span>
-            <span id="prob-ans" class="prob-ans hidden">30</span>
+            <button id="prob-question-hit" class="prob-hit prob-question-hit" type="button" aria-label="もんだい（タップで こたえを ひょうじ／かくす）">
+              <span id="prob-a" class="num-a">5</span>
+              <span class="op-times">×</span>
+              <span id="prob-b" class="num-b">6</span>
+            </button>
+            <button id="prob-answer-hit" class="prob-hit prob-answer-hit hidden" type="button" aria-label="こたえ（タップで つぎのもんだいへ）">
+              <span id="prob-eq" class="prob-eq">＝</span>
+              <span id="prob-ans" class="prob-ans">30</span>
+            </button>
           </div>
-        </button>
+        </div>
 
         <!-- Read-Aloud Mode Panel -->
         <section id="read-mode-panel" class="assist-panel read-panel hidden" aria-live="polite">
@@ -381,11 +385,22 @@
           </div>
         </section>
 
-        <!-- Tashikame (Check) Mode Panel -->
+        <!-- Tashikame Panel: Large Vertical Array First, Caption, Previous Fact at Bottom -->
         <section id="tashikame-panel" class="tashikame-panel hidden" aria-live="polite">
-          <div class="tashikame-badge">たしかめモード</div>
+          <!-- Visual Block / Vertical 5-column Dot Array Diagram -->
+          <div class="visual-box">
+            <div id="visual-groups" class="visual-groups"></div>
+            <div class="visual-caption" id="visual-caption">
+              <span id="visual-caption-text">5 が 5こぶん だよ！！</span>
+            </div>
+          </div>
 
-          <!-- Interactive step row: 5×5 -> 25 -> 25 + 5 -->
+          <!-- Message for B = 1 case where there is no B-1 -->
+          <div id="tashikame-base1-note" class="tashikame-base1-note hidden">
+            <span id="base1-text">5 が 1こぶん だよ！！</span>
+          </div>
+
+          <!-- Interactive previous fact at the bottom: 5×5 -> = 25 -> + 5 -->
           <div id="tashikame-equation-area" class="tashikame-equation-area">
             <button id="btn-prev-fact" class="fact-tap-btn" type="button">
               <span id="prev-fact-text">5 × 5</span>
@@ -403,19 +418,6 @@
                 <span id="plus-num" class="plus-num">5</span>
               </div>
             </div>
-          </div>
-
-          <!-- Message for B = 1 case where there is no B-1 -->
-          <div id="tashikame-base1-note" class="tashikame-base1-note hidden">
-            <span id="base1-text">5 が 1こぶん だよ！</span>
-          </div>
-
-          <!-- Visual Block / Dot Array Diagram -->
-          <div class="visual-box">
-            <div class="visual-caption" id="visual-caption">
-              <span id="visual-caption-text">5 が 5こぶん（5×5）</span>
-            </div>
-            <div id="visual-groups" class="visual-groups"></div>
           </div>
         </section>
 
@@ -463,9 +465,7 @@
     <!-- Screen 4: Complete -->
     <section id="screen-complete" class="screen screen-complete">
       <div class="complete-card">
-        <div class="complete-stars" aria-hidden="true">🌟 🎉 🌟</div>
-        <h2>よく がんばりました！</h2>
-        <p id="complete-summary" class="complete-summary">5の段・最初から（全9問）クリア！</p>
+        <h2>スラスラ言えたかな？</h2>
         <div class="complete-actions">
           <button id="btn-retry" class="start-btn" type="button">もういちど やる</button>
           <button id="btn-back-home" class="pill-btn pill-btn-secondary big-secondary" type="button">えらぶ がめんへ</button>
@@ -602,10 +602,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.9.2" defer></script>
-  <script src="mnist-weights.js?v=0.9.2" defer></script>
-  <script src="mnist.js?v=0.9.2" defer></script>
-  <script src="handwriting.js?v=0.9.2" defer></script>
-  <script src="app.js?v=0.9.2" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.10.0" defer></script>
+  <script src="mnist-weights.js?v=0.10.0" defer></script>
+  <script src="mnist.js?v=0.10.0" defer></script>
+  <script src="handwriting.js?v=0.10.0" defer></script>
+  <script src="app.js?v=0.10.0" defer></script>
 </body>
 </html>

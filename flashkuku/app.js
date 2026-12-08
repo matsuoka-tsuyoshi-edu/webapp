@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.9.2';
+  const APP_VERSION = '0.10.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -122,6 +122,8 @@
   const btnPrepCancel = document.getElementById('btn-prep-cancel');
 
   const problemCard = document.getElementById('problem-card');
+  const probQuestionHit = document.getElementById('prob-question-hit');
+  const probAnswerHit = document.getElementById('prob-answer-hit');
   const probA = document.getElementById('prob-a');
   const probB = document.getElementById('prob-b');
   const probEq = document.getElementById('prob-eq');
@@ -788,8 +790,11 @@
   function setAnswerVisible(visible) {
     state.answerRevealed = visible;
     const { a, b } = currentProblem();
-    probEq.classList.toggle('hidden', !visible);
     probAns.textContent = String(a * b);
+    if (probAnswerHit) {
+      probAnswerHit.classList.toggle('hidden', !visible);
+    }
+    probEq.classList.toggle('hidden', !visible);
     probAns.classList.toggle('hidden', !visible);
     problemCard.classList.toggle('has-answer', visible);
   }
@@ -1572,16 +1577,28 @@
       tray.appendChild(tag);
     }
 
+    const grid = document.createElement('div');
+    grid.className = 'visual-dots-grid';
+    grid.style.setProperty('--tray-rows', String(Math.min(count, 5)));
+
     for (let i = 1; i <= count; i++) {
       const dot = document.createElement('span');
-      dot.className = 'visual-dot' + (i === 6 ? ' five-break' : '');
-      tray.appendChild(dot);
+      dot.className = 'visual-dot';
+      grid.appendChild(dot);
     }
+    tray.appendChild(grid);
     return tray;
+  }
+
+  function syncVisualGroupsScale(a, totalGroups) {
+    visualGroups.classList.toggle('two-cols', a >= 6);
+    visualGroups.classList.toggle('many-groups', totalGroups >= 7);
   }
 
   function renderVisualGroups(a, groupCount, added = false) {
     visualGroups.innerHTML = '';
+    const totalGroups = groupCount + (added ? 1 : 0);
+    syncVisualGroupsScale(a, totalGroups);
     for (let g = 0; g < groupCount; g++) {
       visualGroups.appendChild(createVisualTray(a, false));
     }
@@ -1611,9 +1628,9 @@
     if (b === 1) {
       // Pedagogical handling: 2nd graders don't use ×0; show 1 group of A
       tashikameEqArea.classList.add('hidden');
-      tashikameBase1Note.classList.remove('hidden');
-      base1Text.textContent = `${a} が 1こぶん だよ！`;
-      visualCaptionText.textContent = `${a} が 1こぶん（${a}×1）`;
+      tashikameBase1Note.classList.add('hidden');
+      base1Text.textContent = `${a} が 1こぶん だよ！！`;
+      visualCaptionText.textContent = `${a} が 1こぶん だよ！！`;
       renderVisualGroups(a, 1, false);
     } else {
       tashikameEqArea.classList.remove('hidden');
@@ -1631,7 +1648,7 @@
       btnPrevAnswer.disabled = false;
       plusChunk.classList.add('hidden');
 
-      visualCaptionText.textContent = `${a} が ${prevB}こぶん（${a}×${prevB}）`;
+      visualCaptionText.textContent = `${a} が ${prevB}こぶん だよ！！`;
       renderVisualGroups(a, prevB, false);
     }
 
@@ -1659,8 +1676,9 @@
     plusChunk.classList.remove('hidden');
 
     // Add 1 more group of A to the visual diagram with animation
+    syncVisualGroupsScale(a, b);
     visualGroups.appendChild(createVisualTray(a, true));
-    visualCaptionText.textContent = `${a} が ${b - 1}こぶん に ${a} の かたまり を たすよ！`;
+    visualCaptionText.textContent = `${a} が ${b - 1}こぶん に ${a} を たしたよ！！`;
 
     playChime();
   }
@@ -1803,7 +1821,9 @@
       playPop();
     } else {
       releasePersistentMic();
-      completeSummary.textContent = `${getModeLabel()}（${getQuestionCountLabel()}）クリア！`;
+      if (completeSummary) {
+        completeSummary.textContent = '';
+      }
       showScreen('complete');
       playSuccess();
     }
@@ -1852,14 +1872,31 @@
     });
   });
 
+  if (probQuestionHit) {
+    probQuestionHit.addEventListener('click', (e) => {
+      if (state.playMode !== 'check' || state.stage !== 'question') return;
+      e.stopPropagation();
+      setAnswerVisible(!state.answerRevealed);
+      if (state.answerRevealed) {
+        playChime();
+      } else {
+        playPop();
+      }
+    });
+  }
+
+  if (probAnswerHit) {
+    probAnswerHit.addEventListener('click', (e) => {
+      if (state.playMode !== 'check' || state.stage !== 'question' || !state.answerRevealed) return;
+      e.stopPropagation();
+      handleNextAction();
+    });
+  }
+
   problemCard.addEventListener('click', () => {
-    if (state.playMode !== 'check' || state.stage !== 'question') return;
-    setAnswerVisible(!state.answerRevealed);
-    if (state.answerRevealed) {
-      playChime();
-    } else {
-      playPop();
-    }
+    if (state.playMode !== 'check' || state.stage !== 'question' || state.answerRevealed) return;
+    setAnswerVisible(true);
+    playChime();
   });
 
   btnReadReplay.addEventListener('click', () => {

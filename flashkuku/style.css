@@ -721,8 +721,8 @@ body.is-portrait .orientation-overlay {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(14px, 3.2vw, 28px);
-  font-size: clamp(7.2rem, 26vh, 15.5rem);
+  gap: clamp(14px, 3.2vw, 30px);
+  font-size: min(44vh, 25vw, 300px);
   font-weight: 900;
   line-height: 1;
   white-space: nowrap;
@@ -730,9 +730,73 @@ body.is-portrait .orientation-overlay {
   animation: cardPop 0.28s cubic-bezier(0.2, 1.2, 0.4, 1);
 }
 
-.problem-card.has-answer .problem-expression {
-  font-size: clamp(4.8rem, 19.5vh, 11.2rem);
-  gap: clamp(10px, 2vw, 20px);
+.problem-card.hero-card.has-answer {
+  padding: clamp(10px, 2vh, 18px) 20px;
+}
+
+.problem-card.hero-card.has-answer .problem-expression {
+  flex-direction: column;
+  gap: clamp(6px, 1.4vh, 14px);
+}
+
+.problem-card.hero-card.has-answer .prob-question-hit {
+  font-size: min(26vh, 21vw, 200px);
+}
+
+.problem-card.hero-card.has-answer .prob-answer-hit {
+  font-size: min(31vh, 24vw, 235px);
+}
+
+.prob-hit {
+  border: 3px solid transparent;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(10px, 2vw, 24px);
+  cursor: default;
+  border-radius: 26px;
+}
+
+.problem-card:not(.tappable) .prob-hit {
+  pointer-events: none;
+}
+
+.problem-card.tappable .prob-question-hit {
+  cursor: pointer;
+  padding: 6px 18px;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+.problem-card.tappable .prob-question-hit:hover {
+  background: rgba(219, 234, 254, 0.38);
+}
+
+.problem-card.tappable .prob-question-hit:active {
+  transform: scale(0.97);
+}
+
+.problem-card.tappable .prob-answer-hit {
+  cursor: pointer;
+  padding: 8px 28px;
+  background: #f0fdf4;
+  border-color: #86efac;
+  transition: transform 0.1s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.problem-card.tappable .prob-answer-hit:hover {
+  background: #dcfce7;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.18);
+}
+
+.problem-card.tappable .prob-answer-hit:active {
+  transform: scale(0.96);
 }
 
 .problem-card.assist-top .problem-expression {
@@ -1057,12 +1121,12 @@ body.is-portrait .orientation-overlay {
   background: var(--surface);
   border: 3px solid #fde68a;
   border-radius: 24px;
-  padding: 10px 16px 12px;
+  padding: 10px 14px 12px;
   box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-evenly;
+  justify-content: space-between;
   gap: 8px;
   animation: slideUpFade 0.25s ease-out;
 }
@@ -1072,22 +1136,14 @@ body.is-portrait .orientation-overlay {
   to { opacity: 1; transform: translateY(0); }
 }
 
-.tashikame-badge {
-  background: var(--accent-amber-soft);
-  color: #92400e;
-  font-weight: 900;
-  font-size: 0.88rem;
-  padding: 3px 14px;
-  border-radius: 999px;
-}
-
 .tashikame-equation-area {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 12px;
-  min-height: 66px;
+  min-height: 58px;
+  flex-shrink: 0;
 }
 
 .fact-tap-btn,
@@ -1211,76 +1267,98 @@ body.is-portrait .orientation-overlay {
   border-radius: 14px;
 }
 
-/* Visual Block / Dot Diagram */
+/* Visual Block / Vertical 5-column Dot Array Diagram */
 .visual-box {
   width: 100%;
+  flex: 1;
+  min-height: 0;
   background: #f8fafc;
   border: 2px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 8px 12px 10px;
+  border-radius: 18px;
+  padding: 10px 12px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  gap: 10px;
 }
 
 .visual-caption {
-  font-size: 0.9rem;
-  font-weight: 800;
-  color: var(--text-sub);
+  font-size: clamp(1.05rem, 2.5vh, 1.3rem);
+  font-weight: 900;
+  color: var(--primary-dark);
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .visual-groups {
+  --dot-size: clamp(32px, 5.6vh, 44px);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
-  gap: 8px;
+  align-items: flex-end;
+  gap: clamp(6px, 1vw, 14px);
   width: 100%;
+}
+
+.visual-groups.two-cols {
+  --dot-size: clamp(28px, 4.9vh, 36px);
+}
+
+.visual-groups.two-cols.many-groups {
+  --dot-size: clamp(26px, 4.3vh, 31px);
+  gap: clamp(4px, 0.7vw, 8px);
 }
 
 .visual-tray {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   background: #ffffff;
-  border: 2px solid #93c5fd;
-  border-radius: 12px;
-  padding: 5px 8px;
-  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.08);
+  border: 2.5px solid #93c5fd;
+  border-radius: 16px;
+  padding: 7px 8px;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.1);
+}
+
+.visual-dots-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--tray-rows, 5), auto);
+  gap: 5px;
+  align-items: center;
+  justify-items: center;
 }
 
 .visual-tray.added-tray {
   border-color: var(--accent-orange);
   background: #fff7ed;
-  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.25);
+  box-shadow: 0 5px 14px rgba(249, 115, 22, 0.25);
   animation: chunkJoin 0.55s cubic-bezier(0.22, 1.3, 0.36, 1);
 }
 
 .tray-tag {
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 900;
   color: #c2410c;
   background: #fed7aa;
-  padding: 2px 6px;
+  padding: 2px 8px;
   border-radius: 999px;
-  margin-right: 2px;
+  line-height: 1.2;
 }
 
 .visual-dot {
-  width: 14px;
-  height: 14px;
+  width: var(--dot-size);
+  height: var(--dot-size);
   border-radius: 50%;
   background: var(--primary);
-  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
   flex-shrink: 0;
 }
 
 .visual-tray.added-tray .visual-dot {
   background: var(--accent-orange);
-}
-
-.visual-dot.five-break {
-  margin-left: 5px;
 }
 
 @keyframes chunkJoin {
@@ -1529,10 +1607,10 @@ body.is-portrait .orientation-overlay {
 }
 
 .complete-card h2 {
-  margin: 0 0 8px;
-  font-size: clamp(1.7rem, 4.5vw, 2.3rem);
+  margin: 0 0 24px;
+  font-size: clamp(1.8rem, 4.5vw, 2.4rem);
   font-weight: 900;
-  color: var(--accent-orange);
+  color: var(--primary-dark);
 }
 
 .complete-summary {
@@ -1575,11 +1653,6 @@ body.is-portrait .orientation-overlay {
 
   .self-study-banner {
     padding: 8px 10px;
-  }
-
-  .visual-dot {
-    width: 12px;
-    height: 12px;
   }
 }
 
