@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.9.1';
+  const APP_VERSION = '0.9.2';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -64,7 +64,7 @@
     aiTeacherLog: [],      // [{ key, a, b, answer, heard, createdAt }]
     teacherTab: 'list',    // 'list' | 'ai'
     aiLastHeard: '',
-    aiListening: false,
+    aiListenRunId: 0,
     aiContinuousActive: false,
     aiContinuousCount: 0,
     aiContinuousAddedCount: 0,
@@ -315,7 +315,6 @@
   // ---- Utilities ----
   function stopVoiceListening() {
     state.isListening = false;
-    state.aiListening = false;
     state.pttActive = false;
     state.pttPointerId = null;
     state.pttChunks = [];
@@ -351,7 +350,13 @@
     }
   }
 
+  function cancelAiSingleListen() {
+    state.aiListenRunId += 1;
+    if (aiListenStatus) aiListenStatus.textContent = '1回テスト';
+  }
+
   function releasePersistentMic() {
+    cancelAiSingleListen();
     stopAiContinuousMode();
     stopVoiceListening();
     state.micInitPromise = null;
@@ -2586,6 +2591,7 @@
       }
 
       tab.addEventListener('click', () => {
+        cancelAiSingleListen();
         stopAiContinuousMode();
         stopVoiceListening();
         state.editorDan = d;
@@ -2648,6 +2654,7 @@
     });
 
     populateFactList(aiFactList, (key) => {
+      cancelAiSingleListen();
       stopAiContinuousMode();
       stopVoiceListening();
       state.editorKey = key;
@@ -3200,6 +3207,7 @@
 
   btnOpenPhrases.addEventListener('click', openTeacherAuthModal);
   btnPhrasesBack.addEventListener('click', () => {
+    cancelAiSingleListen();
     stopAiContinuousMode();
     goHome();
     playPop();
@@ -3207,6 +3215,7 @@
 
   teacherTabButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      cancelAiSingleListen();
       stopAiContinuousMode();
       stopVoiceListening();
       state.teacherTab = btn.dataset.teacherTab;
@@ -3221,6 +3230,7 @@
 
   if (btnAiPrev) {
     btnAiPrev.addEventListener('click', () => {
+      cancelAiSingleListen();
       stopAiContinuousMode();
       stopVoiceListening();
       const [a, b] = state.editorKey.split('x').map(Number);
@@ -3240,6 +3250,7 @@
 
   if (btnAiNext) {
     btnAiNext.addEventListener('click', () => {
+      cancelAiSingleListen();
       stopAiContinuousMode();
       stopVoiceListening();
       const [a, b] = state.editorKey.split('x').map(Number);
@@ -3268,12 +3279,12 @@
         if (typeof state.vadForceFinish === 'function') {
           state.vadForceFinish();
         } else {
+          cancelAiSingleListen();
           stopVoiceListening();
-          aiListenStatus.textContent = '1回テスト';
         }
         return;
       }
-      state.aiListening = true;
+      const runId = ++state.aiListenRunId;
       runWhisperVadCapture({
         targetBtn: btnAiListen,
         statusEl: aiListenStatus,
@@ -3283,7 +3294,7 @@
         isStillActive: () =>
           screens.phrases.classList.contains('active') &&
           state.teacherTab === 'ai' &&
-          state.aiListening &&
+          state.aiListenRunId === runId &&
           !state.aiContinuousActive,
         onTranscribed: (text) => handleAiTeacherResult(text),
       });
@@ -3301,6 +3312,7 @@
         playPop();
         return;
       }
+      cancelAiSingleListen();
       stopVoiceListening();
       if (aiListenStatus) aiListenStatus.textContent = '1回テスト';
       if (aiAddFeedback) aiAddFeedback.classList.add('hidden');
