@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.10.0';
+  const APP_VERSION = '0.10.1';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -251,6 +251,7 @@
   const aiLogCount = document.getElementById('ai-log-count');
   const aiLogList = document.getElementById('ai-log-list');
   const btnAiCopyReport = document.getElementById('btn-ai-copy-report');
+  const btnAiDownloadJson = document.getElementById('btn-ai-download-json');
   const btnAiClearLog = document.getElementById('btn-ai-clear-log');
   const aiCopyStatus = document.getElementById('ai-copy-status');
 
@@ -1086,6 +1087,11 @@
   function isWhisperNoiseHallucination(text) {
     if (!text) return false;
     const t = String(text).trim();
+    const norm = normalizeText(t);
+    // Catch Whisper decoder repetition loops (e.g. "いいいいいいいい..." or "あはあはあはあは")
+    if (/(.)\1{3,}/.test(norm) || /(.{1,3})\1{3,}/.test(norm)) {
+      return true;
+    }
     const noisePatterns = [
       /ありがとう/,
       /ご視聴/,
@@ -1107,10 +1113,10 @@
     stopVoiceListening();
 
     if (isWhisperNoiseHallucination(transcript)) {
-      voiceHeardText.textContent = '（まわりの おと・ざつおん でした）';
+      voiceHeardText.textContent = '（うまく ききとれませんでした）';
       voiceJudgeBadge.classList.remove('hidden', 'is-correct', 'is-wrong');
       voiceJudgeBadge.classList.add('is-wrong');
-      voiceJudgeBadge.textContent = '🔇 ざつおんを ひろったよ。ちかくで もういちど いってね（かいてこたえてもOK！）';
+      voiceJudgeBadge.textContent = '🔄 うまく ききとれませんでした。もういちど どうぞ！（かいてこたえてもOK）';
       voiceStatusText.textContent = getIdleVoicePrompt();
       playPop();
       return;
@@ -2982,7 +2988,7 @@
 
     if (isWhisperNoiseHallucination(clean)) {
       if (aiAddFeedback) {
-        aiAddFeedback.textContent = `🔇 ざつおん「${clean}」は自動スキップ（手動追加は可）`;
+        aiAddFeedback.textContent = `🔇 くりかえし・ざつおん「${clean}」のため自動スキップ（もう一度どうぞ）`;
         aiAddFeedback.classList.remove('hidden');
       }
       playPop();
@@ -3136,6 +3142,60 @@
     playChime();
   }
 
+  function downloadJsonFile(filename, dataObj) {
+    const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function buildAiReportFilename() {
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const stamp =
+      `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}` +
+      `-${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+    return `kuku-ai-teacher-report-${stamp}.json`;
+  }
+
+  function downloadAiTeacherReportJson() {
+    const hasCustom = Object.keys(state.customPhrases || {}).length > 0;
+    if (state.aiTeacherLog.length === 0 && !hasCustom) {
+      aiCopyStatus.textContent = 'まだ記録がありません。発音テストを追加してから保存してね。';
+      aiCopyStatus.classList.remove('hidden');
+      playPop();
+      return;
+    }
+
+    const grouped = {};
+    state.aiTeacherLog.forEach((item) => {
+      if (!grouped[item.key]) grouped[item.key] = [];
+      if (!grouped[item.key].includes(item.heard)) grouped[item.key].push(item.heard);
+    });
+
+    const filename = buildAiReportFilename();
+    const payload = {
+      format: 'flashkuku-ai-teacher-report-v1',
+      appVersion: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      promptHint: 'このJSONファイルをAntiGravityに渡し、kuku-pronunciation.json / kuku-pronunciation-data.js の正解ゆらぎへ反映してください。',
+      logCount: state.aiTeacherLog.length,
+      groupedLogPhrases: grouped,
+      customPhrases: state.customPhrases,
+      logs: state.aiTeacherLog,
+    };
+
+    downloadJsonFile(filename, payload);
+    aiCopyStatus.textContent = `💾「${filename}」を保存しました！iCloud／OneDrive等からPCへ送れます。`;
+    aiCopyStatus.classList.remove('hidden');
+    playChime();
+  }
+
   function openPhraseEditor() {
     clearTimers();
     state.aiLastHeard = '';
@@ -3172,15 +3232,7 @@
       entries: entriesOut,
     };
 
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'kuku-pronunciation.json';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadJsonFile('kuku-pronunciation.json', payload);
     playChime();
   }
 
@@ -3190,6 +3242,19 @@
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || ''));
+        if (parsed && parsed.format === 'flashkuku-ai-teacher-report-v1') {
+          const mergedCustom = { ...(state.customPhrases || {}) };
+          const incoming = parsed.customPhrases || parsed.groupedLogPhrases || {};
+          for (const [key, list] of Object.entries(incoming)) {
+            if (!Array.isArray(list)) continue;
+            mergedCustom[key] = Array.from(new Set([...(mergedCustom[key] || []), ...list]));
+          }
+          state.customPhrases = mergedCustom;
+          saveCustomPhrasesToStorage();
+          renderPhraseEditor();
+          playChime();
+          return;
+        }
         if (!parsed || !parsed.entries) {
           alert('九九フレーズ用の JSON ファイルではありません。');
           return;
@@ -3376,6 +3441,9 @@
   }
   if (btnAiCopyReport) {
     btnAiCopyReport.addEventListener('click', copyAiTeacherReport);
+  }
+  if (btnAiDownloadJson) {
+    btnAiDownloadJson.addEventListener('click', downloadAiTeacherReportJson);
   }
   if (btnAiClearLog) {
     btnAiClearLog.addEventListener('click', () => {
