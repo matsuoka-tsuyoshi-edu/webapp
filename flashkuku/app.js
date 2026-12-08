@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.10.1';
+  const APP_VERSION = '0.10.2';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -1878,31 +1878,14 @@
     });
   });
 
-  if (probQuestionHit) {
-    probQuestionHit.addEventListener('click', (e) => {
-      if (state.playMode !== 'check' || state.stage !== 'question') return;
-      e.stopPropagation();
-      setAnswerVisible(!state.answerRevealed);
-      if (state.answerRevealed) {
-        playChime();
-      } else {
-        playPop();
-      }
-    });
-  }
-
-  if (probAnswerHit) {
-    probAnswerHit.addEventListener('click', (e) => {
-      if (state.playMode !== 'check' || state.stage !== 'question' || !state.answerRevealed) return;
-      e.stopPropagation();
-      handleNextAction();
-    });
-  }
-
   problemCard.addEventListener('click', () => {
-    if (state.playMode !== 'check' || state.stage !== 'question' || state.answerRevealed) return;
-    setAnswerVisible(true);
-    playChime();
+    if (state.playMode !== 'check' || state.stage !== 'question') return;
+    if (!state.answerRevealed) {
+      setAnswerVisible(true);
+      playChime();
+    } else {
+      handleNextAction();
+    }
   });
 
   btnReadReplay.addEventListener('click', () => {
