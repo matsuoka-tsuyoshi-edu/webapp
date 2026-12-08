@@ -2388,3 +2388,361 @@ input, textarea {
   font-weight: 800;
   color: var(--primary-dark);
 }
+
+/* Install / Fullscreen Guide Modal */
+.install-guide-card {
+  width: min(490px, 100%);
+  padding: 20px 22px;
+}
+
+.install-guide-body {
+  text-align: left;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--text-sub);
+  margin: 4px 0 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.install-guide-body p {
+  margin: 0;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+/* Smartphone Landscape Auto-Fit (iPhone Safari / Android Chrome, height <= 500px) */
+body.is-phone-landscape .app-shell {
+  padding:
+    max(4px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(5px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+}
+
+body.is-phone-landscape .logo-badge {
+  display: none;
+}
+
+body.is-phone-landscape .setup-header {
+  gap: 6px;
+}
+
+body.is-phone-landscape .setup-header h1 {
+  font-size: clamp(1.08rem, 4.4vh, 1.35rem);
+  white-space: nowrap;
+}
+
+body.is-phone-landscape .setup-header-right {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+body.is-phone-landscape .setup-header-right .pill-btn {
+  padding: 3px 8px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+body.is-phone-landscape .version-tag {
+  padding: 2px 6px;
+  font-size: 0.66rem;
+}
+
+body.is-phone-landscape .screen-setup {
+  gap: 5px;
+}
+
+body.is-phone-landscape .setup-columns {
+  gap: 8px;
+  grid-template-columns: 1.28fr 1fr;
+}
+
+body.is-phone-landscape .setup-col-right {
+  gap: 5px;
+}
+
+body.is-phone-landscape .setup-card {
+  padding: 6px 8px;
+  border-radius: 14px;
+}
+
+body.is-phone-landscape .step-heading {
+  margin-bottom: 4px;
+  gap: 5px;
+}
+
+body.is-phone-landscape .step-num {
+  width: 20px;
+  height: 20px;
+  font-size: 0.74rem;
+}
+
+body.is-phone-landscape .step-heading h2 {
+  font-size: 0.82rem;
+}
+
+body.is-phone-landscape .order-note {
+  font-size: 0.7rem;
+  padding: 2px 7px;
+}
+
+body.is-phone-landscape .dan-grid {
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+body.is-phone-landscape .dan-btn {
+  padding: 3px 2px;
+  border-radius: 9px;
+}
+
+body.is-phone-landscape .dan-num {
+  font-size: clamp(1.1rem, 4.8vh, 1.45rem);
+}
+
+body.is-phone-landscape .dan-unit {
+  font-size: 0.72rem;
+}
+
+body.is-phone-landscape .mix-grid,
+body.is-phone-landscape .order-grid,
+body.is-phone-landscape .playmode-grid {
+  gap: 4px;
+}
+
+body.is-phone-landscape .mix-btn,
+body.is-phone-landscape .order-btn,
+body.is-phone-landscape .playmode-btn {
+  padding: 4px 3px;
+  border-radius: 9px;
+  gap: 1px;
+}
+
+body.is-phone-landscape .order-icon {
+  display: none;
+}
+
+body.is-phone-landscape .mix-title,
+body.is-phone-landscape .order-title {
+  font-size: 0.76rem;
+}
+
+body.is-phone-landscape .mix-tag,
+body.is-phone-landscape .order-desc {
+  font-size: 0.64rem;
+}
+
+body.is-phone-landscape .start-btn {
+  padding: 6px 14px;
+  font-size: 1.02rem;
+  box-shadow: 0 3px 0 #15803d, 0 6px 14px rgba(22, 163, 74, 0.2);
+}
+
+body.is-phone-landscape .start-summary {
+  font-size: 0.68rem;
+}
+
+/* Phone Landscape: Quiz Topbar, Footer, Tashikame Array & Assist Panels */
+body.is-phone-landscape .top-bar {
+  margin-bottom: 3px;
+}
+
+body.is-phone-landscape .top-bar .pill-btn,
+body.is-phone-landscape .mode-badge,
+body.is-phone-landscape .playmode-badge,
+body.is-phone-landscape .progress-pill {
+  padding: 3px 9px;
+  font-size: 0.72rem;
+}
+
+body.is-phone-landscape .screen-quiz {
+  gap: 3px;
+}
+
+body.is-phone-landscape .quiz-stage {
+  gap: 4px;
+}
+
+body.is-phone-landscape .quiz-controls {
+  gap: 14px;
+  padding: 0;
+}
+
+body.is-phone-landscape .circle-action-btn {
+  padding: 4px 14px 4px 6px;
+  font-size: 0.88rem;
+  min-width: 116px;
+  gap: 6px;
+}
+
+body.is-phone-landscape .btn-hint {
+  box-shadow: 0 3px 0 #b45309;
+}
+
+body.is-phone-landscape .btn-next {
+  box-shadow: 0 3px 0 #15803d;
+}
+
+body.is-phone-landscape .circle-badge {
+  width: 26px;
+  height: 26px;
+  font-size: 0.94rem;
+}
+
+body.is-phone-landscape .problem-card {
+  border-radius: 18px;
+}
+
+body.is-phone-landscape .problem-card.compact {
+  padding: 3px 12px;
+  border-radius: 12px;
+  border-width: 2px;
+}
+
+body.is-phone-landscape .problem-card.compact .problem-expression {
+  font-size: clamp(1.3rem, 5vh, 1.9rem);
+  gap: 8px;
+}
+
+body.is-phone-landscape .tashikame-panel {
+  padding: 5px 8px;
+  border-radius: 14px;
+  border-width: 2px;
+  gap: 3px;
+}
+
+body.is-phone-landscape .visual-box {
+  padding: 4px 6px;
+  border-radius: 11px;
+  gap: 3px;
+}
+
+body.is-phone-landscape .visual-caption {
+  font-size: clamp(0.76rem, 3.2vh, 0.94rem);
+}
+
+body.is-phone-landscape .visual-groups {
+  gap: 4px;
+}
+
+body.is-phone-landscape .visual-tray {
+  padding: 3px 4px;
+  border-radius: 8px;
+  border-width: 2px;
+  gap: 2px;
+}
+
+body.is-phone-landscape .visual-dots-grid {
+  gap: 2.5px;
+}
+
+body.is-phone-landscape .tray-tag {
+  font-size: 0.6rem;
+  padding: 1px 5px;
+}
+
+body.is-phone-landscape .tashikame-equation-area {
+  min-height: 32px;
+  gap: 6px;
+}
+
+body.is-phone-landscape .fact-tap-btn,
+body.is-phone-landscape .answer-tap-btn,
+body.is-phone-landscape .plus-chunk {
+  font-size: clamp(1.1rem, 4.4vh, 1.65rem);
+  padding: 2px 12px 11px;
+  border-radius: 10px;
+  border-width: 2px;
+}
+
+body.is-phone-landscape .plus-chunk {
+  padding: 2px 11px;
+}
+
+body.is-phone-landscape .fact-tap-btn.revealed,
+body.is-phone-landscape .answer-tap-btn.revealed {
+  padding: 2px 11px;
+}
+
+body.is-phone-landscape .tap-hint {
+  font-size: 0.54rem;
+  bottom: 1px;
+}
+
+body.is-phone-landscape .eq-sign {
+  font-size: 1.15rem;
+}
+
+body.is-phone-landscape .tokkun-panel {
+  padding: 6px 10px;
+  gap: 5px;
+  border-radius: 16px;
+}
+
+body.is-phone-landscape .tokkun-step-pill {
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+
+body.is-phone-landscape .tokkun-eq-btn {
+  padding: 8px 14px;
+  border-radius: 16px;
+  gap: 4px;
+}
+
+body.is-phone-landscape .tokkun-eq-main {
+  font-size: clamp(2rem, 11vh, 3.4rem);
+}
+
+body.is-phone-landscape .read-panel {
+  padding: 8px 12px;
+  gap: 6px;
+}
+
+body.is-phone-landscape .read-phrase-display {
+  padding: 5px 14px;
+  font-size: clamp(1.2rem, 6.2vh, 1.9rem);
+}
+
+body.is-phone-landscape .voice-panel {
+  overflow-y: auto;
+  max-height: 100%;
+  -webkit-overflow-scrolling: touch;
+  padding: 7px 12px;
+  gap: 5px;
+}
+
+body.is-phone-landscape .complete-card {
+  padding: 16px 18px;
+  border-radius: 20px;
+}
+
+body.is-phone-landscape .complete-card h2 {
+  margin-bottom: 12px;
+  font-size: clamp(1.4rem, 6vh, 1.9rem);
+}
+
+body.is-phone-landscape .modal-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+body.is-phone-landscape .modal-icon {
+  font-size: 1.6rem;
+  margin-bottom: 2px;
+}
+
+body.is-phone-landscape .install-guide-body {
+  font-size: 0.76rem;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+body.is-phone-landscape .install-guide-body p {
+  padding: 5px 9px;
+}

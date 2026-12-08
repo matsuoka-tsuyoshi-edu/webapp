@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.10.2';
+  const APP_VERSION = '0.11.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -25,6 +25,8 @@
     readPaused: false,
 
     tashikameStep: 0,      // 0: initial (A×(B-1)), 1: answer revealed, 2: +A attached
+    tashikameRenderMeta: { a: 0, totalGroups: 0 },
+    deferredInstallPrompt: null,
     tokkunK: 1,            // 1..9
     tokkunRevealed: false,
     tokkunContinuedPastTarget: false,
@@ -101,6 +103,12 @@
   const soundLabel = document.getElementById('sound-label');
   const btnSoundHome = document.getElementById('btn-sound-home');
   const btnClearCache = document.getElementById('btn-clear-cache');
+  const btnFullscreen = document.getElementById('btn-fullscreen');
+  const btnInstallApp = document.getElementById('btn-install-app');
+  const installGuideModal = document.getElementById('install-guide-modal');
+  const installGuideBody = document.getElementById('install-guide-body');
+  const btnInstallNative = document.getElementById('btn-install-native');
+  const btnInstallClose = document.getElementById('btn-install-close');
 
   const danButtons = Array.from(document.querySelectorAll('.dan-btn'));
   const mixButtons = Array.from(document.querySelectorAll('.mix-btn'));
@@ -1596,9 +1604,47 @@
     return tray;
   }
 
-  function syncVisualGroupsScale(a, totalGroups) {
+  function applyTashikameDotSize(a, totalGroups) {
+    if (!visualGroups || !a || !totalGroups) return;
     visualGroups.classList.toggle('two-cols', a >= 6);
     visualGroups.classList.toggle('many-groups', totalGroups >= 7);
+
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 640;
+    const isPhone = document.body.classList.contains('is-phone-landscape');
+    const visualBox = visualGroups.parentElement;
+
+    const rows = Math.min(a, 5);
+    const colsPerTray = a >= 6 ? 2 : 1;
+    const dotGap = isPhone ? 2.5 : 5;
+    const trayPadX = isPhone ? 5 : 9;
+    const trayPadY = isPhone ? 4 : 8;
+    const trayGap = isPhone ? 4 : (totalGroups >= 7 ? 7 : 10);
+    const captionH = (visualCaptionText && visualCaptionText.parentElement && visualCaptionText.parentElement.offsetHeight) || (isPhone ? 18 : 26);
+    const addedTagH = isPhone ? 16 : 24;
+
+    const measuredW = visualBox && visualBox.clientWidth > 120 ? visualBox.clientWidth - (isPhone ? 16 : 28) : Math.min(vw - 36, 1060);
+    const measuredH = visualBox && visualBox.clientHeight > 80
+      ? visualBox.clientHeight - captionH - (isPhone ? 14 : 24)
+      : Math.max(88, vh - (isPhone ? 170 : 280));
+
+    const perTrayW = (measuredW - trayGap * (totalGroups - 1)) / totalGroups - trayPadX * 2;
+    const maxByWidth = Math.floor((perTrayW - (colsPerTray - 1) * dotGap) / colsPerTray);
+    const maxByHeight = Math.floor((measuredH - trayPadY * 2 - addedTagH - (rows - 1) * dotGap) / rows);
+
+    const cap = isPhone ? 36 : 44;
+    const dotSize = Math.max(11, Math.min(cap, maxByWidth, maxByHeight));
+    visualGroups.style.setProperty('--dot-size', `${dotSize}px`);
+  }
+
+  function syncVisualGroupsScale(a, totalGroups) {
+    state.tashikameRenderMeta = { a, totalGroups };
+    applyTashikameDotSize(a, totalGroups);
+    requestAnimationFrame(() => {
+      if (state.stage === 'tashikame') {
+        applyTashikameDotSize(state.tashikameRenderMeta.a, state.tashikameRenderMeta.totalGroups);
+      }
+    });
   }
 
   function renderVisualGroups(a, groupCount, added = false) {
@@ -2130,7 +2176,11 @@
     try {
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
+        await Promise.all(regs.map((r) => {
+          const swUrl = (r.active && r.active.scriptURL) || '';
+          if (swUrl.includes('sw.js')) return Promise.resolve();
+          return r.unregister();
+        }));
       }
     } catch (_) {
       // Ignore if unavailable (e.g., private mode / file://)
@@ -2223,12 +2273,22 @@
     );
   }
 
-  // ---- Portrait Orientation Lock ----
+  // ---- Auto-Resolution Viewport Layout & Orientation Lock ----
   function syncOrientation() {
-    const isPortrait = window.innerHeight > window.innerWidth;
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 640;
+    const isPortrait = vh > vw;
+    const isPhoneLandscape = !isPortrait && (vh <= 500 || (vw <= 960 && vh <= 520));
+
     document.body.classList.toggle('is-portrait', isPortrait);
+    document.body.classList.toggle('is-phone-landscape', isPhoneLandscape);
     if (orientationOverlay) {
       orientationOverlay.hidden = !isPortrait;
+    }
+    if (!isPortrait && state.stage === 'tashikame' && state.tashikameRenderMeta.a > 0) {
+      requestAnimationFrame(() => {
+        applyTashikameDotSize(state.tashikameRenderMeta.a, state.tashikameRenderMeta.totalGroups);
+      });
     }
   }
 
@@ -2236,7 +2296,129 @@
   window.addEventListener('orientationchange', () => {
     syncOrientation();
     setTimeout(syncOrientation, 120);
+    setTimeout(syncOrientation, 320);
   });
+
+  // ---- PWA Install & Fullscreen Control (iPhone Safari + Android Chrome) ----
+  function registerPwaServiceWorker() {
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`).catch(() => {});
+    }
+  }
+
+  function updateFullscreenButtonUI() {
+    if (!btnFullscreen) return;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    const isStandalone =
+      Boolean(window.navigator.standalone) ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (fsEl) {
+      btnFullscreen.textContent = '✕ 全画面おわり';
+    } else if (isStandalone) {
+      btnFullscreen.textContent = '📱 アプリ実行中';
+    } else {
+      btnFullscreen.textContent = '⛶ 全画面';
+    }
+  }
+
+  function openInstallGuideModal() {
+    if (!installGuideModal) return;
+    const isStandalone =
+      Boolean(window.navigator.standalone) ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (installGuideBody && isStandalone) {
+      installGuideBody.innerHTML =
+        '<p>すでにホーム画面の <strong>アプリモード（全画面）</strong> で起動しています！</p>';
+    }
+    if (btnInstallNative) {
+      btnInstallNative.classList.toggle('hidden', !state.deferredInstallPrompt);
+    }
+    installGuideModal.classList.remove('hidden');
+    playPop();
+  }
+
+  async function triggerNativeInstall() {
+    if (!state.deferredInstallPrompt) {
+      openInstallGuideModal();
+      return;
+    }
+    const promptEvt = state.deferredInstallPrompt;
+    state.deferredInstallPrompt = null;
+    try {
+      await promptEvt.prompt();
+      await promptEvt.userChoice;
+    } catch (_) {}
+    if (btnInstallApp) btnInstallApp.classList.add('hidden');
+    if (btnInstallNative) btnInstallNative.classList.add('hidden');
+    if (installGuideModal) installGuideModal.classList.add('hidden');
+  }
+
+  function initPwaAndFullscreen() {
+    registerPwaServiceWorker();
+    updateFullscreenButtonUI();
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      if (btnInstallApp) btnInstallApp.classList.remove('hidden');
+      if (btnInstallNative) btnInstallNative.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      state.deferredInstallPrompt = null;
+      if (btnInstallApp) btnInstallApp.classList.add('hidden');
+      updateFullscreenButtonUI();
+    });
+
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((evt) => {
+      document.addEventListener(evt, () => {
+        updateFullscreenButtonUI();
+        syncOrientation();
+      });
+    });
+
+    if (btnFullscreen) {
+      btnFullscreen.addEventListener('click', async () => {
+        playPop();
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl) {
+          try {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+          } catch (_) {}
+          return;
+        }
+        const docEl = document.documentElement;
+        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (typeof req === 'function') {
+          try {
+            await req.call(docEl);
+            if (screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock('landscape').catch(() => {});
+            }
+            return;
+          } catch (_) {
+            // Fall through to Safari/browser guide modal
+          }
+        }
+        openInstallGuideModal();
+      });
+    }
+
+    if (btnInstallApp) {
+      btnInstallApp.addEventListener('click', triggerNativeInstall);
+    }
+    if (btnInstallNative) {
+      btnInstallNative.addEventListener('click', triggerNativeInstall);
+    }
+    if (btnInstallClose && installGuideModal) {
+      btnInstallClose.addEventListener('click', () => {
+        installGuideModal.classList.add('hidden');
+        playPop();
+      });
+    }
+  }
 
   // ---- Pronunciation Dictionary, Normalization & Judge Engine ----
   const WHISPER_NUMBER_ALIASES = {
@@ -3492,6 +3674,7 @@
 
   // ---- Init ----
   enforceNoCache();
+  initPwaAndFullscreen();
   setupTabletLocks();
   syncOrientation();
   initDictionary();
