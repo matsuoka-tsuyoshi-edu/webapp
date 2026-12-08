@@ -1,8 +1,9 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.8.0';
+  const APP_VERSION = '0.9.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
+  const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
 
   // ---- State ----
@@ -13,7 +14,7 @@
     order: 'asc',          // 'asc' | 'desc' | 'random'
     playMode: 'check',     // 'check' | 'read' | 'voice'
     voiceEngine: 'whisper', // 'whisper' (default) | 'webspeech' | 'handwriting'
-    voiceCaptureMode: 'ptt', // 'ptt' (Push-to-Talk default for classrooms) | 'auto'
+    voiceCaptureMode: 'tap', // 'tap' (1-tap Haidouzo default) | 'ptt' (Push-to-Talk)
     lastVoiceEngine: 'whisper',
     soundOn: true,
 
@@ -46,6 +47,7 @@
     vadRafId: null,
     vadPreRoll: [],
     vadOnFrame: null,
+    vadForceFinish: null,
     isListening: false,
     pttActive: false,
     pttPointerId: null,
@@ -56,9 +58,13 @@
     questionRunId: 0,
     prepareRunId: 0,
 
-    // Phrase Editor / Voice Self-Study Prep State
+    // Phrase Editor / AI Teacher Mode State
     dictionary: null,
     customPhrases: {},     // { "2x2": ["..."] }
+    aiTeacherLog: [],      // [{ key, a, b, answer, heard, createdAt }]
+    teacherTab: 'list',    // 'list' | 'ai'
+    aiLastHeard: '',
+    aiListening: false,
     editorDan: 2,          // 1..9
     editorKey: '2x2',      // "axb"
   };
@@ -216,6 +222,29 @@
   const inputTestPhrase = document.getElementById('input-test-phrase');
   const testResultBox = document.getElementById('test-result-box');
 
+  // AI Teacher Mode DOM
+  const teacherTabButtons = Array.from(document.querySelectorAll('.teacher-tab-btn'));
+  const phrasesListWorkspace = document.getElementById('phrases-list-workspace');
+  const aiTeacherWorkspace = document.getElementById('ai-teacher-workspace');
+  const aiFactList = document.getElementById('ai-fact-list');
+  const aiEqTitle = document.getElementById('ai-eq-title');
+  const btnAiPrev = document.getElementById('btn-ai-prev');
+  const btnAiNext = document.getElementById('btn-ai-next');
+  const btnAiListen = document.getElementById('btn-ai-listen');
+  const aiListenStatus = document.getElementById('ai-listen-status');
+  const formAiManual = document.getElementById('form-ai-manual');
+  const inputAiManual = document.getElementById('input-ai-manual');
+  const aiMeterFill = document.getElementById('ai-meter-fill');
+  const aiHeardText = document.getElementById('ai-heard-text');
+  const aiJudgeBadge = document.getElementById('ai-judge-badge');
+  const btnAiAddHeard = document.getElementById('btn-ai-add-heard');
+  const aiAddFeedback = document.getElementById('ai-add-feedback');
+  const aiLogCount = document.getElementById('ai-log-count');
+  const aiLogList = document.getElementById('ai-log-list');
+  const btnAiCopyReport = document.getElementById('btn-ai-copy-report');
+  const btnAiClearLog = document.getElementById('btn-ai-clear-log');
+  const aiCopyStatus = document.getElementById('ai-copy-status');
+
   // ---- Audio Helper (Web Audio API) ----
   function getAudioCtx() {
     if (!state.soundOn) return null;
@@ -279,15 +308,23 @@
   // ---- Utilities ----
   function stopVoiceListening() {
     state.isListening = false;
+    state.aiListening = false;
     state.pttActive = false;
     state.pttPointerId = null;
     state.pttChunks = [];
     state.vadOnFrame = null;
+    state.vadForceFinish = null;
     if (btnVoiceListen) {
-      btnVoiceListen.classList.remove('listening');
+      btnVoiceListen.classList.remove('listening', 'ready-go');
+    }
+    if (btnAiListen) {
+      btnAiListen.classList.remove('listening', 'ready-go');
     }
     if (voiceMeterFill) {
       voiceMeterFill.style.width = '0%';
+    }
+    if (aiMeterFill) {
+      aiMeterFill.style.width = '0%';
     }
     if (state.speechRec) {
       try {
@@ -890,13 +927,20 @@
     if (btnToggleCapture) {
       btnToggleCapture.classList.toggle('hidden', state.voiceEngine !== 'whisper');
       btnToggleCapture.textContent =
-        state.voiceCaptureMode === 'ptt' ? '🎙️ おしながら中' : '🎧 じどう中';
+        state.voiceCaptureMode === 'tap' ? '👆 1タップ中' : '🎙️ おしながら中';
     }
     if (selfstudyModeBadge) {
       selfstudyModeBadge.textContent = isHw
         ? '✏️ じしゅうモード（てがき入力・オフライン）'
         : '🎤 じしゅうモード（こえで こたえる）';
     }
+  }
+
+  function getIdleVoicePrompt() {
+    if (state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'ptt') {
+      return 'ボタンを おしたまま こたえてね！';
+    }
+    return 'おして はなす';
   }
 
   function startVoiceQuestionSequence(runId) {
@@ -912,14 +956,14 @@
     if (state.voiceEngine === 'handwriting') {
       return;
     }
-    if (state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'ptt') {
-      // Pre-warm mic & model; wait for child to press & hold button so background noise is ignored
+    if (state.voiceEngine === 'whisper') {
+      // Pre-warm mic & model; child taps once (or holds in PTT) when ready to see "はいどうぞ！"
       initPersistentMicrophoneSync();
       ensureWhisperPipeline();
-      voiceStatusText.textContent = 'ボタンを おしたまま こたえてね！';
+      voiceStatusText.textContent = getIdleVoicePrompt();
       return;
     }
-    // Auto capture mode or WebSpeech
+    // WebSpeech mode
     beginVoiceListening(runId);
   }
 
@@ -942,8 +986,8 @@
         ensureWhisperPipeline();
       }
       if (state.playMode === 'voice' && state.stage === 'question') {
-        if (nextEngine === 'whisper' && state.voiceCaptureMode === 'ptt') {
-          voiceStatusText.textContent = 'ボタンを おしたまま こたえてね！';
+        if (nextEngine === 'whisper') {
+          voiceStatusText.textContent = getIdleVoicePrompt();
         } else {
           beginVoiceListening(state.questionRunId);
         }
@@ -1044,10 +1088,7 @@
       voiceJudgeBadge.classList.remove('hidden', 'is-correct', 'is-wrong');
       voiceJudgeBadge.classList.add('is-wrong');
       voiceJudgeBadge.textContent = '🔇 ざつおんを ひろったよ。ちかくで もういちど いってね（かいてこたえてもOK！）';
-      voiceStatusText.textContent =
-        state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'ptt'
-          ? 'ボタンを おしたまま こたえてね！'
-          : 'タップして もういちど こたえてね';
+      voiceStatusText.textContent = getIdleVoicePrompt();
       playPop();
       return;
     }
@@ -1084,18 +1125,19 @@
       }, 1450);
     } else {
       voiceJudgeBadge.textContent = `❌ もういちど！（${result.reason}）`;
-      voiceStatusText.textContent =
-        state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'ptt'
-          ? 'ボタンを おしたまま もういちど！'
-          : 'タップして もういちど こたえてね';
+      voiceStatusText.textContent = getIdleVoicePrompt();
       playTone(260, 0.18, 'triangle', 0.14);
     }
   }
 
   function beginVoiceListening(runId) {
     if (state.isListening) {
-      stopVoiceListening();
-      voiceStatusText.textContent = 'タップして こえを きく';
+      if (typeof state.vadForceFinish === 'function') {
+        state.vadForceFinish();
+      } else {
+        stopVoiceListening();
+        voiceStatusText.textContent = getIdleVoicePrompt();
+      }
       return;
     }
 
@@ -1341,33 +1383,42 @@
     await transcribeWhisperChunks(chunks, sampleRate, runId);
   }
 
-  async function beginWhisperVadListening(runId) {
-    voiceStatusText.textContent = 'AIモデルと マイクを じゅんびしています…';
+  async function runWhisperVadCapture({
+    targetBtn,
+    statusEl,
+    meterEl,
+    readyText,
+    idleRetryText,
+    isStillActive,
+    onTranscribed,
+  }) {
+    statusEl.textContent = 'AIモデルと マイクを じゅんびしています…';
     const [micOk, transcriber] = await Promise.all([
       initPersistentMicrophoneSync(),
       ensureWhisperPipeline(),
     ]);
 
-    if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') {
-      return;
-    }
+    if (!isStillActive()) return;
+
     if (!micOk || !state.vadAudioCtx || !state.vadAnalyser) {
-      voiceStatusText.textContent = 'マイクが使えません（Safariのマイクきょかを確認するか 下から入力してね）';
+      statusEl.textContent = 'マイクが使えません（Safariのマイクきょかを確認してね）';
       return;
     }
     if (!transcriber) {
-      voiceStatusText.textContent = 'AIの読み込みに失敗しました（ブラウザ認識へ切替か 下から入力してね）';
+      statusEl.textContent = 'AIの読み込みに失敗しました';
       return;
     }
 
     if (state.vadAudioCtx.state === 'suspended') {
       await state.vadAudioCtx.resume().catch(() => {});
     }
+    if (!isStillActive()) return;
 
     const chunks = [];
     let speechStarted = false;
     let speechStartTime = null;
     let silenceStart = null;
+    let forceFinishRequested = false;
     let ambientRms = 0.004;
     let ambientSamples = 0;
     const listenStartTime = performance.now();
@@ -1377,15 +1428,25 @@
       chunks.push(frame);
     };
 
+    state.vadForceFinish = () => {
+      if (!speechStarted) {
+        stopVoiceListening();
+        statusEl.textContent = idleRetryText;
+        return;
+      }
+      forceFinishRequested = true;
+    };
+
     state.isListening = true;
-    btnVoiceListen.classList.add('listening');
-    voiceStatusText.textContent = '🎤 きいています… こたえを いってね！';
+    targetBtn.classList.add('ready-go');
+    statusEl.textContent = readyText;
+    playPop();
 
     const analyser = state.vadAnalyser;
     const dataArr = new Uint8Array(analyser.fftSize);
 
     const monitorVad = async () => {
-      if (!state.isListening || state.questionRunId !== runId) return;
+      if (!state.isListening || !isStillActive()) return;
       analyser.getByteTimeDomainData(dataArr);
       let sum = 0;
       for (let i = 0; i < dataArr.length; i++) {
@@ -1393,11 +1454,12 @@
         sum += v * v;
       }
       const rms = Math.sqrt(sum / dataArr.length);
-      voiceMeterFill.style.width = `${Math.min(100, Math.round(rms * 600))}%`;
+      if (meterEl) {
+        meterEl.style.width = `${Math.min(100, Math.round(rms * 600))}%`;
+      }
 
       const now = performance.now();
-      // Calibrate noise floor during first 240ms
-      if (!speechStarted && now - listenStartTime < 240) {
+      if (!speechStarted && now - listenStartTime < 220) {
         ambientSamples += 1;
         ambientRms = ambientRms + (rms - ambientRms) / ambientSamples;
       }
@@ -1407,7 +1469,6 @@
         if (!speechStarted) {
           speechStarted = true;
           speechStartTime = now;
-          // Prepend ~350ms pre-roll audio so initial consonants ("ご", "し", "に") are preserved
           for (const pre of state.vadPreRoll) {
             chunks.push(pre);
           }
@@ -1421,14 +1482,35 @@
       const maxSpeechLen = speechStarted && speechStartTime && now - speechStartTime > 3200;
       const idleTimeout = !speechStarted && now - listenStartTime > 9000;
 
-      if (enoughSilence || maxSpeechLen || idleTimeout) {
+      if (forceFinishRequested || enoughSilence || maxSpeechLen || idleTimeout) {
         const sampleRate = state.vadAudioCtx ? state.vadAudioCtx.sampleRate : 48000;
         stopVoiceListening();
-        if (!speechStarted) {
-          voiceStatusText.textContent = 'こえが きこえなかったよ。タップして もういちど！';
+        if (!speechStarted || chunks.length === 0) {
+          statusEl.textContent = idleRetryText;
           return;
         }
-        await transcribeWhisperChunks(chunks, sampleRate, runId);
+        statusEl.textContent = '🤖 こえを かんがえています…';
+        const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+        const merged = new Float32Array(totalLen);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+        const pcm16k = padSilence16k(resampleTo16k(merged, sampleRate));
+        try {
+          const out = await transcriber(pcm16k, {
+            language: 'japanese',
+            task: 'transcribe',
+            condition_on_previous_text: false,
+          });
+          if (!isStillActive()) return;
+          const text = out && out.text ? out.text.trim() : '';
+          onTranscribed(text);
+        } catch (err) {
+          const msg = err && err.message ? ` (${err.message})` : '';
+          statusEl.textContent = `にんしき に しっぱいしました${msg}`;
+        }
         return;
       }
 
@@ -1436,6 +1518,19 @@
     };
 
     state.vadRafId = requestAnimationFrame(monitorVad);
+  }
+
+  async function beginWhisperVadListening(runId) {
+    await runWhisperVadCapture({
+      targetBtn: btnVoiceListen,
+      statusEl: voiceStatusText,
+      meterEl: voiceMeterFill,
+      readyText: 'はいどうぞ！ いま いってね！',
+      idleRetryText: 'こえが きこえなかったよ。おして もういちど！',
+      isStillActive: () =>
+        state.questionRunId === runId && state.stage === 'question' && state.playMode === 'voice',
+      onTranscribed: (text) => handleRecognizedTranscript(text, [], runId),
+    });
   }
 
   // ---- Tashikame (Verification) Mode ----
@@ -1798,15 +1893,11 @@
 
   if (btnToggleCapture) {
     btnToggleCapture.addEventListener('click', () => {
-      state.voiceCaptureMode = state.voiceCaptureMode === 'ptt' ? 'auto' : 'ptt';
+      state.voiceCaptureMode = state.voiceCaptureMode === 'tap' ? 'ptt' : 'tap';
       stopVoiceListening();
       updateVoiceEngineChips();
       if (state.playMode === 'voice' && state.stage === 'question' && state.voiceEngine === 'whisper') {
-        if (state.voiceCaptureMode === 'ptt') {
-          voiceStatusText.textContent = 'ボタンを おしたまま こたえてね！';
-        } else {
-          beginVoiceListening(state.questionRunId);
-        }
+        voiceStatusText.textContent = getIdleVoicePrompt();
       }
       playPop();
     });
@@ -2230,6 +2321,25 @@
     }
   }
 
+  function loadAiTeacherLogFromStorage() {
+    try {
+      const raw = localStorage.getItem(AI_TEACHER_LOG_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveAiTeacherLogToStorage() {
+    try {
+      localStorage.setItem(AI_TEACHER_LOG_STORAGE_KEY, JSON.stringify(state.aiTeacherLog));
+    } catch (_) {
+      // Ignore storage quota errors
+    }
+  }
+
   async function initDictionary() {
     // 1. Load embedded default dictionary immediately (supports file:// and offline)
     if (window.KUKU_DEFAULT_DICTIONARY && window.KUKU_DEFAULT_DICTIONARY.entries) {
@@ -2238,8 +2348,9 @@
       state.dictionary = { version: '1.0.0', entries: {} };
     }
 
-    // 2. Load any saved custom phrases from localStorage
+    // 2. Load any saved custom phrases & AI teacher log from localStorage
     state.customPhrases = loadCustomPhrasesFromStorage();
+    state.aiTeacherLog = loadAiTeacherLogFromStorage();
 
     // 3. On HTTP/HTTPS, refresh from kuku-pronunciation.json with cache: 'no-store'
     if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
@@ -2453,8 +2564,10 @@
       }
 
       tab.addEventListener('click', () => {
+        stopVoiceListening();
         state.editorDan = d;
         state.editorKey = `${d}x1`;
+        state.aiLastHeard = '';
         testResultBox.classList.add('hidden');
         renderPhraseEditor();
         playPop();
@@ -2462,47 +2575,78 @@
       phrasesDanTabs.appendChild(tab);
     }
 
-    // 2. Left list of 9 equations for selected Dan
-    phrasesFactList.innerHTML = '';
-    for (let b = 1; b <= 9; b++) {
-      const key = `${state.editorDan}x${b}`;
-      const entry = getEntryForKey(key);
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'fact-list-item' + (state.editorKey === key ? ' active' : '');
+    // Toggle List vs AI Teacher workspace
+    teacherTabButtons.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.teacherTab === state.teacherTab);
+    });
+    phrasesListWorkspace.classList.toggle('hidden', state.teacherTab !== 'list');
+    aiTeacherWorkspace.classList.toggle('hidden', state.teacherTab !== 'ai');
 
-      const eqSpan = document.createElement('span');
-      eqSpan.className = 'fact-list-eq';
-      eqSpan.textContent = `${entry.a} × ${entry.b} ＝ ${entry.answer}`;
+    // Helper to build 9 equations list for a container
+    const populateFactList = (containerEl, onSelect) => {
+      containerEl.innerHTML = '';
+      for (let b = 1; b <= 9; b++) {
+        const key = `${state.editorDan}x${b}`;
+        const entry = getEntryForKey(key);
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'fact-list-item' + (state.editorKey === key ? ' active' : '');
 
-      const readSpan = document.createElement('span');
-      readSpan.className = 'fact-list-reading';
-      const primaryRead = (entry.customPhrases[0] || (entry.phrases && entry.phrases[0])) || '';
-      readSpan.textContent = primaryRead;
+        const eqSpan = document.createElement('span');
+        eqSpan.className = 'fact-list-eq';
+        eqSpan.textContent = `${entry.a} × ${entry.b} ＝ ${entry.answer}`;
 
-      item.appendChild(eqSpan);
-      item.appendChild(readSpan);
+        const readSpan = document.createElement('span');
+        readSpan.className = 'fact-list-reading';
+        const primaryRead = (entry.customPhrases[0] || (entry.phrases && entry.phrases[0])) || '';
+        readSpan.textContent = primaryRead;
 
-      if (entry.customPhrases.length > 0) {
-        const cnt = document.createElement('span');
-        cnt.className = 'fact-custom-count';
-        cnt.textContent = `+${entry.customPhrases.length}`;
-        item.appendChild(cnt);
+        item.appendChild(eqSpan);
+        item.appendChild(readSpan);
+
+        if (entry.customPhrases.length > 0) {
+          const cnt = document.createElement('span');
+          cnt.className = 'fact-custom-count';
+          cnt.textContent = `+${entry.customPhrases.length}`;
+          item.appendChild(cnt);
+        }
+
+        item.addEventListener('click', () => onSelect(key));
+        containerEl.appendChild(item);
       }
+    };
 
-      item.addEventListener('click', () => {
-        state.editorKey = key;
-        testResultBox.classList.add('hidden');
-        renderPhraseEditor();
-        playPop();
-      });
+    // 2. Left lists for both tabs
+    populateFactList(phrasesFactList, (key) => {
+      state.editorKey = key;
+      testResultBox.classList.add('hidden');
+      renderPhraseEditor();
+      playPop();
+    });
 
-      phrasesFactList.appendChild(item);
-    }
+    populateFactList(aiFactList, (key) => {
+      stopVoiceListening();
+      state.editorKey = key;
+      state.aiLastHeard = '';
+      if (aiJudgeBadge) aiJudgeBadge.classList.add('hidden');
+      if (aiAddFeedback) aiAddFeedback.classList.add('hidden');
+      renderPhraseEditor();
+      playPop();
+    });
 
-    // 3. Right detail pane
+    // 3. Right detail pane (List tab)
     const entry = getEntryForKey(state.editorKey);
     detailEqTitle.textContent = `${entry.a} × ${entry.b} ＝ ${entry.answer}`;
+    if (aiEqTitle) {
+      aiEqTitle.textContent = `${entry.a} × ${entry.b} ＝ ${entry.answer}`;
+    }
+    if (aiHeardText && !state.aiLastHeard) {
+      aiHeardText.textContent = '（まだ ありません）';
+    }
+    if (btnAiAddHeard && !state.aiLastHeard) {
+      btnAiAddHeard.disabled = true;
+    }
+    renderAiTeacherLog();
 
     // Custom chips
     detailCustomChips.innerHTML = '';
@@ -2562,8 +2706,195 @@
     });
   }
 
+  function renderAiTeacherLog() {
+    if (!aiLogList || !aiLogCount) return;
+    aiLogCount.textContent = String(state.aiTeacherLog.length);
+    aiLogList.innerHTML = '';
+
+    if (state.aiTeacherLog.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'chip-empty';
+      empty.textContent = 'まだ記録がありません（発音テストで誤認識を追加するとここに溜まります）';
+      aiLogList.appendChild(empty);
+      return;
+    }
+
+    state.aiTeacherLog.forEach((logItem, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'phrase-chip custom-chip';
+      chip.textContent = `${logItem.a}×${logItem.b}(${logItem.answer}):「${logItem.heard}」`;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'chip-delete-btn';
+      delBtn.setAttribute('aria-label', 'ログから削除');
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', () => {
+        state.aiTeacherLog.splice(idx, 1);
+        saveAiTeacherLogToStorage();
+        renderAiTeacherLog();
+        playPop();
+      });
+
+      chip.appendChild(delBtn);
+      aiLogList.appendChild(chip);
+    });
+  }
+
+  function handleAiTeacherResult(heardText) {
+    stopVoiceListening();
+    if (aiListenStatus) {
+      aiListenStatus.textContent = 'おして 発音テスト';
+    }
+    const clean = String(heardText || '').trim();
+    state.aiLastHeard = clean;
+    if (aiAddFeedback) aiAddFeedback.classList.add('hidden');
+
+    if (!clean) {
+      aiHeardText.textContent = '（ききとれませんでした）';
+      aiJudgeBadge.classList.add('hidden');
+      btnAiAddHeard.disabled = true;
+      playPop();
+      return;
+    }
+
+    aiHeardText.textContent = `「${clean}」`;
+    const entry = getEntryForKey(state.editorKey);
+    const result = judgeKukuUtterance(entry.a, entry.b, clean);
+
+    aiJudgeBadge.classList.remove('hidden', 'is-correct', 'is-wrong');
+    aiJudgeBadge.classList.add(result.correct ? 'is-correct' : 'is-wrong');
+    aiJudgeBadge.textContent = result.correct
+      ? `⭕ いまの判定：せいかい（${result.reason}）`
+      : `❌ いまの判定：まちがい（${result.reason}）`;
+
+    btnAiAddHeard.disabled = false;
+    if (result.correct) {
+      playChime();
+    } else {
+      playTone(260, 0.16, 'triangle', 0.14);
+    }
+  }
+
+  function registerAiTeacherPhrase() {
+    const phrase = String(state.aiLastHeard || '').trim();
+    if (!phrase) return;
+
+    const entry = getEntryForKey(state.editorKey);
+    if (isWhisperNoiseHallucination(phrase)) {
+      if (!confirm(`「${phrase}」は ざつおん由来の誤認識の可能性が高いです。本当に「${entry.a}×${entry.b}」に追加しますか？`)) {
+        return;
+      }
+    }
+
+    // Check if phrase belongs to another problem
+    const normNew = normalizeText(phrase);
+    if (state.dictionary && state.dictionary.entries) {
+      for (const [otherKey, otherEntry] of Object.entries(state.dictionary.entries)) {
+        if (otherKey === state.editorKey) continue;
+        const otherCandidates = [
+          ...(otherEntry.phrases || []),
+          ...(state.customPhrases[otherKey] || []),
+        ];
+        if (otherCandidates.some((c) => normalizeText(c) === normNew)) {
+          if (!confirm(`「${phrase}」は 別の式（${otherEntry.a}×${otherEntry.b}＝${otherEntry.answer}）のフレーズと一致しています。本当に追加しますか？`)) {
+            return;
+          }
+          break;
+        }
+      }
+    }
+
+    const existing = state.customPhrases[state.editorKey] || [];
+    if (!existing.some((p) => normalizeText(p) === normNew)) {
+      state.customPhrases[state.editorKey] = [...existing, phrase];
+      saveCustomPhrasesToStorage();
+    }
+
+    const alreadyLogged = state.aiTeacherLog.some(
+      (item) => item.key === state.editorKey && normalizeText(item.heard) === normNew
+    );
+    if (!alreadyLogged) {
+      state.aiTeacherLog.push({
+        key: state.editorKey,
+        a: entry.a,
+        b: entry.b,
+        answer: entry.answer,
+        heard: phrase,
+        createdAt: new Date().toISOString(),
+      });
+      saveAiTeacherLogToStorage();
+    }
+
+    renderPhraseEditor();
+    handleAiTeacherResult(phrase);
+    if (aiAddFeedback) {
+      aiAddFeedback.textContent = `✅「${phrase}」を追加しました（今から正解になります）`;
+      aiAddFeedback.classList.remove('hidden');
+    }
+    playSuccess();
+  }
+
+  async function copyAiTeacherReport() {
+    if (state.aiTeacherLog.length === 0) {
+      aiCopyStatus.textContent = 'まだログがありません。誤認識を追加してからコピーしてね。';
+      aiCopyStatus.classList.remove('hidden');
+      playPop();
+      return;
+    }
+
+    const lines = [
+      '【九九チェック！ AI教師モード 誤認識レポート】',
+      `アプリ版: v${APP_VERSION}`,
+      `件数: ${state.aiTeacherLog.length}件`,
+      '',
+    ];
+    const grouped = {};
+    state.aiTeacherLog.forEach((item) => {
+      lines.push(`・${item.a}×${item.b} (=${item.answer}): 「${item.heard}」`);
+      if (!grouped[item.key]) grouped[item.key] = [];
+      if (!grouped[item.key].includes(item.heard)) grouped[item.key].push(item.heard);
+    });
+    lines.push('');
+    lines.push('```json');
+    lines.push(JSON.stringify(grouped, null, 2));
+    lines.push('```');
+    const reportText = lines.join('\n');
+
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(reportText);
+        copied = true;
+      }
+    } catch (_) {}
+
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = reportText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch (_) {}
+    }
+
+    aiCopyStatus.textContent = copied
+      ? '✅ コピーしました！そのまま AntiGravity チャットに貼り付けてください。'
+      : 'コピーに失敗しました（「📤 JSONかきだし」でファイル保存できます）。';
+    aiCopyStatus.classList.remove('hidden');
+    playChime();
+  }
+
   function openPhraseEditor() {
     clearTimers();
+    state.aiLastHeard = '';
+    if (aiCopyStatus) aiCopyStatus.classList.add('hidden');
+    if (aiAddFeedback) aiAddFeedback.classList.add('hidden');
+    if (aiJudgeBadge) aiJudgeBadge.classList.add('hidden');
     showScreen('phrases');
     renderPhraseEditor();
     playPop();
@@ -2669,6 +3000,112 @@
     goHome();
     playPop();
   });
+
+  teacherTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      stopVoiceListening();
+      state.teacherTab = btn.dataset.teacherTab;
+      if (state.teacherTab === 'ai') {
+        initPersistentMicrophoneSync();
+        ensureWhisperPipeline();
+      }
+      renderPhraseEditor();
+      playPop();
+    });
+  });
+
+  if (btnAiPrev) {
+    btnAiPrev.addEventListener('click', () => {
+      stopVoiceListening();
+      const [a, b] = state.editorKey.split('x').map(Number);
+      if (b > 1) {
+        state.editorKey = `${a}x${b - 1}`;
+      } else if (a > 1) {
+        state.editorDan = a - 1;
+        state.editorKey = `${a - 1}x9`;
+      }
+      state.aiLastHeard = '';
+      if (aiJudgeBadge) aiJudgeBadge.classList.add('hidden');
+      if (aiAddFeedback) aiAddFeedback.classList.add('hidden');
+      renderPhraseEditor();
+      playPop();
+    });
+  }
+
+  if (btnAiNext) {
+    btnAiNext.addEventListener('click', () => {
+      stopVoiceListening();
+      const [a, b] = state.editorKey.split('x').map(Number);
+      if (b < 9) {
+        state.editorKey = `${a}x${b + 1}`;
+      } else if (a < 9) {
+        state.editorDan = a + 1;
+        state.editorKey = `${a + 1}x1`;
+      }
+      state.aiLastHeard = '';
+      if (aiJudgeBadge) aiJudgeBadge.classList.add('hidden');
+      if (aiAddFeedback) aiAddFeedback.classList.add('hidden');
+      renderPhraseEditor();
+      playPop();
+    });
+  }
+
+  if (btnAiListen) {
+    btnAiListen.addEventListener('click', () => {
+      if (!screens.phrases.classList.contains('active') || state.teacherTab !== 'ai') return;
+      if (state.isListening) {
+        if (typeof state.vadForceFinish === 'function') {
+          state.vadForceFinish();
+        } else {
+          stopVoiceListening();
+          aiListenStatus.textContent = 'おして 発音テスト';
+        }
+        return;
+      }
+      state.aiListening = true;
+      runWhisperVadCapture({
+        targetBtn: btnAiListen,
+        statusEl: aiListenStatus,
+        meterEl: aiMeterFill,
+        readyText: 'はいどうぞ！ 発音してください',
+        idleRetryText: 'こえが きこえませんでした。おして もういちど',
+        isStillActive: () =>
+          screens.phrases.classList.contains('active') &&
+          state.teacherTab === 'ai' &&
+          state.aiListening,
+        onTranscribed: (text) => handleAiTeacherResult(text),
+      });
+    });
+  }
+
+  if (formAiManual) {
+    formAiManual.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = inputAiManual.value.trim();
+      if (!val) return;
+      inputAiManual.value = '';
+      handleAiTeacherResult(val);
+    });
+  }
+
+  if (btnAiAddHeard) {
+    btnAiAddHeard.addEventListener('click', registerAiTeacherPhrase);
+  }
+  if (btnAiCopyReport) {
+    btnAiCopyReport.addEventListener('click', copyAiTeacherReport);
+  }
+  if (btnAiClearLog) {
+    btnAiClearLog.addEventListener('click', () => {
+      if (state.aiTeacherLog.length === 0) return;
+      if (confirm('AI教師モードの記録ログをクリアしますか？（追加済みのフレーズは残ります）')) {
+        state.aiTeacherLog = [];
+        saveAiTeacherLogToStorage();
+        if (aiCopyStatus) aiCopyStatus.classList.add('hidden');
+        renderAiTeacherLog();
+        playPop();
+      }
+    });
+  }
 
   formAddPhrase.addEventListener('submit', (e) => {
     e.preventDefault();

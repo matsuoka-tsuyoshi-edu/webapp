@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.8.0">
+<html lang="ja" data-app-version="0.9.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12,7 +12,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load) */
     (function () {
-      var CURRENT_VER = '0.8.0';
+      var CURRENT_VER = '0.9.0';
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
 
@@ -73,7 +73,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.8.0">
+  <link rel="stylesheet" href="style.css?v=0.9.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -136,7 +136,7 @@
           <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
             🔐 先生メニュー
           </button>
-          <span class="version-tag" id="version-tag">v0.8.0</span>
+          <span class="version-tag" id="version-tag">v0.9.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -322,9 +322,9 @@
             <div class="voice-center-row">
               <button id="btn-voice-listen" class="mic-listen-btn" type="button">
                 <span class="mic-icon" aria-hidden="true">🎙️</span>
-                <span id="voice-status-text">おしたまま こたえてね！</span>
+                <span id="voice-status-text">おして はなす</span>
               </button>
-              <button id="btn-toggle-capture" class="pill-btn" type="button" title="おしながら録音と自動録音を切り替え">🎙️ おしながら中</button>
+              <button id="btn-toggle-capture" class="pill-btn" type="button" title="1タップ（はいどうぞ）とおしながら録音を切り替え">👆 1タップ中</button>
               <button id="btn-voice-replay-q" class="pill-btn" type="button">🔄 ききなおす</button>
               <button id="btn-switch-handwriting" class="pill-btn pill-btn-secondary" type="button">✏️ かいてこたえる</button>
             </div>
@@ -473,24 +473,29 @@
       </div>
     </section>
 
-    <!-- Screen 5: Pronunciation / Phrase Editor (Teacher Menu, Password Protected) -->
+    <!-- Screen 5: Pronunciation / Phrase Editor & AI Teacher Mode (Teacher Menu, Password Protected) -->
     <section id="screen-phrases" class="screen screen-phrases" aria-labelledby="phrases-title">
       <div class="phrases-topbar">
         <div class="phrases-topbar-left">
           <button id="btn-phrases-back" class="pill-btn" type="button">← もどる</button>
-          <h2 id="phrases-title">🔐 先生メニュー：よみかた・フレーズ設定</h2>
+          <h2 id="phrases-title" title="先生メニュー">🔐 先生</h2>
+          <div class="teacher-mode-tabs" role="tablist" aria-label="先生メニュー切り替え">
+            <button class="teacher-tab-btn active" type="button" data-teacher-tab="list">📝 フレーズ一覧</button>
+            <button class="teacher-tab-btn" type="button" data-teacher-tab="ai">🎓 AI教師モード</button>
+          </div>
         </div>
         <div class="phrases-topbar-right">
           <input id="input-import-json" type="file" accept=".json,application/json" hidden>
-          <button id="btn-import-json" class="pill-btn" type="button">📥 JSONよみこみ</button>
-          <button id="btn-export-json" class="pill-btn pill-btn-secondary" type="button">📤 JSONかきだし</button>
-          <button id="btn-reset-phrases" class="pill-btn pill-btn-danger" type="button">↺ ついか分リセット</button>
+          <button id="btn-import-json" class="pill-btn" type="button" title="JSONよみこみ">📥 JSON読込</button>
+          <button id="btn-export-json" class="pill-btn pill-btn-secondary" type="button" title="JSONかきだし">📤 JSON書出</button>
+          <button id="btn-reset-phrases" class="pill-btn pill-btn-danger" type="button" title="ついか分リセット">↺ リセット</button>
         </div>
       </div>
 
       <div id="phrases-dan-tabs" class="phrases-dan-tabs" role="tablist" aria-label="段の切り替え"></div>
 
-      <div class="phrases-workspace">
+      <!-- Tab 1: Phrase Dictionary List -->
+      <div id="phrases-list-workspace" class="phrases-workspace">
         <!-- Left: 9 equations in selected Dan -->
         <div id="phrases-fact-list" class="phrases-fact-list scrollable" role="listbox" aria-label="九九の式一覧"></div>
 
@@ -532,13 +537,71 @@
           </div>
         </div>
       </div>
+
+      <!-- Tab 2: AI Teacher Calibration Mode -->
+      <div id="ai-teacher-workspace" class="phrases-workspace hidden">
+        <div id="ai-fact-list" class="phrases-fact-list scrollable" role="listbox" aria-label="テストする九九の式"></div>
+
+        <div class="phrases-detail-pane scrollable ai-teacher-pane">
+          <div class="detail-header">
+            <div class="ai-header-left">
+              <div id="ai-eq-title" class="detail-eq-title">2 × 2 ＝ 4</div>
+              <div class="ai-nav-btns">
+                <button id="btn-ai-prev" class="pill-btn" type="button">◀ まえ</button>
+                <button id="btn-ai-next" class="pill-btn" type="button">つぎ ▶</button>
+              </div>
+            </div>
+            <span class="detail-sub-note">先生の発音で誤認識を収集</span>
+          </div>
+
+          <div class="detail-block ai-capture-block">
+            <div class="ai-capture-row">
+              <button id="btn-ai-listen" class="mic-listen-btn" type="button">
+                <span class="mic-icon" aria-hidden="true">🎙️</span>
+                <span id="ai-listen-status">おして 発音テスト</span>
+              </button>
+              <form id="form-ai-manual" class="inline-form ai-manual-form">
+                <input id="input-ai-manual" class="text-input" type="text" placeholder="手入力テスト（例：ごっ）" autocomplete="off">
+                <button class="pill-btn" type="submit">試す</button>
+              </form>
+            </div>
+            <div class="voice-meter-wrap" aria-hidden="true">
+              <div id="ai-meter-fill" class="voice-meter-fill"></div>
+            </div>
+            <div class="ai-result-row">
+              <div class="voice-heard-box">
+                きこえた文字：<strong id="ai-heard-text">（まだ ありません）</strong>
+              </div>
+              <div id="ai-judge-badge" class="voice-judge-badge hidden"></div>
+            </div>
+            <div class="ai-register-row">
+              <button id="btn-ai-add-heard" class="pill-btn pill-btn-primary" type="button" disabled>
+                ➕ この誤フレーズを 正解ゆらぎに追加
+              </button>
+              <span id="ai-add-feedback" class="ai-add-feedback hidden"></span>
+            </div>
+          </div>
+
+          <div class="detail-block ai-log-block">
+            <div class="ai-log-header">
+              <h3>AntiGravity 反映用ログ（<span id="ai-log-count">0</span>件）</h3>
+              <div class="ai-log-actions">
+                <button id="btn-ai-copy-report" class="pill-btn pill-btn-secondary" type="button">📋 レポートをコピー</button>
+                <button id="btn-ai-clear-log" class="pill-btn pill-btn-danger" type="button">🗑️ ログクリア</button>
+              </div>
+            </div>
+            <div id="ai-log-list" class="chip-list ai-log-list"></div>
+            <div id="ai-copy-status" class="ai-copy-status hidden"></div>
+          </div>
+        </div>
+      </div>
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.8.0" defer></script>
-  <script src="mnist-weights.js?v=0.8.0" defer></script>
-  <script src="mnist.js?v=0.8.0" defer></script>
-  <script src="handwriting.js?v=0.8.0" defer></script>
-  <script src="app.js?v=0.8.0" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.9.0" defer></script>
+  <script src="mnist-weights.js?v=0.9.0" defer></script>
+  <script src="mnist.js?v=0.9.0" defer></script>
+  <script src="handwriting.js?v=0.9.0" defer></script>
+  <script src="app.js?v=0.9.0" defer></script>
 </body>
 </html>
