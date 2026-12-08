@@ -1,5 +1,5 @@
 /* FlashKuku PWA Service Worker (Network-only pass-through: enables install without stale cache) */
-const SW_VERSION = '0.11.0';
+const SW_VERSION = '0.12.0';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

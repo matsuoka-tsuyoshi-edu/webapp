@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.11.0">
+<html lang="ja" data-app-version="0.12.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -11,14 +11,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="九九チェック">
-  <link rel="manifest" href="manifest.webmanifest?v=0.11.0">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.11.0">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=0.11.0">
+  <link rel="manifest" href="manifest.webmanifest?v=0.12.0">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.12.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=0.12.0">
   <title>九九チェック！ - かけ算九九 掲示・確認・自習アプリ</title>
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves pass-through sw.js for PWA installability) */
     (function () {
-      var CURRENT_VER = '0.11.0';
+      var CURRENT_VER = '0.12.0';
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
 
@@ -85,7 +85,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.11.0">
+  <link rel="stylesheet" href="style.css?v=0.12.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -170,7 +170,10 @@
           <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
             🔐 先生メニュー
           </button>
-          <span class="version-tag" id="version-tag">v0.11.0</span>
+          <button id="btn-teacher-lock" class="pill-btn teacher-lock-btn hidden" type="button" title="よみあげ・じしゅうを非表示に戻す">
+            🔓 試作ON
+          </button>
+          <span class="version-tag" id="version-tag">v0.12.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -248,18 +251,18 @@
               <h2 id="step3-title">どの やりかた？</h2>
             </div>
 
-            <div class="playmode-grid" role="group" aria-label="やりかたの選択">
+            <div id="playmode-grid" class="playmode-grid single-mode" role="group" aria-label="やりかたの選択">
               <button class="choice-card playmode-btn" type="button" data-playmode="check">
                 <span class="order-icon" aria-hidden="true">👩‍🏫</span>
                 <span class="order-title">チェック</span>
-                <span class="order-desc">先生と確認</span>
+                <span class="order-desc">先生・おうちの方と確認</span>
               </button>
-              <button class="choice-card playmode-btn" type="button" data-playmode="read">
+              <button class="choice-card playmode-btn hidden" type="button" data-playmode="read">
                 <span class="order-icon" aria-hidden="true">🎧</span>
                 <span class="order-title">よみあげ</span>
                 <span class="order-desc">読んで答え表示</span>
               </button>
-              <button class="choice-card playmode-btn" type="button" data-playmode="voice">
+              <button class="choice-card playmode-btn hidden" type="button" data-playmode="voice">
                 <span class="order-icon" aria-hidden="true">🎤</span>
                 <span class="order-title">じしゅう</span>
                 <span class="order-desc">声でこたえる</span>
@@ -310,8 +313,8 @@
     <!-- Screen 3: Question & Modes -->
     <main id="screen-quiz" class="screen screen-quiz">
       <div class="quiz-stage">
-        <!-- Main Problem Card (Tappable anywhere in check mode: question -> answer -> next) -->
-        <button id="problem-card" class="problem-card" type="button" aria-label="もんだいカード">
+        <!-- Main Problem Card (Tappable in check mode: advance to next question) -->
+        <button id="problem-card" class="problem-card" type="button" aria-label="もんだいカード（タップで つぎへ）">
           <div class="problem-expression" aria-live="polite">
             <span id="prob-question-hit" class="prob-hit prob-question-hit">
               <span id="prob-a" class="num-a">5</span>
@@ -637,10 +640,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.11.0" defer></script>
-  <script src="mnist-weights.js?v=0.11.0" defer></script>
-  <script src="mnist.js?v=0.11.0" defer></script>
-  <script src="handwriting.js?v=0.11.0" defer></script>
-  <script src="app.js?v=0.11.0" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.12.0" defer></script>
+  <script src="mnist-weights.js?v=0.12.0" defer></script>
+  <script src="mnist.js?v=0.12.0" defer></script>
+  <script src="handwriting.js?v=0.12.0" defer></script>
+  <script src="app.js?v=0.12.0" defer></script>
 </body>
 </html>

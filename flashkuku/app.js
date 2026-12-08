@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.11.0';
+  const APP_VERSION = '0.12.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -61,6 +61,7 @@
     prepareRunId: 0,
 
     // Phrase Editor / AI Teacher Mode State
+    teacherUnlocked: false, // Hidden experimental modes (read/voice) stay locked until teacher menu auth
     dictionary: null,
     customPhrases: {},     // { "2x2": ["..."] }
     aiTeacherLog: [],      // [{ key, a, b, answer, heard, createdAt }]
@@ -113,7 +114,9 @@
   const danButtons = Array.from(document.querySelectorAll('.dan-btn'));
   const mixButtons = Array.from(document.querySelectorAll('.mix-btn'));
   const orderButtons = Array.from(document.querySelectorAll('.order-btn'));
+  const playmodeGrid = document.getElementById('playmode-grid');
   const playmodeButtons = Array.from(document.querySelectorAll('.playmode-btn'));
+  const btnTeacherLock = document.getElementById('btn-teacher-lock');
   const orderNote = document.getElementById('order-note');
   const startSummary = document.getElementById('start-summary');
   const btnStart = document.getElementById('btn-start');
@@ -580,8 +583,20 @@
       btn.classList.toggle('selected', state.order === ord);
     });
 
+    if (!state.teacherUnlocked) {
+      state.playMode = 'check';
+    }
+    if (playmodeGrid) {
+      playmodeGrid.classList.toggle('single-mode', !state.teacherUnlocked);
+    }
+    if (btnTeacherLock) {
+      btnTeacherLock.classList.toggle('hidden', !state.teacherUnlocked);
+    }
     playmodeButtons.forEach((btn) => {
-      btn.classList.toggle('selected', state.playMode === btn.dataset.playmode);
+      const pm = btn.dataset.playmode;
+      const isExperimental = pm === 'read' || pm === 'voice';
+      btn.classList.toggle('hidden', isExperimental && !state.teacherUnlocked);
+      btn.classList.toggle('selected', state.playMode === pm);
     });
 
     orderNote.textContent = isMix ? 'ランダム 10問' : '全9問';
@@ -736,6 +751,9 @@
     clearTimers();
     unlockSpeechSynthesis();
     getAudioCtx();
+    if (!state.teacherUnlocked) {
+      state.playMode = 'check';
+    }
 
     state.questions = generateQuestions();
     state.currentIndex = 0;
@@ -796,6 +814,21 @@
     return state.questions[state.currentIndex];
   }
 
+  function syncNextButtonState() {
+    if (!btnNext || !btnNextLabel) return;
+    const isLast = state.currentIndex === state.questions.length - 1;
+    const badgeEl = btnNext.querySelector('.circle-badge');
+    const isCheckAnswerStep =
+      state.playMode === 'check' && state.stage === 'question' && !state.answerRevealed;
+    if (isCheckAnswerStep) {
+      btnNextLabel.textContent = 'こたえ';
+      if (badgeEl) badgeEl.textContent = '＝';
+    } else {
+      btnNextLabel.textContent = isLast ? 'おわる' : 'つぎへ';
+      if (badgeEl) badgeEl.textContent = '→';
+    }
+  }
+
   function setAnswerVisible(visible) {
     state.answerRevealed = visible;
     const { a, b } = currentProblem();
@@ -806,6 +839,7 @@
     probEq.classList.toggle('hidden', !visible);
     probAns.classList.toggle('hidden', !visible);
     problemCard.classList.toggle('has-answer', visible);
+    syncNextButtonState();
   }
 
   function renderQuestion() {
@@ -840,8 +874,7 @@
     btnHint.disabled = false;
     btnHint.classList.remove('tokkun-active');
     btnHintLabel.textContent = 'たしかめ';
-    btnNextLabel.textContent =
-      state.currentIndex === state.questions.length - 1 ? 'おわる' : 'つぎへ';
+    syncNextButtonState();
 
     if (state.playMode === 'read') {
       startReadAloudSequence(runId);
@@ -1676,6 +1709,7 @@
     btnHint.disabled = false;
     btnHint.classList.add('tokkun-active');
     btnHintLabel.textContent = 'とっくん';
+    syncNextButtonState();
 
     if (b === 1) {
       // Pedagogical handling: 2nd graders don't use ×0; show 1 group of A
@@ -1757,6 +1791,7 @@
     btnHint.disabled = true;
     btnHint.classList.add('tokkun-active');
     btnHintLabel.textContent = 'とっくん中';
+    syncNextButtonState();
 
     renderTokkunStep();
     playPop();
@@ -1881,6 +1916,15 @@
     }
   }
 
+  function handleNextOrRevealAction() {
+    if (state.playMode === 'check' && state.stage === 'question' && !state.answerRevealed) {
+      setAnswerVisible(true);
+      playChime();
+      return;
+    }
+    handleNextAction();
+  }
+
   function goHome() {
     clearTimers();
     releasePersistentMic();
@@ -1918,20 +1962,26 @@
 
   playmodeButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.playMode = btn.dataset.playmode;
+      const pm = btn.dataset.playmode;
+      if (!state.teacherUnlocked && pm !== 'check') return;
+      state.playMode = pm;
       renderSetup();
       playPop();
     });
   });
 
+  if (btnTeacherLock) {
+    btnTeacherLock.addEventListener('click', () => {
+      state.teacherUnlocked = false;
+      state.playMode = 'check';
+      renderSetup();
+      playPop();
+    });
+  }
+
   problemCard.addEventListener('click', () => {
     if (state.playMode !== 'check' || state.stage !== 'question') return;
-    if (!state.answerRevealed) {
-      setAnswerVisible(true);
-      playChime();
-    } else {
-      handleNextAction();
-    }
+    handleNextAction();
   });
 
   btnReadReplay.addEventListener('click', () => {
@@ -2086,7 +2136,7 @@
   btnSoundHome.addEventListener('click', toggleSound);
 
   btnHint.addEventListener('click', handleHintAction);
-  btnNext.addEventListener('click', handleNextAction);
+  btnNext.addEventListener('click', handleNextOrRevealAction);
 
   btnPrevFact.addEventListener('click', handlePrevFactTap);
   btnPrevAnswer.addEventListener('click', handlePrevAnswerTap);
@@ -2110,7 +2160,7 @@
     if (!screens.quiz.classList.contains('active')) return;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      handleNextAction();
+      handleNextOrRevealAction();
     } else if (e.key === '?' || e.key === '／') {
       e.preventDefault();
       handleHintAction();
@@ -3363,6 +3413,7 @@
 
   function openPhraseEditor() {
     clearTimers();
+    state.teacherUnlocked = true;
     state.aiLastHeard = '';
     if (aiCopyStatus) aiCopyStatus.classList.add('hidden');
     if (aiAddFeedback) aiAddFeedback.classList.add('hidden');
