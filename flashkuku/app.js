@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.12.0';
+  const APP_VERSION = '0.12.1';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -2223,11 +2223,13 @@
   }
 
   async function enforceNoCache() {
+    const currentShell = `flashkuku-shell-v${APP_VERSION}`;
     try {
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
         await Promise.all(regs.map((r) => {
-          const swUrl = (r.active && r.active.scriptURL) || '';
+          const swObj = r.active || r.waiting || r.installing;
+          const swUrl = (swObj && swObj.scriptURL) || '';
           if (swUrl.includes('sw.js')) return Promise.resolve();
           return r.unregister();
         }));
@@ -2239,8 +2241,8 @@
     try {
       if ('caches' in window) {
         const keys = await caches.keys();
-        // Preserve Whisper ML model cache while strictly deleting app caches
-        const appKeys = keys.filter((k) => !k.includes('transformers'));
+        // Preserve Whisper ML model cache and current PWA shell cache while purging stale app caches
+        const appKeys = keys.filter((k) => !k.includes('transformers') && k !== currentShell);
         await Promise.all(appKeys.map((k) => caches.delete(k)));
       }
     } catch (_) {

@@ -410,22 +410,25 @@ body.is-portrait .orientation-overlay {
 }
 
 .dan-btn {
-  padding: 8px 4px;
+  padding: 4px 6px;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .dan-num {
-  font-size: clamp(1.5rem, 2.6vw, 1.95rem);
+  font-size: clamp(4.2rem, 15.5vh, 7.2rem);
   font-weight: 900;
-  line-height: 1;
+  line-height: 0.9;
 }
 
 .dan-unit {
-  font-size: 0.9rem;
+  font-size: clamp(0.76rem, 1.9vh, 0.95rem);
   font-weight: 800;
+  opacity: 0.88;
+  align-self: flex-end;
+  margin-bottom: clamp(8px, 2.2vh, 18px);
 }
 
 .mix-grid {
@@ -2508,16 +2511,19 @@ body.is-phone-landscape .dan-grid {
 }
 
 body.is-phone-landscape .dan-btn {
-  padding: 3px 2px;
+  padding: 2px 3px;
   border-radius: 9px;
+  gap: 3px;
 }
 
 body.is-phone-landscape .dan-num {
-  font-size: clamp(1.1rem, 4.8vh, 1.45rem);
+  font-size: clamp(2.5rem, 14.5vh, 3.6rem);
+  line-height: 0.9;
 }
 
 body.is-phone-landscape .dan-unit {
-  font-size: 0.72rem;
+  font-size: 0.65rem;
+  margin-bottom: clamp(4px, 1.6vh, 9px);
 }
 
 body.is-phone-landscape .mix-grid,
