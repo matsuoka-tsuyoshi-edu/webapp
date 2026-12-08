@@ -1,20 +1,20 @@
-/* FlashKuku PWA Service Worker (Network-first with resilient offline shell fallback) */
-const SW_VERSION = '0.12.1';
+/* FlashKuku PWA Service Worker (Redirect-safe Network-first with offline shell fallback) */
+const SW_VERSION = '0.12.2';
 const SHELL_CACHE = `flashkuku-shell-v${SW_VERSION}`;
 const SHELL_ASSETS = [
   './',
   './index.html',
   `./style.css?v=${SW_VERSION}`,
   `./app.js?v=${SW_VERSION}`,
-  './manifest.webmanifest?v=' + SW_VERSION,
+  './manifest.json',
   './kuku-pronunciation.json',
   `./kuku-pronunciation-data.js?v=${SW_VERSION}`,
   `./mnist-weights.js?v=${SW_VERSION}`,
   `./mnist.js?v=${SW_VERSION}`,
   `./handwriting.js?v=${SW_VERSION}`,
-  `./icons/icon-192.png?v=${SW_VERSION}`,
-  `./icons/icon-512.png?v=${SW_VERSION}`,
-  `./icons/apple-touch-icon.png?v=${SW_VERSION}`,
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -47,6 +47,16 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+async function cleanRedirectedResponse(res) {
+  if (!res || !res.redirected) return res;
+  const body = await res.arrayBuffer();
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers,
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -60,18 +70,19 @@ self.addEventListener('fetch', (event) => {
   }
   if (reqUrl.origin !== self.location.origin) return;
 
-  // Always hit network without caching version.json itself
+  // Never serve stale version.json
   if (reqUrl.pathname.endsWith('/version.json') || reqUrl.pathname === '/version.json') {
     event.respondWith(
-      fetch(req).catch(() => new Response('{"version":"0.12.1"}', { headers: { 'Content-Type': 'application/json' } }))
+      fetch(req).catch(() => new Response(`{"version":"${SW_VERSION}"}`, { headers: { 'Content-Type': 'application/json' } }))
     );
     return;
   }
 
   event.respondWith((async () => {
     try {
-      const networkRes = await fetch(req);
-      if (networkRes && networkRes.ok) {
+      const rawRes = await fetch(req);
+      const networkRes = req.mode === 'navigate' ? await cleanRedirectedResponse(rawRes) : rawRes;
+      if (networkRes && networkRes.ok && !networkRes.redirected) {
         const cache = await caches.open(SHELL_CACHE);
         cache.put(req, networkRes.clone()).catch(() => {});
       }

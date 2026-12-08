@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.12.1';
+  const APP_VERSION = '0.12.2';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -2355,7 +2355,7 @@
   function registerPwaServiceWorker() {
     if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`).catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
     }
   }
 

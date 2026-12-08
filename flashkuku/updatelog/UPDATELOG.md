@@ -1,5 +1,13 @@
 # アップデートログ（UPDATELOG）
 
+## v0.12.2（2026-12-08）
+### Android Chrome WebAPK（ホーム画面PWA）起動クラッシュ対策
+- Android Chrome での WebAPK 起動失敗（「Chromeすら立ち上がらない」）の原因になり得るマニフェスト／Service Worker 設定を見直しました（`manifest.json`, `sw.js`, `index.html`, `app.js`）：
+  1. **`manifest.webmanifest` → `manifest.json` へ統一**（一部Webサーバー・プロキシでの `.webmanifest` MIME未設定エラーを回避し、バージョン付き `?v=` パラメータも外しました）。
+  2. **`"orientation": "landscape"` と相対 `"id": "./"` を削除**（Android 12〜15 の縦固定・回転ロック環境で WebAPK の向き固定指定が起動エラーを起こす問題を解消。アプリ独自の横向きガイドが縦画面時は案内します）。
+  3. **`"start_url": "./index.html"` へ変更**＋`sw.js` 側でリダイレクト済みレスポンスを非リダイレクト化（`cleanRedirectedResponse()`）し、ディレクトリ転送時の SW 起動エラーを防止しました。
+  4. **`navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })` へ統一**（バージョンごとにSWのURLが変わらないようにしました）。
+
 ## v0.12.1（2026-12-08）
 ### PWA起動安定化（シェルキャッシュ導入）＆「1〜9の段」ボタン文字の特大化
 - **PWAホーム画面アプリ起動の不具合を修正（`sw.js` / `manifest.webmanifest` / `index.html`）**：
