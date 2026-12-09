@@ -731,6 +731,10 @@ body.is-portrait .orientation-overlay {
   cursor: default;
 }
 
+.problem-card.compact.tappable {
+  cursor: pointer;
+}
+
 .problem-expression {
   display: flex;
   align-items: center;

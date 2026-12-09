@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.12.2">
+<html lang="ja" data-app-version="0.13.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.12.2';
+      var CURRENT_VER = '0.13.0';
       var CURRENT_SHELL = 'flashkuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
@@ -89,7 +89,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.12.2">
+  <link rel="stylesheet" href="style.css?v=0.13.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -177,7 +177,7 @@
           <button id="btn-teacher-lock" class="pill-btn teacher-lock-btn hidden" type="button" title="よみあげ・じしゅうを非表示に戻す">
             🔓 試作ON
           </button>
-          <span class="version-tag" id="version-tag">v0.12.2</span>
+          <span class="version-tag" id="version-tag">v0.13.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -191,6 +191,7 @@
           <div class="step-heading">
             <span class="step-num">1</span>
             <h2 id="step1-title">どの 段（だん）にする？</h2>
+            <span class="order-note">複数えらべるよ</span>
           </div>
 
           <div class="dan-grid" role="group" aria-label="1から9の段">
@@ -644,10 +645,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.12.2" defer></script>
-  <script src="mnist-weights.js?v=0.12.2" defer></script>
-  <script src="mnist.js?v=0.12.2" defer></script>
-  <script src="handwriting.js?v=0.12.2" defer></script>
-  <script src="app.js?v=0.12.2" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.13.0" defer></script>
+  <script src="mnist-weights.js?v=0.13.0" defer></script>
+  <script src="mnist.js?v=0.13.0" defer></script>
+  <script src="handwriting.js?v=0.13.0" defer></script>
+  <script src="app.js?v=0.13.0" defer></script>
 </body>
 </html>

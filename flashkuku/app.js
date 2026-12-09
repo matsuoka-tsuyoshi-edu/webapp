@@ -1,16 +1,14 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.12.2';
+  const APP_VERSION = '0.13.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
 
   // ---- State ----
   const state = {
-    modeType: 'dan',       // 'dan' | 'mix'
-    dan: 5,                // 1..9
-    mix: '2345',           // '2345' | '6789' | 'all'
+    selectedDans: [5],     // Array of selected 1..9 dans (1 item = full 9 Qs; 2+ items = 10 random Qs)
     order: 'asc',          // 'asc' | 'desc' | 'random'
     playMode: 'check',     // 'check' | 'read' | 'voice'
     voiceEngine: 'whisper', // 'whisper' (default) | 'webspeech' | 'handwriting'
@@ -517,25 +515,42 @@
     topBar.classList.toggle('hidden', name === 'setup' || name === 'phrases' || name === 'preparing');
   }
 
+  const MIX_POOLS = {
+    '2345': [2, 3, 4, 5],
+    '6789': [6, 7, 8, 9],
+    'all': [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  };
+
+  function getActiveMixPreset() {
+    for (const [key, pool] of Object.entries(MIX_POOLS)) {
+      if (
+        state.selectedDans.length === pool.length &&
+        state.selectedDans.every((d, idx) => d === pool[idx])
+      ) {
+        return key;
+      }
+    }
+    return null;
+  }
+
   function getModeLabel() {
-    if (state.modeType === 'dan') {
+    if (state.selectedDans.length === 1) {
       const orderLabels = {
         asc: '最初から',
         desc: '後ろから',
         random: 'ランダム',
       };
-      return `${state.dan}の段・${orderLabels[state.order]}`;
+      return `${state.selectedDans[0]}の段・${orderLabels[state.order]}`;
     }
-    const mixLabels = {
-      '2345': '2・3・4・5の段ランダム',
-      '6789': '6・7・8・9の段ランダム',
-      'all': '全部ランダム',
-    };
-    return mixLabels[state.mix];
+    const preset = getActiveMixPreset();
+    if (preset === '2345') return '2・3・4・5の段ランダム';
+    if (preset === '6789') return '6・7・8・9の段ランダム';
+    if (preset === 'all') return '全部ランダム';
+    return `${state.selectedDans.join('・')}の段ランダム`;
   }
 
   function getQuestionCountLabel() {
-    return state.modeType === 'dan' ? '全9問' : '10問';
+    return state.selectedDans.length === 1 ? '全9問' : '10問';
   }
 
   function updateSoundUI() {
@@ -565,21 +580,22 @@
   function renderSetup() {
     danButtons.forEach((btn) => {
       const d = Number(btn.dataset.dan);
-      btn.classList.toggle('selected', state.modeType === 'dan' && state.dan === d);
+      btn.classList.toggle('selected', state.selectedDans.includes(d));
     });
 
+    const activeMix = getActiveMixPreset();
     mixButtons.forEach((btn) => {
-      btn.classList.toggle('selected', state.modeType === 'mix' && state.mix === btn.dataset.mix);
+      btn.classList.toggle('selected', activeMix === btn.dataset.mix);
     });
 
-    const isMix = state.modeType === 'mix';
-    if (isMix) {
+    const isMulti = state.selectedDans.length > 1;
+    if (isMulti) {
       state.order = 'random';
     }
 
     orderButtons.forEach((btn) => {
       const ord = btn.dataset.order;
-      btn.disabled = isMix && ord !== 'random';
+      btn.disabled = isMulti && ord !== 'random';
       btn.classList.toggle('selected', state.order === ord);
     });
 
@@ -599,13 +615,13 @@
       btn.classList.toggle('selected', state.playMode === pm);
     });
 
-    orderNote.textContent = isMix ? 'ランダム 10問' : '全9問';
+    orderNote.textContent = isMulti ? 'ランダム 10問' : '全9問';
     const playLabels = { check: 'チェック', read: 'よみあげ', voice: 'じしゅう' };
     startSummary.textContent = `${getModeLabel()}・${playLabels[state.playMode]}（${getQuestionCountLabel()}）`;
   }
 
   function generateQuestions() {
-    if (state.modeType === 'dan') {
+    if (state.selectedDans.length === 1) {
       const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
       const ordered =
         state.order === 'asc'
@@ -613,17 +629,11 @@
           : state.order === 'desc'
           ? nums.slice().reverse()
           : shuffle(nums);
-      return ordered.map((b) => ({ a: state.dan, b }));
+      return ordered.map((b) => ({ a: state.selectedDans[0], b }));
     }
 
-    const pools = {
-      '2345': [2, 3, 4, 5],
-      '6789': [6, 7, 8, 9],
-      'all': [1, 2, 3, 4, 5, 6, 7, 8, 9],
-    };
-    const aPool = pools[state.mix];
     const allPairs = [];
-    for (const a of aPool) {
+    for (const a of state.selectedDans) {
       for (let b = 1; b <= 9; b++) {
         allPairs.push({ a, b });
       }
@@ -1699,8 +1709,8 @@
     state.tashikameStep = 0;
     setAnswerVisible(false);
 
-    problemCard.classList.remove('hidden', 'tappable', 'hero-card', 'assist-top');
-    problemCard.classList.add('compact');
+    problemCard.classList.remove('hidden', 'hero-card', 'assist-top');
+    problemCard.classList.add('compact', 'tappable');
     tashikamePanel.classList.remove('hidden');
     tokkunPanel.classList.add('hidden');
     readModePanel.classList.add('hidden');
@@ -1935,8 +1945,14 @@
   // ---- Event Listeners ----
   danButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.modeType = 'dan';
-      state.dan = Number(btn.dataset.dan);
+      const d = Number(btn.dataset.dan);
+      if (state.selectedDans.includes(d)) {
+        if (state.selectedDans.length > 1) {
+          state.selectedDans = state.selectedDans.filter((x) => x !== d);
+        }
+      } else {
+        state.selectedDans = [...state.selectedDans, d].sort((x, y) => x - y);
+      }
       renderSetup();
       playPop();
     });
@@ -1944,8 +1960,10 @@
 
   mixButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.modeType = 'mix';
-      state.mix = btn.dataset.mix;
+      const pool = MIX_POOLS[btn.dataset.mix];
+      if (pool) {
+        state.selectedDans = pool.slice();
+      }
       renderSetup();
       playPop();
     });
@@ -1980,6 +1998,15 @@
   }
 
   problemCard.addEventListener('click', () => {
+    if (state.stage === 'tashikame') {
+      setAnswerVisible(!state.answerRevealed);
+      if (state.answerRevealed) {
+        playChime();
+      } else {
+        playPop();
+      }
+      return;
+    }
     if (state.playMode !== 'check' || state.stage !== 'question') return;
     handleNextAction();
   });
