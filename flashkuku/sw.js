@@ -1,5 +1,5 @@
 /* FlashKuku PWA Service Worker (Redirect-safe Network-first with offline shell fallback) */
-const SW_VERSION = '0.13.1';
+const SW_VERSION = '0.14.0';
 const SHELL_CACHE = `flashkuku-shell-v${SW_VERSION}`;
 const SHELL_ASSETS = [
   './',
@@ -7,11 +7,6 @@ const SHELL_ASSETS = [
   `./style.css?v=${SW_VERSION}`,
   `./app.js?v=${SW_VERSION}`,
   './manifest.json',
-  './kuku-pronunciation.json',
-  `./kuku-pronunciation-data.js?v=${SW_VERSION}`,
-  `./mnist-weights.js?v=${SW_VERSION}`,
-  `./mnist.js?v=${SW_VERSION}`,
-  `./handwriting.js?v=${SW_VERSION}`,
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
@@ -39,7 +34,7 @@ self.addEventListener('activate', (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((k) => k !== SHELL_CACHE && k.indexOf('transformers') === -1)
+          .filter((k) => k !== SHELL_CACHE)
           .map((k) => caches.delete(k))
       );
     } catch (_) {}
@@ -70,7 +65,6 @@ self.addEventListener('fetch', (event) => {
   }
   if (reqUrl.origin !== self.location.origin) return;
 
-  // Never serve stale version.json
   if (reqUrl.pathname.endsWith('/version.json') || reqUrl.pathname === '/version.json') {
     event.respondWith(
       fetch(req).catch(() => new Response(`{"version":"${SW_VERSION}"}`, { headers: { 'Content-Type': 'application/json' } }))
