@@ -768,6 +768,30 @@ body.is-portrait .orientation-overlay {
   animation: popReveal 0.22s cubic-bezier(0.22, 1.3, 0.36, 1);
 }
 
+.card-nav-hint {
+  position: absolute;
+  bottom: 12px;
+  font-size: clamp(0.78rem, 2vh, 0.94rem);
+  font-weight: 800;
+  color: var(--text-muted);
+  opacity: 0.52;
+  pointer-events: none;
+  user-select: none;
+}
+
+.card-nav-prev {
+  left: 18px;
+}
+
+.card-nav-next {
+  right: 18px;
+}
+
+body.is-phone-landscape .card-nav-hint {
+  bottom: 6px;
+  font-size: 0.72rem;
+}
+
 .problem-card.assist-top .problem-expression {
   font-size: clamp(3.6rem, 12vh, 6.2rem);
   gap: clamp(10px, 2.2vw, 20px);

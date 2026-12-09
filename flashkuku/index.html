@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.13.0">
+<html lang="ja" data-app-version="0.13.1">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.13.0';
+      var CURRENT_VER = '0.13.1';
       var CURRENT_SHELL = 'flashkuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
@@ -89,7 +89,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.13.0">
+  <link rel="stylesheet" href="style.css?v=0.13.1">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -177,7 +177,7 @@
           <button id="btn-teacher-lock" class="pill-btn teacher-lock-btn hidden" type="button" title="よみあげ・じしゅうを非表示に戻す">
             🔓 試作ON
           </button>
-          <span class="version-tag" id="version-tag">v0.13.0</span>
+          <span class="version-tag" id="version-tag">v0.13.1</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -318,8 +318,8 @@
     <!-- Screen 3: Question & Modes -->
     <main id="screen-quiz" class="screen screen-quiz">
       <div class="quiz-stage">
-        <!-- Main Problem Card (Tappable in check mode: advance to next question) -->
-        <button id="problem-card" class="problem-card" type="button" aria-label="もんだいカード（タップで つぎへ）">
+        <!-- Main Problem Card (Tappable in check mode: left = previous, right = next) -->
+        <button id="problem-card" class="problem-card" type="button" aria-label="もんだいカード（ひだりで もどる・みぎで すすむ）">
           <div class="problem-expression" aria-live="polite">
             <span id="prob-question-hit" class="prob-hit prob-question-hit">
               <span id="prob-a" class="num-a">5</span>
@@ -331,6 +331,8 @@
               <span id="prob-ans" class="prob-ans">30</span>
             </span>
           </div>
+          <span id="card-nav-prev" class="card-nav-hint card-nav-prev hidden" aria-hidden="true">‹ まえへ</span>
+          <span id="card-nav-next" class="card-nav-hint card-nav-next hidden" aria-hidden="true">つぎへ ›</span>
         </button>
 
         <!-- Read-Aloud Mode Panel -->
@@ -645,10 +647,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.13.0" defer></script>
-  <script src="mnist-weights.js?v=0.13.0" defer></script>
-  <script src="mnist.js?v=0.13.0" defer></script>
-  <script src="handwriting.js?v=0.13.0" defer></script>
-  <script src="app.js?v=0.13.0" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.13.1" defer></script>
+  <script src="mnist-weights.js?v=0.13.1" defer></script>
+  <script src="mnist.js?v=0.13.1" defer></script>
+  <script src="handwriting.js?v=0.13.1" defer></script>
+  <script src="app.js?v=0.13.1" defer></script>
 </body>
 </html>

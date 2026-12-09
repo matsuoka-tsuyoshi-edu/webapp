@@ -1,5 +1,5 @@
 /* FlashKuku PWA Service Worker (Redirect-safe Network-first with offline shell fallback) */
-const SW_VERSION = '0.13.0';
+const SW_VERSION = '0.13.1';
 const SHELL_CACHE = `flashkuku-shell-v${SW_VERSION}`;
 const SHELL_ASSETS = [
   './',

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.13.0';
+  const APP_VERSION = '0.13.1';
   const CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const TEACHER_PASSWORD = 'school';
@@ -137,6 +137,8 @@
   const probB = document.getElementById('prob-b');
   const probEq = document.getElementById('prob-eq');
   const probAns = document.getElementById('prob-ans');
+  const cardNavPrev = document.getElementById('card-nav-prev');
+  const cardNavNext = document.getElementById('card-nav-next');
 
   // Read-Aloud & Voice Mode DOM
   const readModePanel = document.getElementById('read-mode-panel');
@@ -885,6 +887,7 @@
     btnHint.classList.remove('tokkun-active');
     btnHintLabel.textContent = 'たしかめ';
     syncNextButtonState();
+    syncCardNavHints();
 
     if (state.playMode === 'read') {
       startReadAloudSequence(runId);
@@ -1720,6 +1723,7 @@
     btnHint.classList.add('tokkun-active');
     btnHintLabel.textContent = 'とっくん';
     syncNextButtonState();
+    syncCardNavHints();
 
     if (b === 1) {
       // Pedagogical handling: 2nd graders don't use ×0; show 1 group of A
@@ -1802,6 +1806,7 @@
     btnHint.classList.add('tokkun-active');
     btnHintLabel.textContent = 'とっくん中';
     syncNextButtonState();
+    syncCardNavHints();
 
     renderTokkunStep();
     playPop();
@@ -1910,6 +1915,29 @@
     }
   }
 
+  function syncCardNavHints() {
+    const showHints = state.playMode === 'check' && state.stage === 'question';
+    if (cardNavPrev) {
+      cardNavPrev.classList.toggle('hidden', !showHints || state.currentIndex === 0);
+    }
+    if (cardNavNext) {
+      cardNavNext.classList.toggle('hidden', !showHints);
+      cardNavNext.textContent =
+        state.currentIndex === state.questions.length - 1 ? 'おわる ›' : 'つぎへ ›';
+    }
+  }
+
+  function handlePrevAction() {
+    if (state.currentIndex <= 0) {
+      playPop();
+      return;
+    }
+    clearTimers();
+    state.currentIndex -= 1;
+    renderQuestion();
+    playPop();
+  }
+
   function handleNextAction() {
     clearTimers();
     if (state.currentIndex < state.questions.length - 1) {
@@ -1997,7 +2025,7 @@
     });
   }
 
-  problemCard.addEventListener('click', () => {
+  problemCard.addEventListener('click', (e) => {
     if (state.stage === 'tashikame') {
       setAnswerVisible(!state.answerRevealed);
       if (state.answerRevealed) {
@@ -2008,6 +2036,14 @@
       return;
     }
     if (state.playMode !== 'check' || state.stage !== 'question') return;
+    // Left half of card goes back; right half (or keyboard activation) advances
+    if (e.detail !== 0 && typeof e.clientX === 'number') {
+      const rect = problemCard.getBoundingClientRect();
+      if (e.clientX < rect.left + rect.width * 0.5) {
+        handlePrevAction();
+        return;
+      }
+    }
     handleNextAction();
   });
 
@@ -2188,6 +2224,9 @@
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       handleNextOrRevealAction();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      handlePrevAction();
     } else if (e.key === '?' || e.key === '／') {
       e.preventDefault();
       handleHintAction();
