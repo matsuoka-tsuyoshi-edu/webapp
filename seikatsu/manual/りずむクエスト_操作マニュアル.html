@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>りずむクエスト 操作マニュアル（Word / PowerPoint 展開用）</title>
+  <style>
+    body {
+      font-family: "Meiryo", "Yu Gothic", "Hiragino Sans", sans-serif;
+      color: #0f172a;
+      background: #f8fafc;
+      line-height: 1.7;
+      margin: 0;
+      padding: 24px;
+    }
+    .doc-container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 36px 42px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+    }
+    h1 {
+      color: #4f46e5;
+      border-bottom: 3px solid #4f46e5;
+      padding-bottom: 10px;
+      margin-top: 0;
+      font-size: 1.8rem;
+    }
+    .lead {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 20px;
+    }
+    h2 {
+      color: #1e293b;
+      border-left: 6px solid #4f46e5;
+      padding-left: 12px;
+      margin-top: 32px;
+      font-size: 1.3rem;
+      background: #eef2ff;
+      padding-top: 6px;
+      padding-bottom: 6px;
+      border-radius: 0 6px 6px 0;
+    }
+    h3 {
+      color: #3730a3;
+      margin-top: 20px;
+      font-size: 1.08rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 22px;
+      font-size: 0.94rem;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #eef2ff;
+      color: #1e293b;
+      font-weight: 800;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+    .b-sleep { background: #2563eb; }
+    .b-meal { background: #ea580c; }
+    .b-study { background: #7c3aed; }
+    .b-play { background: #059669; }
+    .b-exercise { background: #dc2626; }
+    .tip-box {
+      background: #fefce8;
+      border: 1px solid #fde047;
+      border-left: 5px solid #eab308;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 16px 0;
+      font-size: 0.93rem;
+    }
+    .layout-diagram {
+      border: 2px solid #94a3b8;
+      border-radius: 10px;
+      padding: 10px;
+      background: #f1f5f9;
+      margin: 16px 0;
+    }
+    .diag-header {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .diag-box {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .diag-box:last-child { margin-bottom: 0; }
+    ol { padding-left: 24px; }
+    li { margin-bottom: 6px; }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .doc-container { box-shadow: none; padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-container">
+    <h1>りずむクエスト 操作マニュアル</h1>
+    <p class="lead">〜1週間の せいかつリズムをつくって ロイロノートで 発表しよう！〜</p>
+
+    <div class="tip-box">
+      <strong>先生方へ：</strong> このページの内容・表・図解は、そのまま選択して Microsoft Word や PowerPoint にコピー＆ペーストして授業スライドや配布プリントとしてご活用いただけます。
+    </div>
+
+    <h2>1. アプリの概要</h2>
+    <table>
+      <tr><th style="width: 28%;">項目</th><th>内容</th></tr>
+      <tr><td>アプリ名</td><td>りずむクエスト（v2.1）</td></tr>
+      <tr><td>対象児童・生徒</td><td>小学校3年生〜6年生（中学生でも活用可能）</td></tr>
+      <tr><td>プライマリ環境</td><td>iPad（<strong>横向き</strong>・Safari） ※アドレスバー/タブバーを考慮した1画面フィット・横幅100%設計</td></tr>
+      <tr><td>対応環境</td><td>iPad・Androidタブレット（横向き専用）、iPhone・Androidスマホ（縦向き使用可）、PCブラウザ</td></tr>
+      <tr><td>授業連携（きょうゆう）</td><td>アプリをひらく（QR） / Webカードにする / 画像をロイロに送る</td></tr>
+    </table>
+
+    <h2>2. 画面の構成図</h2>
+    <div class="layout-diagram">
+      <div class="diag-header">
+        <span>① 左：タイトル ＋ ほぞん・よみこみ</span>
+        <span>右：きょうゆう ▾ ｜ サンプル ｜ ぜんがめん ｜ 🗑️ ぜんぶ消す</span>
+      </div>
+      <div class="diag-header">
+        <span>② ツールバー（📅 1しゅうかん・日〜土タブ / きざみ / 5つのしゅるいボタン）</span>
+      </div>
+      <div class="diag-box">③ タイムライン（画面横幅100%：日曜日〜土曜日 0:00〜24:00）</div>
+      <div class="diag-box">④ ふりかえりパネル（合計時間・1日へいきん・すいみんの数え方切替・健康アドバイス）</div>
+    </div>
+
+    <h3>5つの「しゅるい（カテゴリ）」</h3>
+    <table>
+      <tr><th>カテゴリ</th><th>表示バッジ</th><th>主な内容の例</th></tr>
+      <tr><td>すいみん</td><td><span class="badge b-sleep">すいみん</span></td><td>夜ねる時間〜朝おきる時間（初期値 22:00〜6:00）</td></tr>
+      <tr><td>ごはん</td><td><span class="badge b-meal">ごはん</span></td><td>朝ごはん・ひるごはん（給食）・夜ごはん</td></tr>
+      <tr><td>勉強</td><td><span class="badge b-study">勉強</span></td><td>宿題・自主学習・予習復習</td></tr>
+      <tr><td>スクリーンタイム</td><td><span class="badge b-play">スクリーンタイム</span></td><td>スマホ・タブレット・ゲーム・動画（初期値 毎日 19:00〜20:00）</td></tr>
+      <tr><td>運動</td><td><span class="badge b-exercise">運動</span></td><td>外あそび・スポーツ・部活</td></tr>
+    </table>
+
+    <h2>3. 基本操作（児童向け5ステップ）</h2>
+    <ol>
+      <li><strong>ブロックをおく：</strong> 「えらぶしゅるい」をタップして色を選び、タイムラインの好きな時間をタップするとブロックが作られます。</li>
+      <li><strong>うごかす・のばす：</strong> ブロックのまん中をドラッグすると時間移動、左右のはしを引っぱると長さを調整できます。動かしている間はブロック内に時刻が表示されます。</li>
+      <li><strong>なおす・消す：</strong> ブロックを動かさずにポンッとタップすると編集画面が開き、時刻やメモの変更・削除ができます。</li>
+      <li><strong>1日だけ大きく編集＆コピー：</strong> 曜日ボタン（月〜土・日）を押すと1日だけの大きな表示になり、「ほかのようびからコピー」ボタンで同じ予定をすぐに複製できます。</li>
+      <li><strong>保存・やり直し：</strong> タイトル横の「ほぞん・よみこみ」からファイル保存や読み込みができます。右上の「サンプル」や「🗑️ ぜんぶ消す」も便利です。</li>
+    </ol>
+
+    <h2>4. 「きょうゆう」メニュー（QRコード・ロイロノート連携）</h2>
+    <table>
+      <tr><th style="width: 26%;">メニュー名</th><th>動作内容と使い方</th></tr>
+      <tr><td><strong>アプリをひらく（QR）</strong></td><td>このアプリのURLをQRコードで表示します。他の人のiPadカメラで読み取るだけで同じアプリを開けます（URLコピー機能あり）。</td></tr>
+      <tr><td><strong>Webカードにする</strong></td><td>いま入力している予定を含んだURLを作成し、そのまま共有画面へ進みます。iPadの「ロイロノート」を選ぶと1枚のWebカードとして送れ、開いた側でも同じ予定が表示されます。</td></tr>
+      <tr><td><strong>画像をロイロに送る</strong></td><td>現在のタイムライン・合計時間・ふりかえりメッセージを1枚のPNG画像（1600×980）にして共有画面へ進みます。ロイロノートで1枚の画像カードとして提出できます（PC等では保存ボタン表示）。</td></tr>
+      <tr><td><strong>アプリにする</strong></td><td>Android Chrome等の対応ブラウザでホーム画面へPWAインストールができます。</td></tr>
+    </table>
+
+    <h2>5. 端末ごとのルールと先生の確認ポイント</h2>
+    <table>
+      <tr><th style="width: 28%;">場面</th><th>アプリの挙動</th></tr>
+      <tr><td>iPad・タブレット縦向き時</td><td>画面全体がグレーアウトし、「タブレットを よこむき にしてね！」と表示されます。横向きにすると自動で解除されます。</td></tr>
+      <tr><td>iPad ピンチ・誤スクロール</td><td>2本指のピンチ拡大縮小や画面全体のドラッグスクロールは無効化されているため、ブロック操作中に画面がズレません。</td></tr>
+      <tr><td>iPhone・Androidスマホ</td><td>解像度（短辺600px未満）を自動判別し、縦向きのままスクロールして利用できます。</td></tr>
+      <tr><td>キャッシュのクリア</td><td>システム側で常に最新ファイルを取得します。もし古い表示が残った場合は、タイトル横の「v2.1」バッジをタップするとデータを消さずに強制更新できます。</td></tr>
+    </table>
+  </div>
+</body>
+</html>

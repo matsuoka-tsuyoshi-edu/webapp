@@ -2,37 +2,122 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <!-- 厳格なキャッシュ無効化メタタグ -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <!-- iPad Safari / PWA 設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="りずむクエスト">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#4f46e5">
+
   <title>りずむクエスト - 1週間のせいかつリズムを整えよう！</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest?v=20261210-2">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20261210-2">
+  <link rel="icon" type="image/png" href="icons/icon-192.png?v=20261210-2">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="style.css?v=20261210-2">
 </head>
 <body>
-  <div class="app-container">
-    <!-- ヘッダー -->
-    <header class="app-header">
-      <div class="header-title">
-        <i class="fa-solid fa-gamepad icon-title"></i>
-        <div>
-          <h1>りずむクエスト</h1>
-          <p class="subtitle">ゆびで じかんを のばしたり 動かしたりして、理想のせいかつリズムをつくろう！</p>
-        </div>
+  <!-- タブレット縦向き時のグレーアウト＆横向き誘導オーバーレイ -->
+  <div id="orientation-lock-overlay" class="orientation-lock-overlay" aria-hidden="true">
+    <div class="orientation-lock-card">
+      <div class="rotate-device-icon">
+        <i class="fa-solid fa-tablet-screen-button"></i>
+        <i class="fa-solid fa-rotate rotate-arrow"></i>
       </div>
+      <h2>タブレットを よこむき にしてね！</h2>
+      <p>このアプリは タブレットを よこむきにすると つかえるよ。</p>
+      <span class="orientation-sub-badge">※ スマホでは たてむきでも つかえます</span>
+    </div>
+  </div>
+
+  <!-- アプリ本体シェル (iPad Safari アドレスバー・タブバー高さを考慮) -->
+  <div class="app-shell" id="app-shell">
+    <!-- ヘッダー (全機能コンパクト整理・画面幅いっぱいにタイムライン表示) -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="header-title">
+          <i class="fa-solid fa-gamepad icon-title"></i>
+          <div class="title-text-group">
+            <div class="title-row">
+              <h1>りずむクエスト</h1>
+              <span class="version-badge" id="version-badge" title="タップで最新バージョンに更新">v2.1</span>
+            </div>
+            <p class="subtitle">ゆびで じかんを のばしたり うごかしたりして、じぶんの せいかつリズムをつくろう！</p>
+          </div>
+        </div>
+        <button id="btn-open-io-modal" class="btn btn-io" type="button" title="きろくのほぞん・よみこみ">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span>ほぞん・よみこみ</span>
+        </button>
+      </div>
+
       <div class="header-actions">
-        <button id="btn-export-file" class="btn btn-success"><i class="fa-solid fa-download"></i> データ保存</button>
-        <button id="btn-import-file" class="btn btn-primary"><i class="fa-solid fa-upload"></i> ファイル読込</button>
-        <input type="file" id="file-input" accept=".json" style="display: none;">
-        <button id="btn-sample-data" class="btn btn-secondary"><i class="fa-solid fa-wand-magic-sparkles"></i> ためしにデータを入れる</button>
-        <button id="btn-clear-all" class="btn btn-outline"><i class="fa-solid fa-trash-can"></i> ぜんぶ消す</button>
+        <!-- きょうゆうプルダウンメニュー -->
+        <div class="share-dropdown-wrap" id="share-dropdown-wrap">
+          <button id="btn-share-menu" class="btn btn-primary" type="button" aria-haspopup="true" aria-expanded="false">
+            <i class="fa-solid fa-share-from-square"></i>
+            <span>きょうゆう</span>
+            <i class="fa-solid fa-caret-down caret-icon"></i>
+          </button>
+          <div class="share-dropdown-menu" id="share-dropdown-menu" role="menu">
+            <button id="btn-menu-qr" class="dropdown-item" type="button" role="menuitem">
+              <i class="fa-solid fa-qrcode item-icon-qr"></i>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-title">アプリをひらく（QR）</span>
+                <span class="dropdown-item-sub">QRコードを見せる</span>
+              </div>
+            </button>
+            <button id="btn-menu-loilo-web" class="dropdown-item" type="button" role="menuitem">
+              <i class="fa-solid fa-address-card item-icon-web"></i>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-title">Webカードにする</span>
+                <span class="dropdown-item-sub">いまの状態でロイロへ</span>
+              </div>
+            </button>
+            <button id="btn-menu-loilo-img" class="dropdown-item" type="button" role="menuitem">
+              <i class="fa-solid fa-image item-icon-img"></i>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-title">画像をロイロに送る</span>
+                <span class="dropdown-item-sub">いまのけっかを共有</span>
+              </div>
+            </button>
+            <button id="btn-menu-pwa-install" class="dropdown-item" type="button" role="menuitem" style="display: none;">
+              <i class="fa-solid fa-mobile-screen item-icon-pwa"></i>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-title">アプリにする</span>
+                <span class="dropdown-item-sub">ホーム画面に置く</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-sample-data" class="btn btn-secondary" type="button" title="サンプルの予定を入れる">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+          <span>サンプル</span>
+        </button>
+
+        <button id="btn-menu-fullscreen" class="btn-stacked btn-stacked-fs" type="button" title="ぜんがめん切り替え" style="display: none;">
+          <i class="fa-solid fa-expand"></i>
+          <span>ぜんがめん</span>
+        </button>
+
+        <button id="btn-clear-all" class="btn-stacked btn-stacked-danger" type="button" title="予定をぜんぶ消す">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>ぜんぶ消す</span>
+        </button>
       </div>
     </header>
 
-    <!-- メインコンテンツ -->
-    <div class="main-content">
-      <!-- ビュー切り替え＆コピーバー -->
-      <section class="view-nav-bar">
+    <!-- ビューナビゲーション & コントロールバー -->
+    <section class="toolbar-panel">
+      <div class="toolbar-row-top">
         <div class="view-tabs" id="view-tabs">
-          <button class="view-tab active" data-view="week" data-day="0">📅 1週間一覧</button>
+          <button class="view-tab active" data-view="week" data-day="0">📅 1しゅうかん</button>
           <button class="view-tab" data-view="day" data-day="0">日</button>
           <button class="view-tab" data-view="day" data-day="1">月</button>
           <button class="view-tab" data-view="day" data-day="2">火</button>
@@ -42,71 +127,87 @@
           <button class="view-tab" data-view="day" data-day="6">土</button>
         </div>
 
-        <div class="day-copy-container" id="day-copy-container" style="display: none;">
-          <button id="btn-open-copy-modal" class="btn btn-primary"><i class="fa-solid fa-copy"></i> 他の曜日からコピー</button>
-        </div>
-      </section>
-
-      <!-- コントロールバー -->
-      <section class="controls-panel">
-        <div class="category-selector-group">
-          <span class="section-label"><i class="fa-solid fa-paint-brush"></i> えらぶカテゴリ:</span>
-          <div class="category-pills" id="category-pills">
-            <!-- Dynamic Category Pills -->
+        <div class="toolbar-right-group">
+          <div id="day-copy-container" style="display: none;">
+            <button id="btn-open-copy-modal" class="btn btn-primary btn-sm" type="button">
+              <i class="fa-solid fa-copy"></i> ほかのようびからコピー
+            </button>
+          </div>
+          <div class="snap-selector">
+            <span class="section-label"><i class="fa-solid fa-magnet"></i> きざみ:</span>
+            <select id="snap-setting" aria-label="時間のきざみ">
+              <option value="15" selected>15ふん</option>
+              <option value="30">30ふん</option>
+              <option value="60">1じかん</option>
+            </select>
           </div>
         </div>
+      </div>
 
-        <div class="snap-selector">
-          <span class="section-label"><i class="fa-solid fa-magnet"></i> じかんのあわせ方:</span>
-          <select id="snap-setting">
-            <option value="15" selected>15ふん単位</option>
-            <option value="30">30ふん単位</option>
-            <option value="60">1じかん単位</option>
-          </select>
+      <div class="toolbar-row-categories">
+        <span class="section-label"><i class="fa-solid fa-paint-brush"></i> えらぶしゅるい:</span>
+        <div class="category-pills" id="category-pills">
+          <!-- Dynamic Category Pills -->
         </div>
-      </section>
+      </div>
+    </section>
 
+    <!-- メインコンテンツ (横幅100%でタイムライン＋ふりかえり表示) -->
+    <main class="workspace-main">
       <!-- タイムラインエリア -->
       <div class="timeline-wrapper">
-        <!-- タイムラインヘッダー (時刻目盛り) -->
         <div class="timeline-header-row">
           <div class="day-label-header">ようび</div>
-          <div class="timeline-ticks-container" id="timeline-ticks">
-            <!-- 0:00 ~ 24:00 目盛り -->
-          </div>
+          <div class="timeline-ticks-container" id="timeline-ticks"></div>
         </div>
-
-        <!-- 7日分のタイムライン行 (日〜土) または 1日表示 -->
-        <div class="days-container" id="days-container">
-          <!-- 曜日の行がJavaScriptで生成されます -->
-        </div>
+        <div class="days-container" id="days-container"></div>
       </div>
 
       <!-- 分析サマリーパネル -->
       <section class="stats-panel">
-        <div class="stats-panel-header">
-          <h2 id="stats-section-title"><i class="fa-solid fa-trophy"></i> 1しゅうかんの リズムふりかえり</h2>
-
-          <!-- ★ 睡眠の集計方法切り替えセレクター (指定の表記・順序) ★ -->
+        <div class="stats-header">
+          <h2 id="stats-section-title"><i class="fa-solid fa-trophy"></i> 1しゅうかんの ふりかえり</h2>
           <div class="sleep-calc-selector">
-            <label for="sleep-calc-mode-select"><i class="fa-solid fa-moon"></i> すいみんの数え方:</label>
-            <select id="sleep-calc-mode-select">
+            <span class="section-label"><i class="fa-solid fa-moon"></i> すいみんのかぞえ方:</span>
+            <select id="sleep-calc-mode-select" aria-label="すいみんのかぞえ方">
               <option value="morning_wake" selected>🌅 前の日から今朝までのすいみん</option>
               <option value="night_start">🌙 今晩から次の日の朝までのすいみん</option>
             </select>
           </div>
         </div>
 
-        <!-- 重なり警告エリア -->
         <div id="overlap-alert-container"></div>
 
-        <div class="stats-grid" id="stats-grid">
-          <!-- 統計カード -->
-        </div>
-        <div class="habit-insights" id="habit-insights">
-          <!-- アドバイス・メッセージ -->
-        </div>
+        <div class="stats-grid" id="stats-grid"></div>
+
+        <div class="habit-insights" id="habit-insights"></div>
       </section>
+    </main>
+  </div>
+
+  <!-- ほぞん・よみこみモーダル -->
+  <div class="modal-overlay" id="io-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-floppy-disk"></i> きろくの ほぞん・よみこみ</h3>
+        <button class="modal-close" id="io-modal-close-btn" type="button">&times;</button>
+      </div>
+      <div class="modal-body allow-scroll">
+        <p class="modal-lead">つくった 予定のファイルを ほぞんしたり、よみこんだりできるよ。</p>
+        <div class="modal-action-col">
+          <button id="btn-export-file" class="btn btn-success btn-full" type="button">
+            <i class="fa-solid fa-download"></i> きろくを ほぞんする
+          </button>
+          <button id="btn-import-file" class="btn btn-primary btn-full" type="button">
+            <i class="fa-solid fa-upload"></i> きろくを よみこむ
+          </button>
+          <input type="file" id="file-input" accept=".json" style="display:none;">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div></div>
+        <button id="io-modal-cancel-btn" class="btn btn-secondary" type="button">とじる</button>
+      </div>
     </div>
   </div>
 
@@ -114,10 +215,10 @@
   <div class="modal-overlay" id="edit-modal">
     <div class="modal-card">
       <div class="modal-header">
-        <h3><i class="fa-solid fa-pen-to-square"></i> 予定の変更</h3>
-        <button class="modal-close" id="modal-close-btn">&times;</button>
+        <h3><i class="fa-solid fa-pen-to-square"></i> 予定をかえる</h3>
+        <button class="modal-close" id="modal-close-btn" type="button">&times;</button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body allow-scroll">
         <div class="form-group">
           <label>しゅるい</label>
           <select id="modal-category-select"></select>
@@ -133,44 +234,129 @@
           </div>
         </div>
         <div class="form-group">
-          <label>メモ（やってたことなど）</label>
-          <input type="text" id="modal-note" placeholder="例: ぐっすりねた, 部活">
+          <label>メモ（やったことなど）</label>
+          <input type="text" id="modal-note" placeholder="例: ぐっすりねた、しゅくだい、サッカー">
         </div>
       </div>
       <div class="modal-footer">
-        <button id="modal-delete-btn" class="btn btn-danger"><i class="fa-solid fa-trash"></i> 消す</button>
+        <button id="modal-delete-btn" class="btn btn-danger" type="button"><i class="fa-solid fa-trash"></i> 消す</button>
         <div class="right-buttons">
-          <button id="modal-cancel-btn" class="btn btn-secondary">やめる</button>
-          <button id="modal-save-btn" class="btn btn-primary">きろくする</button>
+          <button id="modal-cancel-btn" class="btn btn-secondary" type="button">やめる</button>
+          <button id="modal-save-btn" class="btn btn-primary" type="button">きろくする</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 曜日コピーモーダル -->
+  <!-- コピーモーダル -->
   <div class="modal-overlay" id="copy-modal">
     <div class="modal-card">
       <div class="modal-header">
         <h3><i class="fa-solid fa-copy"></i> 予定のコピー</h3>
-        <button class="modal-close" id="copy-modal-close-btn">&times;</button>
+        <button class="modal-close" id="copy-modal-close-btn" type="button">&times;</button>
       </div>
-      <div class="modal-body">
-        <p class="text-sm font-bold text-[#0f172a]" id="copy-modal-target-label">【月曜日】に予定をコピーします。</p>
+      <div class="modal-body allow-scroll">
+        <p class="modal-lead" id="copy-modal-target-label"></p>
         <div class="form-group">
-          <label>どの曜日の予定をコピーしますか？</label>
+          <label>どのようびの 予定をコピーする？</label>
           <select id="copy-modal-source-select"></select>
         </div>
       </div>
       <div class="modal-footer">
         <div></div>
         <div class="right-buttons">
-          <button id="copy-modal-cancel-btn" class="btn btn-secondary">やめる</button>
-          <button id="copy-modal-exec-btn" class="btn btn-primary"><i class="fa-solid fa-paste"></i> コピー実行</button>
+          <button id="copy-modal-cancel-btn" class="btn btn-secondary" type="button">やめる</button>
+          <button id="copy-modal-exec-btn" class="btn btn-primary" type="button"><i class="fa-solid fa-paste"></i> コピーする</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- QRコードモーダル (QR画像保存ボタンなし) -->
+  <div class="modal-overlay" id="qr-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-qrcode"></i> このアプリの QRコード</h3>
+        <button class="modal-close" id="qr-modal-close-btn" type="button">&times;</button>
+      </div>
+      <div class="modal-body modal-center allow-scroll">
+        <p class="modal-lead">カメラで よみとると、おなじアプリが ひらくよ！</p>
+        <div class="qr-canvas-box">
+          <canvas id="qr-canvas"></canvas>
+        </div>
+        <div class="url-preview-box" id="qr-url-text"></div>
+        <div class="modal-action-row">
+          <button id="btn-qr-copy-url" class="btn btn-primary" type="button">
+            <i class="fa-solid fa-link"></i> URLをコピーする
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Webカードにする（フォールバック／手順案内モーダル） -->
+  <div class="modal-overlay" id="loilo-web-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-address-card"></i> ロイロの Webカードにする</h3>
+        <button class="modal-close" id="loilo-web-modal-close-btn" type="button">&times;</button>
+      </div>
+      <div class="modal-body allow-scroll">
+        <p class="modal-lead">いまの 予定が入った URLを ロイロノートの「Webカード」にできるよ！</p>
+        <div class="guide-steps">
+          <div class="guide-step">
+            <span class="step-num">1</span>
+            <span>iPadの Safariなら、共有メニューから <strong>「ロイロノート」</strong> をえらぶと 1枚のWebカードになるよ！</span>
+          </div>
+          <div class="guide-step">
+            <span class="step-num">2</span>
+            <span>共有メニューが出ないときは、「URLをコピー」して ロイロノートの <strong>「Web」</strong> に貼り付けてね。</span>
+          </div>
+        </div>
+        <div class="url-preview-box" id="loilo-web-url-text"></div>
+        <div class="modal-action-col">
+          <button id="btn-loilo-web-share" class="btn btn-primary btn-full" type="button" style="display: none;">
+            <i class="fa-solid fa-share-nodes"></i> きょうゆう画面をひらく
+          </button>
+          <button id="btn-loilo-web-copy" class="btn btn-success btn-full" type="button">
+            <i class="fa-solid fa-copy"></i> URLをコピーする
+          </button>
+          <a id="btn-loilo-web-open" href="https://loilonote.app/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-full">
+            <i class="fa-solid fa-up-right-from-square"></i> ロイロノート（Web版）をひらく
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 画像をロイロに送る（フォールバック／画像保存モーダル） -->
+  <div class="modal-overlay" id="loilo-img-modal">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-image"></i> けっかの画像を ロイロに送る</h3>
+        <button class="modal-close" id="loilo-img-modal-close-btn" type="button">&times;</button>
+      </div>
+      <div class="modal-body modal-center allow-scroll">
+        <p class="modal-lead">いまの 予定と ふりかえりの 画像ができたよ！</p>
+        <div class="result-preview-wrap">
+          <img id="result-preview-img" alt="りずむクエストのけっか画像">
+        </div>
+        <div class="modal-action-row">
+          <button id="btn-loilo-img-share" class="btn btn-primary" type="button" style="display: none;">
+            <i class="fa-solid fa-paper-plane"></i> きょうゆう画面をひらく
+          </button>
+          <button id="btn-loilo-img-download" class="btn btn-success" type="button">
+            <i class="fa-solid fa-download"></i> 画像をほぞんする
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-message" class="toast-message" role="status" aria-live="polite"></div>
+
+  <script src="qr-generator.js?v=20261210-2"></script>
+  <script src="app.js?v=20261210-2"></script>
 </body>
 </html>
