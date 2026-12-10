@@ -1,12 +1,13 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.14.0';
+  const APP_VERSION = '0.15.0';
 
   // ---- State ----
   const state = {
     selectedDans: [5],     // Array of selected 1..9 dans (1 item = full 9 Qs; 2+ items = 10 random Qs)
     order: 'asc',          // 'asc' | 'desc' | 'random'
+    playMode: 'check',     // 'check' | 'handwriting'
     soundOn: true,
 
     questions: [],         // Array of { a, b }
@@ -21,8 +22,17 @@
     tokkunRevealed: false,
     tokkunContinuedPastTarget: false,
 
+    // Handwriting Self-Study State
+    padTens: null,
+    padOnes: null,
+    hwTransitioning: false,
+    hwHadWrong: false,
+    hwFirstTryCount: 0,
+
     countdownTimer: null,
     tokkunTimer: null,
+    hwAdvanceTimer: null,
+    hwStampTimer: null,
     audioCtx: null,
   };
 
@@ -37,6 +47,7 @@
   const orientationOverlay = document.getElementById('orientation-overlay');
   const topBar = document.getElementById('top-bar');
   const modeBadge = document.getElementById('mode-badge');
+  const playmodeBadge = document.getElementById('playmode-badge');
   const progressPill = document.getElementById('progress-pill');
   const btnHome = document.getElementById('btn-home');
   const btnSound = document.getElementById('btn-sound');
@@ -54,6 +65,7 @@
   const danButtons = Array.from(document.querySelectorAll('.dan-btn'));
   const mixButtons = Array.from(document.querySelectorAll('.mix-btn'));
   const orderButtons = Array.from(document.querySelectorAll('.order-btn'));
+  const playmodeButtons = Array.from(document.querySelectorAll('.playmode-btn'));
   const orderNote = document.getElementById('order-note');
   const startSummary = document.getElementById('start-summary');
   const btnStart = document.getElementById('btn-start');
@@ -69,6 +81,20 @@
   const probAns = document.getElementById('prob-ans');
   const cardNavPrev = document.getElementById('card-nav-prev');
   const cardNavNext = document.getElementById('card-nav-next');
+  const cardFeedbackStamp = document.getElementById('card-feedback-stamp');
+  const stampMark = document.getElementById('stamp-mark');
+  const stampText = document.getElementById('stamp-text');
+
+  // Handwriting Self-Study DOM
+  const handwritingPanel = document.getElementById('handwriting-panel');
+  const hwHelperBanner = document.getElementById('hw-helper-banner');
+  const bubbleTens = document.getElementById('bubble-tens');
+  const bubbleOnes = document.getElementById('bubble-ones');
+  const canvasTens = document.getElementById('canvas-tens');
+  const canvasOnes = document.getElementById('canvas-ones');
+  const btnClearTens = document.getElementById('btn-clear-tens');
+  const btnClearOnes = document.getElementById('btn-clear-ones');
+  const btnHwClearAll = document.getElementById('btn-hw-clear-all');
 
   // Tashikame DOM
   const tashikamePanel = document.getElementById('tashikame-panel');
@@ -105,6 +131,8 @@
   const btnNextLabel = document.getElementById('btn-next-label');
   const btnRetry = document.getElementById('btn-retry');
   const btnBackHome = document.getElementById('btn-back-home');
+  const completeTitle = document.getElementById('complete-title');
+  const completeSub = document.getElementById('complete-sub');
 
   // ---- Audio Helper (Web Audio API UI Sound Effects) ----
   function getAudioCtx() {
@@ -166,6 +194,22 @@
     playTone(1046.5, 0.28, 'triangle', 0.16, 0.3);
   }
 
+  function playPingPong() {
+    playTone(1046.5, 0.16, 'sine', 0.2, 0);
+    playTone(1318.5, 0.32, 'sine', 0.22, 0.11);
+    playTone(2093.0, 0.24, 'triangle', 0.06, 0.11);
+  }
+
+  function playWrong() {
+    playTone(246.94, 0.13, 'triangle', 0.16, 0);
+    playTone(196.0, 0.22, 'triangle', 0.16, 0.14);
+  }
+
+  function playErase() {
+    playTone(520, 0.05, 'sine', 0.09, 0);
+    playTone(380, 0.07, 'sine', 0.07, 0.04);
+  }
+
   // ---- Utilities ----
   function clearTimers() {
     if (state.countdownTimer) {
@@ -176,6 +220,16 @@
       clearTimeout(state.tokkunTimer);
       state.tokkunTimer = null;
     }
+    if (state.hwAdvanceTimer) {
+      clearTimeout(state.hwAdvanceTimer);
+      state.hwAdvanceTimer = null;
+    }
+    if (state.hwStampTimer) {
+      clearTimeout(state.hwStampTimer);
+      state.hwStampTimer = null;
+    }
+    state.hwTransitioning = false;
+    if (btnHint) btnHint.classList.remove('nudge-hint');
   }
 
   function shuffle(array) {
@@ -228,6 +282,10 @@
     return `${state.selectedDans.join('・')}の段ランダム`;
   }
 
+  function getPlayModeLabel() {
+    return state.playMode === 'handwriting' ? '✏️ じしゅう' : 'チェック';
+  }
+
   function getQuestionCountLabel() {
     return state.selectedDans.length === 1 ? '全9問' : '10問';
   }
@@ -278,8 +336,14 @@
       btn.classList.toggle('selected', state.order === ord);
     });
 
+    playmodeButtons.forEach((btn) => {
+      btn.classList.toggle('selected', state.playMode === btn.dataset.playmode);
+    });
+
+    const playmodePrefix =
+      state.playMode === 'handwriting' ? 'じしゅう（てがき）' : 'チェック';
     orderNote.textContent = isMulti ? 'ランダム 10問' : '全9問';
-    startSummary.textContent = `${getModeLabel()}（${getQuestionCountLabel()}）`;
+    startSummary.textContent = `${playmodePrefix}｜${getModeLabel()}（${getQuestionCountLabel()}）`;
   }
 
   function generateQuestions() {
@@ -311,11 +375,16 @@
     state.questions = generateQuestions();
     state.currentIndex = 0;
     state.stage = 'question';
+    state.hwFirstTryCount = 0;
+    state.hwHadWrong = false;
 
     const label = getModeLabel();
     modeBadge.textContent = label;
+    if (playmodeBadge) {
+      playmodeBadge.textContent = getPlayModeLabel();
+    }
     progressPill.textContent = `1 / ${state.questions.length}`;
-    countdownLabel.textContent = label;
+    countdownLabel.textContent = `${getPlayModeLabel()}｜${label}`;
 
     showScreen('countdown');
     runCountdown(3);
@@ -349,6 +418,23 @@
     if (!btnNext || !btnNextLabel) return;
     const isLast = state.currentIndex === state.questions.length - 1;
     const badgeEl = btnNext.querySelector('.circle-badge');
+
+    if (state.playMode === 'handwriting') {
+      if (state.stage === 'question') {
+        if (state.hwTransitioning) {
+          btnNextLabel.textContent = isLast ? 'おわる' : 'つぎへ';
+          if (badgeEl) badgeEl.textContent = '→';
+        } else {
+          btnNextLabel.textContent = 'こたえあわせ';
+          if (badgeEl) badgeEl.textContent = '✓';
+        }
+      } else {
+        btnNextLabel.textContent = 'こたえを かく';
+        if (badgeEl) badgeEl.textContent = '✎';
+      }
+      return;
+    }
+
     const isCheckAnswerStep = state.stage === 'question' && !state.answerRevealed;
     if (isCheckAnswerStep) {
       btnNextLabel.textContent = 'こたえ';
@@ -360,7 +446,7 @@
   }
 
   function syncCardNavHints() {
-    const showHints = state.stage === 'question';
+    const showHints = state.stage === 'question' && state.playMode === 'check';
     if (cardNavPrev) {
       cardNavPrev.classList.toggle('hidden', !showHints || state.currentIndex === 0);
     }
@@ -369,6 +455,159 @@
       cardNavNext.textContent =
         state.currentIndex === state.questions.length - 1 ? 'おわる ›' : 'つぎへ ›';
     }
+  }
+
+  // ---- Handwriting Self-Study Helpers ----
+  function ensureDigitPads() {
+    if (!window.DigitPad) return;
+    if (!state.padTens && canvasTens) {
+      state.padTens = new window.DigitPad({
+        canvas: canvasTens,
+        bubbleEl: bubbleTens,
+        placeholderText: 'ここに かいてね',
+        disallowZero: true,
+      });
+    }
+    if (!state.padOnes && canvasOnes) {
+      state.padOnes = new window.DigitPad({
+        canvas: canvasOnes,
+        bubbleEl: bubbleOnes,
+        placeholderText: 'ここに かいてね',
+        disallowZero: false,
+      });
+    }
+  }
+
+  function setHwHelperMessage(text, mode = 'normal') {
+    if (!hwHelperBanner) return;
+    hwHelperBanner.textContent = text;
+    hwHelperBanner.classList.remove('is-warn', 'is-zero-warn', 'is-correct');
+    if (mode === 'warn') {
+      void hwHelperBanner.offsetWidth;
+      hwHelperBanner.classList.add('is-warn');
+    } else if (mode === 'zero') {
+      void hwHelperBanner.offsetWidth;
+      hwHelperBanner.classList.add('is-zero-warn');
+    } else if (mode === 'correct') {
+      hwHelperBanner.classList.add('is-correct');
+    }
+  }
+
+  function hideCardStamp() {
+    if (state.hwStampTimer) {
+      clearTimeout(state.hwStampTimer);
+      state.hwStampTimer = null;
+    }
+    if (cardFeedbackStamp) {
+      cardFeedbackStamp.className = 'card-feedback-stamp hidden';
+    }
+  }
+
+  function showCardStamp(kind, mark, text) {
+    if (!cardFeedbackStamp) return;
+    if (state.hwStampTimer) {
+      clearTimeout(state.hwStampTimer);
+      state.hwStampTimer = null;
+    }
+    if (stampMark) stampMark.textContent = mark;
+    if (stampText) stampText.textContent = text;
+    cardFeedbackStamp.className = `card-feedback-stamp ${kind === 'correct' ? 'is-correct' : 'is-wrong'}`;
+  }
+
+  function checkDigitTolerance(pred, expectedDigit) {
+    if (!pred) return false;
+    if (pred.digit === expectedDigit) return true;
+    if (pred.confidence < 0.60 && pred.probs && pred.probs[expectedDigit] >= 0.26) {
+      return true;
+    }
+    return false;
+  }
+
+  function triggerWrongFeedback(stampMsg, helperMsg, helperMode = 'warn') {
+    state.hwHadWrong = true;
+    playWrong();
+    showCardStamp('wrong', '×', stampMsg);
+    setHwHelperMessage(helperMsg, helperMode);
+
+    if (btnHint) {
+      btnHint.classList.remove('nudge-hint');
+      void btnHint.offsetWidth;
+      btnHint.classList.add('nudge-hint');
+    }
+
+    state.hwStampTimer = setTimeout(() => {
+      hideCardStamp();
+    }, 950);
+  }
+
+  function handleHandwritingCheck() {
+    if (state.hwTransitioning) {
+      handleNextAction();
+      return;
+    }
+    ensureDigitPads();
+    if (!state.padTens || !state.padOnes) return;
+
+    const tensPred = state.padTens.recognizeNow();
+    const onesPred = state.padOnes.recognizeNow();
+    const { a, b } = currentProblem();
+    const ans = a * b;
+
+    if (!tensPred && !onesPred) {
+      playPop();
+      setHwHelperMessage('✏️ わくの なかに こたえの すうじを かいてね！', 'warn');
+      return;
+    }
+    if (tensPred && !onesPred) {
+      playPop();
+      setHwHelperMessage('👉 いちの くらい も かいてね！（ひとけたは みぎの わくだよ）', 'warn');
+      return;
+    }
+    if (tensPred && tensPred.digit === 0) {
+      triggerWrongFeedback(
+        '0は いらないよ！',
+        '🚫 じゅうの くらいの「0」は いらないよ！ けして もういちど かいてね',
+        'zero'
+      );
+      return;
+    }
+
+    const tensVal = tensPred ? tensPred.digit : 0;
+    const onesVal = onesPred.digit;
+    const rawUserAnswer = tensPred ? tensVal * 10 + onesVal : onesVal;
+
+    const expTens = Math.floor(ans / 10);
+    const expOnes = ans % 10;
+    const tensOk = expTens === 0 ? !tensPred : Boolean(tensPred) && checkDigitTolerance(tensPred, expTens);
+    const onesOk = checkDigitTolerance(onesPred, expOnes);
+    const isCorrect = rawUserAnswer === ans || (tensOk && onesOk);
+
+    if (!isCorrect) {
+      triggerWrongFeedback(
+        'もういちど！',
+        '🤔 ん？ もういちど かんがえてみよう！（？ たしかめ も つかえるよ）',
+        'warn'
+      );
+      return;
+    }
+
+    // Correct!
+    if (!state.hwHadWrong) {
+      state.hwFirstTryCount += 1;
+    }
+    state.hwTransitioning = true;
+    playPingPong();
+    setAnswerVisible(true);
+    showCardStamp('correct', '◯', 'せいかい！');
+    setHwHelperMessage(
+      state.hwHadWrong ? '✨ せいかい！ よく がんばったね！' : '🌟 すごい！ いっぱつ せいかい！',
+      'correct'
+    );
+    syncNextButtonState();
+
+    state.hwAdvanceTimer = setTimeout(() => {
+      handleNextAction();
+    }, 1050);
   }
 
   function setAnswerVisible(visible) {
@@ -384,8 +623,9 @@
     syncNextButtonState();
   }
 
-  function renderQuestion() {
+  function renderQuestion({ preservePads = false } = {}) {
     clearTimers();
+    hideCardStamp();
     const { a, b } = currentProblem();
     state.stage = 'question';
     state.answerRevealed = false;
@@ -395,17 +635,33 @@
     probB.textContent = String(b);
     setAnswerVisible(false);
 
-    problemCard.classList.remove('hidden', 'compact');
-    problemCard.classList.add('hero-card', 'tappable');
+    tashikamePanel.classList.add('hidden');
+    tokkunPanel.classList.add('hidden');
+
+    if (state.playMode === 'handwriting') {
+      problemCard.classList.remove('hidden', 'compact', 'hero-card', 'tappable');
+      problemCard.classList.add('selfstudy-top');
+      if (handwritingPanel) handwritingPanel.classList.remove('hidden');
+      ensureDigitPads();
+      if (!preservePads) {
+        state.hwHadWrong = false;
+        if (state.padTens) state.padTens.clear();
+        if (state.padOnes) state.padOnes.clear();
+        setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+      } else {
+        setHwHelperMessage('✏️ こたえを かいて「こたえあわせ」を おしてね！', 'normal');
+      }
+    } else {
+      if (handwritingPanel) handwritingPanel.classList.add('hidden');
+      problemCard.classList.remove('hidden', 'compact', 'selfstudy-top');
+      problemCard.classList.add('hero-card', 'tappable');
+    }
 
     // Re-trigger card pop animation
     const expr = problemCard.querySelector('.problem-expression');
     expr.style.animation = 'none';
     void expr.offsetWidth;
     expr.style.animation = '';
-
-    tashikamePanel.classList.add('hidden');
-    tokkunPanel.classList.add('hidden');
 
     btnHint.disabled = false;
     btnHint.classList.remove('tokkun-active');
@@ -502,13 +758,15 @@
 
   function enterTashikame() {
     clearTimers();
+    hideCardStamp();
     const { a, b } = currentProblem();
     state.stage = 'tashikame';
     state.tashikameStep = 0;
     setAnswerVisible(false);
 
-    problemCard.classList.remove('hidden', 'hero-card');
+    problemCard.classList.remove('hidden', 'hero-card', 'selfstudy-top');
     problemCard.classList.add('compact', 'tappable');
+    if (handwritingPanel) handwritingPanel.classList.add('hidden');
     tashikamePanel.classList.remove('hidden');
     tokkunPanel.classList.add('hidden');
 
@@ -573,6 +831,7 @@
   // ---- Tokkun (Drill from ×1) Mode ----
   function enterTokkun() {
     clearTimers();
+    hideCardStamp();
     const { a, b } = currentProblem();
     state.stage = 'tokkun';
     state.tokkunK = 1;
@@ -580,7 +839,8 @@
     state.tokkunContinuedPastTarget = false;
 
     problemCard.classList.add('hidden');
-    problemCard.classList.remove('hero-card');
+    problemCard.classList.remove('hero-card', 'selfstudy-top');
+    if (handwritingPanel) handwritingPanel.classList.add('hidden');
     tashikamePanel.classList.add('hidden');
     tokkunPanel.classList.remove('hidden');
 
@@ -714,12 +974,31 @@
       renderQuestion();
       playPop();
     } else {
+      if (state.playMode === 'handwriting') {
+        if (completeTitle) completeTitle.textContent = 'じしゅう おわったよ！';
+        if (completeSub) {
+          completeSub.textContent = `いっぱつ せいかい：${state.hwFirstTryCount} / ${state.questions.length} もん`;
+          completeSub.classList.remove('hidden');
+        }
+      } else {
+        if (completeTitle) completeTitle.textContent = 'スラスラ言えたかな？';
+        if (completeSub) completeSub.classList.add('hidden');
+      }
       showScreen('complete');
       playSuccess();
     }
   }
 
   function handleNextOrRevealAction() {
+    if (state.playMode === 'handwriting') {
+      if (state.stage === 'question') {
+        handleHandwritingCheck();
+      } else {
+        renderQuestion({ preservePads: true });
+        playPop();
+      }
+      return;
+    }
     if (state.stage === 'question' && !state.answerRevealed) {
       setAnswerVisible(true);
       playChime();
@@ -770,6 +1049,42 @@
     });
   });
 
+  playmodeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.playMode = btn.dataset.playmode === 'handwriting' ? 'handwriting' : 'check';
+      renderSetup();
+      playPop();
+    });
+  });
+
+  if (btnClearTens) {
+    btnClearTens.addEventListener('click', () => {
+      ensureDigitPads();
+      if (state.padTens) state.padTens.clear();
+      setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+      playErase();
+    });
+  }
+
+  if (btnClearOnes) {
+    btnClearOnes.addEventListener('click', () => {
+      ensureDigitPads();
+      if (state.padOnes) state.padOnes.clear();
+      setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+      playErase();
+    });
+  }
+
+  if (btnHwClearAll) {
+    btnHwClearAll.addEventListener('click', () => {
+      ensureDigitPads();
+      if (state.padTens) state.padTens.clear();
+      if (state.padOnes) state.padOnes.clear();
+      setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+      playErase();
+    });
+  }
+
   problemCard.addEventListener('click', (e) => {
     if (state.stage === 'tashikame') {
       setAnswerVisible(!state.answerRevealed);
@@ -815,17 +1130,20 @@
     playPop();
   });
   btnTokkunBackQ.addEventListener('click', () => {
-    renderQuestion();
+    renderQuestion({ preservePads: state.playMode === 'handwriting' });
     playPop();
   });
 
   // Keyboard shortcuts for classroom presenter / PC convenience
   document.addEventListener('keydown', (e) => {
     if (!screens.quiz.classList.contains('active')) return;
-    if (e.key === 'ArrowRight') {
+    if (e.key === 'Enter' && state.playMode === 'handwriting') {
       e.preventDefault();
       handleNextOrRevealAction();
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === 'ArrowRight' && state.playMode === 'check') {
+      e.preventDefault();
+      handleNextOrRevealAction();
+    } else if (e.key === 'ArrowLeft' && state.playMode === 'check') {
       e.preventDefault();
       handlePrevAction();
     } else if (e.key === '?' || e.key === '／') {
@@ -863,6 +1181,9 @@
       const assets = [
         './index.html',
         './style.css',
+        './mnist-weights.js',
+        './mnist.js',
+        './handwriting.js',
         './app.js',
         './version.json',
       ];

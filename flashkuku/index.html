@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.14.0">
+<html lang="ja" data-app-version="0.15.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.14.0';
+      var CURRENT_VER = '0.15.0';
       var CURRENT_SHELL = 'flashkuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
@@ -67,6 +67,9 @@
           var assets = [
             './index.html',
             './style.css',
+            './mnist-weights.js',
+            './mnist.js',
+            './handwriting.js',
             './app.js',
             './version.json'
           ];
@@ -81,7 +84,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.14.0">
+  <link rel="stylesheet" href="style.css?v=0.15.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -118,6 +121,7 @@
           <span>もどる</span>
         </button>
         <div id="mode-badge" class="mode-badge">5の段・最初から</div>
+        <div id="playmode-badge" class="playmode-badge">チェック</div>
       </div>
       <div class="top-bar-right">
         <div id="progress-pill" class="progress-pill">1 / 9</div>
@@ -145,7 +149,7 @@
           <button id="btn-clear-cache" class="pill-btn" type="button" title="キャッシュを削除して最新版を読み直す">
             🧹 キャッシュ削除
           </button>
-          <span class="version-tag" id="version-tag">v0.14.0</span>
+          <span class="version-tag" id="version-tag">v0.15.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -218,20 +222,30 @@
             </div>
           </section>
 
-          <section class="setup-card check-info-card" aria-label="つかい方ヒント">
-            <div class="check-info-row">
-              <span class="check-info-item"><strong>カード右</strong>：つぎへ</span>
-              <span class="check-info-item"><strong>カード左</strong>：まえへ</span>
+          <section id="playmode-section" class="setup-card" aria-labelledby="step3-title">
+            <div class="step-heading">
+              <span class="step-num">3</span>
+              <h2 id="step3-title">どの やりかた？</h2>
+              <span id="playmode-note" class="order-note">えらべるよ</span>
             </div>
-            <div class="check-info-row">
-              <span class="check-info-item"><strong>？ たしかめ</strong>：アレイ図・とっくん</span>
-              <span class="check-info-item"><strong>＝ こたえ</strong>：答えを見る</span>
+
+            <div class="playmode-grid" role="group" aria-label="あそび方・チェックの仕方">
+              <button class="choice-card playmode-btn selected" type="button" data-playmode="check">
+                <span class="playmode-icon" aria-hidden="true">👩‍🏫</span>
+                <span class="playmode-title">チェック</span>
+                <span class="playmode-desc">こたえを見る・たしかめ</span>
+              </button>
+              <button class="choice-card playmode-btn" type="button" data-playmode="handwriting">
+                <span class="playmode-icon" aria-hidden="true">✏️</span>
+                <span class="playmode-title">じしゅう（てがき）</span>
+                <span class="playmode-desc">かいて こたえあわせ</span>
+              </button>
             </div>
           </section>
 
           <button id="btn-start" class="start-btn" type="button">
             <span>しゅつだい！</span>
-            <span class="start-summary" id="start-summary">5の段・最初から（全9問）</span>
+            <span class="start-summary" id="start-summary">チェック｜5の段・最初から（全9問）</span>
           </button>
         </div>
       </div>
@@ -263,7 +277,57 @@
           </div>
           <span id="card-nav-prev" class="card-nav-hint card-nav-prev hidden" aria-hidden="true">‹ まえへ</span>
           <span id="card-nav-next" class="card-nav-hint card-nav-next hidden" aria-hidden="true">つぎへ ›</span>
+          <div id="card-feedback-stamp" class="card-feedback-stamp hidden" aria-hidden="true">
+            <span id="stamp-mark" class="stamp-mark">◯</span>
+            <span id="stamp-text" class="stamp-text">せいかい！</span>
+          </div>
         </button>
+
+        <!-- Self-Study Handwriting Panel (じしゅうモード: 十の位・一の位) -->
+        <section id="handwriting-panel" class="handwriting-panel hidden" aria-live="polite">
+          <div id="hw-helper-banner" class="hw-helper-banner">
+            ✏️ ゆび や ペンで こたえを かいてね！
+          </div>
+
+          <div class="hw-board-row">
+            <div class="digit-boxes">
+              <!-- 十の位 -->
+              <div class="digit-slot digit-slot-tens">
+                <div class="recognize-bubble" id="bubble-tens">ここに かいてね</div>
+                <div class="canvas-frame" id="frame-tens">
+                  <div class="crosshair-guide" aria-hidden="true"></div>
+                  <span class="place-watermark" aria-hidden="true">じゅう</span>
+                  <canvas id="canvas-tens" class="digit-canvas" aria-label="じゅうの くらいの わく"></canvas>
+                </div>
+                <div class="slot-footer">
+                  <span class="place-label place-label-tens"><ruby>十<rt>じゅう</rt></ruby>の<ruby>位<rt>くらい</rt></ruby></span>
+                  <button type="button" id="btn-clear-tens" class="btn-slot-clear">🧹 けす</button>
+                </div>
+              </div>
+
+              <!-- 一の位 -->
+              <div class="digit-slot digit-slot-ones">
+                <div class="recognize-bubble" id="bubble-ones">ここに かいてね</div>
+                <div class="canvas-frame" id="frame-ones">
+                  <div class="crosshair-guide" aria-hidden="true"></div>
+                  <span class="place-watermark" aria-hidden="true">いち</span>
+                  <canvas id="canvas-ones" class="digit-canvas" aria-label="いちの くらいの わく"></canvas>
+                </div>
+                <div class="slot-footer">
+                  <span class="place-label place-label-ones"><ruby>一<rt>いち</rt></ruby>の<ruby>位<rt>くらい</rt></ruby></span>
+                  <button type="button" id="btn-clear-ones" class="btn-slot-clear">🧹 けす</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="hw-side-tools">
+              <button type="button" id="btn-hw-clear-all" class="btn-hw-clear-all" aria-label="りょうほう けす">
+                <span class="hw-clear-icon" aria-hidden="true">🗑️</span>
+                <span>ぜんぶ<br>けす</span>
+              </button>
+            </div>
+          </div>
+        </section>
 
         <!-- Tashikame Panel: Large Vertical Array First, Caption, Previous Fact at Bottom -->
         <section id="tashikame-panel" class="tashikame-panel hidden" aria-live="polite">
@@ -340,7 +404,8 @@
     <!-- Screen 4: Complete -->
     <section id="screen-complete" class="screen screen-complete">
       <div class="complete-card">
-        <h2>スラスラ言えたかな？</h2>
+        <h2 id="complete-title">スラスラ言えたかな？</h2>
+        <p id="complete-sub" class="complete-sub hidden"></p>
         <div class="complete-actions">
           <button id="btn-retry" class="start-btn" type="button">もういちど やる</button>
           <button id="btn-back-home" class="pill-btn pill-btn-secondary big-secondary" type="button">えらぶ がめんへ</button>
@@ -349,6 +414,9 @@
     </section>
   </div>
 
-  <script src="app.js?v=0.14.0" defer></script>
+  <script src="mnist-weights.js?v=0.15.0" defer></script>
+  <script src="mnist.js?v=0.15.0" defer></script>
+  <script src="handwriting.js?v=0.15.0" defer></script>
+  <script src="app.js?v=0.15.0" defer></script>
 </body>
 </html>
