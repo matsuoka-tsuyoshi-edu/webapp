@@ -3,7 +3,7 @@
  * 小学生向けタイムライン習慣ビジュアライザー (iPad横向きSafari最適化 / スマホ縦横対応 / ロイロ連携 / QR / PWA)
  */
 
-const APP_VERSION = '20261210-2';
+const APP_VERSION = '20261210-3';
 const STORAGE_KEY_BLOCKS = 'rizumu_quest_blocks_v8';
 const STORAGE_KEY_VERSION = 'rizumu_quest_app_version';
 const STORAGE_KEY_SLEEP_MODE = 'rizumu_quest_sleep_mode';
@@ -44,8 +44,10 @@ let state = {
 };
 
 let dragContext = null;
+let pendingTapCreate = null;
 let toastTimer = null;
 let lastTouchEndAt = 0;
+let touchGestureMoved = false;
 
 // 3. 初期化処理
 document.addEventListener('DOMContentLoaded', () => {
@@ -123,10 +125,13 @@ function setupViewportAndOrientation() {
     const isPhone = shortSide < 600;
 
     state.isPhone = isPhone;
-    document.body.classList.toggle('device-phone', isPhone);
-    document.body.classList.toggle('device-tablet', !isPhone);
-    document.body.classList.toggle('orientation-portrait', isPortrait);
-    document.body.classList.toggle('orientation-landscape', !isPortrait);
+    const targets = [document.documentElement, document.body];
+    targets.forEach((el) => {
+      el.classList.toggle('device-phone', isPhone);
+      el.classList.toggle('device-tablet', !isPhone);
+      el.classList.toggle('orientation-portrait', isPortrait);
+      el.classList.toggle('orientation-landscape', !isPortrait);
+    });
 
     // タブレット（短辺600px以上）で縦向きの場合はグレーアウトして横向きを促す
     const shouldLockOrientation = !isPhone && isPortrait;
@@ -158,30 +163,51 @@ function setupTouchAndZoomGuards() {
 
   // マルチタッチ（2本指以上のピンチイン・アウト）無効化
   document.addEventListener('touchstart', (e) => {
+    touchGestureMoved = false;
     if (e.touches && e.touches.length > 1) {
       e.preventDefault();
     }
   }, { passive: false });
 
-  // ドラッグによる画面スクロール防止（スマホ縦時の通常スクロールやモーダル内を除く）
+  // ドラッグによる画面スクロール防止（スマホ縦横・小画面Overflow時の「ふりかえり」スクロールは許可）
   document.addEventListener('touchmove', (e) => {
+    touchGestureMoved = true;
     if (e.touches && e.touches.length > 1) {
       e.preventDefault();
       return;
     }
-    const inTrack = e.target && e.target.closest && e.target.closest('.timeline-track, .activity-block');
+
+    const inBlock = e.target && e.target.closest && e.target.closest('.activity-block');
+    if (dragContext || inBlock) {
+      e.preventDefault();
+      return;
+    }
+
+    if (state.isPhone) {
+      // スマホではタイムライン空白部を含むページ全体の縦スクロールを許可
+      return;
+    }
+
+    const inTrack = e.target && e.target.closest && e.target.closest('.timeline-track');
     if (inTrack) {
       e.preventDefault();
       return;
     }
+
     const inScrollable = e.target && e.target.closest && e.target.closest('.allow-scroll, .share-dropdown-menu');
-    if (!state.isPhone && !inScrollable) {
-      e.preventDefault();
+    if (inScrollable) return;
+
+    const workspaceMain = e.target && e.target.closest && e.target.closest('.workspace-main');
+    if (workspaceMain && workspaceMain.scrollHeight > workspaceMain.clientHeight + 2) {
+      return;
     }
+
+    e.preventDefault();
   }, { passive: false });
 
-  // ダブルタップ拡大を防止
+  // ダブルタップ拡大を防止（スクロールジェスチャーは除外）
   document.addEventListener('touchend', (e) => {
+    if (touchGestureMoved) return;
     const now = Date.now();
     if (now - lastTouchEndAt <= 280) {
       const targetTag = e.target && e.target.tagName;
@@ -703,7 +729,7 @@ function setupEventListeners() {
 
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
-  window.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
 
   document.getElementById('view-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('.view-tab');
@@ -804,26 +830,45 @@ function onPointerDown(e) {
     }
   } else {
     const snappedStart = snapHour(clickedHour);
-    const duration = 1.5;
-    let snappedEnd = snappedStart + duration;
 
-    if (state.activeCategory === 'sleep' && snappedStart >= 21) {
-      snappedEnd = snappedStart + (24 - snappedStart) + 6.0;
+    // スマホのタッチ操作時は、縦スクロールを妨げないよう pointerup でブロック生成を確定する
+    if (state.isPhone && e.pointerType === 'touch') {
+      pendingTapCreate = {
+        dayIndex,
+        snappedStart,
+        startX: e.clientX,
+        startY: e.clientY,
+        pointerId: e.pointerId
+      };
+      return;
     }
 
-    const newBlock = {
-      id: 'b_' + Date.now(),
-      dayIndex: dayIndex,
-      category: state.activeCategory,
-      startHour: snappedStart,
-      endHour: snappedEnd,
-      note: ''
-    };
+    createBlockAt(dayIndex, snappedStart, e.clientX, trackRect.width, true);
+  }
+}
 
-    state.blocks.push(newBlock);
-    saveData();
-    renderAll();
+function createBlockAt(dayIndex, snappedStart, clientX, trackWidth, startDrag) {
+  const duration = 1.5;
+  let snappedEnd = snappedStart + duration;
 
+  if (state.activeCategory === 'sleep' && snappedStart >= 21) {
+    snappedEnd = snappedStart + (24 - snappedStart) + 6.0;
+  }
+
+  const newBlock = {
+    id: 'b_' + Date.now(),
+    dayIndex: dayIndex,
+    category: state.activeCategory,
+    startHour: snappedStart,
+    endHour: snappedEnd,
+    note: ''
+  };
+
+  state.blocks.push(newBlock);
+  saveData();
+  renderAll();
+
+  if (startDrag) {
     const newBlockEl = document.querySelector(`.activity-block[data-block-id="${newBlock.id}"]`);
     if (newBlockEl) {
       dragContext = {
@@ -832,8 +877,8 @@ function onPointerDown(e) {
         dayIndex: dayIndex,
         initialStart: newBlock.startHour,
         initialEnd: newBlock.endHour,
-        startX: e.clientX,
-        trackWidth: trackRect.width,
+        startX: clientX,
+        trackWidth: trackWidth,
         isMoved: false,
         blockEl: newBlockEl
       };
@@ -843,6 +888,13 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
+  if (pendingTapCreate && e.pointerId === pendingTapCreate.pointerId) {
+    const dx = Math.abs(e.clientX - pendingTapCreate.startX);
+    const dy = Math.abs(e.clientY - pendingTapCreate.startY);
+    if (dx > 10 || dy > 10) {
+      pendingTapCreate = null;
+    }
+  }
   if (!dragContext) return;
 
   const deltaX = e.clientX - dragContext.startX;
@@ -880,7 +932,18 @@ function onPointerMove(e) {
   }
 }
 
-function onPointerUp() {
+function onPointerCancel() {
+  pendingTapCreate = null;
+  onPointerUp();
+}
+
+function onPointerUp(e) {
+  if (pendingTapCreate && (!e || e.pointerId === pendingTapCreate.pointerId)) {
+    const { dayIndex, snappedStart } = pendingTapCreate;
+    pendingTapCreate = null;
+    createBlockAt(dayIndex, snappedStart, 0, 1, false);
+    return;
+  }
   if (!dragContext) return;
 
   removeDragTooltips();

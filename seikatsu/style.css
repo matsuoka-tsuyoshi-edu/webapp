@@ -43,13 +43,17 @@ html, body {
   touch-action: none;
 }
 
-/* スマホ時のみ縦スクロールを許可（タイムライン上のドラッグ操作を除く） */
+/* スマホ・小画面時は html / body ともに縦スクロールを確実に許可 */
+html.device-phone,
+html.device-phone body,
 body.device-phone {
-  height: auto;
+  height: auto !important;
   min-height: var(--app-height, 100dvh);
-  overflow-y: auto;
-  overflow-x: hidden;
-  touch-action: pan-y;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  touch-action: pan-y !important;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* ==========================================================================
@@ -159,10 +163,12 @@ body.is-orientation-locked .app-shell {
   gap: 6px;
 }
 
+html.device-phone .app-shell,
 body.device-phone .app-shell {
-  height: auto;
+  height: auto !important;
   min-height: var(--app-height, 100dvh);
-  padding: 8px 8px 20px;
+  overflow: visible !important;
+  padding: 8px 8px 28px;
 }
 
 /* ==========================================================================
@@ -569,6 +575,9 @@ body.device-phone .app-shell {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 /* ==========================================================================
@@ -1277,6 +1286,7 @@ body.device-phone .share-dropdown-menu {
 
 body.device-phone .workspace-main {
   flex: none;
+  overflow-y: visible;
 }
 
 body.device-phone .timeline-wrapper {
@@ -1302,6 +1312,7 @@ body.device-phone .days-container.mode-single-day .day-row {
 body.device-phone .timeline-track {
   height: 100%;
   min-height: 44px;
+  touch-action: pan-y;
 }
 
 body.device-phone .tick-mark:nth-child(even) {
@@ -1339,7 +1350,36 @@ body.device-phone .stats-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* 横向き時のスマホ (幅は広いが高さが低い) */
+/* 横向き時のスマホ (幅は広いが高さが低い場合でも、ふりかえりまでスクロール可能にする) */
+body.device-phone.orientation-landscape .app-header {
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 10px;
+}
+
+body.device-phone.orientation-landscape .header-left {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+
+body.device-phone.orientation-landscape .header-actions {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+body.device-phone.orientation-landscape .share-dropdown-menu {
+  right: 0;
+  left: auto;
+}
+
+body.device-phone.orientation-landscape .tick-mark:nth-child(even) {
+  display: flex;
+}
+
+body.device-phone.orientation-landscape .stats-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 @media (max-height: 520px) and (orientation: landscape) {
   .header-title .subtitle {
     display: none;
@@ -1352,13 +1392,10 @@ body.device-phone .stats-grid {
     gap: 4px;
   }
   .stats-panel {
-    padding: 5px 10px;
+    padding: 6px 10px;
     gap: 4px;
   }
   .stat-card {
-    padding: 4px 6px;
-  }
-  .habit-insights {
-    display: none;
+    padding: 5px 6px;
   }
 }
