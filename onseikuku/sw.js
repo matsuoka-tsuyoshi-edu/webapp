@@ -1,5 +1,5 @@
 /* OnseiKuku PWA Service Worker (Redirect-safe Network-first with offline shell fallback) */
-const SW_VERSION = '0.15.1';
+const SW_VERSION = '0.17.0';
 const SHELL_CACHE = `onseikuku-shell-v${SW_VERSION}`;
 const SHELL_ASSETS = [
   './',

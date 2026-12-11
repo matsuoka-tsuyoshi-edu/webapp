@@ -1,13 +1,19 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.15.1';
+  const APP_VERSION = '0.17.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'onseikuku_custom_phrases_v1';
   const LEGACY_CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'onseikuku_ai_teacher_log_v1';
   const LEGACY_AI_TEACHER_LOG_STORAGE_KEY = 'flashkuku_ai_teacher_log_v1';
   const WHISPER_PROMPT_SETTINGS_KEY = 'onseikuku_whisper_prompt_v1';
+  const VOICE_SENSITIVITY_STORAGE_KEY = 'onseikuku_mic_threshold_v1';
+  const VOICE_CAPTURE_MODE_STORAGE_KEY = 'onseikuku_capture_mode_v1';
   const DEFAULT_WHISPER_PROMPT_PREFIX = 'これは、かけざんくくの、れんしゅうです。こたえはひらがなでいいます。';
+  const MIC_HIGHPASS_HZ = 135;               // High-pass cutoff (120-150Hz) to cut AC/desk/footstep rumble
+  const DEFAULT_VAD_SILENCE_THRESHOLD = 0.015; // Configurable RMS floor to skip silent/ambient Whisper calls
+  const MIN_SPEECH_PEAK_MULTIPLIER = 2.2;      // Peak amplitude multiplier alongside RMS check
+  const PTT_MAX_DURATION_MS = 4000;            // Safety auto-cutoff timer for Push-to-Talk (4 seconds)
   const TEACHER_PASSWORD = 'school';
 
   // ---- State ----
@@ -16,11 +22,12 @@
     order: 'asc',          // 'asc' | 'desc' | 'random'
     playMode: 'voice',     // 'voice' (default) | 'handwriting' | 'check' | 'read'
     voiceEngine: 'whisper', // 'whisper' (default) | 'webspeech' | 'handwriting'
-    voiceCaptureMode: 'tap', // 'tap' (1-tap Haidouzo default) | 'ptt' (Push-to-Talk)
+    voiceCaptureMode: 'auto', // 'auto' (CBT-style auto "はいどうぞ！") | 'tap' (1-tap manual) | 'ptt' (Push-to-Talk)
     lastVoiceEngine: 'whisper',
     soundOn: true,
     whisperPromptEnabled: true,
     whisperPromptPrefix: DEFAULT_WHISPER_PROMPT_PREFIX,
+    vadRmsThreshold: DEFAULT_VAD_SILENCE_THRESHOLD,
 
     questions: [],         // Array of { a, b }
     currentIndex: 0,
@@ -30,6 +37,10 @@
     hwTransitioning: false,
     hadWrongThisQ: false,
     firstTryCount: 0,
+    voiceAutoRetryCount: 0,
+    voiceFailCountThisQ: 0,
+    noisyEnvironmentDetected: false,
+    voiceNoiseDismissed: false,
 
     tashikameStep: 0,      // 0: initial (A×(B-1)), 1: answer revealed, 2: +A attached
     tashikameRenderMeta: { a: 0, totalGroups: 0 },
@@ -41,6 +52,7 @@
     countdownTimer: null,
     tokkunTimer: null,
     modeTimer: null,
+    autoListenTimer: null,
     hwAdvanceTimer: null,
     hwStampTimer: null,
     readColorTimer: null,
@@ -53,6 +65,7 @@
     micInitPromise: null,
     vadAudioCtx: null,
     vadSource: null,
+    vadFilter: null,
     vadAnalyser: null,
     vadProcessor: null,
     vadRafId: null,
@@ -63,6 +76,10 @@
     pttActive: false,
     pttPointerId: null,
     pttChunks: [],
+    pttStartTime: 0,
+    pttMaxTimer: null,
+    aiMicMonitoring: false,
+    aiMicMonitorRafId: null,
     pttStartTime: 0,
     whisperPipeline: null,
     whisperLoading: false,
@@ -176,6 +193,11 @@
   const btnToggleCapture = document.getElementById('btn-toggle-capture');
   const btnVoiceReplayQ = document.getElementById('btn-voice-replay-q');
   const btnSwitchHandwriting = document.getElementById('btn-switch-handwriting');
+  const voiceNoiseWarning = document.getElementById('voice-noise-warning');
+  const voiceNoiseWarningText = document.getElementById('voice-noise-warning-text');
+  const btnNoiseToPtt = document.getElementById('btn-noise-to-ptt');
+  const btnNoiseToHandwriting = document.getElementById('btn-noise-to-handwriting');
+  const btnNoiseDismiss = document.getElementById('btn-noise-dismiss');
   const voiceMeterFill = document.getElementById('voice-meter-fill');
   const voiceHeardText = document.getElementById('voice-heard-text');
   const voiceJudgeBadge = document.getElementById('voice-judge-badge');
@@ -286,6 +308,13 @@
   const inputAiPromptPrefix = document.getElementById('input-ai-prompt-prefix');
   const btnAiResetPrompt = document.getElementById('btn-ai-reset-prompt');
   const aiPromptPreviewText = document.getElementById('ai-prompt-preview-text');
+  const btnAiMicMonitor = document.getElementById('btn-ai-mic-monitor');
+  const btnResetThreshold = document.getElementById('btn-reset-threshold');
+  const aiLiveMeterFill = document.getElementById('ai-live-meter-fill');
+  const aiThresholdMarker = document.getElementById('ai-threshold-marker');
+  const aiLiveRmsVal = document.getElementById('ai-live-rms-val');
+  const inputVadThreshold = document.getElementById('input-vad-threshold');
+  const aiThresholdVal = document.getElementById('ai-threshold-val');
 
   // ---- Audio Helper (Web Audio API) ----
   function getAudioCtx() {
@@ -369,6 +398,10 @@
     state.pttActive = false;
     state.pttPointerId = null;
     state.pttChunks = [];
+    if (state.pttMaxTimer) {
+      clearTimeout(state.pttMaxTimer);
+      state.pttMaxTimer = null;
+    }
     state.vadOnFrame = null;
     state.vadForceFinish = null;
     if (btnVoiceListen) {
@@ -406,9 +439,24 @@
     if (aiListenStatus) aiListenStatus.textContent = '1回テスト';
   }
 
+  function stopAiMicMonitor() {
+    state.aiMicMonitoring = false;
+    if (state.aiMicMonitorRafId) {
+      cancelAnimationFrame(state.aiMicMonitorRafId);
+      state.aiMicMonitorRafId = null;
+    }
+    if (btnAiMicMonitor) {
+      btnAiMicMonitor.textContent = '🎙️ 音量チェック';
+      btnAiMicMonitor.classList.remove('pill-btn-primary');
+    }
+    if (aiLiveMeterFill) aiLiveMeterFill.style.width = '0%';
+    if (aiLiveRmsVal) aiLiveRmsVal.textContent = '0.000';
+  }
+
   function releasePersistentMic() {
     cancelAiSingleListen();
     stopAiContinuousMode();
+    stopAiMicMonitor();
     stopVoiceListening();
     state.micInitPromise = null;
     state.vadPreRoll = [];
@@ -424,6 +472,12 @@
         state.vadAnalyser.disconnect();
       } catch (_) {}
       state.vadAnalyser = null;
+    }
+    if (state.vadFilter) {
+      try {
+        state.vadFilter.disconnect();
+      } catch (_) {}
+      state.vadFilter = null;
     }
     if (state.vadSource) {
       try {
@@ -467,6 +521,10 @@
     if (state.modeTimer) {
       clearTimeout(state.modeTimer);
       state.modeTimer = null;
+    }
+    if (state.autoListenTimer) {
+      clearTimeout(state.autoListenTimer);
+      state.autoListenTimer = null;
     }
     if (state.hwAdvanceTimer) {
       clearTimeout(state.hwAdvanceTimer);
@@ -715,13 +773,13 @@
       state.vadAudioCtx.resume().catch(() => {});
     }
 
-    // Call getUserMedia synchronously inside user click gesture
+    // Call getUserMedia synchronously inside user click gesture (AGC OFF to avoid boosting classroom noise)
     state.micInitPromise = navigator.mediaDevices
       .getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: true,
+          autoGainControl: false,
         },
       })
       .then((stream) => {
@@ -749,7 +807,18 @@
           }
         };
 
-        source.connect(analyser);
+        // High-pass filter (135Hz) cuts AC / desk vibration / footstep low-frequency rumble
+        let chainTail = source;
+        if (typeof state.vadAudioCtx.createBiquadFilter === 'function') {
+          const hpFilter = state.vadAudioCtx.createBiquadFilter();
+          hpFilter.type = 'highpass';
+          hpFilter.frequency.value = MIC_HIGHPASS_HZ;
+          hpFilter.Q.value = 0.707;
+          source.connect(hpFilter);
+          chainTail = hpFilter;
+          state.vadFilter = hpFilter;
+        }
+        chainTail.connect(analyser);
         analyser.connect(processor);
         processor.connect(silentGain);
         silentGain.connect(state.vadAudioCtx.destination);
@@ -1111,6 +1180,20 @@
     return false;
   }
 
+  function showVoiceNoiseWarning(msg) {
+    if (!voiceNoiseWarning || state.voiceNoiseDismissed) return;
+    if (voiceNoiseWarningText && msg) {
+      voiceNoiseWarningText.textContent = msg;
+    }
+    voiceNoiseWarning.classList.remove('hidden');
+  }
+
+  function hideVoiceNoiseWarning() {
+    if (voiceNoiseWarning) {
+      voiceNoiseWarning.classList.add('hidden');
+    }
+  }
+
   function updateVoiceEngineChips() {
     engineChips.forEach((chip) => {
       chip.classList.toggle('active', chip.dataset.engine === state.voiceEngine);
@@ -1120,8 +1203,12 @@
     handwritingArea.classList.toggle('hidden', !isHw);
     if (btnToggleCapture) {
       btnToggleCapture.classList.toggle('hidden', state.voiceEngine !== 'whisper');
-      btnToggleCapture.textContent =
-        state.voiceCaptureMode === 'tap' ? '👆 1かいおし' : '🎙️ おしながら';
+      const captureLabels = {
+        auto: '🤖 じどう中',
+        tap: '👆 1かいおし',
+        ptt: '🎙️ おしながら',
+      };
+      btnToggleCapture.textContent = captureLabels[state.voiceCaptureMode] || '🤖 じどう中';
     }
     if (selfstudyModeBadge) {
       selfstudyModeBadge.textContent = isHw
@@ -1134,12 +1221,41 @@
     if (state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'ptt') {
       return 'おしたまま こたえてね！';
     }
+    if (state.voiceEngine === 'whisper' && state.voiceCaptureMode === 'auto') {
+      return 'おして もういちど（じどう中）';
+    }
     return 'おして こたえる';
+  }
+
+  function scheduleAutoVoiceCapture(runId, delayMs = 380) {
+    if (state.autoListenTimer) {
+      clearTimeout(state.autoListenTimer);
+      state.autoListenTimer = null;
+    }
+    state.autoListenTimer = setTimeout(() => {
+      state.autoListenTimer = null;
+      if (
+        state.questionRunId !== runId ||
+        state.stage !== 'question' ||
+        state.playMode !== 'voice' ||
+        state.voiceEngine !== 'whisper' ||
+        state.voiceCaptureMode !== 'auto' ||
+        state.isListening
+      ) {
+        return;
+      }
+      beginWhisperVadListening(runId);
+    }, delayMs);
   }
 
   function startVoiceQuestionSequence(runId, { preservePads = false } = {}) {
     stopVoiceListening();
     setAnswerVisible(false);
+    state.voiceAutoRetryCount = 0;
+    state.voiceFailCountThisQ = 0;
+    state.noisyEnvironmentDetected = false;
+    state.voiceNoiseDismissed = false;
+    hideVoiceNoiseWarning();
     voiceHeardText.textContent = '（ここに きこえた こえ が でるよ）';
     voiceJudgeBadge.classList.add('hidden');
     inputVoiceFallback.value = '';
@@ -1158,10 +1274,15 @@
       return;
     }
     if (state.voiceEngine === 'whisper') {
-      // Pre-warm mic & model; child taps once (or holds in PTT) when ready to see "はいどうぞ！"
+      // Pre-warm mic & model; in 'auto' mode start "はいどうぞ！" automatically after countdown beep clears
       initPersistentMicrophoneSync();
       ensureWhisperPipeline();
-      voiceStatusText.textContent = getIdleVoicePrompt();
+      if (state.voiceCaptureMode === 'auto') {
+        voiceStatusText.textContent = 'もんだい を みてね…';
+        scheduleAutoVoiceCapture(runId, 380);
+      } else {
+        voiceStatusText.textContent = getIdleVoicePrompt();
+      }
       return;
     }
     // WebSpeech mode
@@ -1178,10 +1299,15 @@
     }
     state.voiceEngine = nextEngine;
     stopVoiceListening();
+    if (state.autoListenTimer) {
+      clearTimeout(state.autoListenTimer);
+      state.autoListenTimer = null;
+    }
     updateVoiceEngineChips();
     syncNextButtonState();
 
     if (nextEngine === 'handwriting') {
+      hideVoiceNoiseWarning();
       ensureHandwritingPads();
       clearHandwritingPads();
       setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
@@ -1194,7 +1320,12 @@
       }
       if (state.playMode === 'voice' && state.stage === 'question') {
         if (nextEngine === 'whisper') {
-          voiceStatusText.textContent = getIdleVoicePrompt();
+          if (state.voiceCaptureMode === 'auto') {
+            voiceStatusText.textContent = 'もんだい を みてね…';
+            scheduleAutoVoiceCapture(state.questionRunId, 240);
+          } else {
+            voiceStatusText.textContent = getIdleVoicePrompt();
+          }
         } else {
           beginVoiceListening(state.questionRunId);
         }
@@ -1309,20 +1440,26 @@
     if (!text) return false;
     const t = String(text).trim();
     const norm = normalizeText(t);
-    // Catch Whisper decoder repetition loops (e.g. "いいいいいいいい..." or "あはあはあはあは")
-    if (/(.)\1{3,}/.test(norm) || /(.{1,3})\1{3,}/.test(norm)) {
+    // Catch Whisper decoder repetition loops:
+    // - 1-char / short loops ("いいいい...", "あはあはあはあは")
+    // - 3+ char phrase repeated 3+ times ("ごちそうさまごちそうさまごちそうさま")
+    if (/(.)\1{3,}/.test(norm) || /(.{1,3})\1{3,}/.test(norm) || /(.{3,})\1{2,}/.test(norm) || /(.{3,})\1{2,}/.test(t)) {
       return true;
     }
-    // Catch prompt-echo hallucinations when audio was silent/noisy
+    // Catch initial_prompt echo hallucinations when audio was silent/noisy
     if (
       norm.includes('かけざんくく') ||
-      norm.includes('れんしゅうです') ||
+      norm.includes('れんしゅう') ||
+      norm.includes('これはかけざん') ||
+      norm.includes('こたえはひらがな') ||
       norm.includes('ひらがなでいいます')
     ) {
       return true;
     }
     const noisePatterns = [
       /ありがとう/,
+      /ごちそうさま/,
+      /いただきます/,
       /ご視聴/,
       /お疲れ/,
       /チャンネル/,
@@ -1337,17 +1474,54 @@
     return noisePatterns.some((re) => re.test(t));
   }
 
-  function handleRecognizedTranscript(transcript, alternatives = [], runId = state.questionRunId) {
+  function maybeTriggerNoiseAndAutoRetry(runId, captureMeta) {
+    state.voiceFailCountThisQ += 1;
+    const isStartNoise =
+      captureMeta &&
+      (captureMeta.ambientRms >= 0.018 ||
+        captureMeta.preRollAvgRms >= 0.020 ||
+        captureMeta.startedImmediately);
+
+    if (isStartNoise) {
+      state.noisyEnvironmentDetected = true;
+      showVoiceNoiseWarning(
+        'スタート時から まわりの こえや おとを ひろったみたいだよ！ にぎやかな ばしょでは「✏️ てがきれんしゅう」が おすすめだよ！'
+      );
+    } else if (state.voiceFailCountThisQ >= 2) {
+      showVoiceNoiseWarning(
+        'まわりが にぎやかかも！ うまく ききとれないときは「✏️ てがきれんしゅう」に してみよう！'
+      );
+    }
+
+    if (
+      state.voiceEngine === 'whisper' &&
+      state.voiceCaptureMode === 'auto' &&
+      !state.noisyEnvironmentDetected &&
+      state.voiceAutoRetryCount < 2
+    ) {
+      state.voiceAutoRetryCount += 1;
+      scheduleAutoVoiceCapture(runId, 1050);
+    }
+  }
+
+  function handleRecognizedTranscript(
+    transcript,
+    alternatives = [],
+    runId = state.questionRunId,
+    captureMeta = null
+  ) {
     if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
     stopVoiceListening();
 
     if (isWhisperNoiseHallucination(transcript)) {
+      state.hadWrongThisQ = true;
       voiceHeardText.textContent = '（うまく ききとれなかったよ）';
       voiceJudgeBadge.classList.remove('hidden', 'is-correct', 'is-wrong');
       voiceJudgeBadge.classList.add('is-wrong');
       voiceJudgeBadge.textContent = '🔄 うまく ききとれなかったよ。もういちど いってね！（かいてこたえてもOK）';
       voiceStatusText.textContent = getIdleVoicePrompt();
       playPop();
+      maybeTriggerNoiseAndAutoRetry(runId, captureMeta);
       return;
     }
 
@@ -1376,6 +1550,7 @@
       if (!state.hadWrongThisQ) {
         state.firstTryCount += 1;
       }
+      hideVoiceNoiseWarning();
       voiceJudgeBadge.textContent = `⭕ せいかい！（${result.reason}）`;
       voiceStatusText.textContent = 'せいかい！ つぎへ すすむよ';
       setAnswerVisible(true);
@@ -1395,6 +1570,7 @@
       state.hwStampTimer = setTimeout(() => {
         hideCardStamp();
       }, 950);
+      maybeTriggerNoiseAndAutoRetry(runId, captureMeta);
     }
   }
 
@@ -1685,7 +1861,23 @@
     ];
   }
 
+  function hasSignificantSpeech(pcmFloat32, thresholdRms = state.vadRmsThreshold) {
+    if (!pcmFloat32 || pcmFloat32.length === 0) return false;
+    const floor = Number.isFinite(thresholdRms) ? thresholdRms : DEFAULT_VAD_SILENCE_THRESHOLD;
+    let sum = 0;
+    let peak = 0;
+    for (let i = 0; i < pcmFloat32.length; i++) {
+      const s = pcmFloat32[i];
+      const abs = s < 0 ? -s : s;
+      if (abs > peak) peak = abs;
+      sum += s * s;
+    }
+    const rms = Math.sqrt(sum / pcmFloat32.length);
+    return rms >= floor || peak >= floor * MIN_SPEECH_PEAK_MULTIPLIER;
+  }
+
   async function transcribeWithWhisperPrompt(transcriber, pcm16k, promptSpec) {
+    let rawText = '';
     if (
       state.whisperPromptEnabled &&
       promptSpec &&
@@ -1710,6 +1902,7 @@
             decoder_input_ids: initTokens,
             language: 'japanese',
             task: 'transcribe',
+            condition_on_previous_text: false,
             num_frames: Math.floor(pcm16k.length / hopLength),
             max_new_tokens: 48,
           });
@@ -1717,10 +1910,10 @@
             ? outputs[0].tolist()
             : [];
           const newTokens = fullSeq.slice(initTokens.length);
-          if (!newTokens || newTokens.length === 0) {
-            return '';
-          }
-          return String(transcriber.tokenizer.decode(newTokens, { skip_special_tokens: true }) || '').trim();
+          rawText = !newTokens || newTokens.length === 0
+            ? ''
+            : String(transcriber.tokenizer.decode(newTokens, { skip_special_tokens: true }) || '').trim();
+          return isWhisperNoiseHallucination(rawText) ? '' : rawText;
         }
       } catch (_) {
         // Fall back cleanly to standard pipeline invocation if custom decoder prompt fails
@@ -1732,7 +1925,8 @@
       task: 'transcribe',
       condition_on_previous_text: false,
     });
-    return out && out.text ? out.text.trim() : '';
+    rawText = out && out.text ? out.text.trim() : '';
+    return isWhisperNoiseHallucination(rawText) ? '' : rawText;
   }
 
   async function transcribeWhisperChunks(chunks, sampleRate, runId) {
@@ -1740,7 +1934,6 @@
     if (!transcriber || state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') {
       return;
     }
-    voiceStatusText.textContent = '🤖 こえを かんがえています…';
     const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
     const merged = new Float32Array(totalLen);
     let offset = 0;
@@ -1748,7 +1941,19 @@
       merged.set(c, offset);
       offset += c.length;
     }
-    const pcm16k = padSilence16k(resampleTo16k(merged, sampleRate));
+    const resampled = resampleTo16k(merged, sampleRate);
+    // Simple VAD check: skip Whisper inference when audio is only silence / low ambient noise
+    if (!hasSignificantSpeech(resampled)) {
+      voiceHeardText.textContent = '（こえが ちいさかったよ）';
+      voiceJudgeBadge.classList.remove('hidden', 'is-correct', 'is-wrong');
+      voiceJudgeBadge.classList.add('is-wrong');
+      voiceJudgeBadge.textContent = '🔇 こえが きこえなかったよ。はっきり もういちど いってね！';
+      voiceStatusText.textContent = getIdleVoicePrompt();
+      playPop();
+      return;
+    }
+    voiceStatusText.textContent = '🤖 こえを かんがえています…';
+    const pcm16k = padSilence16k(resampled);
     const promptSpec = buildKukuInitialPromptSpec({
       mode: 'quiz',
       questions: state.questions,
@@ -1783,6 +1988,14 @@
 
     btnVoiceListen.classList.add('listening');
     voiceStatusText.textContent = '🎤 きいています… はなすと 判定！';
+
+    // 4-second safety auto-cutoff timer to prevent stuck / long-held recordings
+    if (state.pttMaxTimer) clearTimeout(state.pttMaxTimer);
+    state.pttMaxTimer = setTimeout(() => {
+      if (state.pttActive && state.questionRunId === runId) {
+        finishPushToTalk();
+      }
+    }, PTT_MAX_DURATION_MS);
 
     const [micOk] = await Promise.all([
       initPersistentMicrophoneSync(),
@@ -1852,6 +2065,7 @@
     idleTimeoutMs = 9000,
     onIdleTimeout = null,
     onCaptureError = null,
+    onNoisyEnvironment = null,
     getPromptSpec = null,
     isStillActive,
     onTranscribed,
@@ -1880,14 +2094,35 @@
     }
     if (!isStillActive()) return;
 
+    // Inspect pre-roll energy immediately to detect already-noisy rooms before child speaks
+    let preRollAvgRms = 0;
+    if (state.vadPreRoll.length > 0) {
+      let preSum = 0;
+      let preCount = 0;
+      for (const frame of state.vadPreRoll) {
+        for (let i = 0; i < frame.length; i++) {
+          preSum += frame[i] * frame[i];
+        }
+        preCount += frame.length;
+      }
+      preRollAvgRms = preCount > 0 ? Math.sqrt(preSum / preCount) : 0;
+    }
+
     const chunks = [];
     let speechStarted = false;
     let speechStartTime = null;
     let silenceStart = null;
     let forceFinishRequested = false;
-    let ambientRms = 0.004;
+    let ambientRms = Math.max(0.004, preRollAvgRms);
     let ambientSamples = 0;
+    let noiseNotified = false;
     const listenStartTime = performance.now();
+
+    const noisyThreshold = Math.max(0.022, state.vadRmsThreshold * 1.35);
+    if (preRollAvgRms >= noisyThreshold && typeof onNoisyEnvironment === 'function') {
+      noiseNotified = true;
+      onNoisyEnvironment({ reason: 'preroll', ambientRms: preRollAvgRms, preRollAvgRms });
+    }
 
     state.vadOnFrame = (frame) => {
       if (!speechStarted) return;
@@ -1925,12 +2160,23 @@
       }
 
       const now = performance.now();
-      if (!speechStarted && now - listenStartTime < 220) {
+      const elapsed = now - listenStartTime;
+      // Sample ambient noise after playPop() decays (~140ms..380ms)
+      if (!speechStarted && elapsed >= 140 && elapsed < 380) {
         ambientSamples += 1;
-        ambientRms = ambientRms + (rms - ambientRms) / ambientSamples;
+        ambientRms = ambientSamples === 1 ? rms : ambientRms + (rms - ambientRms) / ambientSamples;
+        if (
+          !noiseNotified &&
+          ambientSamples >= 4 &&
+          ambientRms >= noisyThreshold &&
+          typeof onNoisyEnvironment === 'function'
+        ) {
+          noiseNotified = true;
+          onNoisyEnvironment({ reason: 'ambient', ambientRms, preRollAvgRms });
+        }
       }
 
-      const onsetThreshold = Math.max(0.010, Math.min(0.035, ambientRms * 2.4));
+      const onsetThreshold = Math.max(state.vadRmsThreshold, Math.min(0.065, ambientRms * 2.2));
       if (rms > onsetThreshold) {
         if (!speechStarted) {
           speechStarted = true;
@@ -1946,10 +2192,11 @@
 
       const enoughSilence = speechStarted && silenceStart && now - silenceStart > 750;
       const maxSpeechLen = speechStarted && speechStartTime && now - speechStartTime > 3200;
-      const idleTimeout = !speechStarted && now - listenStartTime > idleTimeoutMs;
+      const idleTimeout = !speechStarted && elapsed > idleTimeoutMs;
 
       if (forceFinishRequested || enoughSilence || maxSpeechLen || idleTimeout) {
         const sampleRate = state.vadAudioCtx ? state.vadAudioCtx.sampleRate : 48000;
+        const startedImmediately = Boolean(speechStarted && speechStartTime - listenStartTime < 280);
         stopVoiceListening();
         if (!speechStarted || chunks.length === 0) {
           if (idleTimeout && onIdleTimeout) {
@@ -1959,7 +2206,6 @@
           }
           return;
         }
-        statusEl.textContent = '🤖 こえを かんがえています…';
         const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
         const merged = new Float32Array(totalLen);
         let offset = 0;
@@ -1967,12 +2213,19 @@
           merged.set(c, offset);
           offset += c.length;
         }
-        const pcm16k = padSilence16k(resampleTo16k(merged, sampleRate));
+        const resampled = resampleTo16k(merged, sampleRate);
+        // Simple VAD pre-check before sending to Whisper
+        if (!hasSignificantSpeech(resampled)) {
+          statusEl.textContent = idleRetryText;
+          return;
+        }
+        statusEl.textContent = '🤖 こえを かんがえています…';
+        const pcm16k = padSilence16k(resampled);
         const promptSpec = typeof getPromptSpec === 'function' ? getPromptSpec() : null;
         try {
           const text = await transcribeWithWhisperPrompt(transcriber, pcm16k, promptSpec);
           if (!isStillActive()) return;
-          onTranscribed(text);
+          onTranscribed(text, { startedImmediately, ambientRms, preRollAvgRms });
         } catch (err) {
           const msg = err && err.message ? ` (${err.message})` : '';
           statusEl.textContent = `にんしき に しっぱいしました${msg}`;
@@ -1993,6 +2246,12 @@
       meterEl: voiceMeterFill,
       readyText: 'はいどうぞ！ いま いってね！',
       idleRetryText: 'こえが きこえなかったよ。おして もういちど！',
+      onNoisyEnvironment: () => {
+        state.noisyEnvironmentDetected = true;
+        showVoiceNoiseWarning(
+          'まわりが にぎやかみたい！ うるさい ばしょでは「✏️ てがきれんしゅう」が おすすめだよ！'
+        );
+      },
       getPromptSpec: () =>
         buildKukuInitialPromptSpec({
           mode: 'quiz',
@@ -2001,7 +2260,7 @@
         }),
       isStillActive: () =>
         state.questionRunId === runId && state.stage === 'question' && state.playMode === 'voice',
-      onTranscribed: (text) => handleRecognizedTranscript(text, [], runId),
+      onTranscribed: (text, meta) => handleRecognizedTranscript(text, [], runId, meta),
     });
   }
 
@@ -2512,10 +2771,16 @@
 
   btnHwSubmit.addEventListener('click', handleHandwritingSubmit);
 
-  if (btnToggleCapture) {
-    btnToggleCapture.addEventListener('click', () => {
-      state.voiceCaptureMode = state.voiceCaptureMode === 'tap' ? 'ptt' : 'tap';
+  if (btnNoiseToPtt) {
+    btnNoiseToPtt.addEventListener('click', () => {
+      state.voiceCaptureMode = 'ptt';
+      saveVoiceCaptureMode();
       stopVoiceListening();
+      if (state.autoListenTimer) {
+        clearTimeout(state.autoListenTimer);
+        state.autoListenTimer = null;
+      }
+      hideVoiceNoiseWarning();
       updateVoiceEngineChips();
       if (state.playMode === 'voice' && state.stage === 'question' && state.voiceEngine === 'whisper') {
         voiceStatusText.textContent = getIdleVoicePrompt();
@@ -2523,6 +2788,49 @@
       playPop();
     });
   }
+
+  if (btnNoiseToHandwriting) {
+    btnNoiseToHandwriting.addEventListener('click', () => {
+      switchSelfStudyEngine('handwriting');
+      playPop();
+    });
+  }
+
+  if (btnNoiseDismiss) {
+    btnNoiseDismiss.addEventListener('click', () => {
+      state.voiceNoiseDismissed = true;
+      hideVoiceNoiseWarning();
+      playPop();
+    });
+  }
+
+  if (btnToggleCapture) {
+    btnToggleCapture.addEventListener('click', () => {
+      const order = ['auto', 'tap', 'ptt'];
+      const nextIdx = (order.indexOf(state.voiceCaptureMode) + 1) % order.length;
+      state.voiceCaptureMode = order[nextIdx];
+      saveVoiceCaptureMode();
+      stopVoiceListening();
+      if (state.autoListenTimer) {
+        clearTimeout(state.autoListenTimer);
+        state.autoListenTimer = null;
+      }
+      updateVoiceEngineChips();
+      if (state.playMode === 'voice' && state.stage === 'question' && state.voiceEngine === 'whisper') {
+        if (state.voiceCaptureMode === 'auto') {
+          voiceStatusText.textContent = 'もんだい を みてね…';
+          scheduleAutoVoiceCapture(state.questionRunId, 200);
+        } else {
+          voiceStatusText.textContent = getIdleVoicePrompt();
+        }
+      }
+      playPop();
+    });
+  }
+
+  btnVoiceListen.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
 
   btnVoiceListen.addEventListener('pointerdown', (e) => {
     if (state.playMode !== 'voice' || state.stage !== 'question') return;
@@ -3157,17 +3465,101 @@
   function loadWhisperPromptSettings() {
     try {
       const raw = localStorage.getItem(WHISPER_PROMPT_SETTINGS_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        if (typeof parsed.enabled === 'boolean') {
-          state.whisperPromptEnabled = parsed.enabled;
-        }
-        if (typeof parsed.prefix === 'string' && parsed.prefix.trim()) {
-          state.whisperPromptPrefix = normalizeHiraganaPrompt(parsed.prefix) || DEFAULT_WHISPER_PROMPT_PREFIX;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.enabled === 'boolean') {
+            state.whisperPromptEnabled = parsed.enabled;
+          }
+          if (typeof parsed.prefix === 'string' && parsed.prefix.trim()) {
+            state.whisperPromptPrefix = normalizeHiraganaPrompt(parsed.prefix) || DEFAULT_WHISPER_PROMPT_PREFIX;
+          }
         }
       }
     } catch (_) {}
+    try {
+      const savedThreshold = Number(localStorage.getItem(VOICE_SENSITIVITY_STORAGE_KEY));
+      if (Number.isFinite(savedThreshold) && savedThreshold >= 0.005 && savedThreshold <= 0.060) {
+        state.vadRmsThreshold = savedThreshold;
+      }
+    } catch (_) {}
+    try {
+      const savedCap = localStorage.getItem(VOICE_CAPTURE_MODE_STORAGE_KEY);
+      if (savedCap === 'auto' || savedCap === 'tap' || savedCap === 'ptt') {
+        state.voiceCaptureMode = savedCap;
+      }
+    } catch (_) {}
+  }
+
+  function saveVoiceCaptureMode() {
+    try {
+      localStorage.setItem(VOICE_CAPTURE_MODE_STORAGE_KEY, state.voiceCaptureMode);
+    } catch (_) {}
+  }
+
+  function saveVoiceSensitivity() {
+    try {
+      localStorage.setItem(VOICE_SENSITIVITY_STORAGE_KEY, String(state.vadRmsThreshold));
+    } catch (_) {}
+  }
+
+  function updateThresholdCalibrationUI() {
+    const val = Number(state.vadRmsThreshold || DEFAULT_VAD_SILENCE_THRESHOLD);
+    if (inputVadThreshold) {
+      inputVadThreshold.value = val.toFixed(3);
+    }
+    if (aiThresholdVal) {
+      aiThresholdVal.textContent = val.toFixed(3);
+    }
+    if (aiThresholdMarker) {
+      // Meter fill uses Math.min(100, rms * 600), so marker uses same 600x scale
+      const pct = Math.max(2, Math.min(98, val * 600));
+      aiThresholdMarker.style.left = `${pct.toFixed(1)}%`;
+    }
+  }
+
+  async function toggleAiMicMonitor() {
+    if (state.aiMicMonitoring) {
+      stopAiMicMonitor();
+      return;
+    }
+    const micOk = await initPersistentMicrophoneSync();
+    if (!micOk || !state.vadAnalyser) return;
+    if (state.vadAudioCtx && state.vadAudioCtx.state === 'suspended') {
+      await state.vadAudioCtx.resume().catch(() => {});
+    }
+    state.aiMicMonitoring = true;
+    if (btnAiMicMonitor) {
+      btnAiMicMonitor.textContent = '⏹ 計測ストップ';
+      btnAiMicMonitor.classList.add('pill-btn-primary');
+    }
+    const analyser = state.vadAnalyser;
+    const dataArr = new Uint8Array(analyser.fftSize);
+    const tick = () => {
+      if (
+        !state.aiMicMonitoring ||
+        !screens.phrases.classList.contains('active') ||
+        state.teacherTab !== 'ai'
+      ) {
+        stopAiMicMonitor();
+        return;
+      }
+      analyser.getByteTimeDomainData(dataArr);
+      let sum = 0;
+      for (let i = 0; i < dataArr.length; i++) {
+        const v = (dataArr[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / dataArr.length);
+      if (aiLiveMeterFill) {
+        aiLiveMeterFill.style.width = `${Math.min(100, Math.round(rms * 600))}%`;
+      }
+      if (aiLiveRmsVal) {
+        aiLiveRmsVal.textContent = rms.toFixed(3);
+      }
+      state.aiMicMonitorRafId = requestAnimationFrame(tick);
+    };
+    state.aiMicMonitorRafId = requestAnimationFrame(tick);
   }
 
   function saveWhisperPromptSettings() {
@@ -3409,6 +3801,7 @@
     getEntryForKey,
     buildKukuInitialPromptSpec,
     isWhisperNoiseHallucination,
+    hasSignificantSpeech,
   };
 
   // ---- Phrase Editor Screen Rendering & Actions ----
@@ -3603,7 +3996,8 @@
       });
     }
 
-    // Sync Whisper initial_prompt controls & live preview
+    // Sync Whisper initial_prompt & microphone threshold controls
+    updateThresholdCalibrationUI();
     if (chkAiUsePrompt) {
       chkAiUsePrompt.checked = Boolean(state.whisperPromptEnabled);
     }
@@ -4200,6 +4594,8 @@
       if (state.teacherTab === 'ai') {
         initPersistentMicrophoneSync();
         ensureWhisperPipeline();
+      } else {
+        stopAiMicMonitor();
       }
       renderPhraseEditor();
       playPop();
@@ -4361,6 +4757,31 @@
       saveWhisperPromptSettings();
       if (inputAiPromptPrefix) inputAiPromptPrefix.value = DEFAULT_WHISPER_PROMPT_PREFIX;
       renderPhraseEditor();
+      playPop();
+    });
+  }
+
+  if (btnAiMicMonitor) {
+    btnAiMicMonitor.addEventListener('click', () => {
+      toggleAiMicMonitor();
+      playPop();
+    });
+  }
+  if (inputVadThreshold) {
+    inputVadThreshold.addEventListener('input', () => {
+      const val = Number(inputVadThreshold.value);
+      if (Number.isFinite(val)) {
+        state.vadRmsThreshold = val;
+        saveVoiceSensitivity();
+        updateThresholdCalibrationUI();
+      }
+    });
+  }
+  if (btnResetThreshold) {
+    btnResetThreshold.addEventListener('click', () => {
+      state.vadRmsThreshold = DEFAULT_VAD_SILENCE_THRESHOLD;
+      saveVoiceSensitivity();
+      updateThresholdCalibrationUI();
       playPop();
     });
   }

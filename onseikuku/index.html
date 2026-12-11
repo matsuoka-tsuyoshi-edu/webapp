@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.15.1">
+<html lang="ja" data-app-version="0.17.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.15.1';
+      var CURRENT_VER = '0.17.0';
       var CURRENT_SHELL = 'onseikuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'onseikuku_installed_version';
       var GUARD_KEY = 'onseikuku_reloaded_for';
@@ -89,7 +89,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.15.1">
+  <link rel="stylesheet" href="style.css?v=0.17.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -183,7 +183,7 @@
             <span class="hdr-btn-icon" aria-hidden="true">🔓</span>
             <span class="hdr-btn-label">試作ON</span>
           </button>
-          <span class="version-tag" id="version-tag">v0.15.1</span>
+          <span class="version-tag" id="version-tag">v0.17.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn header-icon-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon hdr-btn-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label hdr-btn-label">おと ON</span>
@@ -385,11 +385,20 @@
             <div class="voice-center-row">
               <button id="btn-voice-listen" class="mic-listen-btn" type="button">
                 <span class="mic-icon" aria-hidden="true">🎙️</span>
-                <span id="voice-status-text">おして こたえる</span>
+                <span id="voice-status-text">もんだい を みてね…</span>
               </button>
-              <button id="btn-toggle-capture" class="pill-btn" type="button" title="1かいおし（はいどうぞ）と おしながら録音を切り替え">👆 1かいおし</button>
+              <button id="btn-toggle-capture" class="pill-btn" type="button" title="じどう（はいどうぞ！）／1かいおし／おしながら を切り替え">🤖 じどう中</button>
               <button id="btn-voice-replay-q" class="pill-btn" type="button">🔄 ききなおす</button>
               <button id="btn-switch-handwriting" class="pill-btn pill-btn-secondary" type="button">✏️ かいてこたえる</button>
+            </div>
+
+            <div id="voice-noise-warning" class="voice-noise-warning hidden" role="status" aria-live="polite">
+              <span id="voice-noise-warning-text" class="voice-noise-warning-text">🔊 まわりが にぎやかみたい！ 「🎙️ おしながら」や「✏️ てがき」が おすすめだよ！</span>
+              <div class="voice-noise-warning-actions">
+                <button id="btn-noise-to-ptt" class="pill-btn pill-btn-secondary" type="button">🎙️ おしながらにする</button>
+                <button id="btn-noise-to-handwriting" class="pill-btn pill-btn-primary" type="button">✏️ てがきにする</button>
+                <button id="btn-noise-dismiss" class="pill-btn" type="button" aria-label="けいこくを とじる">×</button>
+              </div>
             </div>
 
             <div class="voice-meter-wrap" aria-hidden="true">
@@ -653,6 +662,29 @@
             </div>
           </div>
 
+          <div class="detail-block ai-mic-calib-block">
+            <div class="ai-calib-header">
+              <span class="ai-calib-title">🎚️ 教室の雑音・反応しきい値（ハイパス 135Hz / AGC OFF）</span>
+              <div class="ai-calib-actions">
+                <button id="btn-ai-mic-monitor" class="pill-btn" type="button">🎙️ 音量チェック</button>
+                <button id="btn-reset-threshold" class="pill-btn" type="button">↺ 標準に戻す</button>
+              </div>
+            </div>
+            <div class="ai-calib-meter-row">
+              <span class="ai-calib-label">現在の音量</span>
+              <div class="voice-meter-wrap ai-calib-meter-wrap" aria-hidden="true">
+                <div id="ai-live-meter-fill" class="voice-meter-fill"></div>
+                <div id="ai-threshold-marker" class="ai-threshold-marker"></div>
+              </div>
+              <span id="ai-live-rms-val" class="ai-calib-val">0.000</span>
+            </div>
+            <div class="ai-calib-slider-row">
+              <label class="ai-calib-label" for="input-vad-threshold">反応しきい値</label>
+              <input id="input-vad-threshold" class="ai-threshold-slider" type="range" min="0.005" max="0.060" step="0.001" value="0.015">
+              <strong id="ai-threshold-val" class="ai-calib-val">0.015</strong>
+            </div>
+          </div>
+
           <div class="detail-block ai-prompt-block">
             <div class="ai-prompt-header">
               <label class="ai-prompt-toggle">
@@ -682,10 +714,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.15.1" defer></script>
-  <script src="mnist-weights.js?v=0.15.1" defer></script>
-  <script src="mnist.js?v=0.15.1" defer></script>
-  <script src="handwriting.js?v=0.15.1" defer></script>
-  <script src="app.js?v=0.15.1" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.17.0" defer></script>
+  <script src="mnist-weights.js?v=0.17.0" defer></script>
+  <script src="mnist.js?v=0.17.0" defer></script>
+  <script src="handwriting.js?v=0.17.0" defer></script>
+  <script src="app.js?v=0.17.0" defer></script>
 </body>
 </html>
