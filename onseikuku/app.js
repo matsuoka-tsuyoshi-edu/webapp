@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.14.0';
+  const APP_VERSION = '0.15.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'onseikuku_custom_phrases_v1';
   const LEGACY_CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'onseikuku_ai_teacher_log_v1';
@@ -14,7 +14,7 @@
   const state = {
     selectedDans: [5],     // Array of selected 1..9 dans (1 item = full 9 Qs; 2+ items = 10 random Qs)
     order: 'asc',          // 'asc' | 'desc' | 'random'
-    playMode: 'voice',     // 'voice' (default) | 'check' | 'read'
+    playMode: 'voice',     // 'voice' (default) | 'handwriting' | 'check' | 'read'
     voiceEngine: 'whisper', // 'whisper' (default) | 'webspeech' | 'handwriting'
     voiceCaptureMode: 'tap', // 'tap' (1-tap Haidouzo default) | 'ptt' (Push-to-Talk)
     lastVoiceEngine: 'whisper',
@@ -27,6 +27,9 @@
     stage: 'question',     // 'question' | 'tashikame' | 'tokkun'
     answerRevealed: false,
     readPaused: false,
+    hwTransitioning: false,
+    hadWrongThisQ: false,
+    firstTryCount: 0,
 
     tashikameStep: 0,      // 0: initial (A×(B-1)), 1: answer revealed, 2: +A attached
     tashikameRenderMeta: { a: 0, totalGroups: 0 },
@@ -38,6 +41,8 @@
     countdownTimer: null,
     tokkunTimer: null,
     modeTimer: null,
+    hwAdvanceTimer: null,
+    hwStampTimer: null,
     readColorTimer: null,
     speechFallbackTimer: null,
     audioCtx: null,
@@ -145,6 +150,9 @@
   const probAns = document.getElementById('prob-ans');
   const cardNavPrev = document.getElementById('card-nav-prev');
   const cardNavNext = document.getElementById('card-nav-next');
+  const cardFeedbackStamp = document.getElementById('card-feedback-stamp');
+  const stampMark = document.getElementById('stamp-mark');
+  const stampText = document.getElementById('stamp-text');
 
   // Read-Aloud & Voice Mode DOM
   const readModePanel = document.getElementById('read-mode-panel');
@@ -174,7 +182,8 @@
   const formVoiceFallback = document.getElementById('form-voice-fallback');
   const inputVoiceFallback = document.getElementById('input-voice-fallback');
 
-  // Handwriting DOM (MNIST from ktatsujin)
+  // Handwriting DOM (MNIST from ktatsujin / flashkuku v0.15.0)
+  const hwHelperBanner = document.getElementById('hw-helper-banner');
   const canvasTens = document.getElementById('canvas-tens');
   const canvasOnes = document.getElementById('canvas-ones');
   const bubbleTens = document.getElementById('bubble-tens');
@@ -226,6 +235,8 @@
   const completeSummary = document.getElementById('complete-summary');
   const btnRetry = document.getElementById('btn-retry');
   const btnBackHome = document.getElementById('btn-back-home');
+  const completeTitle = document.getElementById('complete-title');
+  const completeSub = document.getElementById('complete-sub');
 
   // Phrase Editor DOM
   const btnOpenPhrases = document.getElementById('btn-open-phrases');
@@ -336,6 +347,22 @@
     playTone(1046.5, 0.28, 'triangle', 0.16, 0.3);
   }
 
+  function playPingPong() {
+    playTone(1046.5, 0.16, 'sine', 0.2, 0);
+    playTone(1318.5, 0.32, 'sine', 0.22, 0.11);
+    playTone(2093.0, 0.24, 'triangle', 0.06, 0.11);
+  }
+
+  function playWrong() {
+    playTone(246.94, 0.13, 'triangle', 0.16, 0);
+    playTone(196.0, 0.22, 'triangle', 0.16, 0.14);
+  }
+
+  function playErase() {
+    playTone(520, 0.05, 'sine', 0.09, 0);
+    playTone(380, 0.07, 'sine', 0.07, 0.04);
+  }
+
   // ---- Utilities ----
   function stopVoiceListening() {
     state.isListening = false;
@@ -441,6 +468,16 @@
       clearTimeout(state.modeTimer);
       state.modeTimer = null;
     }
+    if (state.hwAdvanceTimer) {
+      clearTimeout(state.hwAdvanceTimer);
+      state.hwAdvanceTimer = null;
+    }
+    if (state.hwStampTimer) {
+      clearTimeout(state.hwStampTimer);
+      state.hwStampTimer = null;
+    }
+    state.hwTransitioning = false;
+    if (btnHint) btnHint.classList.remove('nudge-hint');
     if (state.readColorTimer) {
       clearTimeout(state.readColorTimer);
       state.readColorTimer = null;
@@ -624,8 +661,13 @@
     });
 
     orderNote.textContent = isMulti ? 'ランダム 10問' : '全9問';
-    const playLabels = { check: 'チェック', read: 'よみあげ', voice: 'こえでれんしゅう' };
-    startSummary.textContent = `${getModeLabel()}・${playLabels[state.playMode]}（${getQuestionCountLabel()}）`;
+    const playLabels = {
+      voice: 'こえでれんしゅう',
+      handwriting: 'てがきれんしゅう',
+      check: 'チェック',
+      read: 'よみあげ',
+    };
+    startSummary.textContent = `${getModeLabel()}・${playLabels[state.playMode] || 'こえでれんしゅう'}（${getQuestionCountLabel()}）`;
   }
 
   function generateQuestions() {
@@ -774,27 +816,34 @@
     state.currentIndex = 0;
     state.stage = 'question';
     state.readPaused = false;
+    state.firstTryCount = 0;
+    state.hadWrongThisQ = false;
 
     const label = getModeLabel();
     const playLabels = {
       check: '👩‍🏫 チェック',
       read: '🎧 よみあげ',
       voice: '🎤 こえでれんしゅう',
+      handwriting: '✏️ てがきれんしゅう',
     };
     modeBadge.textContent = label;
-    playmodeBadge.textContent = playLabels[state.playMode];
+    playmodeBadge.textContent = playLabels[state.playMode] || '🎤 こえでれんしゅう';
     progressPill.textContent = `1 / ${state.questions.length}`;
-    countdownLabel.textContent = `${label}（${playLabels[state.playMode]}）`;
+    countdownLabel.textContent = `${label}（${playLabels[state.playMode] || '🎤 こえでれんしゅう'}）`;
 
-    if (state.playMode === 'voice') {
+    if (state.playMode === 'handwriting') {
+      state.voiceEngine = 'handwriting';
+      releasePersistentMic();
+    } else if (state.playMode === 'voice') {
+      if (state.voiceEngine === 'handwriting') {
+        state.voiceEngine = state.lastVoiceEngine || 'whisper';
+      }
       if (state.voiceEngine === 'whisper') {
         initPersistentMicrophoneSync();
         if (!state.whisperPipeline) {
           runVoicePreparationThenStart();
           return;
         }
-      } else if (state.voiceEngine === 'handwriting') {
-        releasePersistentMic();
       }
     } else {
       releasePersistentMic();
@@ -833,6 +882,24 @@
     if (!btnNext || !btnNextLabel) return;
     const isLast = state.currentIndex === state.questions.length - 1;
     const badgeEl = btnNext.querySelector('.circle-badge');
+    const isHwActive =
+      (state.playMode === 'handwriting' || state.playMode === 'voice') &&
+      state.voiceEngine === 'handwriting';
+    if (isHwActive) {
+      if (state.stage === 'question') {
+        if (state.hwTransitioning) {
+          btnNextLabel.textContent = isLast ? 'おわる' : 'つぎへ';
+          if (badgeEl) badgeEl.textContent = '→';
+        } else {
+          btnNextLabel.textContent = 'こたえあわせ';
+          if (badgeEl) badgeEl.textContent = '✓';
+        }
+      } else {
+        btnNextLabel.textContent = 'こたえを かく';
+        if (badgeEl) badgeEl.textContent = '✎';
+      }
+      return;
+    }
     const isCheckAnswerStep =
       state.playMode === 'check' && state.stage === 'question' && !state.answerRevealed;
     if (isCheckAnswerStep) {
@@ -841,6 +908,49 @@
     } else {
       btnNextLabel.textContent = isLast ? 'おわる' : 'つぎへ';
       if (badgeEl) badgeEl.textContent = '→';
+    }
+  }
+
+  function hideCardStamp() {
+    if (state.hwStampTimer) {
+      clearTimeout(state.hwStampTimer);
+      state.hwStampTimer = null;
+    }
+    if (cardFeedbackStamp) {
+      cardFeedbackStamp.className = 'card-feedback-stamp hidden';
+    }
+  }
+
+  function showCardStamp(kind, mark, text) {
+    if (!cardFeedbackStamp) return;
+    if (state.hwStampTimer) {
+      clearTimeout(state.hwStampTimer);
+      state.hwStampTimer = null;
+    }
+    if (stampMark) stampMark.textContent = mark;
+    if (stampText) stampText.textContent = text;
+    cardFeedbackStamp.className = `card-feedback-stamp ${kind === 'correct' ? 'is-correct' : 'is-wrong'}`;
+  }
+
+  function nudgeHintButton() {
+    if (!btnHint) return;
+    btnHint.classList.remove('nudge-hint');
+    void btnHint.offsetWidth;
+    btnHint.classList.add('nudge-hint');
+  }
+
+  function setHwHelperMessage(text, mode = 'normal') {
+    if (!hwHelperBanner) return;
+    hwHelperBanner.textContent = text;
+    hwHelperBanner.classList.remove('is-warn', 'is-zero-warn', 'is-correct');
+    if (mode === 'warn') {
+      void hwHelperBanner.offsetWidth;
+      hwHelperBanner.classList.add('is-warn');
+    } else if (mode === 'zero') {
+      void hwHelperBanner.offsetWidth;
+      hwHelperBanner.classList.add('is-zero-warn');
+    } else if (mode === 'correct') {
+      hwHelperBanner.classList.add('is-correct');
     }
   }
 
@@ -857,19 +967,24 @@
     syncNextButtonState();
   }
 
-  function renderQuestion() {
+  function renderQuestion({ preservePads = false } = {}) {
     clearTimers();
+    hideCardStamp();
     const runId = state.questionRunId;
     const { a, b } = currentProblem();
     state.stage = 'question';
     state.answerRevealed = false;
+    if (!preservePads) {
+      state.hadWrongThisQ = false;
+    }
 
     progressPill.textContent = `${state.currentIndex + 1} / ${state.questions.length}`;
     probA.textContent = String(a);
     probB.textContent = String(b);
     setAnswerVisible(false);
 
-    const hasAssist = state.playMode === 'read' || state.playMode === 'voice';
+    const isSelfStudy = state.playMode === 'voice' || state.playMode === 'handwriting';
+    const hasAssist = state.playMode === 'read' || isSelfStudy;
     problemCard.classList.remove('hidden', 'compact');
     problemCard.classList.toggle('hero-card', !hasAssist);
     problemCard.classList.toggle('assist-top', hasAssist);
@@ -884,7 +999,7 @@
     tashikamePanel.classList.add('hidden');
     tokkunPanel.classList.add('hidden');
     readModePanel.classList.toggle('hidden', state.playMode !== 'read');
-    voiceModePanel.classList.toggle('hidden', state.playMode !== 'voice');
+    voiceModePanel.classList.toggle('hidden', !isSelfStudy);
 
     btnHint.disabled = false;
     btnHint.classList.remove('tokkun-active');
@@ -894,8 +1009,8 @@
 
     if (state.playMode === 'read') {
       startReadAloudSequence(runId);
-    } else if (state.playMode === 'voice') {
-      startVoiceQuestionSequence(runId);
+    } else if (isSelfStudy) {
+      startVoiceQuestionSequence(runId, { preservePads });
     }
   }
 
@@ -1022,15 +1137,22 @@
     return 'おして こたえる';
   }
 
-  function startVoiceQuestionSequence(runId) {
+  function startVoiceQuestionSequence(runId, { preservePads = false } = {}) {
     stopVoiceListening();
     setAnswerVisible(false);
     voiceHeardText.textContent = '（ここに きこえた こえ が でるよ）';
     voiceJudgeBadge.classList.add('hidden');
     inputVoiceFallback.value = '';
     ensureHandwritingPads();
-    clearHandwritingPads();
+    if (!preservePads) {
+      clearHandwritingPads();
+      setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+    } else {
+      if (hwJudgeBadge) hwJudgeBadge.classList.add('hidden');
+      setHwHelperMessage('✏️ こたえを かいて「こたえあわせ」を おしてね！', 'normal');
+    }
     updateVoiceEngineChips();
+    syncNextButtonState();
 
     if (state.voiceEngine === 'handwriting') {
       return;
@@ -1049,14 +1171,20 @@
   function switchSelfStudyEngine(nextEngine) {
     if (nextEngine !== 'handwriting') {
       state.lastVoiceEngine = nextEngine;
+      if (state.playMode === 'handwriting') {
+        state.playMode = 'voice';
+        if (playmodeBadge) playmodeBadge.textContent = '🎤 こえでれんしゅう';
+      }
     }
     state.voiceEngine = nextEngine;
     stopVoiceListening();
     updateVoiceEngineChips();
+    syncNextButtonState();
 
     if (nextEngine === 'handwriting') {
       ensureHandwritingPads();
       clearHandwritingPads();
+      setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
     } else {
       if (nextEngine === 'webspeech') {
         releasePersistentMic();
@@ -1075,7 +1203,11 @@
   }
 
   function handleHandwritingSubmit() {
-    if (state.playMode !== 'voice' || state.stage !== 'question') return;
+    if ((state.playMode !== 'voice' && state.playMode !== 'handwriting') || state.stage !== 'question') return;
+    if (state.hwTransitioning) {
+      handleNextAction();
+      return;
+    }
     ensureHandwritingPads();
     if (!padTens || !padOnes) return;
 
@@ -1091,24 +1223,42 @@
       hwJudgeBadge.textContent = msg;
     };
 
+    const triggerHwWrong = (stampMsg, helperMsg, badgeMsg, helperMode = 'warn') => {
+      state.hadWrongThisQ = true;
+      playWrong();
+      showCardStamp('wrong', '×', stampMsg);
+      setHwHelperMessage(helperMsg, helperMode);
+      showHwFeedback(false, badgeMsg);
+      nudgeHintButton();
+      state.hwStampTimer = setTimeout(() => {
+        hideCardStamp();
+      }, 950);
+    };
+
     if (!tensPred && !onesPred) {
-      showHwFeedback(false, '✏️ わくの なかに すうじを かいてね！');
       playPop();
+      setHwHelperMessage('✏️ わくの なかに こたえの すうじを かいてね！', 'warn');
+      showHwFeedback(false, '✏️ わくの なかに すうじを かいてね！');
       return;
     }
 
     if (tensPred && !onesPred) {
+      playPop();
       const msg = expected < 10
         ? '👉 ひとけたの こたえは みぎの「いちの くらい」に かいてね！'
         : '👉 みぎの「いちの くらい」も かいてね！';
+      setHwHelperMessage(msg, 'warn');
       showHwFeedback(false, msg);
-      playPop();
       return;
     }
 
     if (tensPred && tensPred.digit === 0) {
-      showHwFeedback(false, '🚫 じゅうの くらいの「0」は いらないよ！');
-      playTone(260, 0.18, 'triangle', 0.14);
+      triggerHwWrong(
+        '0は いらないよ！',
+        '🚫 じゅうの くらいの「0」は いらないよ！ けして もういちど かいてね',
+        '🚫 じゅうの くらいの「0」は いらないよ！',
+        'zero'
+      );
       return;
     }
 
@@ -1128,16 +1278,30 @@
     }
 
     if (isCorrect) {
-      showHwFeedback(true, `⭕ せいかい！（${a} × ${b} ＝ ${expected}）`);
+      if (!state.hadWrongThisQ) {
+        state.firstTryCount += 1;
+      }
+      state.hwTransitioning = true;
+      playPingPong();
       setAnswerVisible(true);
-      playSuccess();
-      state.modeTimer = setTimeout(() => {
-        if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
+      showCardStamp('correct', '◯', 'せいかい！');
+      setHwHelperMessage(
+        state.hadWrongThisQ ? '✨ せいかい！ よく がんばったね！' : '🌟 すごい！ いっぱつ せいかい！',
+        'correct'
+      );
+      showHwFeedback(true, `⭕ せいかい！（${a} × ${b} ＝ ${expected}）`);
+      syncNextButtonState();
+      state.hwAdvanceTimer = setTimeout(() => {
+        if (state.questionRunId !== runId || state.stage !== 'question') return;
         handleNextAction();
-      }, 1300);
+      }, 1150);
     } else {
-      showHwFeedback(false, `❌「${rawUserAnswer}」と よめたよ。もういちど けして かいてみよう！`);
-      playTone(260, 0.18, 'triangle', 0.14);
+      triggerHwWrong(
+        'もういちど！',
+        `🤔「${rawUserAnswer}」と よめたよ。もういちど かんがえてみよう！（？ たしかめ も つかえるよ）`,
+        `❌「${rawUserAnswer}」と よめたよ。もういちど けして かいてみよう！`,
+        'warn'
+      );
     }
   }
 
@@ -1209,18 +1373,28 @@
     voiceJudgeBadge.classList.add(result.correct ? 'is-correct' : 'is-wrong');
 
     if (result.correct) {
+      if (!state.hadWrongThisQ) {
+        state.firstTryCount += 1;
+      }
       voiceJudgeBadge.textContent = `⭕ せいかい！（${result.reason}）`;
       voiceStatusText.textContent = 'せいかい！ つぎへ すすむよ';
       setAnswerVisible(true);
-      playSuccess();
+      showCardStamp('correct', '◯', 'せいかい！');
+      playPingPong();
       state.modeTimer = setTimeout(() => {
         if (state.questionRunId !== runId || state.stage !== 'question' || state.playMode !== 'voice') return;
         handleNextAction();
-      }, 1450);
+      }, 1300);
     } else {
+      state.hadWrongThisQ = true;
       voiceJudgeBadge.textContent = `❌ もういちど！（${result.reason}）`;
       voiceStatusText.textContent = getIdleVoicePrompt();
-      playTone(260, 0.18, 'triangle', 0.14);
+      showCardStamp('wrong', '×', 'もういちど！');
+      playWrong();
+      nudgeHintButton();
+      state.hwStampTimer = setTimeout(() => {
+        hideCardStamp();
+      }, 950);
     }
   }
 
@@ -1913,6 +2087,7 @@
 
   function enterTashikame() {
     clearTimers();
+    hideCardStamp();
     const { a, b } = currentProblem();
     state.stage = 'tashikame';
     state.tashikameStep = 0;
@@ -1992,6 +2167,7 @@
   // ---- Tokkun (Drill from ×1) Mode ----
   function enterTokkun() {
     clearTimers();
+    hideCardStamp();
     const { a, b } = currentProblem();
     state.stage = 'tokkun';
     state.tokkunK = 1;
@@ -2146,14 +2322,27 @@
 
   function handleNextAction() {
     clearTimers();
+    hideCardStamp();
     if (state.currentIndex < state.questions.length - 1) {
       state.currentIndex += 1;
       renderQuestion();
       playPop();
     } else {
       releasePersistentMic();
-      if (completeSummary) {
-        completeSummary.textContent = '';
+      if (state.playMode === 'voice' || state.playMode === 'handwriting') {
+        if (completeTitle) {
+          completeTitle.textContent =
+            state.playMode === 'voice'
+              ? 'こえで れんしゅう おわったよ！'
+              : 'てがき れんしゅう おわったよ！';
+        }
+        if (completeSub) {
+          completeSub.textContent = `いっぱつ せいかい：${state.firstTryCount} / ${state.questions.length} もん`;
+          completeSub.classList.remove('hidden');
+        }
+      } else {
+        if (completeTitle) completeTitle.textContent = 'スラスラ言えたかな？';
+        if (completeSub) completeSub.classList.add('hidden');
       }
       showScreen('complete');
       playSuccess();
@@ -2161,6 +2350,18 @@
   }
 
   function handleNextOrRevealAction() {
+    const isHwActive =
+      (state.playMode === 'handwriting' || state.playMode === 'voice') &&
+      state.voiceEngine === 'handwriting';
+    if (isHwActive) {
+      if (state.stage === 'question') {
+        handleHandwritingSubmit();
+      } else {
+        renderQuestion({ preservePads: true });
+        playPop();
+      }
+      return;
+    }
     if (state.playMode === 'check' && state.stage === 'question' && !state.answerRevealed) {
       setAnswerVisible(true);
       playChime();
@@ -2292,18 +2493,21 @@
   btnClearTens.addEventListener('click', () => {
     if (padTens) padTens.clear();
     hwJudgeBadge.classList.add('hidden');
-    playPop();
+    setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+    playErase();
   });
 
   btnClearOnes.addEventListener('click', () => {
     if (padOnes) padOnes.clear();
     hwJudgeBadge.classList.add('hidden');
-    playPop();
+    setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+    playErase();
   });
 
   btnHwClearAll.addEventListener('click', () => {
     clearHandwritingPads();
-    playPop();
+    setHwHelperMessage('✏️ ゆび や ペンで こたえを かいてね！', 'normal');
+    playErase();
   });
 
   btnHwSubmit.addEventListener('click', handleHandwritingSubmit);
@@ -2419,14 +2623,22 @@
     playPop();
   });
   btnTokkunBackQ.addEventListener('click', () => {
-    renderQuestion();
+    renderQuestion({ preservePads: state.voiceEngine === 'handwriting' });
     playPop();
   });
 
   // Keyboard shortcuts for classroom presenter / PC convenience
   document.addEventListener('keydown', (e) => {
     if (!screens.quiz.classList.contains('active')) return;
-    if (e.key === 'ArrowRight') {
+    if (
+      e.key === 'Enter' &&
+      (state.playMode === 'handwriting' || state.playMode === 'voice') &&
+      state.voiceEngine === 'handwriting' &&
+      state.stage === 'question'
+    ) {
+      e.preventDefault();
+      handleHandwritingSubmit();
+    } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       handleNextOrRevealAction();
     } else if (e.key === 'ArrowLeft') {
@@ -2632,26 +2844,39 @@
     }
   }
 
-  function updateFullscreenButtonUI() {
-    if (!btnFullscreen) return;
-    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-    const isStandalone =
+  function isRunningStandalonePwa() {
+    return (
       Boolean(window.navigator.standalone) ||
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-    if (fsEl) {
-      btnFullscreen.textContent = '✕ 全画面おわり';
-    } else if (isStandalone) {
-      btnFullscreen.textContent = '📱 アプリ実行中';
-    } else {
-      btnFullscreen.textContent = '⛶ 全画面';
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    );
+  }
+
+  function updateFullscreenButtonUI() {
+    const isStandalone = isRunningStandalonePwa();
+    if (btnFullscreen) {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl) {
+        btnFullscreen.textContent = '✕ 全画面おわり';
+      } else if (isStandalone) {
+        btnFullscreen.textContent = '📱 アプリ実行中';
+      } else {
+        btnFullscreen.textContent = '⛶ ぜんがめん';
+      }
+    }
+    if (btnInstallApp) {
+      btnInstallApp.classList.toggle('hidden', isStandalone);
+      if (!isStandalone) {
+        const hasNative = Boolean(state.deferredInstallPrompt);
+        btnInstallApp.textContent = hasNative ? '📲 アプリをいれる' : '📲 アプリにする';
+        btnInstallApp.classList.toggle('pill-btn-primary', hasNative);
+        btnInstallApp.classList.toggle('pill-btn-secondary', !hasNative);
+      }
     }
   }
 
   function openInstallGuideModal() {
     if (!installGuideModal) return;
-    const isStandalone =
-      Boolean(window.navigator.standalone) ||
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    const isStandalone = isRunningStandalonePwa();
     if (installGuideBody && isStandalone) {
       installGuideBody.innerHTML =
         '<p>すでにホーム画面の <strong>アプリモード（全画面）</strong> で起動しています！</p>';
@@ -2674,7 +2899,7 @@
       await promptEvt.prompt();
       await promptEvt.userChoice;
     } catch (_) {}
-    if (btnInstallApp) btnInstallApp.classList.add('hidden');
+    updateFullscreenButtonUI();
     if (btnInstallNative) btnInstallNative.classList.add('hidden');
     if (installGuideModal) installGuideModal.classList.add('hidden');
   }
@@ -2686,13 +2911,12 @@
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       state.deferredInstallPrompt = e;
-      if (btnInstallApp) btnInstallApp.classList.remove('hidden');
+      updateFullscreenButtonUI();
       if (btnInstallNative) btnInstallNative.classList.remove('hidden');
     });
 
     window.addEventListener('appinstalled', () => {
       state.deferredInstallPrompt = null;
-      if (btnInstallApp) btnInstallApp.classList.add('hidden');
       updateFullscreenButtonUI();
     });
 

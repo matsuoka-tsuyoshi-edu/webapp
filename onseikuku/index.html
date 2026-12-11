@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.14.0">
+<html lang="ja" data-app-version="0.15.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.14.0';
+      var CURRENT_VER = '0.15.0';
       var CURRENT_SHELL = 'onseikuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'onseikuku_installed_version';
       var GUARD_KEY = 'onseikuku_reloaded_for';
@@ -89,7 +89,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.14.0">
+  <link rel="stylesheet" href="style.css?v=0.15.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -105,10 +105,11 @@
   <div id="install-guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
     <div class="modal-card install-guide-card">
       <div class="modal-icon" aria-hidden="true">📲</div>
-      <h2 id="install-guide-title">アプリ化・全画面のやりかた</h2>
+      <h2 id="install-guide-title">アプリとして インストール・全画面のやりかた</h2>
       <div id="install-guide-body" class="install-guide-body">
-        <p><strong>iPhone / iPad Safari</strong>：画面の <strong>「共有 ⬆️」</strong> を押して <strong>「ホーム画面に追加」</strong> を選ぶと、アドレスバーなしの全画面アプリになります。</p>
-        <p><strong>Android Chrome</strong>：右上の <strong>「⋮」</strong> メニューから <strong>「ホーム画面に追加」／「アプリをインストール」</strong> を選べます（全画面ボタンも利用可能）。</p>
+        <p><strong>iPad / iPhone Safari</strong>：画面の <strong>「共有 ⬆️」</strong> を押して <strong>「ホーム画面に追加」</strong> を選ぶと、ホーム画面からアドレスバーなしの全画面アプリとして起動できます。</p>
+        <p><strong>Android Chrome</strong>：右上の <strong>「⋮」</strong> メニューから <strong>「アプリをインストール」／「ホーム画面に追加」</strong> を選べます（下のボタンが表示されたときはワンタップで入ります）。</p>
+        <p><strong>パソコン（Chrome / Edge）</strong>：アドレスバー右端の <strong>「インストール」アイコン</strong> または下のボタンからアプリ化できます。</p>
       </div>
       <div class="modal-actions">
         <button id="btn-install-native" class="pill-btn pill-btn-primary hidden" type="button">📲 アプリをインストール</button>
@@ -165,7 +166,7 @@
           <button id="btn-fullscreen" class="pill-btn" type="button" title="全画面表示・アプリ化">
             ⛶ ぜんがめん
           </button>
-          <button id="btn-install-app" class="pill-btn pill-btn-secondary hidden" type="button" title="ホーム画面にアプリとして追加">
+          <button id="btn-install-app" class="pill-btn pill-btn-secondary" type="button" title="ホーム画面にPWAアプリとしてインストール">
             📲 アプリにする
           </button>
           <button id="btn-clear-cache" class="pill-btn" type="button" title="キャッシュを削除して最新版を読み直す">
@@ -177,7 +178,7 @@
           <button id="btn-teacher-lock" class="pill-btn teacher-lock-btn hidden" type="button" title="試作表示切替">
             🔓 試作ON
           </button>
-          <span class="version-tag" id="version-tag">v0.14.0</span>
+          <span class="version-tag" id="version-tag">v0.15.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -256,11 +257,16 @@
               <h2 id="step3-title">どの やりかた？</h2>
             </div>
 
-            <div id="playmode-grid" class="playmode-grid" role="group" aria-label="やりかたの選択">
+            <div id="playmode-grid" class="playmode-grid four-modes" role="group" aria-label="やりかたの選択">
               <button class="choice-card playmode-btn" type="button" data-playmode="voice">
                 <span class="order-icon" aria-hidden="true">🎤</span>
                 <span class="order-title">こえでれんしゅう</span>
                 <span class="order-desc">こえで こたえる</span>
+              </button>
+              <button class="choice-card playmode-btn" type="button" data-playmode="handwriting">
+                <span class="order-icon" aria-hidden="true">✏️</span>
+                <span class="order-title">てがきれんしゅう</span>
+                <span class="order-desc">かいて こたえる</span>
               </button>
               <button class="choice-card playmode-btn" type="button" data-playmode="check">
                 <span class="order-icon" aria-hidden="true">👩‍🏫</span>
@@ -333,6 +339,10 @@
           </div>
           <span id="card-nav-prev" class="card-nav-hint card-nav-prev hidden" aria-hidden="true">‹ まえへ</span>
           <span id="card-nav-next" class="card-nav-hint card-nav-next hidden" aria-hidden="true">つぎへ ›</span>
+          <div id="card-feedback-stamp" class="card-feedback-stamp hidden" aria-hidden="true">
+            <span id="stamp-mark" class="stamp-mark">◯</span>
+            <span id="stamp-text" class="stamp-text">せいかい！</span>
+          </div>
         </button>
 
         <!-- Read-Aloud Mode Panel -->
@@ -394,29 +404,36 @@
             </form>
           </div>
 
-          <!-- Offline MNIST Handwriting Area (from ktatsujin) -->
+          <!-- Offline MNIST Handwriting Area (flashkuku v0.15.0 colored place-value pads) -->
           <div id="handwriting-area" class="handwriting-area hidden">
+            <div id="hw-helper-banner" class="hw-helper-banner">
+              ✏️ ゆび や ペンで こたえを かいてね！
+            </div>
             <div class="hw-pads-row">
-              <div class="hw-pad-col">
-                <div class="hw-pad-header">
-                  <span class="hw-place-label">じゅうの くらい</span>
-                  <button id="btn-clear-tens" class="hw-mini-clear" type="button">けす</button>
-                </div>
-                <div class="hw-canvas-wrap">
+              <div class="digit-slot digit-slot-tens">
+                <div id="bubble-tens" class="recognize-bubble">ここに かいてね</div>
+                <div class="canvas-frame">
+                  <div class="crosshair-guide" aria-hidden="true"></div>
+                  <span class="place-watermark" aria-hidden="true">じゅう</span>
                   <canvas id="canvas-tens" class="digit-canvas" aria-label="じゅうのくらいのてがきわく"></canvas>
                 </div>
-                <div id="bubble-tens" class="hw-bubble">ここに かいてね</div>
+                <div class="slot-footer">
+                  <span class="place-label place-label-tens"><ruby>十<rt>じゅう</rt></ruby>の<ruby>位<rt>くらい</rt></ruby></span>
+                  <button id="btn-clear-tens" class="btn-slot-clear" type="button">🧹 けす</button>
+                </div>
               </div>
 
-              <div class="hw-pad-col">
-                <div class="hw-pad-header">
-                  <span class="hw-place-label">いちの くらい</span>
-                  <button id="btn-clear-ones" class="hw-mini-clear" type="button">けす</button>
-                </div>
-                <div class="hw-canvas-wrap">
+              <div class="digit-slot digit-slot-ones">
+                <div id="bubble-ones" class="recognize-bubble">ここに かいてね</div>
+                <div class="canvas-frame">
+                  <div class="crosshair-guide" aria-hidden="true"></div>
+                  <span class="place-watermark" aria-hidden="true">いち</span>
                   <canvas id="canvas-ones" class="digit-canvas" aria-label="いちのくらいのてがきわく"></canvas>
                 </div>
-                <div id="bubble-ones" class="hw-bubble">ここに かいてね</div>
+                <div class="slot-footer">
+                  <span class="place-label place-label-ones"><ruby>一<rt>いち</rt></ruby>の<ruby>位<rt>くらい</rt></ruby></span>
+                  <button id="btn-clear-ones" class="btn-slot-clear" type="button">🧹 けす</button>
+                </div>
               </div>
 
               <div class="hw-side-controls">
@@ -509,7 +526,8 @@
     <!-- Screen 4: Complete -->
     <section id="screen-complete" class="screen screen-complete">
       <div class="complete-card">
-        <h2>スラスラ言えたかな？</h2>
+        <h2 id="complete-title">スラスラ言えたかな？</h2>
+        <p id="complete-sub" class="complete-sub hidden"></p>
         <div class="complete-actions">
           <button id="btn-retry" class="start-btn" type="button">もういちど やる</button>
           <button id="btn-back-home" class="pill-btn pill-btn-secondary big-secondary" type="button">えらぶ がめんへ</button>
@@ -659,10 +677,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.14.0" defer></script>
-  <script src="mnist-weights.js?v=0.14.0" defer></script>
-  <script src="mnist.js?v=0.14.0" defer></script>
-  <script src="handwriting.js?v=0.14.0" defer></script>
-  <script src="app.js?v=0.14.0" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.15.0" defer></script>
+  <script src="mnist-weights.js?v=0.15.0" defer></script>
+  <script src="mnist.js?v=0.15.0" defer></script>
+  <script src="handwriting.js?v=0.15.0" defer></script>
+  <script src="app.js?v=0.15.0" defer></script>
 </body>
 </html>
