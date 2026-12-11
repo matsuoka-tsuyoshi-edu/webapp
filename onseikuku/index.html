@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="ja" data-app-version="0.14.0">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="おんせい九九">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <title>おんせい九九！ - 声でれんしゅう かけ算九九アプリ</title>
+  <script>
+    /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
+    (function () {
+      var CURRENT_VER = '0.14.0';
+      var CURRENT_SHELL = 'onseikuku-shell-v' + CURRENT_VER;
+      var INSTALLED_KEY = 'onseikuku_installed_version';
+      var GUARD_KEY = 'onseikuku_reloaded_for';
+
+      async function purgeCaches(includeModels) {
+        try {
+          if ('serviceWorker' in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(function (r) {
+              var swObj = r.active || r.waiting || r.installing;
+              var swUrl = (swObj && swObj.scriptURL) || '';
+              if (swUrl.indexOf('sw.js') !== -1) {
+                return includeModels ? r.update().catch(function () {}) : Promise.resolve();
+              }
+              return r.unregister();
+            }));
+          }
+        } catch (_) {}
+        try {
+          if ('caches' in window) {
+            var keys = await caches.keys();
+            var targets = includeModels
+              ? keys.filter(function (k) { return k !== CURRENT_SHELL; })
+              : keys.filter(function (k) { return k.indexOf('transformers') === -1 && k !== CURRENT_SHELL; });
+            await Promise.all(targets.map(function (k) { return caches.delete(k); }));
+          }
+        } catch (_) {}
+      }
+
+      var prevVer = null;
+      try { prevVer = localStorage.getItem(INSTALLED_KEY); } catch (_) {}
+      var isUpgrade = prevVer !== CURRENT_VER;
+      if (isUpgrade) {
+        try { localStorage.setItem(INSTALLED_KEY, CURRENT_VER); } catch (_) {}
+      }
+      purgeCaches(isUpgrade);
+
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        fetch('./version.json?_ts=' + Date.now(), {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' }
+        }).then(function (res) {
+          return res.ok ? res.json() : null;
+        }).then(async function (data) {
+          if (!data || !data.version || data.version === CURRENT_VER) return;
+          if (sessionStorage.getItem(GUARD_KEY) === data.version) return;
+          sessionStorage.setItem(GUARD_KEY, data.version);
+          await purgeCaches(true);
+          var assets = [
+            './index.html',
+            './style.css',
+            './app.js',
+            './version.json',
+            './kuku-pronunciation.json',
+            './kuku-pronunciation-data.js',
+            './mnist-weights.js',
+            './mnist.js',
+            './handwriting.js'
+          ];
+          await Promise.all(assets.map(function (u) {
+            return fetch(u + '?_ts=' + Date.now(), { cache: 'reload' }).catch(function () {});
+          }));
+          var nextUrl = new URL(location.href);
+          nextUrl.searchParams.set('_v', data.version);
+          nextUrl.searchParams.set('_ts', String(Date.now()));
+          location.replace(nextUrl.toString());
+        }).catch(function () {});
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=0.14.0">
+</head>
+<body>
+  <!-- Portrait Orientation Lock Overlay -->
+  <div id="orientation-overlay" class="orientation-overlay" role="dialog" aria-modal="true" aria-labelledby="orientation-title" hidden>
+    <div class="orientation-card">
+      <div class="rotate-icon" aria-hidden="true">📱↻</div>
+      <h2 id="orientation-title">がめんを 横むき（よこむき）にして つかってね</h2>
+      <p>スマホ・タブレットの よこむき せんようです。<br>がめんを よこに まわすと つかえるよ！</p>
+    </div>
+  </div>
+
+  <!-- Install / Fullscreen Guide Modal (for iPhone/iPad Safari & Android Chrome) -->
+  <div id="install-guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
+    <div class="modal-card install-guide-card">
+      <div class="modal-icon" aria-hidden="true">📲</div>
+      <h2 id="install-guide-title">アプリ化・全画面のやりかた</h2>
+      <div id="install-guide-body" class="install-guide-body">
+        <p><strong>iPhone / iPad Safari</strong>：画面の <strong>「共有 ⬆️」</strong> を押して <strong>「ホーム画面に追加」</strong> を選ぶと、アドレスバーなしの全画面アプリになります。</p>
+        <p><strong>Android Chrome</strong>：右上の <strong>「⋮」</strong> メニューから <strong>「ホーム画面に追加」／「アプリをインストール」</strong> を選べます（全画面ボタンも利用可能）。</p>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-install-native" class="pill-btn pill-btn-primary hidden" type="button">📲 アプリをインストール</button>
+        <button id="btn-install-close" class="pill-btn" type="button">とじる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Teacher Menu Password Modal -->
+  <div id="teacher-auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="teacher-auth-title">
+    <div class="modal-card">
+      <div class="modal-icon" aria-hidden="true">🔐</div>
+      <h2 id="teacher-auth-title">先生メニュー（パスワード）</h2>
+      <p class="modal-desc">よみかた・フレーズの 追加や変更は<br>先生用パスワードを入力してください。</p>
+      <form id="form-teacher-auth" class="modal-form">
+        <input id="input-teacher-pw" class="text-input modal-input" type="password" placeholder="パスワードを入力" autocomplete="off">
+        <div id="teacher-auth-error" class="modal-error hidden">パスワードが ちがいます</div>
+        <div class="modal-actions">
+          <button id="btn-teacher-cancel" class="pill-btn" type="button">キャンセル</button>
+          <button class="pill-btn pill-btn-primary" type="submit">ひらく</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell">
+    <!-- Top Header (shown during active quiz/modes) -->
+    <header id="top-bar" class="top-bar hidden">
+      <div class="top-bar-left">
+        <button id="btn-home" class="pill-btn pill-btn-ghost" type="button" aria-label="さいしょにもどる">
+          <span class="icon-home" aria-hidden="true">🏠</span>
+          <span>もどる</span>
+        </button>
+        <div id="mode-badge" class="mode-badge">5の段・最初から</div>
+        <div id="playmode-badge" class="playmode-badge">チェック</div>
+      </div>
+      <div class="top-bar-right">
+        <div id="progress-pill" class="progress-pill">1 / 9</div>
+        <button id="btn-sound" class="pill-btn pill-btn-ghost" type="button" aria-pressed="true" aria-label="おとのオン・オフ">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+          <span id="sound-label">おと ON</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Screen 1: Setup / Home -->
+    <main id="screen-setup" class="screen screen-setup active">
+      <div class="setup-header">
+        <div class="app-logo">
+          <span class="logo-badge">2ねんせい</span>
+          <h1>おんせい九九！</h1>
+        </div>
+        <div class="setup-header-right">
+          <button id="btn-fullscreen" class="pill-btn" type="button" title="全画面表示・アプリ化">
+            ⛶ ぜんがめん
+          </button>
+          <button id="btn-install-app" class="pill-btn pill-btn-secondary hidden" type="button" title="ホーム画面にアプリとして追加">
+            📲 アプリにする
+          </button>
+          <button id="btn-clear-cache" class="pill-btn" type="button" title="キャッシュを削除して最新版を読み直す">
+            🧹 キャッシュけす
+          </button>
+          <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
+            🔐 先生メニュー
+          </button>
+          <button id="btn-teacher-lock" class="pill-btn teacher-lock-btn hidden" type="button" title="試作表示切替">
+            🔓 試作ON
+          </button>
+          <span class="version-tag" id="version-tag">v0.14.0</span>
+          <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
+            <span class="sound-home-icon" aria-hidden="true">🔊</span>
+            <span class="sound-home-label">おと ON</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="setup-columns">
+        <!-- Left: Step 1 -->
+        <section class="setup-card setup-col-left" aria-labelledby="step1-title">
+          <div class="step-heading">
+            <span class="step-num">1</span>
+            <h2 id="step1-title">どの だん にする？</h2>
+            <span class="order-note">いくつか えらべるよ</span>
+          </div>
+
+          <div class="dan-grid" role="group" aria-label="1から9の段">
+            <button class="choice-card dan-btn" type="button" data-dan="1"><span class="dan-num">1</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="2"><span class="dan-num">2</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="3"><span class="dan-num">3</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="4"><span class="dan-num">4</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="5"><span class="dan-num">5</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="6"><span class="dan-num">6</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="7"><span class="dan-num">7</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="8"><span class="dan-num">8</span><span class="dan-unit">の段</span></button>
+            <button class="choice-card dan-btn" type="button" data-dan="9"><span class="dan-num">9</span><span class="dan-unit">の段</span></button>
+          </div>
+
+          <div class="mix-grid" role="group" aria-label="ランダムまとめ">
+            <button class="choice-card mix-btn" type="button" data-mix="2345">
+              <span class="mix-title">2・3・4・5の段</span>
+              <span class="mix-tag">ランダム 10問</span>
+            </button>
+            <button class="choice-card mix-btn" type="button" data-mix="6789">
+              <span class="mix-title">6・7・8・9の段</span>
+              <span class="mix-tag">ランダム 10問</span>
+            </button>
+            <button class="choice-card mix-btn mix-all" type="button" data-mix="all">
+              <span class="mix-title">全部（1〜9の段）</span>
+              <span class="mix-tag">ランダム 10問</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Right: Step 2 + Step 3 + Start -->
+        <div class="setup-col-right">
+          <section id="order-section" class="setup-card" aria-labelledby="step2-title">
+            <div class="step-heading">
+              <span class="step-num">2</span>
+              <h2 id="step2-title">でる じゅんばん</h2>
+              <span id="order-note" class="order-note">全9問</span>
+            </div>
+
+            <div class="order-grid" role="group" aria-label="出題の順番">
+              <button class="choice-card order-btn" type="button" data-order="asc">
+                <span class="order-icon" aria-hidden="true">⬆️</span>
+                <span class="order-title">さいしょから</span>
+                <span class="order-desc">×1 → ×9</span>
+              </button>
+              <button class="choice-card order-btn" type="button" data-order="desc">
+                <span class="order-icon" aria-hidden="true">⬇️</span>
+                <span class="order-title">うしろから</span>
+                <span class="order-desc">×9 → ×1</span>
+              </button>
+              <button class="choice-card order-btn" type="button" data-order="random">
+                <span class="order-icon" aria-hidden="true">🔀</span>
+                <span class="order-title">ランダム</span>
+                <span class="order-desc">ばらばら</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="setup-card" aria-labelledby="step3-title">
+            <div class="step-heading">
+              <span class="step-num">3</span>
+              <h2 id="step3-title">どの やりかた？</h2>
+            </div>
+
+            <div id="playmode-grid" class="playmode-grid" role="group" aria-label="やりかたの選択">
+              <button class="choice-card playmode-btn" type="button" data-playmode="voice">
+                <span class="order-icon" aria-hidden="true">🎤</span>
+                <span class="order-title">こえでれんしゅう</span>
+                <span class="order-desc">こえで こたえる</span>
+              </button>
+              <button class="choice-card playmode-btn" type="button" data-playmode="check">
+                <span class="order-icon" aria-hidden="true">👩‍🏫</span>
+                <span class="order-title">チェック</span>
+                <span class="order-desc">カードで かくにん</span>
+              </button>
+              <button class="choice-card playmode-btn" type="button" data-playmode="read">
+                <span class="order-icon" aria-hidden="true">🎧</span>
+                <span class="order-title">よみあげ</span>
+                <span class="order-desc">きいて おぼえる</span>
+              </button>
+            </div>
+          </section>
+
+          <button id="btn-start" class="start-btn" type="button">
+            <span>スタート！</span>
+            <span class="start-summary" id="start-summary">5の段・最初から・こえでれんしゅう（全9問）</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Screen 1.5: Full-screen Voice / Model Preparing -->
+    <section id="screen-preparing" class="screen screen-preparing" aria-live="polite">
+      <div class="preparing-card">
+        <div class="preparing-icon" aria-hidden="true">🎙️</div>
+        <h2 id="preparing-title">こえを きく じゅんびを しています</h2>
+        <p id="preparing-subtitle" class="preparing-subtitle">はじめてのときは すこし じかんが かかります（そのまま まってね）</p>
+
+        <div class="preparing-progress-wrap">
+          <div class="preparing-progress-bar">
+            <div id="preparing-progress-fill" class="preparing-progress-fill"></div>
+          </div>
+          <div id="preparing-progress-pct" class="preparing-progress-pct">じゅんびちゅう…</div>
+        </div>
+
+        <div id="preparing-error" class="preparing-error hidden"></div>
+
+        <div class="preparing-actions">
+          <button id="btn-prep-retry" class="pill-btn pill-btn-primary hidden" type="button">🔄 もういちど ためす</button>
+          <button id="btn-prep-handwriting" class="pill-btn pill-btn-secondary" type="button">✏️ かいて こたえる</button>
+          <button id="btn-prep-cancel" class="pill-btn" type="button">🏠 もどる</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screen 2: Countdown -->
+    <section id="screen-countdown" class="screen screen-countdown" aria-live="assertive">
+      <div class="countdown-stage">
+        <div id="countdown-label" class="countdown-label">5の段・最初から</div>
+        <div id="countdown-number" class="countdown-number">3</div>
+      </div>
+    </section>
+
+    <!-- Screen 3: Question & Modes -->
+    <main id="screen-quiz" class="screen screen-quiz">
+      <div class="quiz-stage">
+        <!-- Main Problem Card (Tappable in check mode: left = previous, right = next) -->
+        <button id="problem-card" class="problem-card" type="button" aria-label="もんだいカード（ひだりで もどる・みぎで すすむ）">
+          <div class="problem-expression" aria-live="polite">
+            <span id="prob-question-hit" class="prob-hit prob-question-hit">
+              <span id="prob-a" class="num-a">5</span>
+              <span class="op-times">×</span>
+              <span id="prob-b" class="num-b">6</span>
+            </span>
+            <span id="prob-answer-hit" class="prob-hit prob-answer-hit hidden">
+              <span id="prob-eq" class="prob-eq">＝</span>
+              <span id="prob-ans" class="prob-ans">30</span>
+            </span>
+          </div>
+          <span id="card-nav-prev" class="card-nav-hint card-nav-prev hidden" aria-hidden="true">‹ まえへ</span>
+          <span id="card-nav-next" class="card-nav-hint card-nav-next hidden" aria-hidden="true">つぎへ ›</span>
+        </button>
+
+        <!-- Read-Aloud Mode Panel -->
+        <section id="read-mode-panel" class="assist-panel read-panel hidden" aria-live="polite">
+          <div class="read-top-row">
+            <span class="assist-badge read-badge">🎧 よみあげ れんしゅうモード</span>
+            <span id="read-wait-status" class="read-wait-status">1びょう まってるよ…</span>
+          </div>
+          <div id="read-phrase-display" class="read-phrase-display">
+            <span id="read-part-prefix" class="read-part-prefix">ごご</span><span id="read-part-answer" class="read-part-answer">にじゅうご</span>
+          </div>
+          <div class="read-panel-actions">
+            <button id="btn-read-replay" class="pill-btn pill-btn-secondary" type="button">🔊 もういちど（1びょう後）</button>
+            <button id="btn-read-pause" class="pill-btn" type="button">⏸ ていし</button>
+          </div>
+        </section>
+
+        <!-- Voice & Handwriting Self-Study Mode Panel -->
+        <section id="voice-mode-panel" class="assist-panel voice-panel hidden" aria-live="polite">
+          <div class="voice-panel-header">
+            <span id="selfstudy-mode-badge" class="assist-badge voice-badge">🎤 こえで れんしゅう（こたえを いってね）</span>
+            <div class="voice-engine-toggle" role="group" aria-label="こたえかた切替">
+              <button class="engine-chip active" type="button" data-engine="whisper">🎙️ こえ（AI）</button>
+              <button class="engine-chip" type="button" data-engine="webspeech">🌐 こえ（ネット）</button>
+              <button class="engine-chip" type="button" data-engine="handwriting">✏️ かいてこたえる</button>
+            </div>
+          </div>
+
+          <div id="voice-live-area" class="voice-live-area">
+            <div id="whisper-progress-wrap" class="whisper-progress-wrap hidden">
+              <span id="whisper-progress-text">こえを きく AI を じゅんびしています…</span>
+              <div class="whisper-progress-bar"><div id="whisper-progress-fill" class="whisper-progress-fill"></div></div>
+            </div>
+
+            <div class="voice-center-row">
+              <button id="btn-voice-listen" class="mic-listen-btn" type="button">
+                <span class="mic-icon" aria-hidden="true">🎙️</span>
+                <span id="voice-status-text">おして こたえる</span>
+              </button>
+              <button id="btn-toggle-capture" class="pill-btn" type="button" title="1かいおし（はいどうぞ）と おしながら録音を切り替え">👆 1かいおし</button>
+              <button id="btn-voice-replay-q" class="pill-btn" type="button">🔄 ききなおす</button>
+              <button id="btn-switch-handwriting" class="pill-btn pill-btn-secondary" type="button">✏️ かいてこたえる</button>
+            </div>
+
+            <div class="voice-meter-wrap" aria-hidden="true">
+              <div id="voice-meter-fill" class="voice-meter-fill"></div>
+            </div>
+
+            <div id="voice-result-area" class="voice-result-area">
+              <div id="voice-heard-box" class="voice-heard-box">
+                きこえた こえ：<strong id="voice-heard-text">（ここに きこえた こえ が でるよ）</strong>
+              </div>
+              <div id="voice-judge-badge" class="voice-judge-badge hidden"></div>
+            </div>
+
+            <form id="form-voice-fallback" class="voice-fallback-form">
+              <input id="input-voice-fallback" class="text-input voice-fallback-input" type="text" placeholder="マイクが つかえないときは ここに にゅうりょく（れい：ににんがし / 4）" autocomplete="off">
+              <button class="pill-btn pill-btn-secondary" type="submit">こたえる</button>
+            </form>
+          </div>
+
+          <!-- Offline MNIST Handwriting Area (from ktatsujin) -->
+          <div id="handwriting-area" class="handwriting-area hidden">
+            <div class="hw-pads-row">
+              <div class="hw-pad-col">
+                <div class="hw-pad-header">
+                  <span class="hw-place-label">じゅうの くらい</span>
+                  <button id="btn-clear-tens" class="hw-mini-clear" type="button">けす</button>
+                </div>
+                <div class="hw-canvas-wrap">
+                  <canvas id="canvas-tens" class="digit-canvas" aria-label="じゅうのくらいのてがきわく"></canvas>
+                </div>
+                <div id="bubble-tens" class="hw-bubble">ここに かいてね</div>
+              </div>
+
+              <div class="hw-pad-col">
+                <div class="hw-pad-header">
+                  <span class="hw-place-label">いちの くらい</span>
+                  <button id="btn-clear-ones" class="hw-mini-clear" type="button">けす</button>
+                </div>
+                <div class="hw-canvas-wrap">
+                  <canvas id="canvas-ones" class="digit-canvas" aria-label="いちのくらいのてがきわく"></canvas>
+                </div>
+                <div id="bubble-ones" class="hw-bubble">ここに かいてね</div>
+              </div>
+
+              <div class="hw-side-controls">
+                <button id="btn-hw-submit" class="hw-submit-btn" type="button">✅ こたえあわせ！</button>
+                <button id="btn-hw-clear-all" class="pill-btn" type="button">🗑️ ぜんぶけす</button>
+                <button id="btn-switch-voice" class="pill-btn pill-btn-secondary" type="button">🎤 こえに もどる</button>
+                <div id="hw-judge-badge" class="voice-judge-badge hidden"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tashikame Panel: Large Vertical Array First, Caption, Previous Fact at Bottom -->
+        <section id="tashikame-panel" class="tashikame-panel hidden" aria-live="polite">
+          <!-- Visual Block / Vertical 5-column Dot Array Diagram -->
+          <div class="visual-box">
+            <div id="visual-groups" class="visual-groups"></div>
+            <div class="visual-caption" id="visual-caption">
+              <span id="visual-caption-text">5 が 5こぶん だよ！！</span>
+            </div>
+          </div>
+
+          <!-- Message for B = 1 case where there is no B-1 -->
+          <div id="tashikame-base1-note" class="tashikame-base1-note hidden">
+            <span id="base1-text">5 が 1こぶん だよ！！</span>
+          </div>
+
+          <!-- Interactive previous fact at the bottom: 5×5 -> = 25 -> + 5 -->
+          <div id="tashikame-equation-area" class="tashikame-equation-area">
+            <button id="btn-prev-fact" class="fact-tap-btn" type="button">
+              <span id="prev-fact-text">5 × 5</span>
+              <span class="tap-hint" id="hint-tap-fact">タップして こたえ</span>
+            </button>
+
+            <div id="prev-answer-wrap" class="prev-answer-wrap hidden">
+              <span class="eq-sign">=</span>
+              <button id="btn-prev-answer" class="answer-tap-btn" type="button">
+                <span id="prev-answer-num">25</span>
+                <span class="tap-hint" id="hint-tap-answer">タップで ＋</span>
+              </button>
+              <div id="plus-chunk" class="plus-chunk hidden" aria-hidden="true">
+                <span class="plus-sign">＋</span>
+                <span id="plus-num" class="plus-num">5</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tokkun (Drill) Mode Panel -->
+        <section id="tokkun-panel" class="tokkun-panel hidden" aria-live="polite">
+          <div class="tokkun-header">
+            <span class="tokkun-badge">とっくんモード（<span id="tokkun-dan-label">5</span>の段）</span>
+            <span id="tokkun-goal-badge" class="tokkun-goal-badge">めざせ！ <strong id="tokkun-target-text">5 × 6</strong></span>
+          </div>
+
+          <div id="tokkun-steps" class="tokkun-steps" aria-label="しんちょく"></div>
+
+          <button id="btn-tokkun-eq" class="tokkun-eq-btn" type="button">
+            <span class="tokkun-eq-main">
+              <span id="tokkun-a">5</span>
+              <span class="op-times">×</span>
+              <span id="tokkun-k">1</span>
+              <span id="tokkun-eq-sign" class="tokkun-eq-sign hidden">＝</span>
+              <span id="tokkun-ans" class="tokkun-ans hidden">5</span>
+            </span>
+            <span id="tokkun-tap-hint" class="tokkun-tap-hint">しき を タップすると こたえ が でるよ</span>
+          </button>
+
+          <div id="tokkun-after-actions" class="tokkun-after-actions hidden">
+            <button id="btn-tokkun-continue" class="pill-btn pill-btn-secondary hidden" type="button">つづきも やる</button>
+            <button id="btn-tokkun-back-q" class="pill-btn" type="button">もんだい に もどる</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bottom Control Bar: ◯？ (Check/Drill) and ◯→ (Next) -->
+      <footer class="quiz-controls">
+        <button id="btn-hint" class="circle-action-btn btn-hint" type="button" aria-label="たしかめ・とっくんモード">
+          <span class="circle-badge" aria-hidden="true">？</span>
+          <span id="btn-hint-label" class="btn-action-label">たしかめ</span>
+        </button>
+
+        <button id="btn-next" class="circle-action-btn btn-next" type="button" aria-label="つぎのもんだいへ">
+          <span class="circle-badge" aria-hidden="true">→</span>
+          <span id="btn-next-label" class="btn-action-label">つぎへ</span>
+        </button>
+      </footer>
+    </main>
+
+    <!-- Screen 4: Complete -->
+    <section id="screen-complete" class="screen screen-complete">
+      <div class="complete-card">
+        <h2>スラスラ言えたかな？</h2>
+        <div class="complete-actions">
+          <button id="btn-retry" class="start-btn" type="button">もういちど やる</button>
+          <button id="btn-back-home" class="pill-btn pill-btn-secondary big-secondary" type="button">えらぶ がめんへ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screen 5: Pronunciation / Phrase Editor & AI Teacher Mode (Teacher Menu, Password Protected) -->
+    <section id="screen-phrases" class="screen screen-phrases" aria-labelledby="phrases-title">
+      <div class="phrases-topbar">
+        <div class="phrases-topbar-left">
+          <button id="btn-phrases-back" class="pill-btn" type="button">← もどる</button>
+          <h2 id="phrases-title" title="先生メニュー">🔐 先生</h2>
+          <div class="teacher-mode-tabs" role="tablist" aria-label="先生メニュー切り替え">
+            <button class="teacher-tab-btn active" type="button" data-teacher-tab="list">📝 フレーズ一覧</button>
+            <button class="teacher-tab-btn" type="button" data-teacher-tab="ai">🎓 AI教師モード</button>
+          </div>
+        </div>
+        <div class="phrases-topbar-right">
+          <input id="input-import-json" type="file" accept=".json,application/json" hidden>
+          <button id="btn-import-json" class="pill-btn" type="button" title="JSONよみこみ">📥 JSON読込</button>
+          <button id="btn-export-json" class="pill-btn pill-btn-secondary" type="button" title="JSONかきだし">📤 JSON書出</button>
+          <button id="btn-reset-phrases" class="pill-btn pill-btn-danger" type="button" title="ついか分リセット">↺ リセット</button>
+        </div>
+      </div>
+
+      <div id="phrases-dan-tabs" class="phrases-dan-tabs" role="tablist" aria-label="段の切り替え"></div>
+
+      <!-- Tab 1: Phrase Dictionary List -->
+      <div id="phrases-list-workspace" class="phrases-workspace">
+        <!-- Left: 9 equations in selected Dan -->
+        <div id="phrases-fact-list" class="phrases-fact-list scrollable" role="listbox" aria-label="九九の式一覧"></div>
+
+        <!-- Right: Selected equation details, add custom phrase, live test -->
+        <div class="phrases-detail-pane scrollable">
+          <div class="detail-header">
+            <div id="detail-eq-title" class="detail-eq-title">2 × 2 ＝ 4</div>
+            <span class="detail-sub-note">音声認識で正解にする言葉</span>
+          </div>
+
+          <div class="detail-block">
+            <h3>ついかした 佐伯・先生・子どものフレーズ</h3>
+            <div id="detail-custom-chips" class="chip-list"></div>
+            <form id="form-add-phrase" class="inline-form">
+              <input id="input-add-phrase" class="text-input" type="text" placeholder="例：ににんがし / ににがし（ひらがな・漢字OK）" autocomplete="off">
+              <button class="pill-btn pill-btn-primary" type="submit">＋ ついか</button>
+            </form>
+          </div>
+
+          <div class="detail-block">
+            <h3>一般の標準フレーズ・こたえ・ゆらぎ候補</h3>
+            <div class="preset-group">
+              <span class="preset-label">フレーズ</span>
+              <div id="detail-phrase-chips" class="chip-list"></div>
+            </div>
+            <div class="preset-group">
+              <span class="preset-label">こたえ・ゆらぎ</span>
+              <div id="detail-alias-chips" class="chip-list"></div>
+            </div>
+          </div>
+
+          <div class="detail-block test-block">
+            <h3>はんていテスト（ためしうち）</h3>
+            <form id="form-test-phrase" class="inline-form">
+              <input id="input-test-phrase" class="text-input" type="text" placeholder="例：ににんがし / 二人が市 / 4 / ににんがご" autocomplete="off">
+              <button class="pill-btn pill-btn-secondary" type="submit">はんてい！</button>
+            </form>
+            <div id="test-result-box" class="test-result-box hidden" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: AI Teacher Calibration Mode -->
+      <div id="ai-teacher-workspace" class="phrases-workspace hidden">
+        <div id="ai-fact-list" class="phrases-fact-list scrollable" role="listbox" aria-label="テストする九九の式"></div>
+
+        <div class="phrases-detail-pane scrollable ai-teacher-pane">
+          <div class="detail-header">
+            <div class="ai-header-left">
+              <div id="ai-eq-title" class="detail-eq-title">2 × 2 ＝ 4</div>
+              <div class="ai-nav-btns">
+                <button id="btn-ai-prev" class="pill-btn" type="button">◀ まえ</button>
+                <button id="btn-ai-next" class="pill-btn" type="button">つぎ ▶</button>
+              </div>
+            </div>
+            <span class="detail-sub-note">先生の発音で誤認識を収集</span>
+          </div>
+
+          <div class="detail-block ai-capture-block">
+            <div class="ai-capture-row">
+              <button id="btn-ai-listen" class="mic-listen-btn ai-listen-btn" type="button">
+                <span class="mic-icon" aria-hidden="true">🎙️</span>
+                <span id="ai-listen-status">1回テスト</span>
+              </button>
+              <button id="btn-ai-continuous" class="mic-listen-btn ai-continuous-btn" type="button" title="何回か発音して聞こえた誤認識を自動で正解ゆらぎに追加します">
+                <span class="mic-icon" aria-hidden="true">🔁</span>
+                <span id="ai-continuous-status">連続で自動登録</span>
+              </button>
+              <form id="form-ai-manual" class="inline-form ai-manual-form">
+                <input id="input-ai-manual" class="text-input" type="text" placeholder="手入力テスト（例：ごっ）" autocomplete="off">
+                <button class="pill-btn" type="submit">試す</button>
+              </form>
+            </div>
+            <div class="voice-meter-wrap" aria-hidden="true">
+              <div id="ai-meter-fill" class="voice-meter-fill"></div>
+            </div>
+            <div class="ai-result-row">
+              <div class="voice-heard-box">
+                きこえた文字：<strong id="ai-heard-text">（まだ ありません）</strong>
+              </div>
+              <div id="ai-judge-badge" class="voice-judge-badge hidden"></div>
+            </div>
+            <div class="ai-register-row">
+              <button id="btn-ai-add-heard" class="pill-btn pill-btn-primary" type="button" disabled>
+                ➕ この誤フレーズを 正解ゆらぎに追加
+              </button>
+              <span id="ai-add-feedback" class="ai-add-feedback hidden"></span>
+            </div>
+          </div>
+
+          <div class="detail-block ai-prompt-block">
+            <div class="ai-prompt-header">
+              <label class="ai-prompt-toggle">
+                <input id="chk-ai-use-prompt" type="checkbox" checked>
+                <span>Whisper ひらがなヒント（initial_prompt）を使う</span>
+              </label>
+              <button id="btn-ai-reset-prompt" class="pill-btn" type="button">↺ 初期文に戻す</button>
+            </div>
+            <input id="input-ai-prompt-prefix" class="text-input ai-prompt-prefix-input" type="text" value="これは、かけざんくくの、れんしゅうです。こたえはひらがなでいいます。" placeholder="ひらがなの導入文（例：これは、かけざんくくの、れんしゅうです。こたえはひらがなでいいます。）" autocomplete="off">
+            <div id="ai-prompt-preview-text" class="ai-prompt-preview"></div>
+          </div>
+
+          <div class="detail-block ai-log-block">
+            <div class="ai-log-header">
+              <h3>AntiGravity 反映用ログ（<span id="ai-log-count">0</span>件）</h3>
+              <div class="ai-log-actions">
+                <button id="btn-ai-copy-report" class="pill-btn pill-btn-secondary" type="button">📋 レポートをコピー</button>
+                <button id="btn-ai-download-json" class="pill-btn pill-btn-primary" type="button">💾 JSONで保存</button>
+                <button id="btn-ai-clear-log" class="pill-btn pill-btn-danger" type="button">🗑️ ログクリア</button>
+              </div>
+            </div>
+            <div id="ai-log-list" class="chip-list ai-log-list"></div>
+            <div id="ai-copy-status" class="ai-copy-status hidden"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="kuku-pronunciation-data.js?v=0.14.0" defer></script>
+  <script src="mnist-weights.js?v=0.14.0" defer></script>
+  <script src="mnist.js?v=0.14.0" defer></script>
+  <script src="handwriting.js?v=0.14.0" defer></script>
+  <script src="app.js?v=0.14.0" defer></script>
+</body>
+</html>
