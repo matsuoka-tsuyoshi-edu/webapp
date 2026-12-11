@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.15.0">
+<html lang="ja" data-app-version="0.15.1">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.15.0';
+      var CURRENT_VER = '0.15.1';
       var CURRENT_SHELL = 'onseikuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'onseikuku_installed_version';
       var GUARD_KEY = 'onseikuku_reloaded_for';
@@ -89,7 +89,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.15.0">
+  <link rel="stylesheet" href="style.css?v=0.15.1">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -163,25 +163,30 @@
           <h1>おんせい九九！</h1>
         </div>
         <div class="setup-header-right">
-          <button id="btn-fullscreen" class="pill-btn" type="button" title="全画面表示・アプリ化">
-            ⛶ ぜんがめん
+          <button id="btn-fullscreen" class="pill-btn header-icon-btn" type="button" title="全画面表示・アプリ化">
+            <span class="hdr-btn-icon" aria-hidden="true">⛶</span>
+            <span class="hdr-btn-label">ぜんがめん</span>
           </button>
-          <button id="btn-install-app" class="pill-btn pill-btn-secondary" type="button" title="ホーム画面にPWAアプリとしてインストール">
-            📲 アプリにする
+          <button id="btn-install-app" class="pill-btn pill-btn-secondary header-icon-btn" type="button" title="ホーム画面にPWAアプリとしてインストール">
+            <span class="hdr-btn-icon" aria-hidden="true">📲</span>
+            <span class="hdr-btn-label">アプリにする</span>
           </button>
-          <button id="btn-clear-cache" class="pill-btn" type="button" title="キャッシュを削除して最新版を読み直す">
-            🧹 キャッシュけす
+          <button id="btn-clear-cache" class="pill-btn header-icon-btn" type="button" title="キャッシュを削除して最新版を読み直す">
+            <span class="hdr-btn-icon" aria-hidden="true">🧹</span>
+            <span class="hdr-btn-label">キャッシュ</span>
           </button>
-          <button id="btn-open-phrases" class="pill-btn teacher-menu-btn" type="button">
-            🔐 先生メニュー
+          <button id="btn-open-phrases" class="pill-btn teacher-menu-btn header-icon-btn" type="button" title="先生メニュー（ゆらぎ辞書・AI教師モード）">
+            <span class="hdr-btn-icon" aria-hidden="true">🔐</span>
+            <span class="hdr-btn-label">先生</span>
           </button>
-          <button id="btn-teacher-lock" class="pill-btn teacher-lock-btn hidden" type="button" title="試作表示切替">
-            🔓 試作ON
+          <button id="btn-teacher-lock" class="pill-btn teacher-lock-btn header-icon-btn hidden" type="button" title="試作表示切替">
+            <span class="hdr-btn-icon" aria-hidden="true">🔓</span>
+            <span class="hdr-btn-label">試作ON</span>
           </button>
-          <span class="version-tag" id="version-tag">v0.15.0</span>
-          <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
-            <span class="sound-home-icon" aria-hidden="true">🔊</span>
-            <span class="sound-home-label">おと ON</span>
+          <span class="version-tag" id="version-tag">v0.15.1</span>
+          <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn header-icon-btn" type="button" aria-pressed="true">
+            <span class="sound-home-icon hdr-btn-icon" aria-hidden="true">🔊</span>
+            <span class="sound-home-label hdr-btn-label">おと ON</span>
           </button>
         </div>
       </div>
@@ -677,10 +682,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.15.0" defer></script>
-  <script src="mnist-weights.js?v=0.15.0" defer></script>
-  <script src="mnist.js?v=0.15.0" defer></script>
-  <script src="handwriting.js?v=0.15.0" defer></script>
-  <script src="app.js?v=0.15.0" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.15.1" defer></script>
+  <script src="mnist-weights.js?v=0.15.1" defer></script>
+  <script src="mnist.js?v=0.15.1" defer></script>
+  <script src="handwriting.js?v=0.15.1" defer></script>
+  <script src="app.js?v=0.15.1" defer></script>
 </body>
 </html>

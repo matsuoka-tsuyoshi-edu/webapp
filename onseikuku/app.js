@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.15.0';
+  const APP_VERSION = '0.15.1';
   const CUSTOM_PHRASES_STORAGE_KEY = 'onseikuku_custom_phrases_v1';
   const LEGACY_CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'onseikuku_ai_teacher_log_v1';
@@ -2654,7 +2654,7 @@
   async function forceFullCachePurgeAndReload() {
     if (btnClearCache) {
       btnClearCache.disabled = true;
-      btnClearCache.textContent = '🧹 削除中…';
+      setHeaderButtonContent(btnClearCache, '🧹', '削除中…');
     }
     try {
       if ('serviceWorker' in navigator) {
@@ -2844,6 +2844,18 @@
     }
   }
 
+  function setHeaderButtonContent(btn, icon, label) {
+    if (!btn) return;
+    const iconEl = btn.querySelector('.hdr-btn-icon');
+    const labelEl = btn.querySelector('.hdr-btn-label');
+    if (iconEl && labelEl) {
+      iconEl.textContent = icon;
+      labelEl.textContent = label;
+    } else {
+      btn.textContent = `${icon} ${label}`;
+    }
+  }
+
   function isRunningStandalonePwa() {
     return (
       Boolean(window.navigator.standalone) ||
@@ -2856,18 +2868,18 @@
     if (btnFullscreen) {
       const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
       if (fsEl) {
-        btnFullscreen.textContent = '✕ 全画面おわり';
+        setHeaderButtonContent(btnFullscreen, '✕', 'おわり');
       } else if (isStandalone) {
-        btnFullscreen.textContent = '📱 アプリ実行中';
+        setHeaderButtonContent(btnFullscreen, '📱', '実行中');
       } else {
-        btnFullscreen.textContent = '⛶ ぜんがめん';
+        setHeaderButtonContent(btnFullscreen, '⛶', 'ぜんがめん');
       }
     }
     if (btnInstallApp) {
       btnInstallApp.classList.toggle('hidden', isStandalone);
       if (!isStandalone) {
         const hasNative = Boolean(state.deferredInstallPrompt);
-        btnInstallApp.textContent = hasNative ? '📲 アプリをいれる' : '📲 アプリにする';
+        setHeaderButtonContent(btnInstallApp, '📲', hasNative ? 'いれる' : 'アプリにする');
         btnInstallApp.classList.toggle('pill-btn-primary', hasNative);
         btnInstallApp.classList.toggle('pill-btn-secondary', !hasNative);
       }
