@@ -92,10 +92,11 @@
 2. 問題を選び、**「🔁 連続で自動登録」** または **「🎙️ 1回テスト」** で先生や児童の実際の発音をWhisperに聞かせます。
 3. 誤認識された言葉は自動でリスト（または「➕ この誤フレーズを 正解ゆらぎに追加」）へ登録され、雑音幻覚や他問題との衝突は自動ガードされます。
 4. 同じ画面内で **「Whisper ひらがなヒント（`initial_prompt`）を使う」の ON/OFF や導入文の編集・プレビュー** も可能です。
-5. 収集したゆらぎデータは **「💾 JSONで保存」**（`kuku-ai-teacher-report-*.json`）または **「📋 レポートをコピー」** で取り出し、AntiGravityへ渡して標準辞書（`kuku-pronunciation.json` / `kuku-pronunciation-data.js`）へ反映できます。
+5. 収集したゆらぎデータは **「💾 JSONで保存」**（`kuku-ai-teacher-report-*.json`）で保存し、プロジェクト内の **`traindat/` フォルダ** に配置します。次回のアップデート／プロンプト実行時に自動検証（雑音・他問題衝突の除外）の上、**`data/learned-phrases.json`** および辞書ファイルへ統合・配布されます。
 
 ---
 
 ## スライド8：配布・運用メモ
-- 配布用ファイル一式は `dist` フォルダ（および同期先 `c:\git\webapp\onseikuku\`）に格納されています。
+- 配布用ファイル一式（`data/learned-phrases.json` 含む）は `dist` フォルダ（および同期先 `c:\git\webapp\onseikuku\`）に格納されています。
+- 新しい教師データを追加したいときは、`traindat/` に JSON ファイルを置くだけで AntiGravity ワークスペースルール（`.agents/rules/traindat-sync.md`）により取り込みチェックが行われます。
 - 更新時は `version.json`・`index.html`・`app.js`・`sw.js` のバージョン番号を一致させて配置してください。

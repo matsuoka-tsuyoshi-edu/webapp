@@ -1,0 +1,177 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-11T06:00:31+00:00",
+  "description": "traindat フォルダの教師データから自動検証・蓄積した九九の音声ゆらぎ認識データ",
+  "processedFiles": {
+    "kuku-ai-teacher-report-20261211-1414.json": {
+      "sha256": "14c24878dd2e67e7774281ef2e89b360405d984833effe2201fd0a633e57556b",
+      "syncedAt": "2026-12-11T05:59:45+00:00",
+      "added": 34,
+      "rejected": 15
+    }
+  },
+  "entries": {
+    "2x1": {
+      "phrases": [
+        "みかけ1が2"
+      ]
+    },
+    "2x2": {
+      "phrases": [
+        "人にがしい",
+        "みにかしい",
+        "ににがしい",
+        "みんなしい"
+      ]
+    },
+    "2x5": {
+      "phrases": [
+        "ジュー"
+      ]
+    },
+    "5x1": {
+      "phrases": [
+        "ご位置がご",
+        "ごちしちがご",
+        "ごちしちがご、ご",
+        "ごいいちがご、ご",
+        "ごいちがご、ご",
+        "ご位置がご、ご",
+        "ごちしみごち",
+        "ごいちごご、ご",
+        "ごちしみご",
+        "ごちしみごご",
+        "ごいちごご"
+      ]
+    },
+    "5x2": {
+      "phrases": [
+        "ごめんじゅう"
+      ]
+    },
+    "5x5": {
+      "phrases": [
+        "ごにじゅうご、ご",
+        "ごごにじゅうご、ご"
+      ]
+    },
+    "5x7": {
+      "phrases": [
+        "ごちちさんじゅうご、ご",
+        "ごちちさんじゅうご、",
+        "ごちしさんじゅうご、ご",
+        "ごちしちさんじゅうご、ご"
+      ]
+    },
+    "5x8": {
+      "phrases": [
+        "おはしし",
+        "ごはししちゅう",
+        "ごまししじゅう",
+        "ごはしゆう。",
+        "ごはししちゅう、ご",
+        "ごはし、ごちんじゅう。",
+        "ごはしよんじゅう。",
+        "ごはししゆう。"
+      ]
+    },
+    "5x9": {
+      "phrases": [
+        "ごちしじゅうご、ごちしちご、ごち",
+        "ごちしじゅうご、ご"
+      ]
+    }
+  },
+  "rejectedCandidates": [
+    {
+      "key": "2x1",
+      "phrase": "ねぇ",
+      "reason": "noise-phrase",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x1",
+      "phrase": "2時間",
+      "reason": "hallucination:時間",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x1",
+      "phrase": "うちがん",
+      "reason": "hallucination:うちがん",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x1",
+      "phrase": "いい違う",
+      "reason": "hallucination:いい違う",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x1",
+      "phrase": "次回も",
+      "reason": "hallucination:次回",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x1",
+      "phrase": "いい?時間",
+      "reason": "hallucination:時間",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x1",
+      "phrase": "時間",
+      "reason": "hallucination:時間",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x1",
+      "phrase": "ん",
+      "reason": "noise-phrase",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x2",
+      "phrase": "美味しい",
+      "reason": "hallucination:美味しい",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x2",
+      "phrase": "いいね",
+      "reason": "hallucination:いいね",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "2x2",
+      "phrase": "みに、",
+      "reason": "noise-phrase",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "5x3",
+      "phrase": "ごさんじゅうご、ご",
+      "reason": "wrong-number:35!=15",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "5x3",
+      "phrase": "ごちしみにじゅうご、ご",
+      "reason": "wrong-number:25!=15",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "5x8",
+      "phrase": "どうも、新しいの",
+      "reason": "hallucination:新しいの",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    },
+    {
+      "key": "5x8",
+      "phrase": "ごはし、ごはし、ごはし、",
+      "reason": "repetition-loop",
+      "sourceFile": "kuku-ai-teacher-report-20261211-1414.json"
+    }
+  ]
+}

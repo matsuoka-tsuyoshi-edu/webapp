@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.17.0">
+<html lang="ja" data-app-version="0.18.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.17.0';
+      var CURRENT_VER = '0.18.0';
       var CURRENT_SHELL = 'onseikuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'onseikuku_installed_version';
       var GUARD_KEY = 'onseikuku_reloaded_for';
@@ -73,6 +73,7 @@
             './app.js',
             './version.json',
             './kuku-pronunciation.json',
+            './data/learned-phrases.json',
             './kuku-pronunciation-data.js',
             './mnist-weights.js',
             './mnist.js',
@@ -89,7 +90,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.17.0">
+  <link rel="stylesheet" href="style.css?v=0.18.0">
 </head>
 <body>
   <!-- Portrait Orientation Lock Overlay -->
@@ -183,7 +184,7 @@
             <span class="hdr-btn-icon" aria-hidden="true">🔓</span>
             <span class="hdr-btn-label">試作ON</span>
           </button>
-          <span class="version-tag" id="version-tag">v0.17.0</span>
+          <span class="version-tag" id="version-tag">v0.18.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn header-icon-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon hdr-btn-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label hdr-btn-label">おと ON</span>
@@ -714,10 +715,10 @@
     </section>
   </div>
 
-  <script src="kuku-pronunciation-data.js?v=0.17.0" defer></script>
-  <script src="mnist-weights.js?v=0.17.0" defer></script>
-  <script src="mnist.js?v=0.17.0" defer></script>
-  <script src="handwriting.js?v=0.17.0" defer></script>
-  <script src="app.js?v=0.17.0" defer></script>
+  <script src="kuku-pronunciation-data.js?v=0.18.0" defer></script>
+  <script src="mnist-weights.js?v=0.18.0" defer></script>
+  <script src="mnist.js?v=0.18.0" defer></script>
+  <script src="handwriting.js?v=0.18.0" defer></script>
+  <script src="app.js?v=0.18.0" defer></script>
 </body>
 </html>

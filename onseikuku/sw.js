@@ -1,5 +1,5 @@
 /* OnseiKuku PWA Service Worker (Redirect-safe Network-first with offline shell fallback) */
-const SW_VERSION = '0.17.0';
+const SW_VERSION = '0.18.0';
 const SHELL_CACHE = `onseikuku-shell-v${SW_VERSION}`;
 const SHELL_ASSETS = [
   './',
@@ -8,6 +8,7 @@ const SHELL_ASSETS = [
   `./app.js?v=${SW_VERSION}`,
   './manifest.json',
   './kuku-pronunciation.json',
+  './data/learned-phrases.json',
   `./kuku-pronunciation-data.js?v=${SW_VERSION}`,
   `./mnist-weights.js?v=${SW_VERSION}`,
   `./mnist.js?v=${SW_VERSION}`,

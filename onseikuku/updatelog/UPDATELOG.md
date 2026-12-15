@@ -1,5 +1,16 @@
 # アップデートログ（UPDATELOG）
 
+## v0.18.0（2026-12-11）
+### `traindat` 自動取り込み・雑音/他九九衝突フィルタ・`data/learned-phrases.json` 配布基盤の構築
+- **配布・学習データフォルダ `data/` の新設（`data/learned-phrases.json`）**：
+  - `traindat/` フォルダに保存したAI教師モードのJSON（`kuku-ai-teacher-report-*.json` 等）から検証済みフレーズを蓄積・配信するための **`data/learned-phrases.json`** を作成しました。
+  - アプリ起動時（`app.js` `initDictionary()`）・起動時キャッシュ更新（`index.html`）・手動キャッシュ削除（`forceFullCachePurgeAndReload()`）・PWA（`sw.js`）のすべてで `./data/learned-phrases.json` を自動取得・キャッシュ管理します（`file://` / オフライン時は同内容を反映した `kuku-pronunciation-data.js` で即動作）。
+- **`traindat/kuku-ai-teacher-report-20261211-1414.json` の検証・反映（`sync_traindat.py`）**：
+  - 9つの九九（`2×1`, `2×2`, `2×5`, `5×1`, `5×2`, `5×5`, `5×7`, `5×8`, `5×9`）に対して **34件の有効な音声ゆらぎフレーズ**（例：`2×2`「人にがしい」「みにかしい」、`5×1`「ごいちがご、ご」、`5×2`「ごめんじゅう」、`5×8`「ごはししちゅう」「ごはしよんじゅう。」等）を取り込み、`data/learned-phrases.json`、`kuku-pronunciation.json`、`kuku-pronunciation-data.js` へ反映しました。
+  - 一方で、旧バージョン録音に含まれていた雑音・無音ハルシネーション（`ごちそうさまでした。`、`2時間`、`美味しい`、`どうも、新しいの`、`ごはし、ごはし、ごはし、` 等）および別の九九の数字と衝突する誤答（`5×3` における `ごさんじゅうご、ご`＝35、`ごちしみにじゅうご、ご`＝25 等）**15件を自動除外**し、`rejectedCandidates` へ記録しました。
+- **毎回プロンプト実行時の自動チェックルール整備（`.agents/rules/traindat-sync.md`）**：
+  - このワークスペースでプロンプトを実行するたびに AntiGravity が `traindat/*.json` と `data/learned-phrases.json`（SHA-256）を比較し、新しい JSON があれば `sync_traindat.py` を通じて安全に検査・反映・`data/` および `dist/` 更新まで行えるよう自動化しました。
+
 ## v0.17.0（2026-12-11）
 ### iPad教室雑音・無音ハルシネーション対策（AGC無効化・135Hzハイパス・簡易VAD・4秒PTT・教師しきい値調整）
 - **マイク入力設定の最適化＆ハイパスフィルタ（`app.js`）**：

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.17.0';
+  const APP_VERSION = '0.18.0';
   const CUSTOM_PHRASES_STORAGE_KEY = 'onseikuku_custom_phrases_v1';
   const LEGACY_CUSTOM_PHRASES_STORAGE_KEY = 'flashkuku_custom_phrases_v1';
   const AI_TEACHER_LOG_STORAGE_KEY = 'onseikuku_ai_teacher_log_v1';
@@ -89,6 +89,7 @@
     // Phrase Editor / AI Teacher Mode State
     teacherUnlocked: true, // All student modes (voice/check/read) are open by default in OnseiKuku; teacher menu stays password-protected
     dictionary: null,
+    learnedPhrases: {},    // { "2x2": ["..."] } synced from data/learned-phrases.json
     customPhrases: {},     // { "2x2": ["..."] }
     aiTeacherLog: [],      // [{ key, a, b, answer, heard, createdAt }]
     teacherTab: 'list',    // 'list' | 'ai'
@@ -2992,6 +2993,7 @@
         './app.js',
         './version.json',
         './kuku-pronunciation.json',
+        './data/learned-phrases.json',
         './kuku-pronunciation-data.js',
         './mnist-weights.js',
         './mnist.js',
@@ -3587,7 +3589,8 @@
     state.aiTeacherLog = loadAiTeacherLogFromStorage();
     loadWhisperPromptSettings();
 
-    // 3. On HTTP/HTTPS, refresh from kuku-pronunciation.json with cache: 'no-store'
+    // 3. On HTTP/HTTPS, refresh from kuku-pronunciation.json and data/learned-phrases.json with cache: 'no-store'
+    state.learnedPhrases = {};
     if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
       try {
         const res = await fetch(`./kuku-pronunciation.json?_ts=${Date.now()}`, {
@@ -3609,6 +3612,26 @@
       } catch (_) {
         // Fallback to embedded dictionary cleanly
       }
+
+      try {
+        const learnedRes = await fetch(`./data/learned-phrases.json?_ts=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (learnedRes.ok) {
+          const learnedJson = await learnedRes.json();
+          if (learnedJson && learnedJson.entries) {
+            const nextLearned = {};
+            for (const [key, item] of Object.entries(learnedJson.entries)) {
+              if (item && Array.isArray(item.phrases) && item.phrases.length > 0) {
+                nextLearned[key] = Array.from(new Set(item.phrases.filter((p) => typeof p === 'string' && p.trim())));
+              }
+            }
+            state.learnedPhrases = nextLearned;
+          }
+        }
+      } catch (_) {
+        // Embedded kuku-pronunciation-data.js already contains synced aliases for offline use
+      }
     }
 
     if (screens.phrases.classList.contains('active')) {
@@ -3626,8 +3649,11 @@
       aliases: [],
     };
     const custom = state.customPhrases[key] || [];
+    const learned = state.learnedPhrases[key] || [];
+    const mergedAliases = Array.from(new Set([...(base.aliases || []), ...learned]));
     return {
       ...base,
+      aliases: mergedAliases,
       customPhrases: custom,
     };
   }
