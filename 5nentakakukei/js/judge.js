@@ -181,25 +181,16 @@ window.TakakukeiApp.judgeStep = function (step, state, workspaceStats) {
     };
   }
 
-  // ステップ5：正六角形（隠しステージ）
+  // ステップ5：正六角形（隠しステージ・ヒント/解説なしの自力チャレンジ）
   if (step.goalType === 'hexagon') {
     if (segments.length === 6 && isClosed(segments) && allSameLength(segments, 35) && allTurnsNear(segments, 60, 3)) {
       return { cleared: true, extraMessage: getMatchExtraNote(segments, state.turns), feedback: '' };
     }
-    const has120Turn = state.turns.some((t) => Math.abs(Math.abs(t) - 120) <= 3);
-    if (has120Turn) {
-      return {
-        cleared: false,
-        warn: true,
-        suggestExplain: true,
-        feedback: 'おしい！120度は 六角形の「うちがわ」の角だよ！「360 ÷ 6 ＝ ？度」の 外回りを 考えよう！'
-      };
-    }
     return {
       cleared: false,
       warn: true,
-      suggestExplain: true,
-      feedback: '正六角形に なっていないよ。「6回」くりかえして、「360 ÷ 6」の角度だけ まわしてみよう！'
+      suggestExplain: false,
+      feedback: 'まだ 正六角形に なっていないよ。これまでの 学習を おもいだして、辺の数や まわる角度を じぶんで かんがえてみよう！'
     };
   }
 

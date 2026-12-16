@@ -548,6 +548,7 @@
       openChallengeListBtn.textContent = `📋 問題 (${ch.num}/${total})`;
       prevChallengeBtn.disabled = idx <= 0;
       nextChallengeBtn.disabled = idx >= total - 1;
+      hintBtn.style.display = (ch && ch.hint) ? 'inline-flex' : 'none';
 
       penCheckbox.disabled = false;
       penCard.style.opacity = '1';
@@ -582,6 +583,7 @@
     }
 
     // ツールボックス更新
+    hintBtn.style.display = step.hint ? 'inline-flex' : 'none';
     workspace.updateToolbox(App.getToolboxXml(step.toolboxMode, penCheckbox.checked));
 
     // タートル初期化
@@ -789,6 +791,7 @@
   hintBtn.addEventListener('click', () => {
     const step = getStepById(currentStepId);
     const hintMsg = step.isChallenge ? getCurrentChallenge().hint : step.hint;
+    if (!hintMsg) return;
     showInfo('💡 ヒント', hintMsg);
   });
 
