@@ -1,6 +1,6 @@
 /**
  * challenges.js
- * 超発展チャレンジ（全20問）のお題定義・おてほん線生成・一致判定
+ * 超発展チャレンジ（全19問）のお題定義・おてほん線生成・一致判定
  */
 window.TakakukeiApp = window.TakakukeiApp || {};
 
@@ -124,7 +124,7 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       id: 'c27',
       num: 6,
       group: 'circle',
-      level: 'ステップ2：わりきれない角＆円の模様（要 8. 七角形クリア）',
+      level: 'ステップ2：わりきれない角に挑戦（要 8. 七角形クリア）',
       title: 'わりきれない！？正二十七角形',
       desc: '1辺が 25 の 正二十七角形（27回）を かこう！360 ÷ 27 は わりきれないけれど…「360 ÷ ◯」ブロックをつかえば！？',
       hint: '360 ÷ 27 ＝ 13.333... で わりきれないよ！でも まわる角度に「360 ÷ 27」のブロックを はめると、コンピュータが ぴったり合わせてくれるよ！（27回・25歩）',
@@ -136,38 +136,6 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       fastDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(27, [{ t: 'mv', v: 25 }, { t: 'tr', v: 360 / 27 }])
-    },
-
-    // --- 円 × 四則演算できれいな模様 ---
-    {
-      id: 'c17',
-      num: 7,
-      group: 'circle',
-      level: 'ステップ2：わりきれない角＆円の模様（要 8. 七角形クリア）',
-      title: '🌸 円の花びら模様（20角形 × 6）',
-      desc: '1辺 25 の 円に近い正二十角形（20回・360÷20）を、60度（360÷6）ずつ ずらしながら 6つ かいて 花の模様にしよう！',
-      hint: '「6回くりかえす」の中に「20回くりかえす（25歩・右に 360÷20）」を入れ、その下に「右に 360÷6（または 60度）まわす」を入れよう！',
-      requiresStep8: true,
-      drawScale: 1.0,
-      startPos: { x: 210, y: 210, angle: -90 },
-      fastDefault: true,
-      needsPenBlock: false,
-      cmds: repeatCmds(6, [...repeatCmds(20, [{ t: 'mv', v: 25 }, { t: 'tr', v: 360 / 20 }]), { t: 'tr', v: 60 }])
-    },
-    {
-      id: 'c18',
-      num: 8,
-      group: 'circle',
-      level: 'ステップ2：わりきれない角＆円の模様（要 8. 七角形クリア）',
-      title: '💫 8つの輪リング（18角形 × 8）',
-      desc: '1辺 25 の 正十八角形（18回・360÷18）を、45度（360÷8）ずつ ずらして 8つ かいて 美しい円のリングを作ろう！',
-      hint: '「8回くりかえす」の中に「18回くりかえす（25歩・右に 360÷18）」を入れ、その下に「右に 360÷8（または 45度）まわす」を入れよう！',
-      requiresStep8: true,
-      drawScale: 1.05,
-      startPos: { x: 210, y: 210, angle: -90 },
-      fastDefault: true,
-      needsPenBlock: false,
-      cmds: repeatCmds(8, [...repeatCmds(18, [{ t: 'mv', v: 25 }, { t: 'tr', v: 360 / 18 }]), { t: 'tr', v: 45 }])
     },
 
     // --- レベル2：くみあわせ図形＆いろいろな星 ---
@@ -281,6 +249,7 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       drawScale: 1.75,
       startPos: { x: 210, y: 210, angle: -90 },
       fastDefault: true,
+      hideAnglesDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(4, [...repeatCmds(4, [{ t: 'mv', v: 80 }, { t: 'tr', v: 90 }]), { t: 'tr', v: 90 }])
     },
@@ -295,6 +264,7 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       drawScale: 1.65,
       startPos: { x: 210, y: 210, angle: -90 },
       fastDefault: true,
+      hideAnglesDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(6, [...repeatCmds(3, [{ t: 'mv', v: 90 }, { t: 'tr', v: 120 }]), { t: 'tr', v: 60 }])
     },
@@ -309,6 +279,7 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       drawScale: 2.2,
       startPos: { x: 210, y: 210, angle: -90 },
       fastDefault: true,
+      hideAnglesDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(8, [...repeatCmds(4, [{ t: 'mv', v: 50 }, { t: 'tr', v: 90 }]), { t: 'tr', v: 45 }])
     },
@@ -323,6 +294,7 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       drawScale: 1.4,
       startPos: { x: 210, y: 210, angle: -90 },
       fastDefault: true,
+      hideAnglesDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(6, [...repeatCmds(6, [{ t: 'mv', v: 60 }, { t: 'tr', v: 60 }]), { t: 'tr', v: 60 }])
     },
@@ -337,21 +309,39 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       drawScale: 1.5,
       startPos: { x: 210, y: 210, angle: -90 },
       fastDefault: true,
+      hideAnglesDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(10, [...repeatCmds(5, [{ t: 'mv', v: 60 }, { t: 'tr', v: 72 }]), { t: 'tr', v: 36 }])
     },
     {
-      id: 'c19',
+      id: 'c18',
       num: 12,
       group: 'grade6',
       level: 'ステップ3：くりかえしの入れ子（6年）',
-      title: '✨【超・最終奥義】スピロサークル（24角形 × 6）',
-      desc: '6年の締めくくり！四則演算（360÷24 と 360÷6）をつかって、1辺 20 の 正二十四角形を 6つ 重ねた 円の万華鏡をかこう！',
+      title: '💫 8つの輪リング（18角形 × 8）',
+      desc: '四則演算（360÷18 と 360÷8）をつかって、1辺 25 の 円に近い正十八角形を 8つ 重ねた リング模様を作ろう！',
+      hint: '「8回くりかえす」の中に「18回くりかえす（25歩・右に 360÷18）」を入れ、その下に「右に 360÷8（または 45度）まわす」を入れよう！',
+      requiresStep8: true,
+      drawScale: 1.05,
+      startPos: { x: 210, y: 210, angle: -90 },
+      fastDefault: true,
+      hideAnglesDefault: true,
+      needsPenBlock: false,
+      cmds: repeatCmds(8, [...repeatCmds(18, [{ t: 'mv', v: 25 }, { t: 'tr', v: 360 / 18 }]), { t: 'tr', v: 45 }])
+    },
+    {
+      id: 'c19',
+      num: 13,
+      group: 'grade6',
+      level: 'ステップ3：くりかえしの入れ子（6年）',
+      title: '✨【超・最終奥義】円の花・スピロサークル（24角形 × 6）',
+      desc: '6年の締めくくり！四則演算（360÷24 と 360÷6）をつかって、1辺 20 の 正二十四角形を 6つ 重ねた 花の万華鏡をかこう！',
       hint: '「6回くりかえす」の中に「24回くりかえす（20歩・右に 360÷24）」を入れ、その下に「右に 360÷6 まわす」を入れよう！',
       requiresStep8: true,
       drawScale: 1.0,
       startPos: { x: 210, y: 210, angle: -90 },
       fastDefault: true,
+      hideAnglesDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(6, [...repeatCmds(24, [{ t: 'mv', v: 20 }, { t: 'tr', v: 360 / 24 }]), { t: 'tr', v: 60 }])
     }

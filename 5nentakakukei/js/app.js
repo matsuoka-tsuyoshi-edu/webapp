@@ -651,6 +651,7 @@
       penCard.style.opacity = '1';
       penCheckbox.checked = ch.needsPenBlock ? false : preferredAlwaysPenDown;
       fastSpeedCheck.checked = !!ch.fastDefault;
+      angleCheckbox.checked = !ch.hideAnglesDefault;
 
       workspace.updateToolbox(App.getToolboxXml(getEffectiveToolboxMode(step), penCheckbox.checked));
       turtle.setConfig({
@@ -680,6 +681,7 @@
     }
 
     // ツールボックス更新
+    angleCheckbox.checked = true;
     hintBtn.style.display = step.hint ? 'inline-flex' : 'none';
     workspace.updateToolbox(App.getToolboxXml(getEffectiveToolboxMode(step), penCheckbox.checked));
 
@@ -1096,7 +1098,7 @@
     const newlyUnlockedList = App.STEPS.filter((s) => s.isSecret && s.unlockAfter === step.id);
     if (step.id === 8 && wasFirstClear) {
       unlockBannerEl.style.display = 'block';
-      unlockBannerEl.innerHTML = '✨ <strong>「じゆう」「🔵 円（6〜8）」「🎓 6年（問題12）」</strong>で、四則演算と<strong>「360 ÷ ◯」</strong>ブロックが解放されたよ！！';
+      unlockBannerEl.innerHTML = '✨ <strong>「じゆう」「🔵 円（問題6）」「🎓 6年（問題12・13）」</strong>で、四則演算と<strong>「360 ÷ ◯」</strong>ブロックが解放されたよ！！';
     } else if (newlyUnlockedList.length > 0 && wasFirstClear) {
       const names = newlyUnlockedList.map((s) => `<strong>「${s.shortName}」</strong>`).join(' ');
       unlockBannerEl.style.display = 'block';
