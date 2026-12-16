@@ -159,7 +159,7 @@ window.TakakukeiApp.judgeStep = function (step, state, workspaceStats) {
     };
   }
 
-  // ステップ5：正五角形（隠しステージ）
+  // ステップ6：正五角形（隠しステージ）
   if (step.goalType === 'pentagon') {
     if (segments.length === 5 && isClosed(segments) && allSameLength(segments, 35) && allTurnsNear(segments, 72, 3)) {
       return { cleared: true, extraMessage: getMatchExtraNote(segments, state.turns), feedback: '' };
@@ -181,7 +181,7 @@ window.TakakukeiApp.judgeStep = function (step, state, workspaceStats) {
     };
   }
 
-  // ステップ6：正六角形（隠しステージ）
+  // ステップ5：正六角形（隠しステージ）
   if (step.goalType === 'hexagon') {
     if (segments.length === 6 && isClosed(segments) && allSameLength(segments, 35) && allTurnsNear(segments, 60, 3)) {
       return { cleared: true, extraMessage: getMatchExtraNote(segments, state.turns), feedback: '' };

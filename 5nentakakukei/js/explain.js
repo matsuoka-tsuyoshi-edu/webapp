@@ -424,14 +424,14 @@ window.TakakukeiApp.createExplainManager = function () {
       titleEl.textContent = '📖 かいせつ：正五角形と 360° のきまり';
       tabsBox.innerHTML = `
         <button class="explain-tab active" data-mode="pentagon">正五角形（72°）</button>
-        <button class="explain-tab" data-mode="tri_good">正三角形（120°）</button>
+        <button class="explain-tab" data-mode="hexagon">正六角形（60°）</button>
       `;
       defaultMode = 'pentagon';
     } else if (step.goalType === 'hexagon') {
       titleEl.textContent = '📖 かいせつ：正六角形と 360° のきまり';
       tabsBox.innerHTML = `
         <button class="explain-tab active" data-mode="hexagon">正六角形（60°）</button>
-        <button class="explain-tab" data-mode="pentagon">正五角形（72°）</button>
+        <button class="explain-tab" data-mode="square">正方形（90°）</button>
       `;
       defaultMode = 'hexagon';
     } else if (step.goalType === 'star') {

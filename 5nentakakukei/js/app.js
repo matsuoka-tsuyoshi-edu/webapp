@@ -234,9 +234,20 @@
   let preferredAlwaysPenDown = true;
   let failCounts = {};
 
-  function migrateStepIdV1ToV2(id) {
+  function migrateStepIdToV3(id, fromVer) {
     const n = Number(id) || 1;
-    return n >= 6 ? n + 1 : n;
+    if (fromVer < 2) {
+      // v1(5:五角形, 6:星型, 7〜9) -> v3(5:六角形, 6:五角形, 7:星型, 8〜10)
+      if (n === 5) return 6;
+      if (n >= 6) return n + 1;
+      return n;
+    }
+    if (fromVer === 2) {
+      // v2(5:五角形, 6:六角形) <-> v3(5:六角形, 6:五角形)
+      if (n === 5) return 6;
+      if (n === 6) return 5;
+    }
+    return n;
   }
 
   function loadProgress() {
@@ -250,13 +261,13 @@
         const schemaVer = Number(parsed.schemaVersion) || 1;
         let cleared = Array.isArray(parsed.cleared) ? parsed.cleared.map((x) => Number(x)).filter(Boolean) : [];
         let curId = Number(parsed.currentStepId) || 1;
-        // v1.0.22で「6. 六角形」を星型の前に挿入したため、旧ID(6〜9)を(7〜10)へ移行
-        if (schemaVer < 2) {
-          cleared = Array.from(new Set(cleared.map(migrateStepIdV1ToV2)));
-          curId = migrateStepIdV1ToV2(curId);
+        // v1.0.23で「5. 六角形 → 6. 五角形 → 7. 星型」の順へ変更したため既存進捗を移行
+        if (schemaVer < 3) {
+          cleared = Array.from(new Set(cleared.map((x) => migrateStepIdToV3(x, schemaVer))));
+          curId = migrateStepIdToV3(curId, schemaVer);
         }
         return {
-          schemaVersion: 2,
+          schemaVersion: 3,
           cleared: cleared,
           clearedChallenges: Array.isArray(parsed.clearedChallenges) ? parsed.clearedChallenges : [],
           challengeXmls: (parsed.challengeXmls && typeof parsed.challengeXmls === 'object') ? parsed.challengeXmls : {},
@@ -270,7 +281,7 @@
       }
     } catch (e) {}
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       cleared: [],
       clearedChallenges: [],
       challengeXmls: {},
@@ -283,7 +294,7 @@
   function saveProgress() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: 3,
         cleared: progress.cleared,
         clearedChallenges: progress.clearedChallenges,
         challengeXmls: progress.challengeXmls,
@@ -1112,7 +1123,7 @@
   resetProgressBtn.addEventListener('click', () => {
     if (confirm('すべてのクリア記録をリセットして、ステップ1からやり直しますか？')) {
       progress = {
-        schemaVersion: 2,
+        schemaVersion: 3,
         cleared: [],
         clearedChallenges: [],
         challengeXmls: {},
