@@ -6,7 +6,7 @@
  * - インデント増減から INDENT / DEDENT トークンを生成
  */
 
-import { DnclError } from './errors.js?v=20261216-04';
+import { DnclError } from './errors.js?v=20261216-05';
 
 const FULLWIDTH_MAP = {
   '　': ' ',
@@ -316,22 +316,23 @@ export function tokenize(source) {
     while (pos < rawLine.length) {
       const rawCh = rawLine[pos];
 
-      // 文字列リテラル ("...", '...', 「...」, “...”, ‘...’)
+      // 文字列リテラル ("...", '...', 「...」, “...”, ”...”, ＂...＂, ‘...’, ’...’, ＇...＇)
       if (
         rawCh === '"' ||
         rawCh === "'" ||
         rawCh === '「' ||
         rawCh === '“' ||
-        rawCh === '‘'
+        rawCh === '”' ||
+        rawCh === '＂' ||
+        rawCh === '‘' ||
+        rawCh === '’' ||
+        rawCh === '＇'
       ) {
-        const closeQuote =
-          rawCh === '「'
-            ? '」'
-            : rawCh === '“'
-              ? '”'
-              : rawCh === '‘'
-                ? '’'
-                : rawCh;
+        const isDouble =
+          rawCh === '"' || rawCh === '“' || rawCh === '”' || rawCh === '＂';
+        const isSingle =
+          rawCh === "'" || rawCh === '‘' || rawCh === '’' || rawCh === '＇';
+        const expectedClose = rawCh === '「' ? '」' : isDouble ? '"' : "'";
         pos += 1;
         let strVal = '';
         let closed = false;
@@ -347,7 +348,11 @@ export function tokenize(source) {
             pos += 2;
             continue;
           }
-          if (c === closeQuote || (rawCh === '“' && c === '"') || (rawCh === '‘' && c === "'")) {
+          if (
+            (rawCh === '「' && c === '」') ||
+            (isDouble && (c === '"' || c === '”' || c === '＂')) ||
+            (isSingle && (c === "'" || c === '’' || c === '＇'))
+          ) {
             closed = true;
             pos += 1;
             break;
@@ -357,10 +362,10 @@ export function tokenize(source) {
         }
         if (!closed) {
           throw new DnclError(
-            `${lineNo}行目：文字列の閉じ記号（${closeQuote}）が見つかりません。`,
+            `${lineNo}行目：文字列の閉じ記号（${expectedClose}）が見つかりません。`,
             lineNo,
             'syntax',
-            `文字列の最後に「${closeQuote}」を付けてください。`
+            `文字列の最後に「${expectedClose}」を付けてください。`
           );
         }
         tokens.push({ type: 'STRING', value: strVal, line: lineNo });
@@ -407,14 +412,20 @@ export function tokenize(source) {
         if (pos < rawLine.length) {
           const afterCh = normalizeCharOutsideString(rawLine[pos]);
           if (isIdentStart(afterCh)) {
-            // 「10の間繰り返す:」のように数字のすぐ後ろにキーワードが来たケースは許容して分割
+            // 「80ならば」「1から」「5まで」「1ずつ」「10の間繰り返す:」のように数字のすぐ後ろにキーワードが来たケースは許容して分割
             const rest = rawLine.slice(pos);
-            if (
-              !rest.startsWith('の間繰り返す') &&
-              !rest.startsWith('の間くり返す') &&
-              !rest.startsWith('の間くりかえす') &&
-              !rest.startsWith('を返す')
-            ) {
+            const allowedSuffixes = [
+              'ならば',
+              'から',
+              'まで',
+              'ずつ',
+              'の間繰り返す',
+              'の間くり返す',
+              'の間くりかえす',
+              'の間',
+              'を返す',
+            ];
+            if (!allowedSuffixes.some((kw) => rest.startsWith(kw))) {
               throw new DnclError(
                 `${lineNo}行目：数値「${numStr}」の直後に文字「${afterCh}」がつながっています。`,
                 lineNo,
@@ -598,5 +609,203 @@ export function tokenize(source) {
   }
 
   tokens.push({ type: 'EOF', line: lines.length || 1 });
-  return mergeMultiWordKeywords(tokens);
+  return splitMissingSpaces(mergeMultiWordKeywords(tokens));
+}
+
+/**
+ * 日本語入力で空白を抜きがちな構文キーワードを文脈に応じて安全に分割する
+ */
+function splitMissingSpaces(tokens) {
+  const out = [];
+  let i = 0;
+
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (tok.type === 'INDENT' || tok.type === 'DEDENT' || tok.type === 'NEWLINE' || tok.type === 'EOF') {
+      out.push(tok);
+      i += 1;
+      continue;
+    }
+
+    // 同一行の区切りまでを1文として切り出す
+    const lineStart = i;
+    while (
+      i < tokens.length &&
+      tokens[i].type !== 'INDENT' &&
+      tokens[i].type !== 'DEDENT' &&
+      tokens[i].type !== 'NEWLINE' &&
+      tokens[i].type !== 'EOF'
+    ) {
+      i += 1;
+    }
+    const lineTokens = tokens.slice(lineStart, i);
+    out.push(...normalizeLineKeywords(lineTokens));
+  }
+
+  return out;
+}
+
+function makeWordOrKw(text, line) {
+  if (/^\d+(\.\d+)?$/.test(text)) {
+    return { type: 'NUMBER', value: Number(text), line };
+  }
+  if (KEYWORDS.has(text)) {
+    return { type: 'KEYWORD', value: text, line };
+  }
+  if (text === 'true' || text === 'True' || text === '真') {
+    return { type: 'BOOLEAN', value: true, raw: text, line };
+  }
+  if (text === 'false' || text === 'False' || text === '偽') {
+    return { type: 'BOOLEAN', value: false, raw: text, line };
+  }
+  return { type: 'IDENT', value: text, line };
+}
+
+function normalizeLineKeywords(lineTokens) {
+  if (lineTokens.length === 0) return lineTokens;
+  const line = lineTokens[0].line;
+  const last = lineTokens[lineTokens.length - 1];
+
+  // 1. もし 〜 ならば: / そうでなくもし 〜 ならば:
+  if (last.type === 'COLON' && lineTokens.length >= 2) {
+    const first = lineTokens[0];
+    const beforeColon = lineTokens[lineTokens.length - 2];
+    const hasNarabaEnd =
+      (beforeColon.type === 'KEYWORD' && beforeColon.value === 'ならば') ||
+      (beforeColon.type === 'IDENT' && beforeColon.value.endsWith('ならば'));
+    const startsWithMoshi =
+      (first.type === 'KEYWORD' && (first.value === 'もし' || first.value === 'そうでなくもし')) ||
+      (first.type === 'IDENT' &&
+        (first.value.startsWith('そうでなくもし') || first.value.startsWith('もし')));
+
+    if (hasNarabaEnd && startsWithMoshi) {
+      let result = [...lineTokens];
+      if (result[0].type === 'IDENT') {
+        const v = result[0].value;
+        if (v.startsWith('そうでなくもし') && v.length > 'そうでなくもし'.length) {
+          result.splice(
+            0,
+            1,
+            { type: 'KEYWORD', value: 'そうでなくもし', line },
+            makeWordOrKw(v.slice('そうでなくもし'.length), line)
+          );
+        } else if (v.startsWith('もし') && v.length > 'もし'.length) {
+          result.splice(
+            0,
+            1,
+            { type: 'KEYWORD', value: 'もし', line },
+            makeWordOrKw(v.slice('もし'.length), line)
+          );
+        }
+      }
+      const narabaIdx = result.length - 2;
+      if (result[narabaIdx].type === 'IDENT' && result[narabaIdx].value.endsWith('ならば')) {
+        const v = result[narabaIdx].value;
+        if (v.length > 'ならば'.length) {
+          result.splice(
+            narabaIdx,
+            1,
+            makeWordOrKw(v.slice(0, -'ならば'.length), line),
+            { type: 'KEYWORD', value: 'ならば', line }
+          );
+        }
+      }
+      return result;
+    }
+  }
+
+  // 2. 回数指定ループ: 〜 を 〜 から 〜 まで 〜 ずつ増やしながら繰り返す:
+  if (
+    last.type === 'COLON' &&
+    lineTokens.length >= 2 &&
+    lineTokens[lineTokens.length - 2].type === 'KEYWORD' &&
+    (lineTokens[lineTokens.length - 2].value === '増やしながら繰り返す' ||
+      lineTokens[lineTokens.length - 2].value === '減らしながら繰り返す')
+  ) {
+    const bodyTokens = lineTokens.slice(0, -2);
+    const tailTokens = lineTokens.slice(-2);
+    const result = [];
+    let stage = 'wo'; // 'wo' -> 'kara' -> 'made' -> 'zutsu' -> 'done'
+
+    const pushIdentWithStage = (val) => {
+      if (!val) return;
+      if (stage === 'wo') {
+        const idx = val.indexOf('を');
+        if (idx !== -1) {
+          const left = val.slice(0, idx);
+          const right = val.slice(idx + 1);
+          if (left) result.push(makeWordOrKw(left, line));
+          result.push({ type: 'KEYWORD', value: 'を', line });
+          stage = 'kara';
+          pushIdentWithStage(right);
+          return;
+        }
+      }
+      if (stage === 'kara') {
+        const idx = val.indexOf('から');
+        if (idx !== -1) {
+          const left = val.slice(0, idx);
+          const right = val.slice(idx + 2);
+          if (left) result.push(makeWordOrKw(left, line));
+          result.push({ type: 'KEYWORD', value: 'から', line });
+          stage = 'made';
+          pushIdentWithStage(right);
+          return;
+        }
+      }
+      if (stage === 'made') {
+        const idx = val.indexOf('まで');
+        if (idx !== -1) {
+          const left = val.slice(0, idx);
+          const right = val.slice(idx + 2);
+          if (left) result.push(makeWordOrKw(left, line));
+          result.push({ type: 'KEYWORD', value: 'まで', line });
+          stage = 'zutsu';
+          pushIdentWithStage(right);
+          return;
+        }
+      }
+      if (stage === 'zutsu' && val.endsWith('ずつ')) {
+        const left = val.slice(0, -2);
+        if (left) result.push(makeWordOrKw(left, line));
+        result.push({ type: 'KEYWORD', value: 'ずつ', line });
+        stage = 'done';
+        return;
+      }
+      result.push(makeWordOrKw(val, line));
+    };
+
+    for (const t of bodyTokens) {
+      if (t.type === 'KEYWORD') {
+        if (t.value === 'を' && stage === 'wo') stage = 'kara';
+        else if (t.value === 'から' && stage === 'kara') stage = 'made';
+        else if (t.value === 'まで' && stage === 'made') stage = 'zutsu';
+        else if (t.value === 'ずつ' && stage === 'zutsu') stage = 'done';
+        result.push(t);
+      } else if (t.type === 'IDENT') {
+        pushIdentWithStage(t.value);
+      } else {
+        result.push(t);
+      }
+    }
+    return [...result, ...tailTokens];
+  }
+
+  // 3. 関数定義: 関数税込計算(価格):
+  if (
+    last.type === 'COLON' &&
+    lineTokens.length >= 4 &&
+    lineTokens[0].type === 'IDENT' &&
+    lineTokens[0].value.startsWith('関数') &&
+    lineTokens[0].value.length > 2 &&
+    lineTokens[1].type === 'LPAREN'
+  ) {
+    return [
+      { type: 'KEYWORD', value: '関数', line },
+      makeWordOrKw(lineTokens[0].value.slice(2), line),
+      ...lineTokens.slice(1),
+    ];
+  }
+
+  return lineTokens;
 }

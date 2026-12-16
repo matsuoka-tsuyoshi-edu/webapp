@@ -1,6 +1,6 @@
 /**
  * challenges.js
- * 超発展チャレンジ（全16問）のお題定義・おてほん線生成・一致判定
+ * 超発展チャレンジ（全20問）のお題定義・おてほん線生成・一致判定
  */
 window.TakakukeiApp = window.TakakukeiApp || {};
 
@@ -107,18 +107,64 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       cmds: repeatCmds(12, [{ t: 'mv', v: 50 }, { t: 'tr', v: 30 }])
     },
     {
-      id: 'c5',
+      id: 'c27',
       num: 5,
+      group: 'circle',
+      level: '円をかこう：正多角形から円へ',
+      title: 'わりきれない！？正二十七角形',
+      desc: '1辺が 25 の 正二十七角形（27回）を かこう！360 ÷ 27 は わりきれないけれど…「360 ÷ ◯」ブロックをつかえば！？',
+      hint: '360 ÷ 27 ＝ 13.333... で わりきれないよ！でも まわる角度に「360 ÷ 27」のブロックを はめると、コンピュータが ぴったり合わせてくれるよ！（27回・25歩）',
+      customClearMessage: 'お見事！！ 360 ÷ 27 ＝ 13.333... と わりきれない角でも、「360 ÷ 27」ブロックに まかせれば ピタッと きれいな 正二十七角形に なったね！！',
+      customFailFeedback: 'おしい！13度などの およその数だと 最後がずれてしまうよ。わり算ブロックで「360 ÷ 27」を作って まわる角度に はめてみよう！',
+      drawScale: 1.4,
+      startPos: { x: 60, y: 228, angle: -90 },
+      fastDefault: true,
+      needsPenBlock: false,
+      cmds: repeatCmds(27, [{ t: 'mv', v: 25 }, { t: 'tr', v: 360 / 27 }])
+    },
+    {
+      id: 'c5',
+      num: 6,
       group: 'circle',
       level: '円をかこう：正多角形から円へ',
       title: 'ほぼ円！？正三十六角形',
       desc: '1辺が 20 の 正三十六角形（36回）を かいて、円に 近づけよう！',
-      hint: '360 ÷ 36 ＝ 10度！ 長さ 20 歩で 36回くりかえしてみよう。',
+      hint: '360 ÷ 36 ＝ 10度！（「360 ÷ 36」ブロックでもOK！） 長さ 20 歩で 36回くりかえしてみよう。',
       drawScale: 1.35,
       startPos: { x: 55, y: 223, angle: -90 },
       fastDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(36, [{ t: 'mv', v: 20 }, { t: 'tr', v: 10 }])
+    },
+
+    // --- 円 × 四則演算できれいな模様 ---
+    {
+      id: 'c17',
+      num: 7,
+      group: 'circle',
+      level: 'ステップ2：円 × 四則演算できれいな模様',
+      title: '🌸 円の花びら模様（20角形 × 6）',
+      desc: '1辺 25 の 円に近い正二十角形（20回・360÷20）を、60度（360÷6）ずつ ずらしながら 6つ かいて 花の模様にしよう！',
+      hint: '「6回くりかえす」の中に「20回くりかえす（25歩・右に 360÷20）」を入れ、その下に「右に 360÷6（または 60度）まわす」を入れよう！',
+      drawScale: 1.0,
+      startPos: { x: 210, y: 210, angle: -90 },
+      fastDefault: true,
+      needsPenBlock: false,
+      cmds: repeatCmds(6, [...repeatCmds(20, [{ t: 'mv', v: 25 }, { t: 'tr', v: 360 / 20 }]), { t: 'tr', v: 60 }])
+    },
+    {
+      id: 'c18',
+      num: 8,
+      group: 'circle',
+      level: 'ステップ2：円 × 四則演算できれいな模様',
+      title: '💫 8つの輪リング（18角形 × 8）',
+      desc: '1辺 25 の 正十八角形（18回・360÷18）を、45度（360÷8）ずつ ずらして 8つ かいて 美しい円のリングを作ろう！',
+      hint: '「8回くりかえす」の中に「18回くりかえす（25歩・右に 360÷18）」を入れ、その下に「右に 360÷8（または 45度）まわす」を入れよう！',
+      drawScale: 1.05,
+      startPos: { x: 210, y: 210, angle: -90 },
+      fastDefault: true,
+      needsPenBlock: false,
+      cmds: repeatCmds(8, [...repeatCmds(18, [{ t: 'mv', v: 25 }, { t: 'tr', v: 360 / 18 }]), { t: 'tr', v: 45 }])
     },
 
     // --- レベル2：くみあわせ図形＆いろいろな星 ---
@@ -290,6 +336,20 @@ window.TakakukeiApp = window.TakakukeiApp || {};
       fastDefault: true,
       needsPenBlock: false,
       cmds: repeatCmds(10, [...repeatCmds(5, [{ t: 'mv', v: 60 }, { t: 'tr', v: 72 }]), { t: 'tr', v: 36 }])
+    },
+    {
+      id: 'c19',
+      num: 12,
+      group: 'grade6',
+      level: 'ステップ3：くりかえしの入れ子（6年）',
+      title: '✨【超・最終奥義】スピロサークル（24角形 × 6）',
+      desc: '6年の締めくくり！四則演算（360÷24 と 360÷6）をつかって、1辺 20 の 正二十四角形を 6つ 重ねた 円の万華鏡をかこう！',
+      hint: '「6回くりかえす」の中に「24回くりかえす（20歩・右に 360÷24）」を入れ、その下に「右に 360÷6 まわす」を入れよう！',
+      drawScale: 1.0,
+      startPos: { x: 210, y: 210, angle: -90 },
+      fastDefault: true,
+      needsPenBlock: false,
+      cmds: repeatCmds(6, [...repeatCmds(24, [{ t: 'mv', v: 20 }, { t: 'tr', v: 360 / 24 }]), { t: 'tr', v: 60 }])
     }
   ];
 
@@ -420,14 +480,14 @@ window.TakakukeiApp = window.TakakukeiApp || {};
     if (matched) {
       return {
         cleared: true,
-        clearMessage: `問題 ${challenge.num}「${challenge.title}」クリア！！みごとな プログラムだね！`
+        clearMessage: challenge.customClearMessage || `問題 ${challenge.num}「${challenge.title}」クリア！！みごとな プログラムだね！`
       };
     }
 
     return {
       cleared: false,
       warn: true,
-      feedback: 'おてほんの 点線と 少しちがうみたい。「💡 ヒント」や 歩数・角度を たしかめてみよう！'
+      feedback: challenge.customFailFeedback || 'おてほんの 点線と 少しちがうみたい。「💡 ヒント」や 歩数・角度を たしかめてみよう！'
     };
   };
 })(window.TakakukeiApp);

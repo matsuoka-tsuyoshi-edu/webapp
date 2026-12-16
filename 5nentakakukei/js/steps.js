@@ -160,26 +160,26 @@ window.TakakukeiApp.STEPS = [
   {
     id: 8,
     shortName: 'じゆう',
-    title: 'じゆうモード：いろいろな図形をかこう！',
+    title: 'じゆうモード：いろいろな図形・模様をかこう！',
     badge: 'じゆう',
     isSecret: false,
     isFree: true,
     forcePenOffStart: false,
     hasExplain: true,
     explainPromptOnEnter: false,
-    desc: '正六角形（60度）や正八角形（45度）、辺の長さを短くした正二十角形（18度）など、自由に作ってみよう！',
-    hint: 'はみだすときは、歩数を「50」や「30」に短くしてみよう。360 ÷ 辺の数 ＝ まわる角度 だよ！',
+    desc: '正六角形や正二十七角形、円の模様など、四則演算（＋・－・×・÷）や「360 ÷ ◯」もつかって自由に作ってみよう！',
+    hint: '「360 ÷ ◯」ブロックをつかうと、わりきれない正多角形もピタッとかけるよ！はみだすときは 歩数を「25」や「20」に短くしてみよう。',
     clearMessage: '',
     goalType: 'free',
     drawScale: 1.5,
     startPos: { x: 210, y: 250, angle: -90 },
-    toolboxMode: 'full',
+    toolboxMode: 'advanced',
     defaultXml: ''
   },
   {
     id: 9,
     shortName: '🔵 円をかこう',
-    title: '発展①：円をかこう（全5問）',
+    title: '発展①：円をかこう・円のアート（全8問）',
     badge: 'ひみつ・円',
     isSecret: true,
     unlockAfter: 4,
@@ -188,19 +188,19 @@ window.TakakukeiApp.STEPS = [
     forcePenOffStart: false,
     hasExplain: true,
     explainPromptOnEnter: false,
-    desc: '辺の数を ふやして、円に 近づけてみよう！',
+    desc: '辺の数をふやして円に近づけたり、四則演算（360 ÷ ◯）で円のきれいな模様をかいたりしよう！',
     hint: '',
     clearMessage: '',
     goalType: 'challenge',
     drawScale: 1.5,
     startPos: { x: 210, y: 210, angle: -90 },
-    toolboxMode: 'full',
+    toolboxMode: 'advanced',
     defaultXml: ''
   },
   {
     id: 10,
     shortName: '🎓 6年の学習',
-    title: '発展②：6年の学習（全11問）',
+    title: '発展②：6年の学習（全12問）',
     badge: 'ひみつ・6年',
     isSecret: true,
     unlockAfter: 4,
@@ -209,13 +209,13 @@ window.TakakukeiApp.STEPS = [
     forcePenOffStart: false,
     hasExplain: true,
     explainPromptOnEnter: false,
-    desc: 'くりかえしの入れ子（二重ループ）など、6年生のプログラミングにちょうせん！',
+    desc: 'くりかえしの入れ子（二重ループ）や四則演算をつかって、6年生のプログラミングに挑戦！',
     hint: '',
     clearMessage: '',
     goalType: 'challenge',
     drawScale: 1.5,
     startPos: { x: 210, y: 210, angle: -90 },
-    toolboxMode: 'full',
+    toolboxMode: 'advanced',
     defaultXml: ''
   }
 ];
@@ -253,6 +253,19 @@ window.TakakukeiApp.getToolboxXml = function (mode, alwaysPenDown) {
     `;
   }
 
+  const mathArithBlocks = mode === 'advanced' ? `
+    <block type="math_arithmetic_kids">
+      <field name="OP">DIVIDE</field>
+      <value name="A"><shadow type="math_number"><field name="NUM">360</field></shadow></value>
+      <value name="B"><shadow type="math_number"><field name="NUM">6</field></shadow></value>
+    </block>
+    <block type="math_arithmetic_kids">
+      <field name="OP">ADD</field>
+      <value name="A"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
+      <value name="B"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
+    </block>
+  ` : '';
+
   return `
     <xml id="toolbox">
       <block type="move_steps">
@@ -270,6 +283,7 @@ window.TakakukeiApp.getToolboxXml = function (mode, alwaysPenDown) {
         </value>
       </block>
       <block type="math_number"><field name="NUM">10</field></block>
+      ${mathArithBlocks}
     </xml>
   `;
 };

@@ -107,6 +107,27 @@
       previousStatement: null,
       nextStatement: null,
       colour: CMD_ORANGE
+    },
+    {
+      type: 'math_arithmetic_kids',
+      message0: '%1 %2 %3',
+      args0: [
+        { type: 'input_value', name: 'A', check: 'Number' },
+        {
+          type: 'field_dropdown',
+          name: 'OP',
+          options: [
+            ['＋', 'ADD'],
+            ['－', 'MINUS'],
+            ['×', 'MULTIPLY'],
+            ['÷', 'DIVIDE']
+          ]
+        },
+        { type: 'input_value', name: 'B', check: 'Number' }
+      ],
+      inputsInline: true,
+      output: 'Number',
+      colour: NUM_GREEN
     }
   ]);
 
@@ -149,6 +170,18 @@
   registerBlockGen('math_number', function (block) {
     const rawVal = block.getFieldValue('NUM');
     return [String(rawVal), customGenerator.PRECEDENCE];
+  });
+
+  registerBlockGen('math_arithmetic_kids', function (block) {
+    const a = customGenerator.valueToCode(block, 'A', customGenerator.PRECEDENCE) || '0';
+    const b = customGenerator.valueToCode(block, 'B', customGenerator.PRECEDENCE) || '0';
+    const op = block.getFieldValue('OP');
+    if (op === 'DIVIDE') {
+      return ['safeDiv(' + a + ', ' + b + ')', customGenerator.PRECEDENCE];
+    }
+    const opMap = { ADD: '+', MINUS: '-', MULTIPLY: '*' };
+    const sym = opMap[op] || '+';
+    return ['((' + a + ') ' + sym + ' (' + b + '))', customGenerator.PRECEDENCE];
   });
 
   customGenerator.scrub_ = function (block, code, thisOnly) {
@@ -564,7 +597,7 @@
       penCheckbox.checked = ch.needsPenBlock ? false : preferredAlwaysPenDown;
       fastSpeedCheck.checked = !!ch.fastDefault;
 
-      workspace.updateToolbox(App.getToolboxXml('full', penCheckbox.checked));
+      workspace.updateToolbox(App.getToolboxXml(step.toolboxMode || 'full', penCheckbox.checked));
       turtle.setConfig({
         startPos: ch.startPos,
         goalType: 'challenge',
@@ -848,6 +881,13 @@
         );
         return;
       }
+      if (block.type === 'math_arithmetic_kids' && (!block.getInputTargetBlock('A') || !block.getInputTargetBlock('B'))) {
+        showInfo(
+          '⚠️ けいさんブロックの なかが からっぽだよ！',
+          '「＋・－・×・÷」ブロックの あなに、数字ブロックを はめてみよう！'
+        );
+        return;
+      }
     }
 
     const step = getStepById(currentStepId);
@@ -874,12 +914,20 @@
     const hasRepeat = allBlocks.some((b) => b.type === 'custom_repeat');
 
     try {
+      const safeDiv = (a, b) => {
+        const nb = Number(b);
+        if (!Number.isFinite(nb) || nb === 0) {
+          throw new Error('DIV_ZERO');
+        }
+        return Number(a) / nb;
+      };
       const fn = new Function(
         'moveSteps',
         'turnDegrees',
         'penDown',
         'penUp',
         'isAborted',
+        'safeDiv',
         'return (async () => { ' + code + ' })();'
       );
 
@@ -888,7 +936,8 @@
         (d) => turtle.turnDegrees(d, token).then(updateStatusStrip),
         () => { turtle.penDown(); updateStatusStrip(); },
         () => { turtle.penUp(); updateStatusStrip(); },
-        () => token !== turtle.getToken()
+        () => token !== turtle.getToken(),
+        safeDiv
       );
 
       if (token !== turtle.getToken()) return; // 途中でリセットされた
@@ -934,7 +983,14 @@
         }
       }
     } catch (e) {
-      showInfo('⚠️ エラー', 'プログラムの じっこう中に エラーが おきました：' + e.message);
+      if (e && e.message === 'DIV_ZERO') {
+        showInfo(
+          '⚠️ 「0」では われないよ！',
+          'わり算（÷）の みぎがわに「0」がいっていると けいさんできないよ。1以上の 数字を いれてみよう！'
+        );
+      } else {
+        showInfo('⚠️ エラー', 'プログラムの じっこう中に エラーが おきました：' + e.message);
+      }
     } finally {
       isRunning = false;
       runBtn.disabled = false;

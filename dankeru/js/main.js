@@ -6,13 +6,13 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261216-04';
-import { parse } from './engine/parser.js?v=20261216-04';
-import { createInterpreter } from './engine/interpreter.js?v=20261216-04';
-import { DnclError } from './engine/errors.js?v=20261216-04';
-import { getSamples } from './samples.js?v=20261216-04';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261216-04';
-import { evaluateChapter } from './evaluator.js?v=20261216-04';
+import { tokenize } from './engine/lexer.js?v=20261216-05';
+import { parse } from './engine/parser.js?v=20261216-05';
+import { createInterpreter } from './engine/interpreter.js?v=20261216-05';
+import { DnclError } from './engine/errors.js?v=20261216-05';
+import { getSamples } from './samples.js?v=20261216-05';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261216-05';
+import { evaluateChapter } from './evaluator.js?v=20261216-05';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
@@ -476,6 +476,142 @@ const HL_KEYWORDS = new Set([
 
 const HL_BUILTINS = new Set(['表示する', '長さ', '要素数', '整数', '実数', '文字列', '乱数']);
 
+const EDITOR_FULLWIDTH_MAP = {
+  '　': ' ',
+  '（': '(',
+  '）': ')',
+  '［': '[',
+  '］': ']',
+  '｛': '{',
+  '｝': '}',
+  '：': ':',
+  '，': ',',
+  '、': ',',
+  '＝': '=',
+  '＋': '+',
+  '－': '-',
+  '−': '-',
+  '＊': '*',
+  '／': '/',
+  '％': '%',
+  '＜': '<',
+  '＞': '>',
+  '！': '!',
+  '．': '.',
+};
+
+/**
+ * 文字列リテラル・コメントの外側にある全角記号/全角英数字/全角空白・全角引用符を
+ * 1文字単位（カーソル位置をずらさない）で半角へ自動変換する
+ */
+function normalizeEditorOutsideStrings(text) {
+  let out = '';
+  let quoteMode = null; // null | 'double' | 'single' | 'kagi'
+  let inComment = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (ch === '\n' || ch === '\r') {
+      quoteMode = null;
+      inComment = false;
+      out += ch;
+      continue;
+    }
+
+    if (inComment) {
+      out += ch;
+      continue;
+    }
+
+    if (quoteMode !== null) {
+      if (ch === '\\' && i + 1 < text.length) {
+        out += ch + text[i + 1];
+        i += 1;
+        continue;
+      }
+      if (quoteMode === 'double' && (ch === '"' || ch === '”' || ch === '＂' || ch === '“')) {
+        out += '"';
+        quoteMode = null;
+        continue;
+      }
+      if (quoteMode === 'single' && (ch === "'" || ch === '’' || ch === '＇' || ch === '‘')) {
+        out += "'";
+        quoteMode = null;
+        continue;
+      }
+      if (quoteMode === 'kagi' && ch === '」') {
+        out += '」';
+        quoteMode = null;
+        continue;
+      }
+      out += ch;
+      continue;
+    }
+
+    // 文字列開始
+    if (ch === '"' || ch === '“' || ch === '”' || ch === '＂') {
+      out += '"';
+      quoteMode = 'double';
+      continue;
+    }
+    if (ch === "'" || ch === '‘' || ch === '’' || ch === '＇') {
+      out += "'";
+      quoteMode = 'single';
+      continue;
+    }
+    if (ch === '「') {
+      out += '「';
+      quoteMode = 'kagi';
+      continue;
+    }
+
+    // コメント開始
+    if (ch === '#' || ch === '＃') {
+      out += '#';
+      inComment = true;
+      continue;
+    }
+
+    // 全角英数字 ０-９, Ａ-Ｚ, ａ-ｚ
+    const code = ch.charCodeAt(0);
+    if (code >= 0xff10 && code <= 0xff19) {
+      out += String.fromCharCode(code - 0xff10 + 0x30);
+      continue;
+    }
+    if (code >= 0xff21 && code <= 0xff3a) {
+      out += String.fromCharCode(code - 0xff21 + 0x41);
+      continue;
+    }
+    if (code >= 0xff41 && code <= 0xff5a) {
+      out += String.fromCharCode(code - 0xff41 + 0x61);
+      continue;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(EDITOR_FULLWIDTH_MAP, ch)) {
+      out += EDITOR_FULLWIDTH_MAP[ch];
+      continue;
+    }
+
+    out += ch;
+  }
+
+  return out;
+}
+
+let isImeComposing = false;
+
+function normalizeEditorInPlace() {
+  const raw = codeEditor.value;
+  const normalized = normalizeEditorOutsideStrings(raw);
+  if (normalized === raw) return;
+
+  const selStart = codeEditor.selectionStart;
+  const selEnd = codeEditor.selectionEnd;
+  codeEditor.value = normalized;
+  codeEditor.setSelectionRange(selStart, selEnd);
+}
+
 function escapeHtml(str) {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -498,15 +634,21 @@ function highlightLineContent(line) {
       break;
     }
 
-    if (ch === '"' || ch === "'" || ch === '「' || ch === '“' || ch === '‘') {
-      const close = ch === '「' ? '」' : ch === '“' ? '”' : ch === '‘' ? '’' : ch;
+    if ('"\'「“”＂‘’＇'.includes(ch)) {
+      const isDouble = ch === '"' || ch === '“' || ch === '”' || ch === '＂';
+      const isSingle = ch === "'" || ch === '‘' || ch === '’' || ch === '＇';
       let j = i + 1;
       while (j < line.length) {
         if (line[j] === '\\' && j + 1 < line.length) {
           j += 2;
           continue;
         }
-        if (line[j] === close || (ch === '“' && line[j] === '"') || (ch === '‘' && line[j] === "'")) {
+        const c = line[j];
+        if (
+          (ch === '「' && c === '」') ||
+          (isDouble && (c === '"' || c === '”' || c === '＂')) ||
+          (isSingle && (c === "'" || c === '’' || c === '＇'))
+        ) {
           j += 1;
           break;
         }
@@ -1242,8 +1384,21 @@ function init() {
 
   activateMode(isValidLast ? lastMode : 'ch01');
 
-  // エディタイベント
-  codeEditor.addEventListener('input', onCodeModified);
+  // エディタイベント（日本語IME確定後に全角記号・引用符・空白を自動半角化）
+  codeEditor.addEventListener('compositionstart', () => {
+    isImeComposing = true;
+  });
+  codeEditor.addEventListener('compositionend', () => {
+    isImeComposing = false;
+    normalizeEditorInPlace();
+    onCodeModified();
+  });
+  codeEditor.addEventListener('input', (e) => {
+    if (!isImeComposing && !e.isComposing) {
+      normalizeEditorInPlace();
+    }
+    onCodeModified();
+  });
   codeEditor.addEventListener('scroll', syncEditorScroll);
   codeEditor.addEventListener('keydown', handleEditorKeydown);
 
