@@ -18,8 +18,8 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 
   <title>正多角形をかくプログラミング（小学5年算数）</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261216-3">
-  <script src="./vendor/blockly/blockly.min.js?v=20261216-3"></script>
+  <link rel="stylesheet" href="./css/style.css?v=20261216-4">
+  <script src="./vendor/blockly/blockly.min.js?v=20261216-4"></script>
 </head>
 <body>
   <div id="app-shell">
@@ -179,6 +179,14 @@
             <a href="./manual/index.html" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;">ひらく</a>
           </div>
 
+          <div class="setting-card">
+            <div class="setting-info">
+              <h3>📱 このアプリの QRコード</h3>
+              <p>このアプリの URL を QRコードで 大きく表示します。</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="showQrBtn">ひらく</button>
+          </div>
+
           <div class="setting-card" id="installAppRow" style="display:none;">
             <div class="setting-info">
               <h3>📲 アプリをインストール</h3>
@@ -245,6 +253,30 @@
     </div>
   </div>
 
+  <!-- URL QRコード表示モーダル -->
+  <div class="modal-backdrop" id="qrModal" style="z-index:120;">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2>📱 このアプリの QRコード</h2>
+        <button type="button" class="modal-close" id="closeQrBtn">✕</button>
+      </div>
+      <div class="modal-body qr-modal-body">
+        <p class="qr-guide">タブレットや スマホの カメラで よみとって ひらけます。</p>
+        <div class="qr-frame">
+          <canvas id="qrCanvas" width="256" height="256" aria-label="このアプリのURLのQRコード"></canvas>
+        </div>
+        <div class="qr-url-box">
+          <input type="text" id="qrUrlInput" readonly aria-label="このアプリのURL">
+          <button type="button" class="btn btn-secondary" id="copyQrUrlBtn">📋 コピー</button>
+        </div>
+        <p id="qrCopyFeedback" class="qr-copy-feedback" aria-live="polite"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="okQrBtn">とじる</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 汎用情報・ヒントモーダル -->
   <div class="modal-backdrop" id="infoModal">
     <div class="modal-card compact">
@@ -261,13 +293,14 @@
     </div>
   </div>
 
-  <script defer src="./js/steps.js?v=20261216-3"></script>
-  <script defer src="./js/challenges.js?v=20261216-3"></script>
-  <script defer src="./js/turtle.js?v=20261216-3"></script>
-  <script defer src="./js/judge.js?v=20261216-3"></script>
-  <script defer src="./js/explain.js?v=20261216-3"></script>
-  <script defer src="./js/confetti.js?v=20261216-3"></script>
-  <script defer src="./js/pwa.js?v=20261216-3"></script>
-  <script defer src="./js/app.js?v=20261216-3"></script>
+  <script defer src="./js/steps.js?v=20261216-4"></script>
+  <script defer src="./js/challenges.js?v=20261216-4"></script>
+  <script defer src="./js/turtle.js?v=20261216-4"></script>
+  <script defer src="./js/judge.js?v=20261216-4"></script>
+  <script defer src="./js/explain.js?v=20261216-4"></script>
+  <script defer src="./js/confetti.js?v=20261216-4"></script>
+  <script defer src="./js/pwa.js?v=20261216-4"></script>
+  <script defer src="./js/qr.js?v=20261216-4"></script>
+  <script defer src="./js/app.js?v=20261216-4"></script>
 </body>
 </html>

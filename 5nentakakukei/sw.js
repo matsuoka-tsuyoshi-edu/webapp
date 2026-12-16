@@ -2,7 +2,7 @@
  * sw.js - Service Worker
  * 方針：Network-First（オンライン時はHTTPキャッシュを無視して最新を取得し、オフライン時のみキャッシュを返す）
  */
-const CACHE_NAME = '5nen-takakukei-cache-v1.0.24';
+const CACHE_NAME = '5nen-takakukei-cache-v1.0.25';
 
 const PRECACHE_URLS = [
   './',
@@ -16,6 +16,7 @@ const PRECACHE_URLS = [
   './js/explain.js',
   './js/confetti.js',
   './js/pwa.js',
+  './js/qr.js',
   './js/app.js',
   './vendor/blockly/blockly.min.js',
   './vendor/blockly/media/sprites.svg',

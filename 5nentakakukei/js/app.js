@@ -204,12 +204,21 @@
 
   const settingsModal = document.getElementById('settingsModal');
   const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+  const showQrBtn = document.getElementById('showQrBtn');
   const installAppRow = document.getElementById('installAppRow');
   const installAppBtn = document.getElementById('installAppBtn');
   const clearCacheBtn = document.getElementById('clearCacheBtn');
   const teacherUnlockBtn = document.getElementById('teacherUnlockBtn');
   const resetProgressBtn = document.getElementById('resetProgressBtn');
   const netStatusLabel = document.getElementById('netStatusLabel');
+
+  const qrModal = document.getElementById('qrModal');
+  const closeQrBtn = document.getElementById('closeQrBtn');
+  const okQrBtn = document.getElementById('okQrBtn');
+  const qrCanvas = document.getElementById('qrCanvas');
+  const qrUrlInput = document.getElementById('qrUrlInput');
+  const copyQrUrlBtn = document.getElementById('copyQrUrlBtn');
+  const qrCopyFeedback = document.getElementById('qrCopyFeedback');
 
   const teacherPwdModal = document.getElementById('teacherPwdModal');
   const teacherPwdInput = document.getElementById('teacherPwdInput');
@@ -1056,6 +1065,59 @@
   closeSettingsBtn.addEventListener('click', () => settingsModal.classList.remove('open'));
   settingsModal.addEventListener('click', (e) => {
     if (e.target === settingsModal) settingsModal.classList.remove('open');
+  });
+
+  function getAppShareUrl() {
+    try {
+      const u = new URL(window.location.href);
+      u.search = '';
+      u.hash = '';
+      return u.toString();
+    } catch (e) {
+      return String(window.location.href || '').split('#')[0].split('?')[0];
+    }
+  }
+
+  function closeQrModal() {
+    qrModal.classList.remove('open');
+  }
+
+  showQrBtn.addEventListener('click', () => {
+    const shareUrl = getAppShareUrl();
+    qrUrlInput.value = shareUrl;
+    qrCopyFeedback.textContent = '';
+    try {
+      App.renderQRToCanvas(qrCanvas, shareUrl, { size: 256, quietModules: 4 });
+    } catch (e) {
+      qrCopyFeedback.textContent = 'QRコードの作成に失敗しました：' + e.message;
+    }
+    qrModal.classList.add('open');
+  });
+  closeQrBtn.addEventListener('click', closeQrModal);
+  okQrBtn.addEventListener('click', closeQrModal);
+  qrModal.addEventListener('click', (e) => {
+    if (e.target === qrModal) closeQrModal();
+  });
+
+  copyQrUrlBtn.addEventListener('click', async () => {
+    const shareUrl = qrUrlInput.value || getAppShareUrl();
+    let copied = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        copied = true;
+      } catch (e) {}
+    }
+    if (!copied) {
+      try {
+        qrUrlInput.focus();
+        qrUrlInput.select();
+        copied = document.execCommand('copy');
+      } catch (e) {}
+    }
+    qrCopyFeedback.textContent = copied
+      ? '✅ URLを コピーしました！'
+      : 'URL欄を えらんで コピーしてね。';
   });
 
   installAppBtn.addEventListener('click', async () => {
