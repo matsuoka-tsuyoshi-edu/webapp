@@ -1118,3 +1118,34 @@ header {
   font-weight: 800;
   color: #15803d;
 }
+
+
+/* --- 著作権・ライセンス表示テキストボックス --- */
+.license-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.license-title {
+  margin: 0 0 6px 0;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #475569;
+}
+
+.license-textarea {
+  width: 100%;
+  height: 112px;
+  resize: none;
+  padding: 8px 10px;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  user-select: text;
+  -webkit-user-select: text;
+}
