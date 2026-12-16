@@ -121,11 +121,30 @@ window.TakakukeiApp.STEPS = [
   },
   {
     id: 6,
-    shortName: '6. 星型',
-    title: 'ステップ6【ひみつ】：星型（★）にちょうせん！',
+    shortName: '6. 六角形',
+    title: 'ステップ6【ひみつ】：正六角形をかこう',
     badge: 'ひみつ 2',
     isSecret: true,
     unlockAfter: 5,
+    forcePenOffStart: false,
+    hasExplain: true,
+    explainPromptOnEnter: false,
+    desc: 'ひみつのステージ！きまり（360 ÷ 辺の数）をつかって、1辺が 100 の 正六角形を かこう！',
+    hint: '1周ぐるっとまわると 360度！正六角形は 6回まわるから、1回にまわる角度は「360 ÷ 6 ＝ ？度」かな？',
+    clearMessage: 'お見事！正六角形が かけたね！つぎは いよいよ「星型（★）」にちょうせんだ！',
+    goalType: 'hexagon',
+    drawScale: 1.35,
+    startPos: { x: 93, y: 278, angle: -90 },
+    toolboxMode: 'full',
+    defaultXml: ''
+  },
+  {
+    id: 7,
+    shortName: '7. 星型',
+    title: 'ステップ7【ひみつ】：星型（★）にちょうせん！',
+    badge: 'ひみつ 3',
+    isSecret: true,
+    unlockAfter: 6,
     forcePenOffStart: false,
     hasExplain: true,
     explainPromptOnEnter: false,
@@ -139,7 +158,7 @@ window.TakakukeiApp.STEPS = [
     defaultXml: ''
   },
   {
-    id: 7,
+    id: 8,
     shortName: 'じゆう',
     title: 'じゆうモード：いろいろな図形をかこう！',
     badge: 'じゆう',
@@ -158,7 +177,7 @@ window.TakakukeiApp.STEPS = [
     defaultXml: ''
   },
   {
-    id: 8,
+    id: 9,
     shortName: '🔵 円をかこう',
     title: '発展①：円をかこう（全5問）',
     badge: 'ひみつ・円',
@@ -179,7 +198,7 @@ window.TakakukeiApp.STEPS = [
     defaultXml: ''
   },
   {
-    id: 9,
+    id: 10,
     shortName: '🎓 6年の学習',
     title: '発展②：6年の学習（全11問）',
     badge: 'ひみつ・6年',

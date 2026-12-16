@@ -305,6 +305,11 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
         stepForward(100);
         ang += 72;
       }
+    } else if (currentGoalType === 'hexagon') {
+      for (let i = 0; i < 6; i++) {
+        stepForward(100);
+        ang += 60;
+      }
     } else if (currentGoalType === 'star') {
       for (let i = 0; i < 5; i++) {
         stepForward(100);

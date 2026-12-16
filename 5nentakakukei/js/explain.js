@@ -299,6 +299,8 @@ window.TakakukeiApp.createExplainManager = function () {
       finished = renderPolygonLoop(tSec, 3, 120, 100, 88, 180, -90, false);
     } else if (currentMode === 'pentagon') {
       finished = renderPolygonLoop(tSec, 5, 72, 72, 85, 170, -90, false);
+    } else if (currentMode === 'hexagon') {
+      finished = renderPolygonLoop(tSec, 6, 60, 62, 75, 155, -90, false);
     } else if (currentMode === 'star') {
       finished = renderPolygonLoop(tSec, 5, 144, 120, 80, 105, 0, false);
     } else {
@@ -363,6 +365,20 @@ window.TakakukeiApp.createExplainManager = function () {
           <tr><td>まわす角度</td><td>120°</td><td>90°</td><td><strong style="color:#d97706;">72°</strong></td><td>60°</td></tr>
         </table>
       `;
+    } else if (mode === 'hexagon') {
+      textBox.innerHTML = `
+        <h3 style="margin-top:0;color:#1e3a8a;">正六角形も「360° のきまり」！</h3>
+        <p>どの正多角形も、1周ぐるっと回ると まわした角度の合計は <strong>360°</strong> になります。</p>
+        <div class="explain-point">
+          辺の数 × まわす角度 ＝ <strong>360°</strong><br>
+          正六角形は <strong>360 ÷ 6 ＝ 60°</strong>！
+        </div>
+        <table class="formula-table">
+          <tr><th>図形</th><th>正三角形</th><th>正方形</th><th>正五角形</th><th>正六角形</th></tr>
+          <tr><td>辺の数</td><td>3</td><td>4</td><td>5</td><td><strong>6</strong></td></tr>
+          <tr><td>まわす角度</td><td>120°</td><td>90°</td><td>72°</td><td><strong style="color:#d97706;">60°</strong></td></tr>
+        </table>
+      `;
     } else if (mode === 'star') {
       textBox.innerHTML = `
         <h3 style="margin-top:0;color:#9a3412;">★ 星型の 外回りは 144°！</h3>
@@ -411,6 +427,13 @@ window.TakakukeiApp.createExplainManager = function () {
         <button class="explain-tab" data-mode="tri_good">正三角形（120°）</button>
       `;
       defaultMode = 'pentagon';
+    } else if (step.goalType === 'hexagon') {
+      titleEl.textContent = '📖 かいせつ：正六角形と 360° のきまり';
+      tabsBox.innerHTML = `
+        <button class="explain-tab active" data-mode="hexagon">正六角形（60°）</button>
+        <button class="explain-tab" data-mode="pentagon">正五角形（72°）</button>
+      `;
+      defaultMode = 'hexagon';
     } else if (step.goalType === 'star') {
       titleEl.textContent = '📖 かいせつ：星型（★）の 外回り角度';
       tabsBox.innerHTML = `<button class="explain-tab active" data-mode="star">星型（144°）</button>`;

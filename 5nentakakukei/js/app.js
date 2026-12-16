@@ -234,6 +234,11 @@
   let preferredAlwaysPenDown = true;
   let failCounts = {};
 
+  function migrateStepIdV1ToV2(id) {
+    const n = Number(id) || 1;
+    return n >= 6 ? n + 1 : n;
+  }
+
   function loadProgress() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -242,8 +247,17 @@
         const byGrp = (parsed.challengeIdxByGroup && typeof parsed.challengeIdxByGroup === 'object')
           ? parsed.challengeIdxByGroup
           : {};
+        const schemaVer = Number(parsed.schemaVersion) || 1;
+        let cleared = Array.isArray(parsed.cleared) ? parsed.cleared.map((x) => Number(x)).filter(Boolean) : [];
+        let curId = Number(parsed.currentStepId) || 1;
+        // v1.0.22で「6. 六角形」を星型の前に挿入したため、旧ID(6〜9)を(7〜10)へ移行
+        if (schemaVer < 2) {
+          cleared = Array.from(new Set(cleared.map(migrateStepIdV1ToV2)));
+          curId = migrateStepIdV1ToV2(curId);
+        }
         return {
-          cleared: Array.isArray(parsed.cleared) ? parsed.cleared : [],
+          schemaVersion: 2,
+          cleared: cleared,
           clearedChallenges: Array.isArray(parsed.clearedChallenges) ? parsed.clearedChallenges : [],
           challengeXmls: (parsed.challengeXmls && typeof parsed.challengeXmls === 'object') ? parsed.challengeXmls : {},
           challengeIdxByGroup: {
@@ -251,11 +265,12 @@
             grade6: Number(byGrp.grade6) || 0
           },
           teacherUnlock: !!parsed.teacherUnlock,
-          currentStepId: Number(parsed.currentStepId) || 1
+          currentStepId: curId
         };
       }
     } catch (e) {}
     return {
+      schemaVersion: 2,
       cleared: [],
       clearedChallenges: [],
       challengeXmls: {},
@@ -268,6 +283,7 @@
   function saveProgress() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        schemaVersion: 2,
         cleared: progress.cleared,
         clearedChallenges: progress.clearedChallenges,
         challengeXmls: progress.challengeXmls,
@@ -1096,6 +1112,7 @@
   resetProgressBtn.addEventListener('click', () => {
     if (confirm('すべてのクリア記録をリセットして、ステップ1からやり直しますか？')) {
       progress = {
+        schemaVersion: 2,
         cleared: [],
         clearedChallenges: [],
         challengeXmls: {},
