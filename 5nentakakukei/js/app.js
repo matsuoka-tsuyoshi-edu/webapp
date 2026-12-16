@@ -146,11 +146,39 @@
     return 'if (isAborted()) return;\nawait moveSteps(' + steps + ');\n';
   });
 
+  function getExprLabel(block) {
+    if (!block) return '';
+    if (block.type === 'math_number') {
+      return String(block.getFieldValue('NUM') || '').trim();
+    }
+    if (block.type === 'math_arithmetic_kids') {
+      const op = block.getFieldValue('OP');
+      const symMap = { ADD: '+', MINUS: '-', MULTIPLY: '×', DIVIDE: '÷' };
+      const aBlock = block.getInputTargetBlock('A');
+      const bBlock = block.getInputTargetBlock('B');
+      const aStr = getExprLabel(aBlock);
+      const bStr = getExprLabel(bBlock);
+      if (!aStr || !bStr) return '';
+      const aWrap = aBlock && aBlock.type === 'math_arithmetic_kids' ? '(' + aStr + ')' : aStr;
+      const bWrap = bBlock && bBlock.type === 'math_arithmetic_kids' ? '(' + bStr + ')' : bStr;
+      return aWrap + (symMap[op] || '') + bWrap;
+    }
+    return '';
+  }
+
   registerBlockGen('turn_degrees', function (block) {
     const dir = block.getFieldValue('DIRECTION');
     const degrees = customGenerator.valueToCode(block, 'DEGREES', customGenerator.PRECEDENCE) || '0';
+    const degBlock = block.getInputTargetBlock('DEGREES');
+    let exprLabel = '';
+    if (degBlock && degBlock.type === 'math_arithmetic_kids') {
+      const rawLabel = getExprLabel(degBlock);
+      if (rawLabel && rawLabel.length <= 12) {
+        exprLabel = rawLabel;
+      }
+    }
     const angle = dir === 'RIGHT' ? degrees : '(-(' + degrees + '))';
-    return 'if (isAborted()) return;\nawait turnDegrees(' + angle + ');\n';
+    return 'if (isAborted()) return;\nawait turnDegrees(' + angle + ', ' + JSON.stringify(exprLabel) + ');\n';
   });
 
   registerBlockGen('custom_repeat', function (block) {
@@ -975,7 +1003,7 @@
 
       await fn(
         (s) => turtle.moveSteps(s, token).then(updateStatusStrip),
-        (d) => turtle.turnDegrees(d, token).then(updateStatusStrip),
+        (d, lbl) => turtle.turnDegrees(d, token, lbl).then(updateStatusStrip),
         () => { turtle.penDown(); updateStatusStrip(); },
         () => { turtle.penUp(); updateStatusStrip(); },
         () => token !== turtle.getToken(),

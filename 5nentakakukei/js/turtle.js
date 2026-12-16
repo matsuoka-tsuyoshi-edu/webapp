@@ -348,9 +348,31 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
     targetCtx.restore();
   }
 
+  function drawRoundRectPath(targetCtx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    targetCtx.beginPath();
+    targetCtx.moveTo(x + rad, y);
+    targetCtx.lineTo(x + w - rad, y);
+    targetCtx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    targetCtx.lineTo(x + w, y + h - rad);
+    targetCtx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    targetCtx.lineTo(x + rad, y + h);
+    targetCtx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    targetCtx.lineTo(x, y + rad);
+    targetCtx.quadraticCurveTo(x, y, x + rad, y);
+    targetCtx.closePath();
+  }
+
+  function formatDegFallback(absD) {
+    if (Math.abs(absD - Math.round(absD)) < 0.001) {
+      return `${Math.round(absD)}°`;
+    }
+    return `${Number(absD.toFixed(2))}°`;
+  }
+
   function drawTurnArc(targetCtx, arc, isActive) {
     if (!arc) return;
-    const { x, y, fromAngle, currentAngle } = arc;
+    const { x, y, fromAngle, currentAngle, exprLabel } = arc;
     const delta = currentAngle - fromAngle;
     if (Math.abs(delta) < 1) return;
 
@@ -358,7 +380,8 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
     const uiScale = 1 / Math.pow(Math.max(0.25, Math.min(1.5, view.zoom)), 0.7);
     const radius = (isActive ? 32 : 25) * uiScale;
     const extLen = (isActive ? 56 : 44) * uiScale;
-    const labelDist = (isActive ? 48 : 39) * uiScale;
+    const isDense = !isActive && recordedTurnArcs.length >= 15;
+    const labelDist = (isActive ? 50 : (exprLabel ? (isDense ? 44 : 46) : 39)) * uiScale;
 
     targetCtx.save();
     const fromRad = (fromAngle * Math.PI) / 180;
@@ -388,16 +411,54 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
     const midRad = ((fromAngle + currentAngle) / 2) * (Math.PI / 180);
     const tx = x + labelDist * Math.cos(midRad);
     const ty = y + labelDist * Math.sin(midRad);
-    const label = `${Math.round(Math.abs(delta))}°`;
-    const fontSize = Math.round((isActive ? 14 : 13) * uiScale);
-    targetCtx.font = `bold ${fontSize}px sans-serif`;
-    targetCtx.textAlign = 'center';
-    targetCtx.textBaseline = 'middle';
-    targetCtx.lineWidth = 4 * uiScale;
-    targetCtx.strokeStyle = '#ffffff';
-    targetCtx.strokeText(label, tx, ty);
-    targetCtx.fillStyle = '#b45309';
-    targetCtx.fillText(label, tx, ty);
+
+    if (exprLabel) {
+      // 四則演算ブロック使用時：Scratch/Blockly 風の緑のブロックバッジ＋「°」で表示
+      const fontSize = Math.round((isActive ? 12.5 : (isDense ? 9.5 : 11)) * uiScale);
+      targetCtx.font = `bold ${fontSize}px sans-serif`;
+      const textW = targetCtx.measureText(exprLabel).width;
+      const padX = (isDense ? 4.5 : 6) * uiScale;
+      const boxH = Math.round((isActive ? 20 : (isDense ? 15 : 17)) * uiScale);
+      const boxW = textW + padX * 2;
+      const degW = fontSize * 0.75;
+      const totalW = boxW + degW;
+      const boxX = tx - totalW / 2;
+      const boxY = ty - boxH / 2;
+
+      drawRoundRectPath(targetCtx, boxX, boxY, boxW, boxH, boxH * 0.36);
+      targetCtx.lineWidth = 4 * uiScale;
+      targetCtx.strokeStyle = '#ffffff';
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = isActive ? '#22A745' : 'rgba(34, 167, 69, 0.92)';
+      targetCtx.fill();
+      targetCtx.lineWidth = 1.6 * uiScale;
+      targetCtx.strokeStyle = '#15803d';
+      targetCtx.stroke();
+
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.fillText(exprLabel, boxX + boxW / 2, ty + 0.5 * uiScale);
+
+      const degX = boxX + boxW + degW * 0.45;
+      targetCtx.lineWidth = 3.5 * uiScale;
+      targetCtx.strokeStyle = '#ffffff';
+      targetCtx.strokeText('°', degX, ty);
+      targetCtx.fillStyle = '#15803d';
+      targetCtx.fillText('°', degX, ty);
+    } else {
+      const label = formatDegFallback(Math.abs(delta));
+      const fontSize = Math.round((isActive ? 14 : (isDense ? 11 : 13)) * uiScale);
+      targetCtx.font = `bold ${fontSize}px sans-serif`;
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.lineWidth = 4 * uiScale;
+      targetCtx.strokeStyle = '#ffffff';
+      targetCtx.strokeText(label, tx, ty);
+      targetCtx.fillStyle = '#b45309';
+      targetCtx.fillText(label, tx, ty);
+    }
     targetCtx.restore();
   }
 
@@ -562,11 +623,12 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
     });
   }
 
-  async function turnDegrees(deg, token) {
+  async function turnDegrees(deg, token, exprLabel) {
     if (token !== runToken) return;
     const numDeg = Number(deg);
     if (!Number.isFinite(numDeg)) return;
 
+    const cleanLabel = typeof exprLabel === 'string' ? exprLabel : '';
     const fromAngle = turtle.angle;
     const targetAngle = fromAngle + numDeg;
     actionLog.push({ type: 'turn', deg: numDeg });
@@ -579,7 +641,8 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
         x: turtle.x,
         y: turtle.y,
         fromAngle,
-        currentAngle: curAngle
+        currentAngle: curAngle,
+        exprLabel: cleanLabel
       };
       redrawAll();
     });
@@ -596,7 +659,8 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
         x: turtle.x,
         y: turtle.y,
         fromAngle,
-        currentAngle: targetAngle
+        currentAngle: targetAngle,
+        exprLabel: cleanLabel
       });
       redrawAll();
       return;
@@ -606,7 +670,8 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
       x: turtle.x,
       y: turtle.y,
       fromAngle,
-      currentAngle: targetAngle
+      currentAngle: targetAngle,
+      exprLabel: cleanLabel
     };
     redrawAll();
 
@@ -617,7 +682,8 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
         x: turtle.x,
         y: turtle.y,
         fromAngle,
-        currentAngle: targetAngle
+        currentAngle: targetAngle,
+        exprLabel: cleanLabel
       });
       redrawAll();
     }
