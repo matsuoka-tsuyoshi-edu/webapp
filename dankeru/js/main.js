@@ -1,29 +1,52 @@
 /**
  * だんける (Dunkel) - メインUIコントローラ
  *
- * - iPad Safari アドレスバー・タブバー対応（visualViewportによる動的高さ調整）
- * - ピンチイン/アウト・ページスクロール完全抑止（エディタ・コンソール内のみスクロール可）
- * - 厳格なキャッシュ削除/無効化 & PWAインストール/全画面対応
- * - ステップ実行・変数ウォッチ・だんけるエラーガイド・入力補助バー
+ * - チュートリアルモード（全10章＋答え合わせ＋Just-in-Time解説＋進捗保存）
+ * - 自由制作モード（白紙＋サンプル活用＋0/1始まり切替）
+ * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261216-03';
-import { parse } from './engine/parser.js?v=20261216-03';
-import { createInterpreter } from './engine/interpreter.js?v=20261216-03';
-import { DnclError } from './engine/errors.js?v=20261216-03';
-import { getSamples } from './samples.js?v=20261216-03';
+import { tokenize } from './engine/lexer.js?v=20261216-04';
+import { parse } from './engine/parser.js?v=20261216-04';
+import { createInterpreter } from './engine/interpreter.js?v=20261216-04';
+import { DnclError } from './engine/errors.js?v=20261216-04';
+import { getSamples } from './samples.js?v=20261216-04';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261216-04';
+import { evaluateChapter } from './evaluator.js?v=20261216-04';
+
+// ---- LocalStorage キー ----
+const LS_BUILD = 'dunkel_app_build';
+const LS_CLEARED = 'dunkel_cleared_chapters';
+const LS_SAVED_CODES = 'dunkel_saved_codes';
+const LS_LAST_MODE = 'dunkel_last_mode';
 
 // ---- DOM 参照 ----
 const codeEditor = document.getElementById('code-editor');
 const editorBackdrop = document.getElementById('editor-backdrop');
 const lineNumbersEl = document.getElementById('line-numbers');
 const helperBar = document.getElementById('helper-bar');
-const sampleSelect = document.getElementById('sample-select');
+
+const modeSelect = document.getElementById('mode-select');
+const modeIcon = document.getElementById('mode-icon');
+const btnGuide = document.getElementById('btn-guide');
+const editorPaneTitle = document.getElementById('editor-pane-title');
 const indexModeBadge = document.getElementById('index-mode-badge');
+const tutorialProgressBadge = document.getElementById('tutorial-progress-badge');
 const stepIndicator = document.getElementById('step-indicator');
+
+const missionCard = document.getElementById('mission-card');
+const missionTitle = document.getElementById('mission-title');
+const missionClearedPill = document.getElementById('mission-cleared-pill');
+const missionSummary = document.getElementById('mission-summary');
+const missionBody = document.getElementById('mission-body');
+const btnMissionGuide = document.getElementById('btn-mission-guide');
+const btnMissionHints = document.getElementById('btn-mission-hints');
+const btnMissionReset = document.getElementById('btn-mission-reset');
+const btnMissionToggle = document.getElementById('btn-mission-toggle');
 
 const btnRun = document.getElementById('btn-run');
 const btnRunLabel = document.getElementById('btn-run-label');
+const btnCheck = document.getElementById('btn-check');
 const btnStep = document.getElementById('btn-step');
 const btnStop = document.getElementById('btn-stop');
 const btnClear = document.getElementById('btn-clear');
@@ -38,6 +61,9 @@ const dunkelCard = document.getElementById('dunkel-card');
 const dunkelMsg = document.getElementById('dunkel-msg');
 const dunkelHint = document.getElementById('dunkel-hint');
 const dunkelJumpHint = document.getElementById('dunkel-jump-hint');
+const dunkelActions = document.getElementById('dunkel-actions');
+const btnDunkelGuide = document.getElementById('btn-dunkel-guide');
+const btnNextChapter = document.getElementById('btn-next-chapter');
 
 const watchTbody = document.getElementById('watch-tbody');
 const watchCount = document.getElementById('watch-count');
@@ -49,11 +75,42 @@ const badgeWatch = document.getElementById('badge-watch');
 const mobileStatusBar = document.getElementById('mobile-status-bar');
 const mobileStatusText = document.getElementById('mobile-status-text');
 
+// 解説モーダル
+const guideModal = document.getElementById('guide-modal');
+const guideThemePill = document.getElementById('guide-theme-pill');
+const guideModalTitle = document.getElementById('guide-modal-title');
+const guideGoal = document.getElementById('guide-goal');
+const guideObjectives = document.getElementById('guide-objectives');
+const guideExplanation = document.getElementById('guide-explanation');
+const guideAnalogy = document.getElementById('guide-analogy');
+const guideExampleCode = document.getElementById('guide-example-code');
+const guidePitfall = document.getElementById('guide-pitfall');
+const btnCloseGuide = document.getElementById('btn-close-guide');
+const btnGuideUnderstand = document.getElementById('btn-guide-understand');
+
+// ヒント・解答モーダル
+const hintsModal = document.getElementById('hints-modal');
+const btnCloseHints = document.getElementById('btn-close-hints');
+const hintsMissionPrompt = document.getElementById('hints-mission-prompt');
+const hintsExpectedOutput = document.getElementById('hints-expected-output');
+const btnRevealHint1 = document.getElementById('btn-reveal-hint1');
+const panelHint1 = document.getElementById('panel-hint1');
+const btnRevealHint2 = document.getElementById('btn-reveal-hint2');
+const panelHint2 = document.getElementById('panel-hint2');
+const btnRevealAnswer = document.getElementById('btn-reveal-answer');
+const panelAnswer = document.getElementById('panel-answer');
+const answerCodePreview = document.getElementById('answer-code-preview');
+const btnApplyAnswer = document.getElementById('btn-apply-answer');
+
+// 設定・確認・iOSガイドモーダル
 const settingsModal = document.getElementById('settings-modal');
 const btnCloseSettings = document.getElementById('btn-close-settings');
 const btnModalFullscreen = document.getElementById('btn-modal-fullscreen');
 const btnModalInstall = document.getElementById('btn-modal-install');
 const btnForceRefresh = document.getElementById('btn-force-refresh');
+const btnResetProgress = document.getElementById('btn-reset-progress');
+const progressSummaryText = document.getElementById('progress-summary-text');
+const indexSettingDesc = document.getElementById('index-setting-desc');
 const appVersionText = document.getElementById('app-version-text');
 const indexSegButtons = document.querySelectorAll('.seg-btn[data-index-base]');
 
@@ -66,14 +123,56 @@ const btnCloseIosFs = document.getElementById('btn-close-ios-fs');
 const btnIosFsOk = document.getElementById('btn-ios-fs-ok');
 
 // ---- アプリ状態 ----
-let indexBase = 0;
-let currentSampleId = 'hello';
+let freeIndexBase = 0;
+let currentModeValue = 'ch01';
+let clearedChapters = new Set();
+let savedCodes = {};
+let consecutiveFails = 0;
+
 let stepGenerator = null;
 let currentHighlightLine = null;
 let errorHighlightLine = null;
 let lastOutputCount = 0;
 let deferredInstallPrompt = null;
 let swRegistration = null;
+
+// ==========================================================================
+// 0. ストレージ & モード判定ヘルパー
+// ==========================================================================
+
+function loadStorageJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveStorageJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // プライベートブラウズ等で拒否された場合は無視
+  }
+}
+
+function isTutorialMode() {
+  return TUTORIAL_CHAPTERS.some((ch) => ch.id === currentModeValue);
+}
+
+function getCurrentChapter() {
+  return TUTORIAL_CHAPTERS.find((ch) => ch.id === currentModeValue) || null;
+}
+
+function getEffectiveIndexBase() {
+  return isTutorialMode() ? 0 : freeIndexBase;
+}
+
+function saveCurrentEditorCode() {
+  savedCodes[currentModeValue] = codeEditor.value;
+  saveStorageJson(LS_SAVED_CODES, savedCodes);
+}
 
 // ==========================================================================
 // 1. iPad / スマホ 画面高さ補正 & タッチスクロール・ピンチ完全抑止
@@ -100,12 +199,10 @@ function setupViewportAndTouchGuards() {
     window.visualViewport.addEventListener('scroll', updateAppHeight);
   }
 
-  // iOS Safari ピンチズームジェスチャ抑止
   for (const evName of ['gesturestart', 'gesturechange', 'gestureend']) {
     document.addEventListener(evName, (e) => e.preventDefault(), { passive: false });
   }
 
-  // トラックパッド・Ctrl+ホイール拡大抑止
   window.addEventListener(
     'wheel',
     (e) => {
@@ -116,7 +213,6 @@ function setupViewportAndTouchGuards() {
     { passive: false }
   );
 
-  // タッチ移動での画面全体スクロール・バウンス・マルチタッチピンチ抑止
   let touchStartX = 0;
   let touchStartY = 0;
 
@@ -158,7 +254,6 @@ function setupViewportAndTouchGuards() {
         return;
       }
 
-      // 横スクロール専用バー（おたすけバー）の縦引っ張り防止
       if (scrollEl === helperBar) {
         if (Math.abs(dy) > Math.abs(dx) || !canScrollX) {
           e.preventDefault();
@@ -166,7 +261,6 @@ function setupViewportAndTouchGuards() {
         return;
       }
 
-      // 端でのオーバースクロール（Safari全体のバウンス）を防止
       if (Math.abs(dy) >= Math.abs(dx)) {
         if (!canScrollY) {
           e.preventDefault();
@@ -185,7 +279,6 @@ function setupViewportAndTouchGuards() {
     { passive: false }
   );
 
-  // ダブルタップ拡大防止（ボタン連打時に起きないようにする）
   let lastTouchEnd = 0;
   document.addEventListener(
     'touchend',
@@ -224,7 +317,6 @@ async function purgeAllBrowserCaches() {
 }
 
 async function setupCacheControlAndPwa() {
-  // Service Worker 登録（HTTPキャッシュを無視して常に最新確認）
   if ('serviceWorker' in navigator) {
     try {
       swRegistration = await navigator.serviceWorker.register('./sw.js', {
@@ -232,11 +324,10 @@ async function setupCacheControlAndPwa() {
       });
       await swRegistration.update();
     } catch {
-      // file:// 等で開かれた場合はスキップ
+      // ignore
     }
   }
 
-  // version.json を no-store で取得し、更新があればキャッシュ削除＋自動リロード
   try {
     const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (res.ok) {
@@ -245,7 +336,7 @@ async function setupCacheControlAndPwa() {
 
       let prevBuild = null;
       try {
-        prevBuild = localStorage.getItem('dunkel_app_build');
+        prevBuild = localStorage.getItem(LS_BUILD);
       } catch {
         prevBuild = null;
       }
@@ -253,7 +344,7 @@ async function setupCacheControlAndPwa() {
       if (prevBuild && prevBuild !== info.build) {
         await purgeAllBrowserCaches();
         try {
-          localStorage.setItem('dunkel_app_build', info.build);
+          localStorage.setItem(LS_BUILD, info.build);
         } catch {
           // ignore
         }
@@ -264,16 +355,15 @@ async function setupCacheControlAndPwa() {
       }
 
       try {
-        localStorage.setItem('dunkel_app_build', info.build);
+        localStorage.setItem(LS_BUILD, info.build);
       } catch {
         // ignore
       }
     }
   } catch {
-    appVersionText.textContent = 'v0.1.0 (オフライン/ローカル)';
+    appVersionText.textContent = 'v0.3.0 (オフライン/ローカル)';
   }
 
-  // Android Chrome PWA インストールプロンプト捕捉
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
@@ -313,7 +403,6 @@ async function toggleFullscreen() {
   const requestFn =
     docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen;
 
-  // iPad / iPhone Safari では requestFullscreen が無い場合がある
   const isIos =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -323,11 +412,10 @@ async function toggleFullscreen() {
       await requestFn.call(docEl);
       return;
     } catch {
-      // fallback below
+      // fallback
     }
   }
 
-  // iOS Safari 等では「ホーム画面に追加」ガイドを表示
   closeModal(settingsModal);
   openModal(iosFsModal);
 }
@@ -350,7 +438,7 @@ async function forceHardRefresh() {
 }
 
 // ==========================================================================
-// 3. エディタ描画・シンタックスハイライト・行ハイライト
+// 3. エディタ描画・シンタックスハイライト・自動字下げ
 // ==========================================================================
 
 const HL_KEYWORDS = new Set([
@@ -389,10 +477,7 @@ const HL_KEYWORDS = new Set([
 const HL_BUILTINS = new Set(['表示する', '長さ', '要素数', '整数', '実数', '文字列', '乱数']);
 
 function escapeHtml(str) {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function highlightLineContent(line) {
@@ -402,23 +487,19 @@ function highlightLineContent(line) {
   while (i < line.length) {
     const ch = line[i];
 
-    // 罫線ガイド
     if ('│├└┃┣┗'.includes(ch)) {
       out += `<span class="tok-box">${escapeHtml(ch)}</span>`;
       i += 1;
       continue;
     }
 
-    // コメント
     if (ch === '#' || ch === '＃') {
       out += `<span class="tok-comment">${escapeHtml(line.slice(i))}</span>`;
       break;
     }
 
-    // 文字列
     if (ch === '"' || ch === "'" || ch === '「' || ch === '“' || ch === '‘') {
-      const close =
-        ch === '「' ? '」' : ch === '“' ? '”' : ch === '‘' ? '’' : ch;
+      const close = ch === '「' ? '」' : ch === '“' ? '”' : ch === '‘' ? '’' : ch;
       let j = i + 1;
       while (j < line.length) {
         if (line[j] === '\\' && j + 1 < line.length) {
@@ -436,7 +517,6 @@ function highlightLineContent(line) {
       continue;
     }
 
-    // 数字
     if (/[0-9０-９]/.test(ch)) {
       let j = i + 1;
       while (j < line.length && /[0-9０-９.．]/.test(line[j])) {
@@ -447,14 +527,12 @@ function highlightLineContent(line) {
       continue;
     }
 
-    // 演算子・記号
     if ('=＝+＋-－−*＊×/／÷%％<>＜＞!！≠≦≧←:：'.includes(ch)) {
       out += `<span class="tok-op">${escapeHtml(ch)}</span>`;
       i += 1;
       continue;
     }
 
-    // 単語
     if (/[A-Za-z_Ａ-Ｚａ-ｚ\u3041-\u309F\u30A0-\u30FF\u4E00-\u9FFFー々ヶヵ]/.test(ch)) {
       let j = i + 1;
       while (
@@ -485,7 +563,7 @@ function highlightLineContent(line) {
 function renderEditorOverlay() {
   const lines = codeEditor.value.split('\n');
 
-  const numHtml = lines
+  lineNumbersEl.innerHTML = lines
     .map((_, idx) => {
       const n = idx + 1;
       const cls =
@@ -498,7 +576,7 @@ function renderEditorOverlay() {
     })
     .join('');
 
-  const bdHtml = lines
+  editorBackdrop.innerHTML = lines
     .map((line, idx) => {
       const n = idx + 1;
       const cls =
@@ -511,8 +589,6 @@ function renderEditorOverlay() {
     })
     .join('');
 
-  lineNumbersEl.innerHTML = numHtml;
-  editorBackdrop.innerHTML = bdHtml;
   syncEditorScroll();
 }
 
@@ -544,9 +620,7 @@ function insertAtCursor(text, cursorOffset = 0) {
   const end = codeEditor.selectionEnd;
   const val = codeEditor.value;
 
-  const nextVal = val.slice(0, start) + text + val.slice(end);
-  codeEditor.value = nextVal;
-
+  codeEditor.value = val.slice(0, start) + text + val.slice(end);
   const newPos = start + text.length + cursorOffset;
   codeEditor.focus();
   codeEditor.setSelectionRange(newPos, newPos);
@@ -606,7 +680,6 @@ function handleEditorKeydown(e) {
     const indentMatch = beforeCursor.match(/^([ \t　│├└]*)/);
     let indent = indentMatch ? indentMatch[1].replace(/[│├└]/g, '  ') : '';
 
-    // コロン「:」または「：」で終わる行のつぎは自動で4スペース字下げ
     const codePart = beforeCursor.replace(/#.*$/, '').trimEnd();
     if (codePart.endsWith(':') || codePart.endsWith('：')) {
       indent += '    ';
@@ -620,8 +693,12 @@ function handleEditorKeydown(e) {
 // 4. UI 更新ヘルパー（コンソール・だんける・変数ウォッチ・モバイルタブ）
 // ==========================================================================
 
-function setDunkelState(state, message, hint = '', jumpLine = null) {
-  dunkelCard.classList.remove('is-idle', 'is-running', 'is-success', 'is-error');
+function setDunkelState(
+  state,
+  message,
+  { hint = '', jumpLine = null, suggestGuide = false, showNextChapter = false } = {}
+) {
+  dunkelCard.classList.remove('is-idle', 'is-running', 'is-success', 'is-error', 'is-cleared');
   dunkelCard.classList.add(`is-${state}`);
   dunkelMsg.textContent = message;
 
@@ -641,8 +718,13 @@ function setDunkelState(state, message, hint = '', jumpLine = null) {
     delete dunkelCard.dataset.jumpLine;
   }
 
-  // スマホ縦向きミニステータスバーの同期
-  if (state === 'error' || state === 'running' || state === 'success') {
+  const showGuideBtn = suggestGuide && isTutorialMode();
+  const hasNext = showNextChapter && getNextChapter() !== null;
+  btnDunkelGuide.classList.toggle('hidden', !showGuideBtn);
+  btnNextChapter.classList.toggle('hidden', !hasNext);
+  dunkelActions.classList.toggle('hidden', !showGuideBtn && !hasNext);
+
+  if (state === 'error' || state === 'running' || state === 'success' || state === 'cleared') {
     mobileStatusBar.classList.remove('hidden', 'is-error');
     if (state === 'error') {
       mobileStatusBar.classList.add('is-error');
@@ -650,8 +732,7 @@ function setDunkelState(state, message, hint = '', jumpLine = null) {
     } else {
       badgeOutput.classList.add('hidden');
     }
-    mobileStatusText.textContent =
-      state === 'error' ? `🦉 ${message}` : `🦉 ${message}`;
+    mobileStatusText.textContent = `🦉 ${message}`;
   } else {
     mobileStatusBar.classList.add('hidden');
     badgeOutput.classList.add('hidden');
@@ -666,7 +747,7 @@ function renderConsole(lines) {
     return;
   }
 
-  const html = lines
+  consoleOutput.innerHTML = lines
     .map((line, idx) => {
       const isNew = idx >= lastOutputCount;
       const cls = isNew ? 'console-line console-line-new' : 'console-line';
@@ -675,7 +756,6 @@ function renderConsole(lines) {
     .join('');
 
   lastOutputCount = lines.length;
-  consoleOutput.innerHTML = html;
   consoleOutput.scrollTop = consoleOutput.scrollHeight;
 }
 
@@ -724,7 +804,7 @@ function isMobileTabLayout() {
 }
 
 // ==========================================================================
-// 5. 実行制御（一括実行 / 1行ずつ / 停止）
+// 5. 実行制御（一括実行 / 答え合わせ / 1行ずつ / 停止）
 // ==========================================================================
 
 function resetExecutionState(keepOutput = false) {
@@ -741,10 +821,14 @@ function resetExecutionState(keepOutput = false) {
   renderEditorOverlay();
 }
 
-function handleDnclError(err) {
+function handleDnclError(err, countAsTutorialFail = false) {
   const line = err instanceof DnclError ? err.line : 1;
   const msg = err instanceof DnclError ? err.message : `エラーが発生しました：${err.message}`;
   const hint = err instanceof DnclError ? err.hint : '';
+
+  if (countAsTutorialFail && isTutorialMode()) {
+    consecutiveFails += 1;
+  }
 
   stepGenerator = null;
   currentHighlightLine = null;
@@ -755,7 +839,11 @@ function handleDnclError(err) {
 
   renderEditorOverlay();
   scrollEditorToLine(line, false);
-  setDunkelState('error', msg, hint, line);
+  setDunkelState('error', msg, {
+    hint,
+    jumpLine: line,
+    suggestGuide: isTutorialMode() && consecutiveFails >= 2,
+  });
 
   if (isMobileTabLayout()) {
     switchMobileTab('output');
@@ -765,13 +853,13 @@ function handleDnclError(err) {
 function prepareGenerator() {
   const code = codeEditor.value;
   if (!code.trim()) {
-    setDunkelState('idle', 'プログラムが空です。「📖 サンプル」から選ぶか、コードを入力してから実行してね。');
+    setDunkelState('idle', 'プログラムが空です。コードを入力してから実行してみよう。');
     return null;
   }
 
   const tokens = tokenize(code);
   const ast = parse(tokens);
-  return createInterpreter(ast, { indexBase, maxSteps: 10000 });
+  return createInterpreter(ast, { indexBase: getEffectiveIndexBase(), maxSteps: 10000 });
 }
 
 function runAll() {
@@ -802,12 +890,14 @@ function runAll() {
     if (finalPayload) {
       renderConsole(finalPayload.output);
       renderWatchTable(finalPayload.variables);
-      setDunkelState(
-        'success',
+      const baseMsg =
         finalPayload.output.length > 0
           ? `実行が完了しました！（${finalPayload.steps} ステップ）`
-          : `エラーなく完了しました！（画面に表示するには「表示する(...)」を使います）`
-      );
+          : `エラーなく完了しました！（画面に表示するには「表示する(...)」を使います）`;
+      const extra = isTutorialMode()
+        ? ' 問題が解けたと思ったら「✅ 答え合わせ」を押してみよう！'
+        : '';
+      setDunkelState('success', baseMsg + extra);
     }
 
     renderEditorOverlay();
@@ -815,7 +905,56 @@ function runAll() {
       switchMobileTab('output');
     }
   } catch (err) {
-    handleDnclError(err);
+    handleDnclError(err, true);
+  }
+}
+
+function checkTutorialAnswer() {
+  const chapter = getCurrentChapter();
+  if (!chapter) return;
+
+  resetExecutionState(false);
+  const result = evaluateChapter(chapter.id, codeEditor.value, chapter.mission.starterCode);
+
+  if (result.output) {
+    renderConsole(result.output);
+  }
+  if (result.variables) {
+    renderWatchTable(result.variables);
+  }
+
+  if (result.passed) {
+    consecutiveFails = 0;
+    clearedChapters.add(chapter.id);
+    saveStorageJson(LS_CLEARED, Array.from(clearedChapters));
+    refreshModeSelect();
+    refreshTutorialStatusBadges();
+
+    const nextCh = getNextChapter();
+    const msg = nextCh
+      ? `🎉 ${chapter.title} クリア！ ${chapter.mission.reflection}`
+      : `🏆 ${chapter.title} クリア！ ${chapter.mission.reflection}`;
+
+    setDunkelState('cleared', msg, { showNextChapter: nextCh !== null });
+    if (isMobileTabLayout()) {
+      switchMobileTab('output');
+    }
+    return;
+  }
+
+  if (result.reason === 'error' && result.error) {
+    handleDnclError(result.error, true);
+    return;
+  }
+
+  consecutiveFails += 1;
+  const shouldSuggestGuide = result.reason === 'unchanged' || consecutiveFails >= 2;
+  setDunkelState('error', result.message, {
+    hint: result.hint || '「💡 ヒント・答え」や「📖 解説」も参考にしてみよう。',
+    suggestGuide: shouldSuggestGuide,
+  });
+  if (isMobileTabLayout()) {
+    switchMobileTab('output');
   }
 }
 
@@ -862,7 +1001,7 @@ function stepOnce() {
     setDunkelState('running', payload.narration);
     renderEditorOverlay();
   } catch (err) {
-    handleDnclError(err);
+    handleDnclError(err, true);
   }
 }
 
@@ -872,63 +1011,209 @@ function stopExecution() {
 }
 
 function onCodeModified() {
+  saveCurrentEditorCode();
   if (stepGenerator !== null || currentHighlightLine !== null || errorHighlightLine !== null) {
     resetExecutionState(true);
-    setDunkelState('idle', 'コードを編集しました。「▶ 実行」で動作確認しよう。');
+    setDunkelState('idle', 'コードを編集しました。「▶ 実行」や「✅ 答え合わせ」で確かめよう。');
   }
   renderEditorOverlay();
 }
 
 // ==========================================================================
-// 6. サンプル & 設定モーダル
+// 6. チュートリアル & 自由制作モード制御
 // ==========================================================================
 
-function populateSamples(selectId = currentSampleId) {
-  const samples = getSamples(indexBase);
-  sampleSelect.innerHTML = '';
-  for (const s of samples) {
-    const opt = document.createElement('option');
-    opt.value = s.id;
-    opt.textContent = s.title;
-    sampleSelect.appendChild(opt);
-  }
-  const exists = samples.some((s) => s.id === selectId);
-  sampleSelect.value = exists ? selectId : samples[0].id;
-  currentSampleId = sampleSelect.value;
+function getNextChapter() {
+  const idx = TUTORIAL_CHAPTERS.findIndex((ch) => ch.id === currentModeValue);
+  if (idx === -1 || idx >= TUTORIAL_CHAPTERS.length - 1) return null;
+  return TUTORIAL_CHAPTERS[idx + 1];
 }
 
-function loadSelectedSample() {
-  const samples = getSamples(indexBase);
-  const found = samples.find((s) => s.id === sampleSelect.value);
-  if (!found) return;
-  currentSampleId = found.id;
-  codeEditor.value = found.code;
-  resetExecutionState(false);
-  setDunkelState('idle', `サンプル「${found.title}」を読み込みました。${found.description}`);
+function refreshModeSelect() {
+  const prevVal = currentModeValue;
+  modeSelect.innerHTML = '';
+
+  const tutGroup = document.createElement('optgroup');
+  tutGroup.label = '📚 チュートリアル（第1章〜第10章）';
+  for (const ch of TUTORIAL_CHAPTERS) {
+    const opt = document.createElement('option');
+    opt.value = ch.id;
+    const mark = clearedChapters.has(ch.id) ? '✅ ' : '';
+    opt.textContent = `${mark}${ch.title}`;
+    tutGroup.appendChild(opt);
+  }
+  modeSelect.appendChild(tutGroup);
+
+  const freeGroup = document.createElement('optgroup');
+  freeGroup.label = '🎨 自由制作モード';
+  const blankOpt = document.createElement('option');
+  blankOpt.value = 'free:blank';
+  blankOpt.textContent = '🎨 自由制作（白紙から書く）';
+  freeGroup.appendChild(blankOpt);
+
+  const samples = getSamples(getEffectiveIndexBase());
+  for (const s of samples) {
+    const opt = document.createElement('option');
+    opt.value = `free:sample:${s.id}`;
+    opt.textContent = `📝 サンプル：${s.title}`;
+    freeGroup.appendChild(opt);
+  }
+  modeSelect.appendChild(freeGroup);
+
+  modeSelect.value = prevVal;
+}
+
+function refreshTutorialStatusBadges() {
+  const count = clearedChapters.size;
+  const total = TUTORIAL_CHAPTERS.length;
+  tutorialProgressBadge.textContent = `達成 ${count}/${total}`;
+  progressSummaryText.textContent = `達成状況：${count} / ${total} 章クリア`;
+
+  const ch = getCurrentChapter();
+  if (ch) {
+    missionClearedPill.classList.toggle('hidden', !clearedChapters.has(ch.id));
+  }
+}
+
+function updateModeChrome() {
+  const inTut = isTutorialMode();
+  const ch = getCurrentChapter();
+
+  modeIcon.textContent = inTut ? '📚' : '🎨';
+  btnGuide.classList.toggle('hidden', !inTut);
+  btnCheck.classList.toggle('hidden', !inTut);
+  missionCard.classList.toggle('hidden', !inTut);
+  tutorialProgressBadge.classList.toggle('hidden', !inTut);
+  editorPaneTitle.textContent = inTut ? '📝 ミッション編集' : '📝 自由制作エディタ';
+
+  const effectiveBase = getEffectiveIndexBase();
+  indexModeBadge.textContent = inTut
+    ? '配列: 0始まり（標準）'
+    : `配列: ${effectiveBase}始まり`;
+
+  // 設定画面の 0始まり / 1始まりボタン状態
+  indexSegButtons.forEach((btn) => {
+    const base = Number(btn.dataset.indexBase);
+    btn.classList.toggle('is-active', base === effectiveBase);
+    btn.disabled = inTut && base === 1;
+  });
+  indexSettingDesc.textContent = inTut
+    ? '※チュートリアル中は新DNCL標準の「0始まり」に固定されます（自由制作モードで切り替えられます）。'
+    : '配列の先頭要素を「0番目」から数えるか「1番目」から数えるか切り替えられます。（新DNCLの標準は 0始まり です）';
+
+  if (ch) {
+    missionTitle.textContent = ch.title;
+    missionSummary.textContent = ch.mission.summary;
+  }
+  refreshTutorialStatusBadges();
+}
+
+function activateMode(modeValue, { resetCode = false } = {}) {
+  currentModeValue = modeValue;
+  consecutiveFails = 0;
+  saveStorageJson(LS_LAST_MODE, modeValue);
+
+  refreshModeSelect();
+  modeSelect.value = modeValue;
+  updateModeChrome();
+
+  const ch = getCurrentChapter();
+  if (ch) {
+    const existing = !resetCode ? savedCodes[ch.id] : undefined;
+    codeEditor.value = existing !== undefined ? existing : ch.mission.starterCode;
+    saveCurrentEditorCode();
+    resetExecutionState(false);
+    setDunkelState(
+      'idle',
+      `${ch.title}「${ch.theme}」に挑戦しよう！やりながら迷ったら「📖 解説」を開いてみてね。`
+    );
+  } else if (modeValue === 'free:blank') {
+    const existing = !resetCode ? savedCodes['free:blank'] : undefined;
+    codeEditor.value =
+      existing !== undefined
+        ? existing
+        : '# 自由制作モード：新DNCLで好きなプログラムを書いてみよう！\n表示する("こんにちは、だんける！")\n';
+    saveCurrentEditorCode();
+    resetExecutionState(false);
+    setDunkelState('idle', '自由制作モードです。思いついたプログラムを自由に動かしてみよう！');
+  } else if (modeValue.startsWith('free:sample:')) {
+    const sampleId = modeValue.replace('free:sample:', '');
+    const samples = getSamples(getEffectiveIndexBase());
+    const found = samples.find((s) => s.id === sampleId) || samples[0];
+    const existing = !resetCode ? savedCodes[modeValue] : undefined;
+    codeEditor.value = existing !== undefined ? existing : found.code;
+    saveCurrentEditorCode();
+    resetExecutionState(false);
+    setDunkelState('idle', `サンプル「${found.title}」を読み込みました。${found.description}`);
+  }
+
   codeEditor.scrollTop = 0;
   codeEditor.scrollLeft = 0;
   renderEditorOverlay();
 }
 
-function setIndexBase(newBase) {
-  indexBase = newBase === 1 ? 1 : 0;
-  indexModeBadge.textContent = `配列: ${indexBase}始まり`;
-  indexSegButtons.forEach((btn) => {
-    btn.classList.toggle('is-active', Number(btn.dataset.indexBase) === indexBase);
-  });
+function openGuideModal() {
+  const ch = getCurrentChapter();
+  if (!ch) return;
 
-  // 現在サンプルがそのままなら、新しい開始番号に合わせて更新してあげる
-  const oldSamples = getSamples(indexBase === 1 ? 0 : 1);
-  const matchingOld = oldSamples.find((s) => s.id === currentSampleId);
-  const wasUneditedSample = matchingOld && codeEditor.value === matchingOld.code;
+  guideThemePill.textContent = ch.theme;
+  guideModalTitle.textContent = `📖 ${ch.title} の解説`;
+  guideGoal.textContent = ch.guide.goal;
+  guideObjectives.innerHTML = ch.guide.objectives
+    .map((item) => `<li>${escapeHtml(item)}</li>`)
+    .join('');
+  guideExplanation.textContent = ch.guide.explanation;
+  guideAnalogy.textContent = `💡 たとえ話：${ch.guide.analogy}`;
+  guideExampleCode.textContent = ch.guide.exampleCode;
+  guidePitfall.textContent = `⚠ つまずき注意：${ch.guide.pitfall}`;
 
-  populateSamples(currentSampleId);
-  if (wasUneditedSample) {
-    loadSelectedSample();
-  } else {
-    resetExecutionState(true);
-    setDunkelState('idle', `配列の開始インデックスを「${indexBase}始まり」に切り替えました。`);
+  openModal(guideModal);
+}
+
+function openHintsModal() {
+  const ch = getCurrentChapter();
+  if (!ch) return;
+
+  hintsMissionPrompt.textContent = ch.mission.prompt;
+  hintsExpectedOutput.textContent = ch.mission.expectedOutput;
+
+  // 開くたびにヒント・模範解答アコーディオンを閉じた初期状態にする
+  panelHint1.textContent = ch.mission.hints[0] || '';
+  panelHint2.textContent = ch.mission.hints[1] || '';
+  answerCodePreview.textContent = ch.mission.modelAnswer;
+
+  panelHint1.classList.add('hidden');
+  panelHint2.classList.add('hidden');
+  panelAnswer.classList.add('hidden');
+  btnRevealHint1.textContent = '💡 ヒント1（考え方）を見る';
+  btnRevealHint2.textContent = '🔑 ヒント2（使う命令）を見る';
+  btnRevealAnswer.textContent = '👀 模範解答を見る';
+
+  openModal(hintsModal);
+}
+
+function setFreeIndexBase(newBase) {
+  if (isTutorialMode()) return;
+  const oldBase = freeIndexBase;
+  freeIndexBase = newBase === 1 ? 1 : 0;
+
+  if (currentModeValue.startsWith('free:sample:')) {
+    const sampleId = currentModeValue.replace('free:sample:', '');
+    const oldSamples = getSamples(oldBase);
+    const oldFound = oldSamples.find((s) => s.id === sampleId);
+    if (oldFound && codeEditor.value === oldFound.code) {
+      const newFound = getSamples(freeIndexBase).find((s) => s.id === sampleId);
+      if (newFound) {
+        codeEditor.value = newFound.code;
+        saveCurrentEditorCode();
+      }
+    }
   }
+
+  refreshModeSelect();
+  updateModeChrome();
+  resetExecutionState(true);
+  setDunkelState('idle', `配列の開始インデックスを「${freeIndexBase}始まり」に切り替えました。`);
 }
 
 function openModal(modalEl) {
@@ -947,15 +1232,22 @@ function init() {
   setupViewportAndTouchGuards();
   setupCacheControlAndPwa();
 
-  populateSamples('hello');
-  loadSelectedSample();
+  clearedChapters = new Set(loadStorageJson(LS_CLEARED, []));
+  savedCodes = loadStorageJson(LS_SAVED_CODES, {});
+  const lastMode = loadStorageJson(LS_LAST_MODE, 'ch01');
+  const isValidLast =
+    TUTORIAL_CHAPTERS.some((ch) => ch.id === lastMode) ||
+    lastMode === 'free:blank' ||
+    lastMode.startsWith('free:sample:');
+
+  activateMode(isValidLast ? lastMode : 'ch01');
 
   // エディタイベント
   codeEditor.addEventListener('input', onCodeModified);
   codeEditor.addEventListener('scroll', syncEditorScroll);
   codeEditor.addEventListener('keydown', handleEditorKeydown);
 
-  // 入力おたすけバー
+  // 入力補助バー
   helperBar.addEventListener('click', (e) => {
     const btn = e.target.closest('.helper-btn');
     if (!btn) return;
@@ -973,30 +1265,109 @@ function init() {
     }
   });
 
-  // サンプル切り替え
-  sampleSelect.addEventListener('change', loadSelectedSample);
+  // モード・章切り替え
+  modeSelect.addEventListener('change', () => {
+    activateMode(modeSelect.value);
+  });
+
+  // ミッションカード操作
+  btnGuide.addEventListener('click', openGuideModal);
+  btnMissionGuide.addEventListener('click', openGuideModal);
+  btnDunkelGuide.addEventListener('click', openGuideModal);
+  btnMissionHints.addEventListener('click', openHintsModal);
+
+  btnMissionReset.addEventListener('click', () => {
+    const ch = getCurrentChapter();
+    if (!ch) return;
+    codeEditor.value = ch.mission.starterCode;
+    saveCurrentEditorCode();
+    consecutiveFails = 0;
+    resetExecutionState(false);
+    setDunkelState('idle', '初期コードに戻しました。もう一度挑戦してみよう！');
+  });
+
+  btnMissionToggle.addEventListener('click', () => {
+    const collapsed = missionBody.classList.toggle('hidden');
+    btnMissionToggle.textContent = collapsed ? '▾' : '▴';
+    btnMissionToggle.setAttribute('aria-expanded', String(!collapsed));
+  });
+
+  btnNextChapter.addEventListener('click', () => {
+    const nextCh = getNextChapter();
+    if (nextCh) {
+      activateMode(nextCh.id);
+      if (isMobileTabLayout()) {
+        switchMobileTab('editor');
+      }
+    }
+  });
+
+  // 解説モーダル
+  btnCloseGuide.addEventListener('click', () => closeModal(guideModal));
+  btnGuideUnderstand.addEventListener('click', () => {
+    closeModal(guideModal);
+    codeEditor.focus();
+  });
+  guideModal.addEventListener('click', (e) => {
+    if (e.target === guideModal) closeModal(guideModal);
+  });
+
+  // ヒント・解答モーダル
+  btnCloseHints.addEventListener('click', () => closeModal(hintsModal));
+  hintsModal.addEventListener('click', (e) => {
+    if (e.target === hintsModal) closeModal(hintsModal);
+  });
+
+  btnRevealHint1.addEventListener('click', () => {
+    const hidden = panelHint1.classList.toggle('hidden');
+    btnRevealHint1.textContent = hidden
+      ? '💡 ヒント1（考え方）を見る'
+      : '💡 ヒント1（考え方）をとじる';
+  });
+  btnRevealHint2.addEventListener('click', () => {
+    const hidden = panelHint2.classList.toggle('hidden');
+    btnRevealHint2.textContent = hidden
+      ? '🔑 ヒント2（使う命令）を見る'
+      : '🔑 ヒント2（使う命令）をとじる';
+  });
+  btnRevealAnswer.addEventListener('click', () => {
+    const hidden = panelAnswer.classList.toggle('hidden');
+    btnRevealAnswer.textContent = hidden
+      ? '👀 模範解答を見る'
+      : '👀 模範解答をとじる';
+  });
+  btnApplyAnswer.addEventListener('click', () => {
+    const ch = getCurrentChapter();
+    if (!ch) return;
+    codeEditor.value = ch.mission.modelAnswer;
+    saveCurrentEditorCode();
+    resetExecutionState(false);
+    closeModal(hintsModal);
+    setDunkelState('idle', '模範解答をエディタに反映しました。「✅ 答え合わせ」で動きを確かめよう！');
+  });
 
   // 実行コントロール
   btnRun.addEventListener('click', runAll);
+  btnCheck.addEventListener('click', checkTutorialAnswer);
   btnStep.addEventListener('click', stepOnce);
   btnStop.addEventListener('click', stopExecution);
 
-  btnClearOutput.addEventListener('click', () => {
-    renderConsole([]);
-  });
+  btnClearOutput.addEventListener('click', () => renderConsole([]));
 
   btnClear.addEventListener('click', () => openModal(confirmModal));
   btnConfirmCancel.addEventListener('click', () => closeModal(confirmModal));
   btnConfirmOk.addEventListener('click', () => {
     codeEditor.value = '';
+    saveCurrentEditorCode();
     resetExecutionState(false);
     setDunkelState('idle', 'コードをクリアしました。新しいプログラムを書いてみよう。');
     closeModal(confirmModal);
     codeEditor.focus();
   });
 
-  // エラーカードクリックで行へジャンプ
-  dunkelCard.addEventListener('click', () => {
+  // エラーカードクリックで行へジャンプ（ボタンクリック時は除く）
+  dunkelCard.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
     const lineStr = dunkelCard.dataset.jumpLine;
     if (!lineStr) return;
     const lineNo = Number(lineStr);
@@ -1013,11 +1384,9 @@ function init() {
     switchMobileTab(tabBtn.dataset.tab);
   });
 
-  mobileStatusBar.addEventListener('click', () => {
-    switchMobileTab('output');
-  });
+  mobileStatusBar.addEventListener('click', () => switchMobileTab('output'));
 
-  // 設定・全画面・PWA
+  // 設定・進捗リセット・全画面・PWA
   btnSettings.addEventListener('click', () => openModal(settingsModal));
   btnCloseSettings.addEventListener('click', () => closeModal(settingsModal));
   settingsModal.addEventListener('click', (e) => {
@@ -1026,8 +1395,16 @@ function init() {
 
   indexSegButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      setIndexBase(Number(btn.dataset.indexBase));
+      setFreeIndexBase(Number(btn.dataset.indexBase));
     });
+  });
+
+  btnResetProgress.addEventListener('click', () => {
+    clearedChapters.clear();
+    saveStorageJson(LS_CLEARED, []);
+    refreshModeSelect();
+    refreshTutorialStatusBadges();
+    setDunkelState('idle', 'チュートリアルの達成記録（✅）をリセットしました。');
   });
 
   btnFullscreen.addEventListener('click', toggleFullscreen);

@@ -7,7 +7,7 @@
  * - 小学校高学年向けのやさしい実行トレースメッセージを生成
  */
 
-import { DnclError } from './errors.js?v=20261216-03';
+import { DnclError } from './errors.js?v=20261216-04';
 
 const DEFAULT_MAX_STEPS = 10000;
 const DEFAULT_MAX_CALL_DEPTH = 200;
@@ -170,6 +170,7 @@ export function* createInterpreter(ast, options = {}) {
         entries.push({
           name,
           scope: '関数の中',
+          rawValue: val,
           displayValue: formatForWatch(val),
           typeLabel: getTypeLabel(val),
           isChanged: changedSet.has(name),
@@ -182,6 +183,7 @@ export function* createInterpreter(ast, options = {}) {
       entries.push({
         name: labelName,
         scope: '全体',
+        rawValue: val,
         displayValue: formatForWatch(val),
         typeLabel: getTypeLabel(val),
         isChanged: !seen.has(name) && changedSet.has(name),

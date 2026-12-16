@@ -6,7 +6,7 @@
  * - インデント増減から INDENT / DEDENT トークンを生成
  */
 
-import { DnclError } from './errors.js?v=20261216-03';
+import { DnclError } from './errors.js?v=20261216-04';
 
 const FULLWIDTH_MAP = {
   '　': ' ',

@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261216-03">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261216-03">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261216-03">
-  <link rel="stylesheet" href="./css/style.css?v=20261216-03">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261216-04">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261216-04">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261216-04">
+  <link rel="stylesheet" href="./css/style.css?v=20261216-04">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261216-03" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261216-03" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261216-04" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261216-04" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -37,15 +37,25 @@
       </div>
 
       <div class="header-controls">
-        <label class="sample-picker-wrap" aria-label="サンプルを選ぶ">
-          <span class="sample-label">📖 サンプル</span>
-          <select id="sample-select" class="sample-select" aria-label="サンプルプログラム"></select>
-        </label>
+        <div class="mode-controls">
+          <label class="sample-picker-wrap" aria-label="モードまたは章を選ぶ">
+            <span class="sample-label" id="mode-icon">📚</span>
+            <select id="mode-select" class="sample-select" aria-label="チュートリアル章・自由制作モード選択"></select>
+          </label>
+          <button type="button" id="btn-guide" class="btn btn-guide" title="この章の解説を開く">
+            <span class="btn-ico" aria-hidden="true">📖</span>
+            <span class="btn-lbl">解説</span>
+          </button>
+        </div>
 
         <div class="run-actions">
           <button type="button" id="btn-run" class="btn btn-run" title="プログラムを最初から最後まで実行する">
             <span class="btn-ico" aria-hidden="true">▶</span>
             <span class="btn-lbl" id="btn-run-label">実行</span>
+          </button>
+          <button type="button" id="btn-check" class="btn btn-check" title="ミッションの答え合わせをする">
+            <span class="btn-ico" aria-hidden="true">✅</span>
+            <span class="btn-lbl">答え合わせ</span>
           </button>
           <button type="button" id="btn-step" class="btn btn-step" title="1行ずつ確認しながら実行する">
             <span class="btn-ico" aria-hidden="true">⏭</span>
@@ -99,10 +109,31 @@
       <section class="pane pane-editor" aria-label="コードエディタ">
         <div class="pane-head">
           <div class="pane-title-group">
-            <span class="pane-title">📝 コードエディタ</span>
+            <span class="pane-title" id="editor-pane-title">📝 コードエディタ</span>
             <span class="index-badge" id="index-mode-badge" title="配列の開始インデックス">配列: 0始まり</span>
+            <span class="progress-badge" id="tutorial-progress-badge">達成 0/10</span>
           </div>
-          <span class="step-indicator hidden" id="step-indicator">1行目 を実行中</span>
+          <span class="step-indicator hidden" id="step-indicator">1行目</span>
+        </div>
+
+        <!-- チュートリアル用 ミッションカード（コンパクト＆折りたたみ可） -->
+        <div class="mission-card" id="mission-card">
+          <div class="mission-top">
+            <div class="mission-title-wrap">
+              <span class="mission-pill">🎯 ミッション</span>
+              <span class="mission-title" id="mission-title">第1章：画面に表示しよう</span>
+              <span class="mission-cleared-pill hidden" id="mission-cleared-pill">✅ クリア済</span>
+            </div>
+            <div class="mission-btns">
+              <button type="button" id="btn-mission-guide" class="mission-mini-btn">📖 解説</button>
+              <button type="button" id="btn-mission-hints" class="mission-mini-btn mission-mini-hint">💡 ヒント・答え</button>
+              <button type="button" id="btn-mission-reset" class="mission-mini-btn" title="この章の初期コードに戻す">🔄 やり直す</button>
+              <button type="button" id="btn-mission-toggle" class="mission-mini-btn" aria-expanded="true" title="ミッションをたたむ/ひらく">▴</button>
+            </div>
+          </div>
+          <div class="mission-body" id="mission-body">
+            <p class="mission-summary" id="mission-summary"></p>
+          </div>
         </div>
 
         <!-- タブレット・初心者用 入力補助バー -->
@@ -169,16 +200,20 @@
           <!-- だんけるのメッセージカード -->
           <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
             <picture>
-              <source srcset="./assets/dunkel-icon.webp?v=20261216-03" type="image/webp">
-              <img src="./assets/dunkel-icon.png?v=20261216-03" alt="だんける" class="dunkel-avatar">
+              <source srcset="./assets/dunkel-icon.webp?v=20261216-04" type="image/webp">
+              <img src="./assets/dunkel-icon.png?v=20261216-04" alt="だんける" class="dunkel-avatar">
             </picture>
             <div class="dunkel-bubble">
               <div class="dunkel-name-row">
                 <span class="dunkel-name">🦉 だんけるのガイド</span>
                 <span class="dunkel-jump-hint hidden" id="dunkel-jump-hint">タップで該当行へジャンプ</span>
               </div>
-              <p class="dunkel-msg" id="dunkel-msg">ようこそ！上の「📖 サンプル」から選ぶか、コードを書いて「▶ 実行」を押してみよう。</p>
+              <p class="dunkel-msg" id="dunkel-msg">ミッションを読んでプログラムを書いてみよう！困ったときはいつでも「📖 解説」が見られるよ。</p>
               <p class="dunkel-hint hidden" id="dunkel-hint"></p>
+              <div class="dunkel-actions hidden" id="dunkel-actions">
+                <button type="button" id="btn-dunkel-guide" class="dunkel-action-btn hidden">📖 この章の解説を見る</button>
+                <button type="button" id="btn-next-chapter" class="dunkel-action-btn dunkel-action-next hidden">次の章へ進む ➡</button>
+              </div>
             </div>
           </div>
         </section>
@@ -211,6 +246,85 @@
     </main>
   </div>
 
+  <!-- 解説モーダル（Just-in-Time 学習ガイド） -->
+  <div class="modal-backdrop hidden" id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card modal-card-lg allow-touch-scroll">
+      <div class="modal-head guide-modal-head">
+        <div>
+          <span class="guide-theme-pill" id="guide-theme-pill">基本の出力</span>
+          <h2 id="guide-modal-title">📖 第1章の解説</h2>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-guide" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-section guide-goal-box">
+          <h3>🎯 この章のめあて</h3>
+          <p id="guide-goal"></p>
+        </div>
+
+        <div class="guide-section">
+          <h3>🚩 達成目標</h3>
+          <ul class="guide-list" id="guide-objectives"></ul>
+        </div>
+
+        <div class="guide-section">
+          <h3>🦉 だんけるの重要事項解説</h3>
+          <p id="guide-explanation"></p>
+          <div class="guide-analogy" id="guide-analogy"></div>
+          <div class="guide-code-label">書き方の見本</div>
+          <pre class="guide-code" id="guide-example-code"></pre>
+          <div class="guide-pitfall" id="guide-pitfall"></div>
+        </div>
+
+        <div class="modal-actions-row">
+          <button type="button" id="btn-guide-understand" class="btn btn-run">▶ 理解した！ミッションに挑戦する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ヒント・模範解答モーダル -->
+  <div class="modal-backdrop hidden" id="hints-modal" role="dialog" aria-modal="true" aria-labelledby="hints-modal-title">
+    <div class="modal-card allow-touch-scroll">
+      <div class="modal-head">
+        <h2 id="hints-modal-title">💡 ミッション詳細・ヒント・模範解答</h2>
+        <button type="button" class="modal-close" id="btn-close-hints" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-block">
+          <h3>🎯 問題（ミッション）</h3>
+          <p id="hints-mission-prompt" class="hints-prompt"></p>
+          <div class="guide-code-label">期待される出力例（見本）</div>
+          <pre class="guide-code guide-code-dark" id="hints-expected-output"></pre>
+        </div>
+
+        <div class="setting-block">
+          <h3>ヒントと模範解答</h3>
+          <div class="accordion-stack">
+            <div class="acc-item">
+              <button type="button" class="acc-trigger" id="btn-reveal-hint1">💡 ヒント1（考え方）を見る</button>
+              <div class="acc-panel hidden" id="panel-hint1"></div>
+            </div>
+            <div class="acc-item">
+              <button type="button" class="acc-trigger" id="btn-reveal-hint2">🔑 ヒント2（使う命令）を見る</button>
+              <div class="acc-panel hidden" id="panel-hint2"></div>
+            </div>
+            <div class="acc-item">
+              <button type="button" class="acc-trigger acc-trigger-warn" id="btn-reveal-answer">👀 模範解答を見る</button>
+              <div class="acc-panel hidden" id="panel-answer">
+                <p class="answer-note">※まずはヒントを見ながら自分で書いてみるのがおすすめ！どうしても分からないときに参考にしてね。</p>
+                <pre class="guide-code" id="answer-code-preview"></pre>
+                <div class="modal-actions-row">
+                  <button type="button" id="btn-apply-answer" class="btn btn-step">📋 エディタに反映する</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 設定・ヘルプ モーダル -->
   <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-card allow-touch-scroll">
@@ -221,11 +335,17 @@
       <div class="modal-body">
         <div class="setting-block">
           <h3>🔢 配列の開始インデックス</h3>
-          <p class="setting-desc">配列の先頭要素を「0番目」から数えるか「1番目」から数えるか切り替えられます。（新DNCLの標準は 0始まり です）</p>
+          <p class="setting-desc" id="index-setting-desc">配列の先頭要素を「0番目」から数えるか「1番目」から数えるか切り替えられます。（新DNCLの標準は 0始まり です）</p>
           <div class="segmented-control" role="radiogroup" aria-label="配列の開始インデックス">
             <button type="button" class="seg-btn is-active" data-index-base="0">0始まり（標準）</button>
             <button type="button" class="seg-btn" data-index-base="1">1始まり</button>
           </div>
+        </div>
+
+        <div class="setting-block">
+          <h3>📚 チュートリアル進捗管理</h3>
+          <p class="setting-desc" id="progress-summary-text">達成状況：0 / 10 章クリア</p>
+          <button type="button" id="btn-reset-progress" class="btn btn-util">🔄 学習進捗（✅マーク）をリセット</button>
         </div>
 
         <div class="setting-block">
@@ -295,6 +415,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261216-03"></script>
+  <script type="module" src="./js/main.js?v=20261216-04"></script>
 </body>
 </html>
