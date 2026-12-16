@@ -7,11 +7,11 @@
  * - ステップ実行・変数ウォッチ・だんけるエラーガイド・入力補助バー
  */
 
-import { tokenize } from './engine/lexer.js?v=20261216-02';
-import { parse } from './engine/parser.js?v=20261216-02';
-import { createInterpreter } from './engine/interpreter.js?v=20261216-02';
-import { DnclError } from './engine/errors.js?v=20261216-02';
-import { getSamples } from './samples.js?v=20261216-02';
+import { tokenize } from './engine/lexer.js?v=20261216-03';
+import { parse } from './engine/parser.js?v=20261216-03';
+import { createInterpreter } from './engine/interpreter.js?v=20261216-03';
+import { DnclError } from './engine/errors.js?v=20261216-03';
+import { getSamples } from './samples.js?v=20261216-03';
 
 // ---- DOM 参照 ----
 const codeEditor = document.getElementById('code-editor');
@@ -334,7 +334,7 @@ async function toggleFullscreen() {
 
 async function forceHardRefresh() {
   btnForceRefresh.disabled = true;
-  btnForceRefresh.textContent = '🔄 おそうじ中...';
+  btnForceRefresh.textContent = '🔄 キャッシュを削除中...';
   await purgeAllBrowserCaches();
   if ('serviceWorker' in navigator) {
     try {
@@ -661,7 +661,7 @@ function setDunkelState(state, message, hint = '', jumpLine = null) {
 function renderConsole(lines) {
   if (!lines || lines.length === 0) {
     consoleOutput.innerHTML =
-      '<div class="console-empty">「▶ うごかす」をおすと、ここにけっかがでるよ！</div>';
+      '<div class="console-empty">「▶ 実行」を押すと、ここに実行結果が表示されます。</div>';
     lastOutputCount = 0;
     return;
   }
@@ -681,14 +681,14 @@ function renderConsole(lines) {
 
 function renderWatchTable(variables) {
   if (!variables || variables.length === 0) {
-    watchCount.textContent = '0こ';
+    watchCount.textContent = '0件';
     badgeWatch.classList.add('hidden');
     watchTbody.innerHTML =
-      '<tr class="watch-empty-row"><td colspan="3">プログラムをうごかすと、へんすう（箱）のなかみが リアルタイムでみえるよ！</td></tr>';
+      '<tr class="watch-empty-row"><td colspan="3">プログラムを実行すると、変数や配列の中身がリアルタイムで表示されます。</td></tr>';
     return;
   }
 
-  watchCount.textContent = `${variables.length}こ`;
+  watchCount.textContent = `${variables.length}件`;
   badgeWatch.textContent = String(variables.length);
   badgeWatch.classList.remove('hidden');
 
@@ -733,7 +733,7 @@ function resetExecutionState(keepOutput = false) {
   errorHighlightLine = null;
   stepIndicator.classList.add('hidden');
   btnStop.disabled = true;
-  btnRunLabel.textContent = 'うごかす';
+  btnRunLabel.textContent = '実行';
   if (!keepOutput) {
     renderConsole([]);
     renderWatchTable([]);
@@ -743,7 +743,7 @@ function resetExecutionState(keepOutput = false) {
 
 function handleDnclError(err) {
   const line = err instanceof DnclError ? err.line : 1;
-  const msg = err instanceof DnclError ? err.message : `エラーが起きたよ：${err.message}`;
+  const msg = err instanceof DnclError ? err.message : `エラーが発生しました：${err.message}`;
   const hint = err instanceof DnclError ? err.hint : '';
 
   stepGenerator = null;
@@ -751,7 +751,7 @@ function handleDnclError(err) {
   errorHighlightLine = line;
   stepIndicator.classList.add('hidden');
   btnStop.disabled = true;
-  btnRunLabel.textContent = 'うごかす';
+  btnRunLabel.textContent = '実行';
 
   renderEditorOverlay();
   scrollEditorToLine(line, false);
@@ -765,7 +765,7 @@ function handleDnclError(err) {
 function prepareGenerator() {
   const code = codeEditor.value;
   if (!code.trim()) {
-    setDunkelState('idle', 'まだプログラムがかかれていないよ！おてほんをえらぶか、かいてみてね。');
+    setDunkelState('idle', 'プログラムが空です。「📖 サンプル」から選ぶか、コードを入力してから実行してね。');
     return null;
   }
 
@@ -797,7 +797,7 @@ function runAll() {
     currentHighlightLine = null;
     stepIndicator.classList.add('hidden');
     btnStop.disabled = true;
-    btnRunLabel.textContent = 'うごかす';
+    btnRunLabel.textContent = '実行';
 
     if (finalPayload) {
       renderConsole(finalPayload.output);
@@ -805,8 +805,8 @@ function runAll() {
       setDunkelState(
         'success',
         finalPayload.output.length > 0
-          ? `ぜんぶ うまく うごいたね！（${finalPayload.steps}ステップでかんりょう）`
-          : `エラーなく うごいたよ！（がめんに出すときは「表示する(...)」をつかってね）`
+          ? `実行が完了しました！（${finalPayload.steps} ステップ）`
+          : `エラーなく完了しました！（画面に表示するには「表示する(...)」を使います）`
       );
     }
 
@@ -829,7 +829,7 @@ function stepOnce() {
       stepGenerator = prepareGenerator();
       if (!stepGenerator) return;
       btnStop.disabled = false;
-      btnRunLabel.textContent = 'つづき';
+      btnRunLabel.textContent = '再開';
     }
 
     const res = stepGenerator.next();
@@ -840,19 +840,19 @@ function stepOnce() {
       currentHighlightLine = null;
       stepIndicator.classList.add('hidden');
       btnStop.disabled = true;
-      btnRunLabel.textContent = 'うごかす';
+      btnRunLabel.textContent = '実行';
       if (payload) {
         renderConsole(payload.output);
         renderWatchTable(payload.variables);
       }
-      setDunkelState('success', 'ぜんぶ うまく うごいたね！1ぎょうずつ よくたしかめられたよ！');
+      setDunkelState('success', '最後までステップ実行が完了しました！');
       renderEditorOverlay();
       return;
     }
 
     currentHighlightLine = payload.line;
     if (payload.line) {
-      stepIndicator.textContent = `${payload.line}ぎょうめ`;
+      stepIndicator.textContent = `${payload.line}行目`;
       stepIndicator.classList.remove('hidden');
       scrollEditorToLine(payload.line, false);
     }
@@ -868,13 +868,13 @@ function stepOnce() {
 
 function stopExecution() {
   resetExecutionState(true);
-  setDunkelState('idle', 'うごきを とめたよ！また「▶ うごかす」や「⏭ 1ぎょうずつ」をおしてね。');
+  setDunkelState('idle', '実行を停止しました。もう一度「▶ 実行」または「⏭ 1行ずつ」で試してみよう。');
 }
 
 function onCodeModified() {
   if (stepGenerator !== null || currentHighlightLine !== null || errorHighlightLine !== null) {
     resetExecutionState(true);
-    setDunkelState('idle', 'プログラムをなおしたね！「▶ うごかす」でたしかめてみよう。');
+    setDunkelState('idle', 'コードを編集しました。「▶ 実行」で動作確認しよう。');
   }
   renderEditorOverlay();
 }
@@ -904,7 +904,7 @@ function loadSelectedSample() {
   currentSampleId = found.id;
   codeEditor.value = found.code;
   resetExecutionState(false);
-  setDunkelState('idle', `おてほん「${found.title}」をよみこんだよ！ ${found.description}`);
+  setDunkelState('idle', `サンプル「${found.title}」を読み込みました。${found.description}`);
   codeEditor.scrollTop = 0;
   codeEditor.scrollLeft = 0;
   renderEditorOverlay();
@@ -912,7 +912,7 @@ function loadSelectedSample() {
 
 function setIndexBase(newBase) {
   indexBase = newBase === 1 ? 1 : 0;
-  indexModeBadge.textContent = `配列: ${indexBase}ばんめから`;
+  indexModeBadge.textContent = `配列: ${indexBase}始まり`;
   indexSegButtons.forEach((btn) => {
     btn.classList.toggle('is-active', Number(btn.dataset.indexBase) === indexBase);
   });
@@ -927,7 +927,7 @@ function setIndexBase(newBase) {
     loadSelectedSample();
   } else {
     resetExecutionState(true);
-    setDunkelState('idle', `配列のばんごうを「${indexBase}ばんめから」にきりかえたよ！`);
+    setDunkelState('idle', `配列の開始インデックスを「${indexBase}始まり」に切り替えました。`);
   }
 }
 
@@ -990,7 +990,7 @@ function init() {
   btnConfirmOk.addEventListener('click', () => {
     codeEditor.value = '';
     resetExecutionState(false);
-    setDunkelState('idle', 'ぜんぶ消したよ！あたらしいプログラムをかいてみよう。');
+    setDunkelState('idle', 'コードをクリアしました。新しいプログラムを書いてみよう。');
     closeModal(confirmModal);
     codeEditor.focus();
   });

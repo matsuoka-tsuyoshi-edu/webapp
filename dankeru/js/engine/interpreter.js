@@ -7,7 +7,7 @@
  * - 小学校高学年向けのやさしい実行トレースメッセージを生成
  */
 
-import { DnclError } from './errors.js?v=20261216-02';
+import { DnclError } from './errors.js?v=20261216-03';
 
 const DEFAULT_MAX_STEPS = 10000;
 const DEFAULT_MAX_CALL_DEPTH = 200;
@@ -81,7 +81,7 @@ export function formatForOutput(val) {
 export function formatForWatch(val) {
   if (typeof val === 'number') return formatNumber(val);
   if (typeof val === 'string') return `"${val}"`;
-  if (typeof val === 'boolean') return val ? 'true (○)' : 'false (×)';
+  if (typeof val === 'boolean') return val ? 'true' : 'false';
   if (Array.isArray(val)) {
     return `[${val.map((item) => formatForWatch(item)).join(', ')}]`;
   }
@@ -89,11 +89,11 @@ export function formatForWatch(val) {
 }
 
 export function getTypeLabel(val) {
-  if (typeof val === 'number') return 'かず';
-  if (typeof val === 'string') return 'もじ';
-  if (typeof val === 'boolean') return '○か×';
-  if (Array.isArray(val)) return 'ならび（配列）';
-  return 'そのほか';
+  if (typeof val === 'number') return '数値';
+  if (typeof val === 'string') return '文字列';
+  if (typeof val === 'boolean') return '真偽値';
+  if (Array.isArray(val)) return '配列';
+  return 'その他';
 }
 
 function deepCloneIfArray(val) {
@@ -151,10 +151,10 @@ export function* createInterpreter(ast, options = {}) {
     steps += 1;
     if (steps > maxSteps) {
       throw new DnclError(
-        `くり返しが ${maxSteps.toLocaleString()}かい をこえて止まらなくなったみたい！おわるじょうけんを みなおしてみよう。`,
+        `繰り返しが ${maxSteps.toLocaleString()} 回を超えて停止しました（無限ループの可能性があります）。`,
         lastLine,
         'limit',
-        'くり返しの数をふやしたりへらしたりする計算や、おわる条件がただしいか かくにんしてね。'
+        'カウンタを増減させる処理や、繰り返しの終了条件を見直してください。'
       );
     }
   }
@@ -208,10 +208,10 @@ export function* createInterpreter(ast, options = {}) {
   function ensureNumber(val, line, opName) {
     if (typeof val !== 'number' || Number.isNaN(val)) {
       throw new DnclError(
-        `${line}ぎょうめ：「${opName}」は かず（数値）にしか つかえないよ！`,
+        `${line}行目：「${opName}」は数値にのみ使用できます。`,
         line,
         'runtime',
-        'もじ や 配列 がまざっていないか へんすうのなかみを みてみよう。'
+        '文字列や配列が混ざっていないか、変数の型を確認してください。'
       );
     }
     return val;
@@ -220,7 +220,7 @@ export function* createInterpreter(ast, options = {}) {
   function resolveIndex(target, targetName, rawIdx, line) {
     if (typeof rawIdx !== 'number' || !Number.isInteger(rawIdx)) {
       throw new DnclError(
-        `${line}ぎょうめ：「[ ]」のなかの ばんごう は整数（0, 1, 2...）にしてね！`,
+        `${line}行目：「[ ]」の中の添字（インデックス）は整数で指定してください。`,
         line,
         'runtime'
       );
@@ -229,19 +229,19 @@ export function* createInterpreter(ast, options = {}) {
     if (jsIdx < 0 || jsIdx >= target.length) {
       if (target.length === 0) {
         throw new DnclError(
-          `${line}ぎょうめ：「${targetName}」は まだからっぽ（0こ）だよ！${rawIdx}ばんめ はとりだせないよ。`,
+          `${line}行目：「${targetName}」は空（要素数 0）のため、${rawIdx}番目は参照できません。`,
           line,
           'runtime',
-          'さきにデータをいれてから つかおう。'
+          '先に要素を追加してからアクセスしてください。'
         );
       }
       const minIdx = indexBase;
       const maxIdx = indexBase + target.length - 1;
       throw new DnclError(
-        `${line}ぎょうめ：「${targetName}」には ${target.length}こ しかデータが入っていないよ（${minIdx}ばんめ〜${maxIdx}ばんめ）。${rawIdx}ばんめ はまだ作られていないみたい！`,
+        `${line}行目：「${targetName}」には ${target.length} 個しか要素がありません（${minIdx}番目〜${maxIdx}番目）。${rawIdx}番目は範囲外です。`,
         line,
         'runtime',
-        `「${targetName}[ばんごう]」の ばんごう が ${minIdx} から ${maxIdx} のあいだになるように しよう。`
+        `「${targetName}[添字]」の添字が ${minIdx} 〜 ${maxIdx} の範囲に収まるように見直してください。`
       );
     }
     return jsIdx;
@@ -265,10 +265,10 @@ export function* createInterpreter(ast, options = {}) {
       case 'Identifier': {
         if (!env.has(node.name)) {
           throw new DnclError(
-            `${node.line}ぎょうめ：「${node.name}」というへんすうは まだ作られていないよ！`,
+            `${node.line}行目：変数「${node.name}」はまだ定義されていません。`,
             node.line,
             'runtime',
-            `つかうまえに「${node.name} = ...」で 値（あたい）をいれておくか、なまえのかきまちがいがないか みてみよう。`
+            `使う前に「${node.name} = ...」で値を代入するか、変数名のスペルを確認してください。`
           );
         }
         return env.get(node.name);
@@ -289,7 +289,7 @@ export function* createInterpreter(ast, options = {}) {
           return chars[jsIdx];
         }
         throw new DnclError(
-          `${node.line}ぎょうめ：「${targetName}」は ならび（配列）や もじ ではないから「[ ]」はつかえないよ！`,
+          `${node.line}行目：「${targetName}」は配列または文字列ではないため「[ ]」で参照できません。`,
           node.line,
           'runtime'
         );
@@ -306,7 +306,7 @@ export function* createInterpreter(ast, options = {}) {
         if (node.op === 'not') {
           return !Boolean(val);
         }
-        throw new DnclError(`${node.line}ぎょうめ：知らない記号「${node.op}」だよ。`, node.line, 'runtime');
+        throw new DnclError(`${node.line}行目：未対応の演算子「${node.op}」です。`, node.line, 'runtime');
       }
 
       case 'BinaryExpr': {
@@ -345,14 +345,14 @@ export function* createInterpreter(ast, options = {}) {
               const count = Math.trunc(right);
               if (count < 0 || !Number.isInteger(right)) {
                 throw new DnclError(
-                  `${node.line}ぎょうめ：ならび（配列）にかける数は 0以上の整数にしてね！`,
+                  `${node.line}行目：配列の繰り返し数は 0 以上の整数で指定してください。`,
                   node.line,
                   'runtime'
                 );
               }
               if (count > 5000) {
                 throw new DnclError(
-                  `${node.line}ぎょうめ：ならび（配列）の長さがおおきすぎるよ（5,000こまで）。`,
+                  `${node.line}行目：配列の要素数が大きすぎます（上限 5,000 個）。`,
                   node.line,
                   'limit'
                 );
@@ -376,10 +376,10 @@ export function* createInterpreter(ast, options = {}) {
             const b = ensureNumber(right, node.line, '/');
             if (b === 0) {
               throw new DnclError(
-                `${node.line}ぎょうめ：0で わり算は できないよ！`,
+                `${node.line}行目：0 で割り算することはできません。`,
                 node.line,
                 'runtime',
-                'わる数が 0 になっていないか たしかめてみよう。'
+                '割る数が 0 になっていないか確認してください。'
               );
             }
             return a / b;
@@ -390,10 +390,10 @@ export function* createInterpreter(ast, options = {}) {
             const b = ensureNumber(right, node.line, '÷');
             if (b === 0) {
               throw new DnclError(
-                `${node.line}ぎょうめ：0で わり算は できないよ！`,
+                `${node.line}行目：0 で割り算することはできません。`,
                 node.line,
                 'runtime',
-                'わる数が 0 になっていないか たしかめてみよう。'
+                '割る数が 0 になっていないか確認してください。'
               );
             }
             return Math.floor(a / b);
@@ -404,7 +404,7 @@ export function* createInterpreter(ast, options = {}) {
             const b = ensureNumber(right, node.line, '%');
             if (b === 0) {
               throw new DnclError(
-                `${node.line}ぎょうめ：0で わったあまり は計算できないよ！`,
+                `${node.line}行目：0 で割った余りは計算できません。`,
                 node.line,
                 'runtime'
               );
@@ -434,7 +434,7 @@ export function* createInterpreter(ast, options = {}) {
 
           default:
             throw new DnclError(
-              `${node.line}ぎょうめ：わからない計算「${node.op}」だよ。`,
+              `${node.line}行目：未対応の演算「${node.op}」です。`,
               node.line,
               'runtime'
             );
@@ -458,7 +458,7 @@ export function* createInterpreter(ast, options = {}) {
 
       default:
         throw new DnclError(
-          `${node.line}ぎょうめ：実行できない命令（${node.type}）だよ。`,
+          `${node.line}行目：実行できない命令（${node.type}）です。`,
           node.line,
           'runtime'
         );
@@ -471,7 +471,7 @@ export function* createInterpreter(ast, options = {}) {
 
     if (typeof a !== typeof b || (typeof a !== 'number' && typeof a !== 'string')) {
       throw new DnclError(
-        `${line}ぎょうめ：ちがうしゅるいのデータ（${getTypeLabel(a)} と ${getTypeLabel(b)}）の大きさは くらべられないよ！`,
+        `${line}行目：異なるデータ型（${getTypeLabel(a)} と ${getTypeLabel(b)}）の大小は比較できません。`,
         line,
         'runtime'
       );
@@ -501,7 +501,7 @@ export function* createInterpreter(ast, options = {}) {
     if (name === '長さ' || name === '要素数') {
       if (args.length !== 1) {
         throw new DnclError(
-          `${node.line}ぎょうめ：「${name}( )」のなかには 1つだけ 配列かもじ をいれてね！`,
+          `${node.line}行目：「${name}( )」の引数は1つだけ指定してください。`,
           node.line,
           'runtime'
         );
@@ -510,7 +510,7 @@ export function* createInterpreter(ast, options = {}) {
       if (Array.isArray(target)) return target.length;
       if (typeof target === 'string') return Array.from(target).length;
       throw new DnclError(
-        `${node.line}ぎょうめ：「${name}( )」は ならび（配列）や もじ の長さをしらべる命令だよ！`,
+        `${node.line}行目：「${name}( )」は配列または文字列の長さを調べる関数です。`,
         node.line,
         'runtime'
       );
@@ -519,7 +519,7 @@ export function* createInterpreter(ast, options = {}) {
     if (name === '整数') {
       if (args.length !== 1) {
         throw new DnclError(
-          `${node.line}ぎょうめ：「整数( )」のなかには 1つだけ 値（あたい）をいれてね！`,
+          `${node.line}行目：「整数( )」の引数は1つだけ指定してください。`,
           node.line,
           'runtime'
         );
@@ -531,7 +531,7 @@ export function* createInterpreter(ast, options = {}) {
         return Math.trunc(Number(v));
       }
       throw new DnclError(
-        `${node.line}ぎょうめ：「${v}」は 整数（せいすう）に なおせないよ！`,
+        `${node.line}行目：「${v}」は整数に変換できません。`,
         node.line,
         'runtime'
       );
@@ -540,7 +540,7 @@ export function* createInterpreter(ast, options = {}) {
     if (name === '実数') {
       if (args.length !== 1) {
         throw new DnclError(
-          `${node.line}ぎょうめ：「実数( )」のなかには 1つだけ 値（あたい）をいれてね！`,
+          `${node.line}行目：「実数( )」の引数は1つだけ指定してください。`,
           node.line,
           'runtime'
         );
@@ -552,7 +552,7 @@ export function* createInterpreter(ast, options = {}) {
         return Number(v);
       }
       throw new DnclError(
-        `${node.line}ぎょうめ：「${v}」は 数（じっすう）に なおせないよ！`,
+        `${node.line}行目：「${v}」は実数に変換できません。`,
         node.line,
         'runtime'
       );
@@ -561,7 +561,7 @@ export function* createInterpreter(ast, options = {}) {
     if (name === '文字列') {
       if (args.length !== 1) {
         throw new DnclError(
-          `${node.line}ぎょうめ：「文字列( )」のなかには 1つだけ 値（あたい）をいれてね！`,
+          `${node.line}行目：「文字列( )」の引数は1つだけ指定してください。`,
           node.line,
           'runtime'
         );
@@ -572,10 +572,10 @@ export function* createInterpreter(ast, options = {}) {
     if (name === '乱数') {
       if (args.length !== 0) {
         throw new DnclError(
-          `${node.line}ぎょうめ：「乱数()」のカッコのなかは からっぽ にするよ（0〜1未満の数がでるよ）！`,
+          `${node.line}行目：「乱数()」に引数は不要です（0以上1未満の乱数を返します）。`,
           node.line,
           'runtime',
-          'たとえば 1〜6のさいころなら「整数(乱数() * 6) + 1」とかくよ。'
+          '1〜6のサイコロを作る場合は「整数(乱数() * 6) + 1」と書きます。'
         );
       }
       return Math.random();
@@ -585,16 +585,16 @@ export function* createInterpreter(ast, options = {}) {
     const fn = functions.get(name);
     if (!fn) {
       throw new DnclError(
-        `${node.line}ぎょうめ：「${name}( )」という命令は まだ作られていないよ！`,
+        `${node.line}行目：関数「${name}( )」は定義されていません。`,
         node.line,
         'runtime',
-        '名まえのスペルが あっているか かくにんしてね。（表示する、長さ、整数、乱数 など）'
+        '関数名のスペルを確認してください。（組込み関数：表示する, 長さ, 整数, 実数, 文字列, 乱数）'
       );
     }
 
     if (args.length !== fn.params.length) {
       throw new DnclError(
-        `${node.line}ぎょうめ：関数「${name}」には ${fn.params.length}こ のデータが必要だよ（いまは ${args.length}こ）。`,
+        `${node.line}行目：関数「${name}」には ${fn.params.length} 個の引数が必要です（現在 ${args.length} 個）。`,
         node.line,
         'runtime'
       );
@@ -603,7 +603,7 @@ export function* createInterpreter(ast, options = {}) {
     callDepth += 1;
     if (callDepth > maxCallDepth) {
       throw new DnclError(
-        `${node.line}ぎょうめ：関数「${name}」がなんども自分自身をよびすぎて 止まらなくなったよ！`,
+        `${node.line}行目：関数「${name}」の呼び出し回数が上限を超えました（無限再帰の可能性があります）。`,
         node.line,
         'limit'
       );
@@ -618,7 +618,7 @@ export function* createInterpreter(ast, options = {}) {
       yield makeStepPayload(
         fn.line,
         'call',
-        `関数「${name}」をよびだしたよ！`,
+        `関数「${name}」を呼び出しました。`,
         localEnv,
         fn.params
       );
@@ -657,7 +657,7 @@ export function* createInterpreter(ast, options = {}) {
           yield makeStepPayload(
             stmt.line,
             'exec',
-            `「${stmt.target.name}」に ${formatForWatch(val)} をいれたよ！`,
+            `「${stmt.target.name}」に ${formatForWatch(val)} を代入しました。`,
             env,
             [stmt.target.name]
           );
@@ -671,14 +671,14 @@ export function* createInterpreter(ast, options = {}) {
 
         if (typeof targetObj === 'string') {
           throw new DnclError(
-            `${stmt.line}ぎょうめ：もじ（文字列）の 1文字だけ をあとから書きかえることは できないよ！`,
+            `${stmt.line}行目：文字列の1文字だけを直接書き換えることはできません。`,
             stmt.line,
             'runtime'
           );
         }
         if (!Array.isArray(targetObj)) {
           throw new DnclError(
-            `${stmt.line}ぎょうめ：「${rootName}」は ならび（配列）ではないから 書きかえられないよ！`,
+            `${stmt.line}行目：「${rootName}」は配列ではないため要素を書き換えられません。`,
             stmt.line,
             'runtime'
           );
@@ -688,7 +688,7 @@ export function* createInterpreter(ast, options = {}) {
         yield makeStepPayload(
           stmt.line,
           'exec',
-          `「${rootName}[${rawIdx}]」を ${formatForWatch(val)} に書きかえたよ！`,
+          `「${rootName}[${rawIdx}]」を ${formatForWatch(val)} に更新しました。`,
           env,
           [rootName]
         );
@@ -701,8 +701,8 @@ export function* createInterpreter(ast, options = {}) {
         const newLine = output.length > prevLen ? output[output.length - 1] : null;
         const msg =
           newLine !== null
-            ? `がめんに「${newLine}」と表示したよ！`
-            : `${stmt.line}ぎょうめ をうごかしたよ！`;
+            ? `「${newLine}」を画面に出力しました。`
+            : `${stmt.line}行目を実行しました。`;
         yield makeStepPayload(stmt.line, 'exec', msg, env, [], newLine);
         return null;
       }
@@ -713,7 +713,7 @@ export function* createInterpreter(ast, options = {}) {
             yield makeStepPayload(
               branch.line,
               'branch',
-              '「そうでなければ:」のなかにすすむよ！',
+              '「そうでなければ:」のブロックへ進みます。',
               env
             );
             return yield* execBlock(branch.body, env);
@@ -723,8 +723,8 @@ export function* createInterpreter(ast, options = {}) {
             branch.line,
             'branch',
             cond
-              ? 'じょうけんが ○（あってる）だから、なかにすすむよ！'
-              : 'じょうけんが ×（ちがう）だから、つぎをみるよ。',
+              ? '条件が true（成立）のため、ブロック内へ進みます。'
+              : '条件が false（不成立）のため、次の分岐を確認します。',
             env
           );
           if (cond) {
@@ -741,10 +741,10 @@ export function* createInterpreter(ast, options = {}) {
 
         if (stepVal <= 0) {
           throw new DnclError(
-            `${stmt.line}ぎょうめ：「ずつ」のまえの数は 0よりおおきい数にしてね！`,
+            `${stmt.line}行目：「ずつ」の前の増減値は 0 より大きい数にしてください。`,
             stmt.line,
             'runtime',
-            '減らしたいときは「減らしながら繰り返す:」をつかって、数はプラスにするよ。'
+            '減らしたいときは「減らしながら繰り返す:」を使い、増減値自体はプラスの数にします。'
           );
         }
 
@@ -756,7 +756,7 @@ export function* createInterpreter(ast, options = {}) {
           yield makeStepPayload(
             stmt.line,
             'loop',
-            `「${stmt.varName}」が ${formatNumber(current)} になったよ！（${formatNumber(startVal)} から ${formatNumber(endVal)} まで）`,
+            `「${stmt.varName}」= ${formatNumber(current)} で繰り返しを実行します（${formatNumber(startVal)} 〜 ${formatNumber(endVal)}）。`,
             env,
             [stmt.varName]
           );
@@ -778,7 +778,7 @@ export function* createInterpreter(ast, options = {}) {
         yield makeStepPayload(
           stmt.line,
           'loop',
-          `「${stmt.varName}」が ${formatNumber(current)} になって、くり返しはおしまい！`,
+          `「${stmt.varName}」が ${formatNumber(current)} になり、繰り返しを終了しました。`,
           env,
           [stmt.varName]
         );
@@ -793,8 +793,8 @@ export function* createInterpreter(ast, options = {}) {
             stmt.line,
             'loop',
             cond
-              ? 'じょうけんが ○（あってる）から もう1回くり返すよ！'
-              : 'じょうけんが ×（ちがう）になったから くり返しはおしまい！',
+              ? '条件が true（成立）のため、繰り返しを続けます。'
+              : '条件が false（不成立）になったため、繰り返しを終了します。',
             env
           );
           if (!cond) break;
@@ -815,19 +815,19 @@ export function* createInterpreter(ast, options = {}) {
         yield makeStepPayload(
           stmt.line,
           'return',
-          `けっか（${formatForWatch(val)}）をかえすよ！`,
+          `戻り値 ${formatForWatch(val)} を返します。`,
           env
         );
         return new ReturnSignal(val);
       }
 
       case 'BreakStmt':
-        yield makeStepPayload(stmt.line, 'loop', 'くり返しから ぬけるよ！', env);
+        yield makeStepPayload(stmt.line, 'loop', '繰り返しを途中で抜けます。', env);
         return new BreakSignal();
 
       default:
         throw new DnclError(
-          `${stmt.line}ぎょうめ：しらない命令（${stmt.type}）だよ。`,
+          `${stmt.line}行目：未対応の構文（${stmt.type}）です。`,
           stmt.line,
           'runtime'
         );
@@ -842,7 +842,7 @@ export function* createInterpreter(ast, options = {}) {
     }
     if (sig instanceof BreakSignal) {
       throw new DnclError(
-        `${stmt.line}ぎょうめ：「繰り返すを抜ける」は くり返しのなかだけで つかえるよ！`,
+        `${stmt.line}行目：「繰り返すを抜ける」はループの中でのみ使用できます。`,
         stmt.line,
         'runtime'
       );
@@ -853,7 +853,7 @@ export function* createInterpreter(ast, options = {}) {
     done: true,
     line: null,
     action: 'done',
-    narration: 'ぜんぶ うまく うごいたね！バッチリだよ！',
+    narration: 'すべての処理が正常に完了しました！',
     output: [...output],
     newOutputLine: null,
     changedVars: [],

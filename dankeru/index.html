@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261216-02">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261216-02">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261216-02">
-  <link rel="stylesheet" href="./css/style.css?v=20261216-02">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261216-03">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261216-03">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261216-03">
+  <link rel="stylesheet" href="./css/style.css?v=20261216-03">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261216-02" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261216-02" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261216-03" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261216-03" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -37,58 +37,58 @@
       </div>
 
       <div class="header-controls">
-        <label class="sample-picker-wrap" aria-label="おてほんをえらぶ">
-          <span class="sample-label">📖 おてほん</span>
-          <select id="sample-select" class="sample-select" aria-label="おてほんプログラム"></select>
+        <label class="sample-picker-wrap" aria-label="サンプルを選ぶ">
+          <span class="sample-label">📖 サンプル</span>
+          <select id="sample-select" class="sample-select" aria-label="サンプルプログラム"></select>
         </label>
 
         <div class="run-actions">
-          <button type="button" id="btn-run" class="btn btn-run" title="プログラムを最初から最後までうごかす">
+          <button type="button" id="btn-run" class="btn btn-run" title="プログラムを最初から最後まで実行する">
             <span class="btn-ico" aria-hidden="true">▶</span>
-            <span class="btn-lbl" id="btn-run-label">うごかす</span>
+            <span class="btn-lbl" id="btn-run-label">実行</span>
           </button>
-          <button type="button" id="btn-step" class="btn btn-step" title="1ぎょうずつたしかめながらうごかす">
+          <button type="button" id="btn-step" class="btn btn-step" title="1行ずつ確認しながら実行する">
             <span class="btn-ico" aria-hidden="true">⏭</span>
-            <span class="btn-lbl">1ぎょうずつ</span>
+            <span class="btn-lbl">1行ずつ</span>
           </button>
-          <button type="button" id="btn-stop" class="btn btn-stop" title="うごきをとめてはじめにもどす" disabled>
+          <button type="button" id="btn-stop" class="btn btn-stop" title="実行を停止してリセットする" disabled>
             <span class="btn-ico" aria-hidden="true">⏹</span>
-            <span class="btn-lbl">とめる</span>
+            <span class="btn-lbl">停止</span>
           </button>
-          <button type="button" id="btn-clear" class="btn btn-clear" title="かいたプログラムを消す">
+          <button type="button" id="btn-clear" class="btn btn-clear" title="エディタのコードをすべて消去する">
             <span class="btn-ico" aria-hidden="true">🗑</span>
-            <span class="btn-lbl">けす</span>
+            <span class="btn-lbl">クリア</span>
           </button>
         </div>
 
         <div class="utility-actions">
-          <button type="button" id="btn-install-pwa" class="btn btn-install hidden" title="タブレットやスマホにアプリとしていれる">
+          <button type="button" id="btn-install-pwa" class="btn btn-install hidden" title="タブレットやスマホにアプリとして追加する">
             <span class="btn-ico" aria-hidden="true">📲</span>
-            <span class="btn-lbl">アプリにする</span>
+            <span class="btn-lbl">アプリ化</span>
           </button>
-          <button type="button" id="btn-fullscreen" class="btn btn-util" title="ぜんがめん表示にする">
+          <button type="button" id="btn-fullscreen" class="btn btn-util" title="全画面表示に切り替える">
             <span class="btn-ico" aria-hidden="true">⛶</span>
-            <span class="btn-lbl hide-compact">ぜんがめん</span>
+            <span class="btn-lbl hide-compact">全画面</span>
           </button>
-          <button type="button" id="btn-settings" class="btn btn-util" title="せってい・ヘルプ">
+          <button type="button" id="btn-settings" class="btn btn-util" title="設定・ヘルプを開く">
             <span class="btn-ico" aria-hidden="true">⚙</span>
-            <span class="btn-lbl hide-compact">せってい</span>
+            <span class="btn-lbl hide-compact">設定</span>
           </button>
         </div>
       </div>
     </header>
 
-    <!-- スマホ縦向き用の切り替えタブ（幅がせまいときだけ表示） -->
-    <nav class="mobile-tabs" id="mobile-tabs" aria-label="がめん切り替え">
+    <!-- スマホ縦向き用の切り替えタブ（幅が狭いときだけ表示） -->
+    <nav class="mobile-tabs" id="mobile-tabs" aria-label="画面切り替え">
       <button type="button" class="mobile-tab is-active" data-tab="editor">
         <span>📝 プログラム</span>
       </button>
       <button type="button" class="mobile-tab" data-tab="output">
-        <span>🖥 けっか</span>
+        <span>🖥 実行結果</span>
         <span class="tab-badge hidden" id="badge-output">!</span>
       </button>
       <button type="button" class="mobile-tab" data-tab="watch">
-        <span>📦 へんすう</span>
+        <span>📦 変数ウォッチ</span>
         <span class="tab-badge-count hidden" id="badge-watch">0</span>
       </button>
     </nav>
@@ -96,25 +96,25 @@
     <!-- メイン3ペイン -->
     <main class="workspace" id="workspace" data-active-tab="editor">
       <!-- 左ペイン：プログラムエディタ -->
-      <section class="pane pane-editor" aria-label="プログラムをかくとろ">
+      <section class="pane pane-editor" aria-label="コードエディタ">
         <div class="pane-head">
           <div class="pane-title-group">
-            <span class="pane-title">📝 プログラム（かくところ）</span>
-            <span class="index-badge" id="index-mode-badge" title="配列のばんごうのはじまり">配列: 0ばんめから</span>
+            <span class="pane-title">📝 コードエディタ</span>
+            <span class="index-badge" id="index-mode-badge" title="配列の開始インデックス">配列: 0始まり</span>
           </div>
-          <span class="step-indicator hidden" id="step-indicator">1ぎょうめ を実行中</span>
+          <span class="step-indicator hidden" id="step-indicator">1行目 を実行中</span>
         </div>
 
-        <!-- タブレット・初心者用 入力おたすけバー -->
-        <div class="helper-bar allow-touch-scroll" id="helper-bar" role="toolbar" aria-label="入力おたすけボタン">
+        <!-- タブレット・初心者用 入力補助バー -->
+        <div class="helper-bar allow-touch-scroll" id="helper-bar" role="toolbar" aria-label="入力補助ボタン">
           <button type="button" class="helper-btn helper-btn-accent" data-insert="表示する()" data-cursor="-1">表示する()</button>
           <button type="button" class="helper-btn helper-btn-kw" data-insert="もし  ならば:&#10;    " data-cursor="-9">もし 〜 ならば:</button>
           <button type="button" class="helper-btn helper-btn-kw" data-insert="そうでなくもし  ならば:&#10;    " data-cursor="-9">そうでなくもし</button>
           <button type="button" class="helper-btn helper-btn-kw" data-insert="そうでなければ:&#10;    ">そうでなければ:</button>
           <button type="button" class="helper-btn helper-btn-kw" data-insert="i を 1 から 5 まで 1 ずつ増やしながら繰り返す:&#10;    ">増やしながら:</button>
           <button type="button" class="helper-btn helper-btn-kw" data-insert=" の間繰り返す:&#10;    " data-cursor="-13">の間繰り返す:</button>
-          <button type="button" class="helper-btn" data-action="indent" title="スペースを4ついれる">➡ 字下げ</button>
-          <button type="button" class="helper-btn" data-action="outdent" title="スペースを4つへらす">⬅ もどす</button>
+          <button type="button" class="helper-btn" data-action="indent" title="スペースを4つ入れる">➡ 字下げ</button>
+          <button type="button" class="helper-btn" data-action="outdent" title="スペースを4つ減らす">⬅ 戻す</button>
           <button type="button" class="helper-btn helper-btn-op" data-insert=" = ">=</button>
           <button type="button" class="helper-btn helper-btn-op" data-insert=" == ">==</button>
           <button type="button" class="helper-btn helper-btn-op" data-insert=" ≠ ">≠</button>
@@ -149,59 +149,59 @@
         <!-- スマホ縦向き用のミニエラー/結果通知バナー -->
         <button type="button" class="mobile-status-bar hidden" id="mobile-status-bar">
           <span id="mobile-status-text"></span>
-          <span class="mobile-status-cta">くわしく見る ▶</span>
+          <span class="mobile-status-cta">詳細を見る ▶</span>
         </button>
       </section>
 
       <!-- 右ペイン群 -->
       <div class="right-column">
-        <!-- 右上ペイン：けっか・だんけるのひとこと -->
-        <section class="pane pane-output" aria-label="実行けっか と だんけるのメッセージ">
+        <!-- 右上ペイン：実行結果・だんけるのガイド -->
+        <section class="pane pane-output" aria-label="実行結果とガイド">
           <div class="pane-head">
-            <span class="pane-title">🖥 けっか（がめん）</span>
-            <button type="button" id="btn-clear-output" class="mini-btn" title="けっかをきれいにする">きれいにする</button>
+            <span class="pane-title">🖥 実行結果（コンソール）</span>
+            <button type="button" id="btn-clear-output" class="mini-btn" title="コンソール出力を消去する">出力クリア</button>
           </div>
 
           <div class="console-area allow-touch-scroll" id="console-output" aria-live="polite">
-            <div class="console-empty">「▶ うごかす」をおすと、ここにけっかがでるよ！</div>
+            <div class="console-empty">「▶ 実行」を押すと、ここに実行結果が表示されます。</div>
           </div>
 
           <!-- だんけるのメッセージカード -->
           <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
             <picture>
-              <source srcset="./assets/dunkel-icon.webp?v=20261216-02" type="image/webp">
-              <img src="./assets/dunkel-icon.png?v=20261216-02" alt="だんける" class="dunkel-avatar">
+              <source srcset="./assets/dunkel-icon.webp?v=20261216-03" type="image/webp">
+              <img src="./assets/dunkel-icon.png?v=20261216-03" alt="だんける" class="dunkel-avatar">
             </picture>
             <div class="dunkel-bubble">
               <div class="dunkel-name-row">
-                <span class="dunkel-name">🦉 だんけるのひとこと</span>
-                <span class="dunkel-jump-hint hidden" id="dunkel-jump-hint">タップでその行へジャンプ！</span>
+                <span class="dunkel-name">🦉 だんけるのガイド</span>
+                <span class="dunkel-jump-hint hidden" id="dunkel-jump-hint">タップで該当行へジャンプ</span>
               </div>
-              <p class="dunkel-msg" id="dunkel-msg">ようこそ！上の「📖 おてほん」からえらぶか、じぶんでプログラムをかいて「▶ うごかす」をおしてね！</p>
+              <p class="dunkel-msg" id="dunkel-msg">ようこそ！上の「📖 サンプル」から選ぶか、コードを書いて「▶ 実行」を押してみよう。</p>
               <p class="dunkel-hint hidden" id="dunkel-hint"></p>
             </div>
           </div>
         </section>
 
-        <!-- 右下ペイン：へんすうのなかみ（メモ） -->
-        <section class="pane pane-watch" aria-label="へんすうのなかみ">
+        <!-- 右下ペイン：変数のウォッチ -->
+        <section class="pane pane-watch" aria-label="変数のウォッチ">
           <div class="pane-head">
-            <span class="pane-title">📦 へんすうのなかみ（メモ）</span>
-            <span class="watch-count" id="watch-count">0こ</span>
+            <span class="pane-title">📦 変数のウォッチ</span>
+            <span class="watch-count" id="watch-count">0件</span>
           </div>
 
           <div class="watch-table-wrap allow-touch-scroll" id="watch-table-wrap">
-            <table class="watch-table" aria-label="へんすう一覧">
+            <table class="watch-table" aria-label="変数一覧">
               <thead>
                 <tr>
-                  <th>なまえ</th>
-                  <th>いまの値（あたい）</th>
-                  <th>しゅるい</th>
+                  <th>変数名</th>
+                  <th>現在の値</th>
+                  <th>データ型</th>
                 </tr>
               </thead>
               <tbody id="watch-tbody">
                 <tr class="watch-empty-row">
-                  <td colspan="3">プログラムをうごかすと、へんすう（箱）のなかみが リアルタイムでみえるよ！</td>
+                  <td colspan="3">プログラムを実行すると、変数や配列の中身がリアルタイムで表示されます。</td>
                 </tr>
               </tbody>
             </table>
@@ -211,64 +211,64 @@
     </main>
   </div>
 
-  <!-- せってい・ヘルプ モーダル -->
+  <!-- 設定・ヘルプ モーダル -->
   <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-card allow-touch-scroll">
       <div class="modal-head">
-        <h2 id="settings-title">⚙ せってい と つかいかた</h2>
-        <button type="button" class="modal-close" id="btn-close-settings" aria-label="とじる">✕</button>
+        <h2 id="settings-title">⚙ 設定・ヘルプ</h2>
+        <button type="button" class="modal-close" id="btn-close-settings" aria-label="閉じる">✕</button>
       </div>
       <div class="modal-body">
         <div class="setting-block">
-          <h3>🔢 ならび（配列）の ばんごうのはじまり</h3>
-          <p class="setting-desc">さいしょの箱を「0ばんめ」にするか「1ばんめ」にするか えらべるよ。（ふつうは 0ばんめから だよ）</p>
-          <div class="segmented-control" role="radiogroup" aria-label="配列の開始番号">
-            <button type="button" class="seg-btn is-active" data-index-base="0">0ばんめから（ひょうじゅん）</button>
-            <button type="button" class="seg-btn" data-index-base="1">1ばんめから</button>
+          <h3>🔢 配列の開始インデックス</h3>
+          <p class="setting-desc">配列の先頭要素を「0番目」から数えるか「1番目」から数えるか切り替えられます。（新DNCLの標準は 0始まり です）</p>
+          <div class="segmented-control" role="radiogroup" aria-label="配列の開始インデックス">
+            <button type="button" class="seg-btn is-active" data-index-base="0">0始まり（標準）</button>
+            <button type="button" class="seg-btn" data-index-base="1">1始まり</button>
           </div>
         </div>
 
         <div class="setting-block">
-          <h3>📱 がめん表示・アプリ化</h3>
+          <h3>📱 全画面表示・PWAインストール</h3>
           <div class="setting-actions">
-            <button type="button" id="btn-modal-fullscreen" class="btn btn-util">⛶ ぜんがめんをきりかえる</button>
-            <button type="button" id="btn-modal-install" class="btn btn-install hidden">📲 アプリとしていれる</button>
+            <button type="button" id="btn-modal-fullscreen" class="btn btn-util">⛶ 全画面を切り替える</button>
+            <button type="button" id="btn-modal-install" class="btn btn-install hidden">📲 アプリとしてインストール</button>
           </div>
-          <p class="setting-tip">💡 <strong>iPad / iPhone の Safari でぜんがめんにするには：</strong><br>がめんの「共有ボタン（□↑）」→「ホーム画面に追加」をおすと、上のアドレスバーがないアプリとしてつかえるよ！</p>
+          <p class="setting-tip">💡 <strong>iPad / iPhone の Safari で全画面にするには：</strong><br>ブラウザの「共有ボタン（□↑）」→「ホーム画面に追加」を選ぶと、アドレスバーなしの独立したアプリとして使えます。</p>
         </div>
 
         <div class="setting-block">
           <h3>🔄 最新バージョンに更新（キャッシュ削除）</h3>
-          <p class="setting-desc">いまのバージョン：<code id="app-version-text">読み込み中...</code></p>
-          <button type="button" id="btn-force-refresh" class="btn btn-step">🔄 古いデータをけして最新版にする</button>
+          <p class="setting-desc">現在のバージョン：<code id="app-version-text">読み込み中...</code></p>
+          <button type="button" id="btn-force-refresh" class="btn btn-step">🔄 キャッシュを削除して最新版に更新</button>
         </div>
 
         <div class="setting-block">
-          <h3>🦉 新DNCL きほんのきまり</h3>
+          <h3>🦉 新DNCL 基本の書き方</h3>
           <ul class="help-list">
-            <li><strong>表示する("こんにちは")</strong>：がめんに もじ や かず をだすよ。</li>
-            <li><strong>なまえ = 100</strong>：へんすう（名前のついた箱）に データをいれるよ。</li>
-            <li><strong>もし 〜 ならば:</strong>：じょうけんにあうときだけ 4つスペース（字下げ）して実行するよ。</li>
-            <li><strong>i を 1 から 5 まで 1 ずつ増やしながら繰り返す:</strong>：数をかえながら くり返すよ。</li>
-            <li><strong>Data = [10, 20, 30]</strong>：いくつものデータを ならべていれられるよ（配列）。</li>
-            <li><strong>÷ と %</strong>：「÷」はわり算の答え（整数）、「%」はあまり をだすよ。</li>
+            <li><strong>表示する("こんにちは")</strong>：文字列や計算結果をコンソールへ出力します。</li>
+            <li><strong>変数名 = 100</strong>：変数に値を代入します。（全角記号は自動で半角に正規化されます）</li>
+            <li><strong>もし 〜 ならば:</strong>：条件が成立するときだけ、字下げ（スペース4つ）したブロックを実行します。</li>
+            <li><strong>i を 1 から 5 まで 1 ずつ増やしながら繰り返す:</strong>：カウンタ変数を増減させながら繰り返します。</li>
+            <li><strong>Data = [10, 20, 30]</strong>：複数の値を順番にまとめる配列です。<code>Data[0]</code> のように参照・書き換えができます。</li>
+            <li><strong>÷ と %</strong>：<code>÷</code> は整数除算の商、<code>%</code> は余りを計算します。</li>
           </ul>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ぜんぶ消す 確認モーダル -->
+  <!-- すべて消去 確認モーダル -->
   <div class="modal-backdrop hidden" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
     <div class="modal-card modal-card-sm">
       <div class="modal-head">
-        <h2 id="confirm-title">🗑 プログラムをぜんぶ消す？</h2>
+        <h2 id="confirm-title">🗑 コードをクリアしますか？</h2>
       </div>
       <div class="modal-body">
-        <p>いまかいてあるプログラムが ぜんぶきえるよ。いいかな？</p>
+        <p>現在エディタに書かれているプログラムがすべて消去されます。よろしいですか？</p>
         <div class="modal-actions-row">
-          <button type="button" id="btn-confirm-cancel" class="btn btn-util">やめる</button>
-          <button type="button" id="btn-confirm-ok" class="btn btn-clear">ぜんぶ消す</button>
+          <button type="button" id="btn-confirm-cancel" class="btn btn-util">キャンセル</button>
+          <button type="button" id="btn-confirm-ok" class="btn btn-clear">クリアする</button>
         </div>
       </div>
     </div>
@@ -278,23 +278,23 @@
   <div class="modal-backdrop hidden" id="ios-fs-modal" role="dialog" aria-modal="true" aria-labelledby="ios-fs-title">
     <div class="modal-card modal-card-sm">
       <div class="modal-head">
-        <h2 id="ios-fs-title">📱 iPad / iPhone でぜんがめんにする方法</h2>
-        <button type="button" class="modal-close" id="btn-close-ios-fs" aria-label="とじる">✕</button>
+        <h2 id="ios-fs-title">📱 iPad / iPhone で全画面にする方法</h2>
+        <button type="button" class="modal-close" id="btn-close-ios-fs" aria-label="閉じる">✕</button>
       </div>
       <div class="modal-body">
-        <p>Safari のルールで、ボタン1つでのぜんがめんには対応していないみたい。</p>
+        <p>iOS / iPadOS の Safari では、ボタン操作からの直接の全画面切り替えが制限されています。</p>
         <ol class="help-list">
-          <li>Safari の右上（または下）の <strong>共有ボタン（□から↑が出ているマーク）</strong> をタップ！</li>
-          <li><strong>「ホーム画面に追加」</strong> をえらんで「追加」をタップ！</li>
-          <li>ホーム画面の 🦉「だんける」アイコンからひらくと、ぜんがめんでひろびろつかえるよ！</li>
+          <li>Safari の右上（または下部）にある <strong>共有ボタン（□から↑が出ているアイコン）</strong> をタップします。</li>
+          <li>メニューから <strong>「ホーム画面に追加」</strong> を選んで「追加」をタップします。</li>
+          <li>ホーム画面の 🦉「だんける」アイコンから起動すると、アドレスバーのない全画面表示で利用できます。</li>
         </ol>
         <div class="modal-actions-row">
-          <button type="button" id="btn-ios-fs-ok" class="btn btn-run">わかった！</button>
+          <button type="button" id="btn-ios-fs-ok" class="btn btn-run">OK</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261216-02"></script>
+  <script type="module" src="./js/main.js?v=20261216-03"></script>
 </body>
 </html>

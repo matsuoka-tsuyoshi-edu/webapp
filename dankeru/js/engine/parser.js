@@ -3,7 +3,7 @@
  * 再帰下降構文解析によりAST（抽象構文木）を生成します。
  */
 
-import { DnclError } from './errors.js?v=20261216-02';
+import { DnclError } from './errors.js?v=20261216-03';
 
 const COMPARE_OPS = new Set(['==', '!=', '<', '<=', '>', '>=']);
 
@@ -43,18 +43,18 @@ export function parse(tokens) {
     }
     const tok = peek();
     throw new DnclError(
-      `${tok.line || contextLine}ぎょうめ：文のおわりに よけいなもじ「${tok.value ?? tok.type}」があるよ！`,
+      `${tok.line || contextLine}行目：文の末尾に不要な記述「${tok.value ?? tok.type}」があります。`,
       tok.line || contextLine,
       'syntax',
-      'カッコのとじわすれや、つながっていない文字がないか みてみよう。'
+      'カッコの閉じ忘れや、演算子の抜けがないか確認してください。'
     );
   }
 
-  function expectColonAndNewline(line, hint = 'ぎょうのさいごに「:」（コロン）をつけて、つぎの行へいってね。') {
+  function expectColonAndNewline(line, hint = '行末に「:」（コロン）を付けて、次の行へ進んでください。') {
     if (!check('COLON')) {
       const tok = peek();
       throw new DnclError(
-        `${tok.line || line}ぎょうめ：ぎょうのさいごに「:」（コロン）がぬけているみたい！`,
+        `${tok.line || line}行目：行末に「:」（コロン）が抜けています。`,
         tok.line || line,
         'syntax',
         hint
@@ -66,10 +66,10 @@ export function parse(tokens) {
     } else if (!check('EOF')) {
       const tok = peek();
       throw new DnclError(
-        `${tok.line || line}ぎょうめ：「:」のうしろは かいぎょう（つぎの行）にしてね！`,
+        `${tok.line || line}行目：「:」の後ろは改行して、次の行から処理を書いてください。`,
         tok.line || line,
         'syntax',
-        '「:」のあとで Enter をおして、つぎの行にスペースをいれてから かいてみよう。'
+        '「:」のあとで Enter を押し、字下げをしてから中の処理を書きます。'
       );
     }
   }
@@ -78,10 +78,10 @@ export function parse(tokens) {
     skipNewlines();
     if (!check('INDENT')) {
       throw new DnclError(
-        `${headerLine}ぎょうめ：「:」のつぎの行は、スペースをいれて（字下げして）なかみをかいてね！`,
+        `${headerLine}行目：「:」の次の行は、スペースを入れて字下げ（インデント）してください。`,
         headerLine,
         'syntax',
-        '「字下げ」ボタンか スペース4つを いれてから処理をかこう。'
+        '「字下げ」ボタンまたはスペース4つを入れてから処理を書いてください。'
       );
     }
     advance(); // INDENT
@@ -123,10 +123,10 @@ export function parse(tokens) {
       (tok.value === 'そうでなくもし' || tok.value === 'そうでなければ')
     ) {
       throw new DnclError(
-        `${line}ぎょうめ：「${tok.value}」のまえに「もし 〜 ならば:」がないよ！`,
+        `${line}行目：「${tok.value}」に対応する「もし 〜 ならば:」が見つかりません。`,
         line,
         'syntax',
-        'さいしょは「もし 〜 ならば:」からはじめて、おなじ字下げのはばでそろえてね。'
+        '最初は「もし 〜 ならば:」から始め、同じインデント幅にそろえてください。'
       );
     }
 
@@ -159,10 +159,10 @@ export function parse(tokens) {
       const assignTok = advance();
       if (expr.type !== 'Identifier' && expr.type !== 'IndexExpr') {
         throw new DnclError(
-          `${line}ぎょうめ：「${assignTok.value}」のひだり側には へんすう名か 配列[ばんごう] をかいてね！`,
+          `${line}行目：「${assignTok.value}」の左辺には変数名または配列要素（例：Data[0]）を指定してください。`,
           line,
           'syntax',
-          'れい：「こたえ = 10」や「Data[0] = 5」のようにかくよ。'
+          '例：「答え = 10」「Data[0] = 5」のように書きます。'
         );
       }
       const value = parseExpression();
@@ -188,20 +188,20 @@ export function parse(tokens) {
     // コロンが来たのにキーワードがない場合
     if (check('COLON')) {
       throw new DnclError(
-        `${line}ぎょうめ：「:」のまえに「ならば」や「の間繰り返す」がぬけているみたい！`,
+        `${line}行目：「:」の前に「ならば」や「の間繰り返す」が抜けています。`,
         line,
         'syntax',
-        'じょうけんなら「もし 〜 ならば:」、くり返しなら「〜 の間繰り返す:」とかくよ。'
+        '条件分岐なら「もし 〜 ならば:」、ループなら「〜 の間繰り返す:」と書きます。'
       );
     }
 
     // 関数呼び出しのカッコ忘れを親切に指摘
     if (expr.type === 'Identifier' && (check('STRING') || check('NUMBER') || check('IDENT'))) {
       throw new DnclError(
-        `${line}ぎょうめ：「${expr.name}」のうしろに「( )」をつけわすれていないかな？`,
+        `${line}行目：「${expr.name}」の後ろに「( )」が抜けていませんか？`,
         line,
         'syntax',
-        `たとえば「${expr.name}(...)」のように カッコでかこんでみてね。`
+        `関数を呼び出すときは「${expr.name}(...)」のようにカッコを付けます。`
       );
     }
 
@@ -245,27 +245,27 @@ export function parse(tokens) {
   function parseIfCondition(line, kwName) {
     if (check('KEYWORD', 'ならば') || check('COLON') || check('NEWLINE')) {
       throw new DnclError(
-        `${line}ぎょうめ：「${kwName}」と「ならば:」のあいだに じょうけん（くらべる式）をかいてね！`,
+        `${line}行目：「${kwName}」と「ならば:」の間に条件式を書いてください。`,
         line,
         'syntax',
-        'れい：「もし てんすう >= 80 ならば:」'
+        '例：「もし 点数 >= 80 ならば:」'
       );
     }
     const cond = parseExpression();
     if (check('ASSIGN')) {
       throw new DnclError(
-        `${line}ぎょうめ：「${kwName}」のなかでは「=」ではなく「==」（イコール2つ）をつかうよ！`,
+        `${line}行目：「${kwName}」の条件式には「=」ではなく「==」を使います。`,
         line,
         'syntax',
-        'おなじかどうか くらべるときは「==」をかいてね。'
+        '「=」は代入、「==」は左右が等しいかどうかの比較です。'
       );
     }
     if (!check('KEYWORD', 'ならば')) {
       throw new DnclError(
-        `${line}ぎょうめ：「${kwName}」のうしろに「ならば:」がみつからないよ！`,
+        `${line}行目：「${kwName}」の後ろに「ならば:」が見つかりません。`,
         line,
         'syntax',
-        `「${kwName} じょうけん ならば:」のかたちになっているか かくにんしてね。`
+        `「${kwName} 条件式 ならば:」の形になっているか確認してください。`
       );
     }
     advance(); // ならば
@@ -280,10 +280,10 @@ export function parse(tokens) {
     const start = parseExpression();
     if (!check('KEYWORD', 'から')) {
       throw new DnclError(
-        `${line}ぎょうめ：くり返しの文に「から」がみつからないよ！`,
+        `${line}行目：繰り返しの構文に「から」が見つかりません。`,
         line,
         'syntax',
-        'れい：「i を 1 から 5 まで 1 ずつ増やしながら繰り返す:」'
+        '例：「i を 1 から 5 まで 1 ずつ増やしながら繰り返す:」'
       );
     }
     advance(); // から
@@ -291,10 +291,10 @@ export function parse(tokens) {
     const end = parseExpression();
     if (!check('KEYWORD', 'まで')) {
       throw new DnclError(
-        `${line}ぎょうめ：くり返しの文に「まで」がみつからないよ！`,
+        `${line}行目：繰り返しの構文に「まで」が見つかりません。`,
         line,
         'syntax',
-        'れい：「i を 1 から 5 まで 1 ずつ増やしながら繰り返す:」'
+        '例：「i を 1 から 5 まで 1 ずつ増やしながら繰り返す:」'
       );
     }
     advance(); // まで
@@ -306,10 +306,10 @@ export function parse(tokens) {
       step = parseExpression();
       if (!check('KEYWORD', 'ずつ')) {
         throw new DnclError(
-          `${line}ぎょうめ：いくつずつ変えるかのうしろに「ずつ」をつけてね！`,
+          `${line}行目：増減値の後ろに「ずつ」が必要です。`,
           line,
           'syntax',
-          'れい：「1 ずつ増やしながら繰り返す:」'
+          '例：「1 ずつ増やしながら繰り返す:」'
         );
       }
       advance(); // ずつ
@@ -324,10 +324,10 @@ export function parse(tokens) {
       advance();
     } else {
       throw new DnclError(
-        `${line}ぎょうめ：「増やしながら繰り返す:」または「減らしながら繰り返す:」がみつからないよ！`,
+        `${line}行目：「増やしながら繰り返す:」または「減らしながら繰り返す:」が見つかりません。`,
         line,
         'syntax',
-        '「ずつ」のうしろに「増やしながら繰り返す:」か「減らしながら繰り返す:」をつけてね。'
+        '「ずつ」の後ろに「増やしながら繰り返す:」または「減らしながら繰り返す:」を付けてください。'
       );
     }
 
@@ -351,20 +351,20 @@ export function parse(tokens) {
 
     if (!check('IDENT')) {
       throw new DnclError(
-        `${line}ぎょうめ：「関数」のうしろに 関数の名まえをかいてね！`,
+        `${line}行目：「関数」の後ろに関数名を指定してください。`,
         line,
         'syntax',
-        'れい：「関数 たしざん(a, b):」'
+        '例：「関数 足し算(a, b):」'
       );
     }
     const nameTok = advance();
 
     if (!check('LPAREN')) {
       throw new DnclError(
-        `${line}ぎょうめ：関数「${nameTok.value}」のうしろに「( )」をつけてね！`,
+        `${line}行目：関数「${nameTok.value}」の後ろに「( )」を付けてください。`,
         line,
         'syntax',
-        `れい：「関数 ${nameTok.value}(x):」`
+        `例：「関数 ${nameTok.value}(x):」`
       );
     }
     advance(); // (
@@ -374,7 +374,7 @@ export function parse(tokens) {
       while (true) {
         if (!check('IDENT')) {
           throw new DnclError(
-            `${line}ぎょうめ：関数「${nameTok.value}」のカッコのなかには 引数（へんすう名）をかいてね！`,
+            `${line}行目：関数「${nameTok.value}」のカッコ内には引数名（変数名）を指定してください。`,
             line,
             'syntax'
           );
@@ -391,7 +391,7 @@ export function parse(tokens) {
 
     if (!check('RPAREN')) {
       throw new DnclError(
-        `${line}ぎょうめ：関数「${nameTok.value}」の「)」がとじられていないよ！`,
+        `${line}行目：関数「${nameTok.value}」の「)」が閉じられていません。`,
         line,
         'syntax'
       );
@@ -517,7 +517,7 @@ export function parse(tokens) {
         const parenTok = advance();
         if (expr.type !== 'Identifier') {
           throw new DnclError(
-            `${parenTok.line}ぎょうめ：「( )」のまえに 関数の名まえをかいてね！`,
+            `${parenTok.line}行目：「( )」の前に関数名を指定してください。`,
             parenTok.line,
             'syntax'
           );
@@ -536,7 +536,7 @@ export function parse(tokens) {
         }
         if (!check('RPAREN')) {
           throw new DnclError(
-            `${parenTok.line}ぎょうめ：「${expr.name}(...)」の「)」がとじられていないよ！`,
+            `${parenTok.line}行目：「${expr.name}(...)」の「)」が閉じられていません。`,
             parenTok.line,
             'syntax'
           );
@@ -547,7 +547,7 @@ export function parse(tokens) {
         const brTok = advance();
         if (check('RBRACKET')) {
           throw new DnclError(
-            `${brTok.line}ぎょうめ：「[ ]」のなかに 何ばんめかのすうじ（そえ字）をいれてね！`,
+            `${brTok.line}行目：「[ ]」の中に参照するインデックス（番号）を指定してください。`,
             brTok.line,
             'syntax'
           );
@@ -564,7 +564,7 @@ export function parse(tokens) {
         }
         if (!check('RBRACKET')) {
           throw new DnclError(
-            `${brTok.line}ぎょうめ：「[」のとじかっこ「]」がみつからないよ！`,
+            `${brTok.line}行目：「[」の閉じカッコ「]」が見つかりません。`,
             brTok.line,
             'syntax'
           );
@@ -600,7 +600,7 @@ export function parse(tokens) {
       advance();
       if (check('RPAREN')) {
         throw new DnclError(
-          `${tok.line}ぎょうめ：「( )」のなかみが からっぽだよ！`,
+          `${tok.line}行目：「( )」の中身が空です。`,
           tok.line,
           'syntax'
         );
@@ -608,7 +608,7 @@ export function parse(tokens) {
       const expr = parseExpression();
       if (!check('RPAREN')) {
         throw new DnclError(
-          `${tok.line}ぎょうめ：「(」のとじかっこ「)」がみつからないよ！`,
+          `${tok.line}行目：「(」の閉じカッコ「)」が見つかりません。`,
           tok.line,
           'syntax'
         );
@@ -632,7 +632,7 @@ export function parse(tokens) {
       }
       if (!check('RBRACKET')) {
         throw new DnclError(
-          `${tok.line}ぎょうめ：配列の「]」がとじられていないよ！`,
+          `${tok.line}行目：配列の「]」が閉じられていません。`,
           tok.line,
           'syntax'
         );
@@ -642,10 +642,10 @@ export function parse(tokens) {
     }
 
     throw new DnclError(
-      `${tok.line}ぎょうめ：ここには けいさんの式や あたい がひつようだよ！`,
+      `${tok.line}行目：式または値が必要です。`,
       tok.line,
       'syntax',
-      '記号のかきまちがいや、式がとちゅうで終わっていないか みてみよう。'
+      '記号の書き間違いや、式が途中で終わっていないか確認してください。'
     );
   }
 

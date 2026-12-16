@@ -6,7 +6,7 @@
  * - インデント増減から INDENT / DEDENT トークンを生成
  */
 
-import { DnclError } from './errors.js?v=20261216-02';
+import { DnclError } from './errors.js?v=20261216-03';
 
 const FULLWIDTH_MAP = {
   '　': ' ',
@@ -303,10 +303,10 @@ export function tokenize(source) {
         }
         if (indentStack[indentStack.length - 1] !== indent) {
           throw new DnclError(
-            `${lineNo}ぎょうめ：ぎょうのあたまのスペース（字下げ）のはばが まえの行と あっていないよ！`,
+            `${lineNo}行目：インデント（行頭のスペース）の幅が前の行と合っていません。`,
             lineNo,
             'syntax',
-            'まえの行とおなじ数のスペースに そろえてみてね。'
+            '同じブロック内の行とスペースの数をそろえてください。'
           );
         }
       }
@@ -357,10 +357,10 @@ export function tokenize(source) {
         }
         if (!closed) {
           throw new DnclError(
-            `${lineNo}ぎょうめ：もじのかっこ（${rawCh} や ${closeQuote}）が さいごまで とじられていないよ！`,
+            `${lineNo}行目：文字列の閉じ記号（${closeQuote}）が見つかりません。`,
             lineNo,
             'syntax',
-            `もじのおわりに「${closeQuote}」をつけてね。`
+            `文字列の最後に「${closeQuote}」を付けてください。`
           );
         }
         tokens.push({ type: 'STRING', value: strVal, line: lineNo });
@@ -416,10 +416,10 @@ export function tokenize(source) {
               !rest.startsWith('を返す')
             ) {
               throw new DnclError(
-                `${lineNo}ぎょうめ：すうじ「${numStr}」のすぐうしろに「${afterCh}」がつながっているよ！`,
+                `${lineNo}行目：数値「${numStr}」の直後に文字「${afterCh}」がつながっています。`,
                 lineNo,
                 'syntax',
-                'かけ算のときは「*」や「×」をいれてね。へんすうの名まえは すうじからはじめられないよ。'
+                'かけ算には「*」を入れてください。変数名は数字から始められません。'
               );
             }
           }
@@ -459,10 +459,10 @@ export function tokenize(source) {
       }
       if (twoChar === '//') {
         throw new DnclError(
-          `${lineNo}ぎょうめ：「//」はつかえないよ！`,
+          `${lineNo}行目：「//」は使用できません。`,
           lineNo,
           'syntax',
-          'せいすうのわり算（商）は「÷」、メモ（コメント）は「#」をつかってね。'
+          '整数除算（商）は「÷」、コメントは「#」を使ってください。'
         );
       }
       if (twoChar === '&&') {
@@ -543,10 +543,10 @@ export function tokenize(source) {
       }
       if (ch === '!') {
         throw new DnclError(
-          `${lineNo}ぎょうめ：「!」だけ ではつかえないよ！`,
+          `${lineNo}行目：「!」単独では使用できません。`,
           lineNo,
           'syntax',
-          '「ちがう」ことをあらわすときは「!=」または「≠」をつかってね。'
+          '「等しくない」を表すときは「!=」または「≠」を使ってください。'
         );
       }
 
@@ -569,10 +569,10 @@ export function tokenize(source) {
 
       // 想定外の文字
       throw new DnclError(
-        `${lineNo}ぎょうめ：「${rawCh}」というもじの使いかたが わからないよ！`,
+        `${lineNo}行目：文字「${rawCh}」の使い方が正しくありません。`,
         lineNo,
         'syntax',
-        'もじとしてつかいたいときは「"」や「「」でかこんでみてね。'
+        '文字データとして使う場合は " " や 「 」 で囲んでください。'
       );
     }
 
@@ -585,10 +585,10 @@ export function tokenize(source) {
   if (parenDepth > 0) {
     const lastLine = lines.length || 1;
     throw new DnclError(
-      `${lastLine}ぎょうめ：「(」または「[」のとじかっこが たりないみたい！`,
+      `${lastLine}行目：「(」または「[」の閉じカッコが不足しています。`,
       lastLine,
       'syntax',
-      'ひらいたカッコの数と とじたカッコの数を あわせてみてね。'
+      '開いたカッコと閉じたカッコの数を合わせてください。'
     );
   }
 
