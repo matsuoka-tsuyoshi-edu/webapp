@@ -276,18 +276,23 @@
   let preferredAlwaysPenDown = true;
   let failCounts = {};
 
-  function migrateStepIdToV3(id, fromVer) {
+  function migrateStepIdToV4(id, fromVer) {
     const n = Number(id) || 1;
     if (fromVer < 2) {
-      // v1(5:五角形, 6:星型, 7〜9) -> v3(5:六角形, 6:五角形, 7:星型, 8〜10)
       if (n === 5) return 6;
-      if (n >= 6) return n + 1;
+      if (n === 6) return 7;
+      if (n >= 7) return n + 2;
       return n;
     }
     if (fromVer === 2) {
-      // v2(5:五角形, 6:六角形) <-> v3(5:六角形, 6:五角形)
       if (n === 5) return 6;
       if (n === 6) return 5;
+      if (n >= 8) return n + 1;
+      return n;
+    }
+    if (fromVer === 3) {
+      if (n >= 8) return n + 1;
+      return n;
     }
     return n;
   }
@@ -303,13 +308,13 @@
         const schemaVer = Number(parsed.schemaVersion) || 1;
         let cleared = Array.isArray(parsed.cleared) ? parsed.cleared.map((x) => Number(x)).filter(Boolean) : [];
         let curId = Number(parsed.currentStepId) || 1;
-        // v1.0.23で「5. 六角形 → 6. 五角形 → 7. 星型」の順へ変更したため既存進捗を移行
-        if (schemaVer < 3) {
-          cleared = Array.from(new Set(cleared.map((x) => migrateStepIdToV3(x, schemaVer))));
-          curId = migrateStepIdToV3(curId, schemaVer);
+        // v1.0.29で「8. 七角形」を星型のあとに挿入したため、既存進捗をv4へ移行
+        if (schemaVer < 4) {
+          cleared = Array.from(new Set(cleared.map((x) => migrateStepIdToV4(x, schemaVer))));
+          curId = migrateStepIdToV4(curId, schemaVer);
         }
         return {
-          schemaVersion: 3,
+          schemaVersion: 4,
           cleared: cleared,
           clearedChallenges: Array.isArray(parsed.clearedChallenges) ? parsed.clearedChallenges : [],
           challengeXmls: (parsed.challengeXmls && typeof parsed.challengeXmls === 'object') ? parsed.challengeXmls : {},
@@ -323,7 +328,7 @@
       }
     } catch (e) {}
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       cleared: [],
       clearedChallenges: [],
       challengeXmls: {},
@@ -336,7 +341,7 @@
   function saveProgress() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        schemaVersion: 3,
+        schemaVersion: 4,
         cleared: progress.cleared,
         clearedChallenges: progress.clearedChallenges,
         challengeXmls: progress.challengeXmls,
@@ -345,6 +350,24 @@
         currentStepId: currentStepId
       }));
     } catch (e) {}
+  }
+
+  function isMathBlocksUnlocked() {
+    return progress.teacherUnlock || progress.cleared.includes(8);
+  }
+
+  function isChallengeUnlocked(ch) {
+    if (!ch || !ch.requiresStep8) return true;
+    return isMathBlocksUnlocked();
+  }
+
+  function getEffectiveToolboxMode(step) {
+    if (!step) return 'full';
+    if (step.id === 8) return 'advanced';
+    if (step.id === 9 || step.id === 10 || step.id === 11) {
+      return isMathBlocksUnlocked() ? 'advanced' : 'full';
+    }
+    return step.toolboxMode || 'full';
   }
 
   function getChallengeGroupForStep(step) {
@@ -359,7 +382,11 @@
     const grp = getChallengeGroupForStep(step);
     const list = getChallengeListForStep(step);
     const raw = (progress.challengeIdxByGroup && progress.challengeIdxByGroup[grp]) || 0;
-    return Math.max(0, Math.min(list.length - 1, raw));
+    const clamped = Math.max(0, Math.min(list.length - 1, raw));
+    if (list[clamped] && !isChallengeUnlocked(list[clamped])) {
+      return 0;
+    }
+    return clamped;
   }
 
   function getCurrentChallenge() {
@@ -597,7 +624,7 @@
       penCheckbox.checked = ch.needsPenBlock ? false : preferredAlwaysPenDown;
       fastSpeedCheck.checked = !!ch.fastDefault;
 
-      workspace.updateToolbox(App.getToolboxXml(step.toolboxMode || 'full', penCheckbox.checked));
+      workspace.updateToolbox(App.getToolboxXml(getEffectiveToolboxMode(step), penCheckbox.checked));
       turtle.setConfig({
         startPos: ch.startPos,
         goalType: 'challenge',
@@ -626,7 +653,7 @@
 
     // ツールボックス更新
     hintBtn.style.display = step.hint ? 'inline-flex' : 'none';
-    workspace.updateToolbox(App.getToolboxXml(step.toolboxMode, penCheckbox.checked));
+    workspace.updateToolbox(App.getToolboxXml(getEffectiveToolboxMode(step), penCheckbox.checked));
 
     // タートル初期化
     turtle.setConfig({
@@ -724,6 +751,14 @@
     const list = getChallengeListForStep(step);
     const grp = getChallengeGroupForStep(step);
     const nextIdx = Math.max(0, Math.min(list.length - 1, idx));
+    const targetCh = list[nextIdx];
+    if (!isChallengeUnlocked(targetCh)) {
+      showInfo(
+        '🔒 ひみつの問題',
+        'この問題は「8. 七角形」を クリアすると あそべるよ！\nまずは ステップ8（8. 七角形）に ちょうせんしよう！'
+      );
+      return;
+    }
     progress.challengeIdxByGroup[grp] = nextIdx;
     saveProgress();
     showFeedback('', false);
@@ -761,16 +796,23 @@
 
       grp.items.forEach(({ ch, idx }) => {
         const isCleared = progress.clearedChallenges.includes(ch.id);
+        const unlocked = isChallengeUnlocked(ch);
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'challenge-card' + (idx === activeIdx ? ' active' : '') + (isCleared ? ' cleared' : '');
+        card.className = 'challenge-card'
+          + (idx === activeIdx ? ' active' : '')
+          + (isCleared ? ' cleared' : '')
+          + (!unlocked ? ' locked' : '');
+        const tagHtml = !unlocked
+          ? '<span class="challenge-lock-tag">🔒 ひみつ（要 8.七角形）</span>'
+          : (isCleared ? '<span class="challenge-clear-tag">★ クリア</span>' : '');
         card.innerHTML = `
           <div class="challenge-card-top">
             <span>問題 ${ch.num}</span>
-            ${isCleared ? '<span class="challenge-clear-tag">★ クリア</span>' : ''}
+            ${tagHtml}
           </div>
-          <div class="challenge-card-title">${ch.title}</div>
-          <div class="challenge-card-desc">${ch.desc}</div>
+          <div class="challenge-card-title">${unlocked ? ch.title : '🔒 ひみつの問題'}</div>
+          <div class="challenge-card-desc">${unlocked ? ch.desc : '「8. 七角形」を クリアすると 解放されるよ！'}</div>
         `;
         card.addEventListener('click', () => {
           challengeModal.classList.remove('open');
@@ -790,7 +832,7 @@
     if (!step.forcePenOffStart) {
       preferredAlwaysPenDown = penCheckbox.checked;
     }
-    workspace.updateToolbox(App.getToolboxXml(step.toolboxMode, penCheckbox.checked));
+    workspace.updateToolbox(App.getToolboxXml(getEffectiveToolboxMode(step), penCheckbox.checked));
     turtle.setConfig({ alwaysPenDown: penCheckbox.checked });
     if (!isRunning) {
       turtle.reset(penCheckbox.checked);
@@ -1022,9 +1064,12 @@
       clearExplainBtn.style.display = 'none';
     }
 
-    // 新しく解放された隠しステージがあるかチェック（複数同時解放対応）
+    // 新しく解放された隠しステージ・計算ブロックがあるかチェック（複数同時解放対応）
     const newlyUnlockedList = App.STEPS.filter((s) => s.isSecret && s.unlockAfter === step.id);
-    if (newlyUnlockedList.length > 0 && wasFirstClear) {
+    if (step.id === 8 && wasFirstClear) {
+      unlockBannerEl.style.display = 'block';
+      unlockBannerEl.innerHTML = '✨ <strong>「じゆう」「🔵 円（6〜8）」「🎓 6年（問題12）」</strong>で、四則演算と<strong>「360 ÷ ◯」</strong>ブロックが解放されたよ！！';
+    } else if (newlyUnlockedList.length > 0 && wasFirstClear) {
       const names = newlyUnlockedList.map((s) => `<strong>「${s.shortName}」</strong>`).join(' ');
       unlockBannerEl.style.display = 'block';
       unlockBannerEl.innerHTML = `✨ ひみつのステージ ${names} が あらわれたよ！！`;
@@ -1065,13 +1110,30 @@
 
     if (idx < list.length - 1) {
       const nextCh = list[idx + 1];
-      nextStepBtn.style.display = 'inline-flex';
-      nextStepBtn.textContent = `つぎの問題（${nextCh.num}. ${nextCh.title.split('（')[0]}）▶`;
-      nextStepBtn.onclick = () => {
-        clearModal.classList.remove('open');
-        confetti.stop();
-        selectChallenge(idx + 1);
-      };
+      if (!isChallengeUnlocked(nextCh)) {
+        unlockBannerEl.style.display = 'block';
+        unlockBannerEl.innerHTML = '🔒 つぎの問題からは<strong>「8. 七角形」</strong>を クリアすると あそべるよ！';
+        const step8 = getStepById(8);
+        if (step8 && isStepUnlocked(step8)) {
+          nextStepBtn.style.display = 'inline-flex';
+          nextStepBtn.textContent = `✨ ${step8.shortName}へちょうせん！ ▶`;
+          nextStepBtn.onclick = () => {
+            clearModal.classList.remove('open');
+            confetti.stop();
+            selectStep(step8.id);
+          };
+        } else {
+          nextStepBtn.style.display = 'none';
+        }
+      } else {
+        nextStepBtn.style.display = 'inline-flex';
+        nextStepBtn.textContent = `つぎの問題（${nextCh.num}. ${nextCh.title.split('（')[0]}）▶`;
+        nextStepBtn.onclick = () => {
+          clearModal.classList.remove('open');
+          confetti.stop();
+          selectChallenge(idx + 1);
+        };
+      }
     } else {
       unlockBannerEl.style.display = 'block';
       unlockBannerEl.innerHTML = `👑 <strong>「${step.shortName}」全${list.length}問 完全制覇！！</strong> おめでとう！！`;
@@ -1199,6 +1261,7 @@
       progress.teacherUnlock = true;
       saveProgress();
       renderStepNav();
+      applyStepConfig(getStepById(currentStepId));
       explainBtn.style.display = isExplainVisible(getStepById(currentStepId)) ? 'inline-flex' : 'none';
       teacherUnlockBtn.textContent = '🔒 ひみつを隠す（通常）';
       closeTeacherPwdModal();
@@ -1230,6 +1293,7 @@
       progress.teacherUnlock = false;
       saveProgress();
       renderStepNav();
+      applyStepConfig(getStepById(currentStepId));
       explainBtn.style.display = isExplainVisible(getStepById(currentStepId)) ? 'inline-flex' : 'none';
       teacherUnlockBtn.textContent = '🔓 全ステージを解放';
       showInfo('🔒 通常モード', 'ひみつステージを隠す通常モードに戻しました。');
@@ -1244,7 +1308,7 @@
   resetProgressBtn.addEventListener('click', () => {
     if (confirm('すべてのクリア記録をリセットして、ステップ1からやり直しますか？')) {
       progress = {
-        schemaVersion: 3,
+        schemaVersion: 4,
         cleared: [],
         clearedChallenges: [],
         challengeXmls: {},

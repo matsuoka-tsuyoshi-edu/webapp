@@ -125,9 +125,11 @@ window.TakakukeiApp.createExplainManager = function () {
       drawAngleSector(p1.x, p1.y, p0.ang + 120, 60, 21, 'rgba(56, 189, 248, 0.28)', '#0284c7', '内60°');
     }
 
-    // 外回りの角度扇形（正三角形「どうする？」解説では数値答えを伏せる）
+    // 外回りの角度扇形（正三角形「どうする？」解説では数値答えを伏せる／正七角形では式ヒントを表示）
     if (Math.abs(sweepDeg) >= 1) {
-      const outerLabel = currentMode === 'tri_good' ? '外 ？°' : `外${Math.round(sweepDeg)}°`;
+      let outerLabel = `外${Math.round(sweepDeg)}°`;
+      if (currentMode === 'tri_good') outerLabel = '外 ？°';
+      else if (currentMode === 'heptagon') outerLabel = '外360÷7°';
       drawAngleSector(
         p1.x,
         p1.y,
@@ -303,6 +305,8 @@ window.TakakukeiApp.createExplainManager = function () {
       finished = renderPolygonLoop(tSec, 6, 60, 62, 75, 155, -90, false);
     } else if (currentMode === 'star') {
       finished = renderPolygonLoop(tSec, 5, 144, 120, 80, 105, 0, false);
+    } else if (currentMode === 'heptagon') {
+      finished = renderPolygonLoop(tSec, 7, 360 / 7, 56, 79, 148, -90, false);
     } else {
       finished = renderPolygonLoop(tSec, 6, 60, 62, 75, 155, -90, false);
     }
@@ -389,6 +393,16 @@ window.TakakukeiApp.createExplainManager = function () {
           5回まわると 144° × 5 ＝ 720°（2周）で 星になるよ！
         </div>
       `;
+    } else if (mode === 'heptagon') {
+      textBox.innerHTML = `
+        <h3 style="margin-top:0;color:#1e3a8a;">わりきれない角は「360 ÷ ◯」に まかせよう！</h3>
+        <p>360 ÷ 7 ＝ <strong>51.4285...°</strong> と わりきれないため、51° のようなおよその数では 最後が少しずれてしまいます。</p>
+        <div class="explain-point">
+          そんなときは 左のリストに あらわれた<br>
+          緑の <strong>「360 ÷ 6」ブロック</strong> を つかおう！<br>
+          「6」を「7」に変えて <strong>360 ÷ 7</strong> をはめると ピタッと閉じるよ！
+        </div>
+      `;
     } else {
       textBox.innerHTML = `
         <h3 style="margin-top:0;color:#1e3a8a;">いろいろな 正多角形の きまり</h3>
@@ -438,6 +452,10 @@ window.TakakukeiApp.createExplainManager = function () {
       titleEl.textContent = '📖 かいせつ：星型（★）の 外回り角度';
       tabsBox.innerHTML = `<button class="explain-tab active" data-mode="star">星型（144°）</button>`;
       defaultMode = 'star';
+    } else if (step.goalType === 'heptagon') {
+      titleEl.textContent = '📖 かいせつ：正七角形と「360 ÷ ◯」';
+      tabsBox.innerHTML = `<button class="explain-tab active" data-mode="heptagon">正七角形（360÷7）</button>`;
+      defaultMode = 'heptagon';
     } else {
       titleEl.textContent = '📖 かいせつ：いろいろな 正多角形';
       tabsBox.innerHTML = `

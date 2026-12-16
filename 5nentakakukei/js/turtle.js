@@ -315,6 +315,11 @@ window.TakakukeiApp.createTurtleEngine = function (canvas, options) {
         stepForward(100);
         ang += 144;
       }
+    } else if (currentGoalType === 'heptagon') {
+      for (let i = 0; i < 7; i++) {
+        stepForward(100);
+        ang += 360 / 7;
+      }
     }
 
     targetCtx.stroke();

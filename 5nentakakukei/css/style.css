@@ -1028,6 +1028,13 @@ header {
   border-color: #34d399;
 }
 
+.challenge-card.locked {
+  background: #f1f5f9;
+  border-style: dashed;
+  border-color: #cbd5e1;
+  opacity: 0.8;
+}
+
 .challenge-card-top {
   display: flex;
   align-items: center;
@@ -1040,6 +1047,13 @@ header {
 .challenge-clear-tag {
   background: #fef3c7;
   color: #b45309;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.challenge-lock-tag {
+  background: #e2e8f0;
+  color: #475569;
   padding: 1px 6px;
   border-radius: 999px;
 }

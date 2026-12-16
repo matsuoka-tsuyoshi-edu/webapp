@@ -216,5 +216,30 @@ window.TakakukeiApp.judgeStep = function (step, state, workspaceStats) {
     };
   }
 
+  // ステップ8：正七角形（隠しステージ・割り切れない角度に 360÷7 で挑戦）
+  if (step.goalType === 'heptagon') {
+    if (segments.length === 7 && isClosed(segments) && allSameLength(segments, 35) && allTurnsNear(segments, 360 / 7, 0.2)) {
+      return { cleared: true, extraMessage: getMatchExtraNote(segments, state.turns), feedback: '' };
+    }
+    const nearApprox = state.turns.some((t) => {
+      const a = Math.abs(t);
+      return a >= 49 && a <= 54 && Math.abs(a - 360 / 7) >= 0.2;
+    });
+    if (nearApprox) {
+      return {
+        cleared: false,
+        warn: true,
+        suggestExplain: true,
+        feedback: 'おしい！51度などの およその数だと 最後が少しずれてしまうよ。左に出た「360 ÷ 6」ブロックを「360 ÷ 7」にして まわる角度に はめてみよう！'
+      };
+    }
+    return {
+      cleared: false,
+      warn: true,
+      suggestExplain: true,
+      feedback: '正七角形に なっていないよ。「7回」くりかえして、わり算ブロックで作った「360 ÷ 7」を まわる角度に はめてみよう！'
+    };
+  }
+
   return { cleared: false, feedback: '' };
 };
