@@ -73,36 +73,52 @@ window.YoukaiApp.createImageManager = function () {
   function loadImageFile(slotId, file) {
     return new Promise((resolve, reject) => {
       if (!file) return reject(new Error('ファイルがありません'));
-      const reader = new FileReader();
-      reader.onload = () => {
+      const useObjectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+
+      function processImageSrc(srcUrl, revokeAfter) {
         const img = new Image();
         img.onload = () => {
-          // 128x128 にリサイズして透過を維持したPNGデータとして保存
-          const size = 128;
-          const off = document.createElement('canvas');
-          off.width = size;
-          off.height = size;
-          const ctx = off.getContext('2d');
-          ctx.clearRect(0, 0, size, size);
+          try {
+            // 128x128 にリサイズして透過を維持したPNGデータとして保存
+            const size = 128;
+            const off = document.createElement('canvas');
+            off.width = size;
+            off.height = size;
+            const ctx = off.getContext('2d');
+            ctx.clearRect(0, 0, size, size);
 
-          const scale = Math.min(size / img.width, size / img.height);
-          const dw = img.width * scale;
-          const dh = img.height * scale;
-          ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+            const scale = Math.min(size / img.width, size / img.height);
+            const dw = img.width * scale;
+            const dh = img.height * scale;
+            ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
 
-          const dataUrl = off.toDataURL('image/png');
-          customDataUrls[slotId] = dataUrl;
-          preloadSlot(slotId);
-          // 自作画像を読み込んだら自動的に画像モードへ切替
-          renderMode = 'image';
-          save();
-          resolve(dataUrl);
+            const dataUrl = off.toDataURL('image/png');
+            customDataUrls[slotId] = dataUrl;
+            preloadSlot(slotId);
+            // 自作画像を読み込んだら自動的に画像モードへ切替
+            renderMode = 'image';
+            save();
+            resolve(dataUrl);
+          } finally {
+            if (revokeAfter) URL.revokeObjectURL(srcUrl);
+          }
         };
-        img.onerror = () => reject(new Error('画像を読み込めませんでした'));
-        img.src = String(reader.result);
-      };
-      reader.onerror = () => reject(new Error('ファイル読み込みに失敗しました'));
-      reader.readAsDataURL(file);
+        img.onerror = () => {
+          if (revokeAfter) URL.revokeObjectURL(srcUrl);
+          reject(new Error('画像を読み込めませんでした'));
+        };
+        img.src = srcUrl;
+      }
+
+      if (useObjectUrl) {
+        const objectUrl = URL.createObjectURL(file);
+        processImageSrc(objectUrl, true);
+      } else {
+        const reader = new FileReader();
+        reader.onload = () => processImageSrc(String(reader.result), false);
+        reader.onerror = () => reject(new Error('ファイル読み込みに失敗しました'));
+        reader.readAsDataURL(file);
+      }
     });
   }
 

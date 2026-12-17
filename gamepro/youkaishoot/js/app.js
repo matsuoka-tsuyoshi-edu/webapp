@@ -4,7 +4,8 @@
  */
 (function () {
   const App = window.YoukaiApp;
-  const STORAGE_KEY = 'youkaishoot_progress_v2';
+  const STORAGE_KEY = 'youkaishoot_progress_v3';
+  const urlAllUnlocked = new URLSearchParams(window.location.search).get('all') === '1';
 
   // DOM 参照
   const stepNavEl = document.getElementById('stepNav');
@@ -189,17 +190,29 @@
     return App.STEPS.find((s) => s.id === id) || App.STEPS[0];
   }
 
+  function isStepUnlocked(step) {
+    if (urlAllUnlocked) return true;
+    if (step.id <= 1) return true;
+    return progress.cleared.includes(step.id) || progress.cleared.includes(step.id - 1);
+  }
+
   function renderStepNav() {
     stepNavEl.innerHTML = '';
     App.STEPS.forEach((step) => {
+      const unlocked = isStepUnlocked(step);
       const cleared = progress.cleared.includes(step.id);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'step-pill';
       if (step.id === currentStepId) btn.classList.add('active');
       if (cleared) btn.classList.add('cleared');
-      btn.textContent = step.shortName;
+      if (!unlocked) btn.classList.add('locked');
+      btn.textContent = unlocked ? step.shortName : `🔒 ${step.shortName}`;
       btn.addEventListener('click', () => {
+        if (!unlocked) {
+          showInfo('🔒 まだロックされています', `ステップ ${step.id - 1} をクリアすると進めるようになります！まずは順番に挑戦しよう！`);
+          return;
+        }
         selectStep(step.id);
       });
       stepNavEl.appendChild(btn);
@@ -238,7 +251,10 @@
   }
 
   function selectStep(stepId) {
-    const step = getStepById(stepId);
+    let step = getStepById(stepId);
+    if (!isStepUnlocked(step)) {
+      step = App.STEPS[0];
+    }
     isSwitchingStep = true;
     currentStepId = step.id;
     progress.currentStepId = step.id;
@@ -252,13 +268,20 @@
 
     workspace.updateToolbox(App.getToolboxXml(step.toolboxMode));
     const savedXml = progress.stepXmls[step.id];
-    loadWorkspaceXml(savedXml !== undefined ? savedXml : step.defaultXml);
+    const isInitialLoad = savedXml === undefined;
+    loadWorkspaceXml(isInitialLoad ? step.defaultXml : savedXml);
+    if (isInitialLoad && typeof workspace.cleanUp === 'function') {
+      workspace.cleanUp();
+    }
 
     engine.setStep(step);
     updateRunBtnUI();
     renderStepNav();
     setTimeout(() => {
       Blockly.svgResize(workspace);
+      if (isInitialLoad && typeof workspace.cleanUp === 'function') {
+        workspace.cleanUp();
+      }
       isSwitchingStep = false;
     }, 30);
 

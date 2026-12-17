@@ -165,6 +165,7 @@ window.YoukaiApp.createEngine = function (options) {
       targetReached: false,
       youkaiMovedDist: 0,
       youkaiTurnCount: 0,
+      usedAttackBlock: false,
       distinctAngles: new Set(),
       maxSimultaneousShots: 0
     };
@@ -400,6 +401,7 @@ window.YoukaiApp.createEngine = function (options) {
         }
       },
       dropScareOrb: (pct) => {
+        state.usedAttackBlock = true;
         if (currentStep && currentStep.goalType === 'free' && !freeConfig.enemyAttack) return;
         const aliveList = state.youkai.filter((y) => y.alive && !y.fleeing);
         if (aliveList.length === 0 || state.scareOrbs.length >= 4) return;
@@ -410,6 +412,7 @@ window.YoukaiApp.createEngine = function (options) {
         }
       },
       checkScareHitPlayer: () => {
+        state.usedAttackBlock = true;
         if (state.invincibleTicks > 0) return;
         for (const orb of state.scareOrbs) {
           if (!orb.alive) continue;
@@ -440,6 +443,7 @@ window.YoukaiApp.createEngine = function (options) {
         return false;
       },
       checkDefenseBreach: () => {
+        state.usedAttackBlock = true;
         for (const yk of state.youkai) {
           if (yk.alive && !yk.fleeing && yk.y <= DEFENSE_Y) {
             triggerGameOver('妖怪が防衛ラインに到達した！もう一度お札で食い止めよう！');
@@ -493,29 +497,51 @@ window.YoukaiApp.createEngine = function (options) {
 
     const activeOfudaRef = { current: null };
     const api = buildApi(activeOfudaRef);
+    const baseLevel = (currentStep && currentStep.baseLevel) || 0;
 
-    // 1. 左右移動入力
+    // 1. 左右移動入力（baseLevel >= 2 は既習として自動動作）
     if (input.left) {
-      compiledHandlers.onLeft.forEach((fn) => fn(api));
+      if (baseLevel >= 2) {
+        if (api.getPlayerX() > -160) api.movePlayerX(-5);
+      } else {
+        compiledHandlers.onLeft.forEach((fn) => fn(api));
+      }
     }
     if (input.right) {
-      compiledHandlers.onRight.forEach((fn) => fn(api));
+      if (baseLevel >= 2) {
+        if (api.getPlayerX() < 160) api.movePlayerX(5);
+      } else {
+        compiledHandlers.onRight.forEach((fn) => fn(api));
+      }
     }
 
-    // 2. お札発射入力
+    // 2. お札発射入力（baseLevel >= 3 は既習として自動動作）
     if (input.shootCooldown > 0) input.shootCooldown--;
     if (input.shootPressedEdge) {
       input.shootPressedEdge = false;
       if (input.shootCooldown <= 0) {
-        compiledHandlers.onShoot.forEach((fn) => fn(api));
+        if (baseLevel >= 3) {
+          api.spawnOfuda(0, baseLevel >= 4 ? 8 : 7);
+        } else {
+          compiledHandlers.onShoot.forEach((fn) => fn(api));
+        }
         input.shootCooldown = 10;
       }
     }
 
-    // 3. 飛んでいるお札の更新
+    // 3. 飛んでいるお札の更新（baseLevel >= 3 で上昇、>= 4 で当たり判定も自動動作）
     for (const o of state.ofudas) {
       if (!o.alive) continue;
       activeOfudaRef.current = o;
+      if (baseLevel >= 3) {
+        api.moveOfudaY(baseLevel >= 4 ? 8 : 7);
+      }
+      if (baseLevel >= 4) {
+        if (api.getNearestDist() < 26) {
+          api.banishNearestYoukai();
+          api.addScore(100);
+        }
+      }
       compiledHandlers.onOfudaStep.forEach((fn) => fn(api));
       if (o.y > 190 || o.y < -190 || o.x < -250 || o.x > 250) {
         o.alive = false;
@@ -524,8 +550,15 @@ window.YoukaiApp.createEngine = function (options) {
     state.ofudas = state.ofudas.filter((o) => o.alive);
     activeOfudaRef.current = null;
 
-    // 4. 妖怪隊列の移動
-    compiledHandlers.onYoukaiStep.forEach((fn) => fn(api));
+    // 4. 妖怪隊列の移動（baseLevel >= 5 は既習として自動動作）
+    if (baseLevel >= 5) {
+      api.moveYoukaiGroup(1.8);
+      if (api.isYoukaiAtEdge()) {
+        api.turnAndDropYoukai(20);
+      }
+    } else {
+      compiledHandlers.onYoukaiStep.forEach((fn) => fn(api));
+    }
 
     // 5. 妖怪の攻撃・防衛チェック
     compiledHandlers.onYoukaiAttack.forEach((fn) => fn(api));
@@ -657,7 +690,12 @@ window.YoukaiApp.createEngine = function (options) {
     } else if (goal === 'full_game') {
       const remaining = state.youkai.filter((y) => y.alive && !y.fleeing).length;
       if (remaining === 0) {
-        markCleared();
+        if (!state.usedAttackBlock) {
+          if (onFeedback) onFeedback('「妖怪の攻撃・防衛チェック」の枠に、おどかし玉や防衛ラインのブロックを入れてみよう！', 'error');
+          running = false;
+        } else {
+          markCleared();
+        }
       }
     } else if (goal === 'free') {
       const remaining = state.youkai.filter((y) => y.alive && !y.fleeing).length;
