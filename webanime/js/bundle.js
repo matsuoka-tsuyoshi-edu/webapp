@@ -840,15 +840,15 @@ class SimpleZip {
 
 
 // === js/stage-manager.js ===
-// js/stage-manager.js - PowerPoint風縦並びステージ（シーン）一覧管理コンポーネント
-
+// js/stage-manager.js - PowerPoint風シーン一覧管理コンポーネント（ミニプレビュー＆タッチ長押し対応）
 class StageManager {
   constructor(containerEl, state, callbacks) {
     this.container = containerEl;
     this.state = state;
-    this.callbacks = callbacks; // onSelectStage, onAddStage, onDuplicateStage, onDeleteStage, onRenameStage
+    this.callbacks = callbacks;
 
     this.contextMenuTargetId = null;
+    this.longPressTimer = null;
 
     this.initDOM();
     this.setupEventListeners();
@@ -866,30 +866,30 @@ class StageManager {
             </svg>
             <span>シーン一覧</span>
           </div>
-          <button class="btn btn-sm btn-secondary" id="btn-add-stage-top" title="新しいシーンを追加">
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-add-stage-top" title="新しいシーンを追加する">
             + 追加
           </button>
         </div>
 
-        <div class="stage-strip-scroll vertical" id="stage-cards-container">
+        <div class="stage-strip-scroll vertical allow-scroll-y" id="stage-cards-container">
           <!-- cards -->
         </div>
 
-        <!-- 右クリックメニュー -->
+        <!-- コンテキストメニュー（右クリック・長押し・⋮ボタン） -->
         <div class="context-menu" id="stage-context-menu" style="display: none;">
           <div class="context-menu-item" data-action="duplicate">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
             </svg>
-            <span>シーンを複製</span>
+            <span>このシーンをふやす (コピー)</span>
           </div>
           <div class="context-menu-item" data-action="rename">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
             </svg>
-            <span>名前を変更</span>
+            <span>名前をかえる</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" data-action="add-new">
@@ -897,7 +897,7 @@ class StageManager {
               <line x1="12" y1="5" x2="12" y2="19"/>
               <line x1="5" y1="12" x2="19" y2="12"/>
             </svg>
-            <span>新規シーン追加</span>
+            <span>新しいシーンを追加</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item danger" data-action="delete">
@@ -905,7 +905,7 @@ class StageManager {
               <polyline points="3 6 5 6 21 6"/>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
             </svg>
-            <span>シーンを削除</span>
+            <span>このシーンをけす</span>
           </div>
         </div>
       </div>
@@ -921,8 +921,8 @@ class StageManager {
       if (this.callbacks.onAddStage) this.callbacks.onAddStage();
     });
 
-    window.addEventListener('click', (e) => {
-      if (!e.target.closest('#stage-context-menu')) {
+    window.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('#stage-context-menu') && !e.target.closest('.stage-more-btn')) {
         this.hideContextMenu();
       }
     });
@@ -950,13 +950,42 @@ class StageManager {
   showContextMenu(x, y, stageId) {
     this.contextMenuTargetId = stageId;
     this.contextMenu.style.display = 'block';
-    this.contextMenu.style.left = `${Math.min(window.innerWidth - 180, x)}px`;
-    this.contextMenu.style.top = `${Math.min(window.innerHeight - 150, y)}px`;
+    const menuW = this.contextMenu.offsetWidth || 200;
+    const menuH = this.contextMenu.offsetHeight || 160;
+    const posX = Math.max(8, Math.min(window.innerWidth - menuW - 8, x));
+    const posY = Math.max(8, Math.min(window.innerHeight - menuH - 8, y));
+    this.contextMenu.style.left = `${posX}px`;
+    this.contextMenu.style.top = `${posY}px`;
   }
 
   hideContextMenu() {
     this.contextMenu.style.display = 'none';
     this.contextMenuTargetId = null;
+  }
+
+  buildMiniPreviewSvg(stage) {
+    const sw = stage.width || 800;
+    const sh = stage.height || 450;
+    const objs = [...(stage.objects || [])].reverse();
+    let inner = '';
+
+    objs.forEach(obj => {
+      if (!obj.visible) return;
+      const previewTime = (obj.keyframes && obj.keyframes.length > 0) ? obj.keyframes[0].time : 0;
+      const st = evaluateObjectAtTime(obj, previewTime, this.state.pathType);
+      const transform = `translate(${st.x}, ${st.y}) rotate(${st.rotation || 0})`;
+      if (obj.type === SHAPE_TYPES.TEXT) {
+        const fs = Math.max(18, st.fontSize || 24);
+        inner += `<g transform="${transform}"><text x="0" y="0" fill="${st.fillColor || '#ffffff'}" font-size="${fs}" font-weight="bold" text-anchor="middle" dominant-baseline="central">${String(st.text || 'T').slice(0, 10).replace(/[<>&]/g, '')}</text></g>`;
+      } else if (obj.type === SHAPE_TYPES.IMAGE && obj.imageUrl) {
+        inner += `<g transform="${transform}"><rect x="${-st.width / 2}" y="${-st.height / 2}" width="${st.width}" height="${st.height}" rx="6" fill="rgba(167,139,250,0.35)" stroke="#a78bfa" stroke-width="3"/></g>`;
+      } else {
+        const d = st.points ? pointsToSvgPath(st.points, st.width, st.height) : getShapeSvgPath(st.shape || obj.type, st.width, st.height);
+        inner += `<g transform="${transform}"><path d="${d}" fill="${st.fillColor || '#2563eb'}" stroke="${st.strokeColor || '#ffffff'}" stroke-width="${Math.max(1, st.strokeWidth || 2)}"/></g>`;
+      }
+    });
+
+    return `<svg class="stage-card-mini-svg" viewBox="0 0 ${sw} ${sh}" preserveAspectRatio="xMidYMid meet">${inner}</svg>`;
   }
 
   render() {
@@ -973,21 +1002,44 @@ class StageManager {
         ? `background-color: ${stage.backgroundColor || '#000000'}; background-image: url(${stage.backgroundImage}); background-size: cover; background-position: center;`
         : `background-color: ${stage.backgroundColor || '#000000'};`;
 
+      const miniSvg = this.buildMiniPreviewSvg(stage);
+
       card.innerHTML = `
         <div class="stage-card-thumb" style="${bgStyle}">
+          ${miniSvg}
           <div class="stage-card-badge">${index + 1}</div>
           <div class="stage-card-preview-mini">
             <span class="preview-obj-count">${stage.objects.length} 個</span>
           </div>
-          <div class="stage-duration-tag">${stage.duration.toFixed(1)}s</div>
+          <div class="stage-duration-tag">${stage.duration.toFixed(1)}秒</div>
         </div>
         <div class="stage-card-footer">
           <span class="stage-card-name" title="${stage.name}">${stage.name}</span>
-          <button class="stage-more-btn" title="メニュー">⋮</button>
+          <button type="button" class="stage-more-btn" title="メニューを開く">⋮</button>
         </div>
       `;
 
+      let didLongPress = false;
+      card.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.stage-more-btn')) return;
+        didLongPress = false;
+        clearTimeout(this.longPressTimer);
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          this.longPressTimer = setTimeout(() => {
+            didLongPress = true;
+            this.showContextMenu(e.clientX, e.clientY, stage.id);
+          }, 520);
+        }
+      });
+      card.addEventListener('pointermove', () => clearTimeout(this.longPressTimer));
+      card.addEventListener('pointerup', () => clearTimeout(this.longPressTimer));
+      card.addEventListener('pointercancel', () => clearTimeout(this.longPressTimer));
+
       card.addEventListener('click', (e) => {
+        if (didLongPress) {
+          didLongPress = false;
+          return;
+        }
         if (e.target.closest('.stage-more-btn')) {
           e.stopPropagation();
           const rect = card.getBoundingClientRect();
@@ -1013,11 +1065,11 @@ class StageManager {
     addCard.title = '新しいシーンを追加';
     addCard.innerHTML = `
       <div class="add-card-inner">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <line x1="12" y1="5" x2="12" y2="19"/>
           <line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
-        <span>+ シーン追加</span>
+        <span>新しいシーンを追加</span>
       </div>
     `;
     addCard.addEventListener('click', () => {
@@ -1029,23 +1081,32 @@ class StageManager {
 
 
 // === js/timeline.js ===
-// js/timeline.js - 横長高解像度タイムラインUIコンポーネント
+// js/timeline.js - 横長高解像度タイムラインUIコンポーネント（タッチ・長押し・モバイル幅対応）
 class Timeline {
   constructor(containerEl, state, callbacks) {
     this.container = containerEl;
     this.state = state;
-    this.callbacks = callbacks; // onSeek, onKeyframeSelected, onKeyframeMoved, onToggleVisible, onToggleLock, onAddKeyframe, onDeleteObject, onSelectionChanged
+    this.callbacks = callbacks;
 
     this.isScrubbing = false;
     this.isDraggingKf = false;
     this.draggedKfData = null;
     this.expandedGroups = new Set();
+    this.longPressTimer = null;
 
-    this.trackHeight = 32;
-    this.headerWidth = 180; // トラック名領域の幅
+    this.trackHeight = 34;
+    this.headerWidth = this.computeHeaderWidth();
 
     this.initDOM();
     this.setupEventListeners();
+  }
+
+  computeHeaderWidth() {
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth <= 600) return 132;
+      if (window.innerWidth <= 960) return 152;
+    }
+    return 180;
   }
 
   initDOM() {
@@ -1053,27 +1114,27 @@ class Timeline {
       <div class="timeline-root horizontal-layout">
         <!-- ルーラー部 -->
         <div class="timeline-header-row">
-          <div class="timeline-corner" style="width: ${this.headerWidth}px;">
-            <span>レイヤー / トラック</span>
+          <div class="timeline-corner" id="timeline-corner" style="width: ${this.headerWidth}px;">
+            <span>パーツと重なり</span>
             <span class="track-count" id="track-count-badge">0</span>
           </div>
           <div class="timeline-ruler-container" id="ruler-container">
-            <canvas id="ruler-canvas" height="26"></canvas>
+            <canvas id="ruler-canvas" height="28"></canvas>
             <div class="playhead-handle" id="playhead-handle">
               <div class="playhead-head"></div>
             </div>
           </div>
         </div>
 
-        <!-- トラック一覧（縦スクロール ＆ 横スクロール同期） -->
+        <!-- トラック一覧 -->
         <div class="timeline-body" id="timeline-body">
           <div class="timeline-tracks-header" id="tracks-header" style="width: ${this.headerWidth}px;">
             <div class="empty-tracks-msg" id="empty-tracks-msg">
-              オブジェクトがありません
+              パーツを置くと、ここに<br>タイムラインが出るよ
             </div>
           </div>
 
-          <div class="timeline-tracks-content" id="tracks-content">
+          <div class="timeline-tracks-content allow-scroll-y" id="tracks-content">
             <div class="timeline-grid-bg" id="timeline-grid-bg"></div>
             <div class="tracks-container" id="tracks-container"></div>
             <div class="playhead-line" id="playhead-line"></div>
@@ -1082,6 +1143,7 @@ class Timeline {
       </div>
     `;
 
+    this.timelineCorner = this.container.querySelector('#timeline-corner');
     this.rulerContainer = this.container.querySelector('#ruler-container');
     this.rulerCanvas = this.container.querySelector('#ruler-canvas');
     this.tracksHeader = this.container.querySelector('#tracks-header');
@@ -1092,7 +1154,6 @@ class Timeline {
     this.emptyMsg = this.container.querySelector('#empty-tracks-msg');
     this.trackCountBadge = this.container.querySelector('#track-count-badge');
 
-    // タイムライン専用コンテキストメニューの生成
     const existingMenu = document.getElementById('timeline-context-menu');
     if (!existingMenu) {
       const menuDiv = document.createElement('div');
@@ -1104,26 +1165,26 @@ class Timeline {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
           </svg>
-          <span id="timeline-menu-add-label">ここにキーフレームを追加</span>
+          <span id="timeline-menu-add-label">ここに動きの目印を追加</span>
         </div>
-        <div class="context-menu-item" data-action="kf-delete">
+        <div class="context-menu-item danger" data-action="kf-delete">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
           </svg>
-          <span>このキーフレームを削除</span>
+          <span>この目印をけす</span>
         </div>
         <div class="context-menu-divider"></div>
         <div class="context-menu-item" data-action="kf-fade-in">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
           </svg>
-          <span>✨ 登場: フェードインを追加 (0.5秒)</span>
+          <span>✨ じわっと登場を追加 (0.5秒)</span>
         </div>
         <div class="context-menu-item" data-action="kf-fade-out">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
           </svg>
-          <span>💨 消去: フェードアウトを追加 (0.5秒)</span>
+          <span>💨 じわっと消えるを追加 (0.5秒)</span>
         </div>
       `;
       document.body.appendChild(menuDiv);
@@ -1136,6 +1197,9 @@ class Timeline {
 
   setupEventListeners() {
     window.addEventListener('resize', () => {
+      this.headerWidth = this.computeHeaderWidth();
+      if (this.timelineCorner) this.timelineCorner.style.width = `${this.headerWidth}px`;
+      if (this.tracksHeader) this.tracksHeader.style.width = `${this.headerWidth}px`;
       this.resizeCanvas();
       this.render();
     });
@@ -1152,26 +1216,30 @@ class Timeline {
       }
     };
 
-    const handleRulerPointerDown = (e) => {
-      if (e.button !== 0) return;
-      this.isScrubbing = true;
-      this.updateScrubFromEvent(e);
-      window.addEventListener('pointermove', handlePointerMove);
-      window.addEventListener('pointerup', handlePointerUp);
-    };
-
     const handlePointerMove = (e) => {
       if (this.isScrubbing) {
         this.updateScrubFromEvent(e);
       }
     };
 
-    const handlePointerUp = (e) => {
+    const handlePointerUp = () => {
       if (this.isScrubbing) {
         this.isScrubbing = false;
       }
+      clearTimeout(this.longPressTimer);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+
+    const handleRulerPointerDown = (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      this.isScrubbing = true;
+      this.updateScrubFromEvent(e);
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
     };
 
     this.rulerContainer.addEventListener('pointerdown', handleRulerPointerDown);
@@ -1181,14 +1249,12 @@ class Timeline {
     let lastHandledAddKfTime = 0;
 
     const triggerTimelineAddKeyframe = (e) => {
-      // キーフレームマーカーそのものの上、またはボタン、メニュー上なら追加しない
       if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
 
       const now = Date.now();
-      if (now - lastHandledAddKfTime < 500) return; // 二重発火ガード
+      if (now - lastHandledAddKfTime < 500) return;
       lastHandledAddKfTime = now;
 
-      // 対象オブジェクトの特定（ダブルクリックされたトラック行、または選択中オブジェクト）
       const trackRow = e.target.closest ? e.target.closest('[data-track-obj-id]') : null;
       let objId = trackRow ? trackRow.getAttribute('data-track-obj-id') : null;
       if (!objId) {
@@ -1208,21 +1274,20 @@ class Timeline {
       this.callbacks.onAddKeyframeRequested?.(objId, time);
     };
 
-    // タイムライン上のどこでもダブルクリックしたときにキーフレームを追加
     this.tracksContent.addEventListener('dblclick', (e) => {
       triggerTimelineAddKeyframe(e);
     });
 
-    // DOM再生成によるネイティブdblclick未発火対策：pointerup連打検知
     this.tracksContent.addEventListener('pointerup', (e) => {
-      if (e.button !== 0) return;
+      clearTimeout(this.longPressTimer);
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
       const now = Date.now();
       const dt = now - lastTlClickTime;
       const dx = Math.abs(e.clientX - lastTlClickPos.x);
       const dy = Math.abs(e.clientY - lastTlClickPos.y);
 
-      if (dt >= 30 && dt <= 450 && dx <= 15 && dy <= 15) {
+      if (dt >= 30 && dt <= 450 && dx <= 18 && dy <= 18) {
         lastTlClickTime = 0;
         triggerTimelineAddKeyframe(e);
       } else {
@@ -1232,20 +1297,40 @@ class Timeline {
     });
 
     this.tracksContent.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return; // 右クリック時はスクラブさせずコンテキストメニューを表示
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
+
+      // タッチ長押しでタイムラインメニュー表示
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        const trackRow = e.target.closest('.track-content-row');
+        const objId = trackRow ? trackRow.getAttribute('data-track-obj-id') : this.state.selectedObjectIds[0];
+        if (objId) {
+          const rect = this.tracksContent.getBoundingClientRect();
+          const relativeX = e.clientX - rect.left + this.tracksContent.scrollLeft;
+          const time = Math.round(this.pixelsToTime(relativeX) * 20) / 20;
+          clearTimeout(this.longPressTimer);
+          this.longPressTimer = setTimeout(() => {
+            this.isScrubbing = false;
+            this.showTimelineContextMenu(e, objId, null, time);
+          }, 550);
+        }
+      }
+
       this.isScrubbing = true;
       this.updateScrubFromEvent(e);
       window.addEventListener('pointermove', handlePointerMove);
       window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
     });
 
-    // タイムラインエリア全体の右クリックイベント委任（確実にコンテキストメニューを開く）
+    this.tracksContent.addEventListener('pointermove', () => {
+      clearTimeout(this.longPressTimer);
+    });
+
     this.tracksContent.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
 
-      // 1. キーフレームマーカーをクリックした場合
       const marker = e.target.closest('.keyframe-marker');
       if (marker) {
         const objId = marker.getAttribute('data-obj-id');
@@ -1259,7 +1344,6 @@ class Timeline {
         }
       }
 
-      // 2. トラック行をクリックした場合
       const trackRow = e.target.closest('.track-content-row');
       let objId = trackRow ? trackRow.getAttribute('data-track-obj-id') : null;
       if (!objId && this.state.selectedObjectIds.length > 0) {
@@ -1274,7 +1358,6 @@ class Timeline {
       }
     });
 
-    // スクロール同期
     this.tracksContent.addEventListener('scroll', () => {
       this.rulerContainer.scrollLeft = this.tracksContent.scrollLeft;
       this.tracksHeader.scrollTop = this.tracksContent.scrollTop;
@@ -1291,27 +1374,27 @@ class Timeline {
     const width = Math.max(rect.width, 100);
     const dpr = window.devicePixelRatio || 1;
     this.rulerCanvas.width = width * dpr;
-    this.rulerCanvas.height = 26 * dpr;
+    this.rulerCanvas.height = 28 * dpr;
     this.rulerCanvas.style.width = `${width}px`;
-    this.rulerCanvas.style.height = `26px`;
+    this.rulerCanvas.style.height = `28px`;
 
     const ctx = this.rulerCanvas.getContext('2d');
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   timeToPixels(time) {
     const stage = this.getCurrentStage();
     const duration = stage ? stage.duration : 5;
     const contentWidth = this.tracksContent.clientWidth || 600;
-    return (time / duration) * (contentWidth - 24) + 12;
+    return (time / duration) * (contentWidth - 28) + 14;
   }
 
   pixelsToTime(px) {
     const stage = this.getCurrentStage();
     const duration = stage ? stage.duration : 5;
     const contentWidth = this.tracksContent.clientWidth || 600;
-    const clampedPx = Math.max(12, Math.min(contentWidth - 12, px));
-    const time = ((clampedPx - 12) / (contentWidth - 24)) * duration;
+    const clampedPx = Math.max(14, Math.min(contentWidth - 14, px));
+    const time = ((clampedPx - 14) / Math.max(1, contentWidth - 28)) * duration;
     return Math.round(time * 20) / 20;
   }
 
@@ -1333,7 +1416,7 @@ class Timeline {
     const duration = stage ? stage.duration : 5;
 
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = '#15161e';
+    ctx.fillStyle = '#151722';
     ctx.fillRect(0, 0, width, height);
 
     ctx.font = '10px system-ui, sans-serif';
@@ -1348,17 +1431,19 @@ class Timeline {
       const isMajor = Math.abs(t % step) < 0.01;
 
       if (isSecond) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(x, height);
         ctx.lineTo(x, height - 12);
         ctx.stroke();
 
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(`${t.toFixed(0)}s`, x, height - 14);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.textAlign = t < 0.05 ? 'left' : 'center';
+        ctx.fillText(`${t.toFixed(0)}秒`, t < 0.05 ? x + 5 : x, height - 14);
+        ctx.textAlign = 'center';
       } else if (isMajor) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, height);
@@ -1374,7 +1459,6 @@ class Timeline {
       }
     }
   }
-
 
   toggleGroup(groupId) {
     if (this.expandedGroups.has(groupId)) {
@@ -1421,7 +1505,7 @@ class Timeline {
       case 'star':
         return `<svg width="12" height="12" viewBox="0 0 24 24" fill="${obj.fillColor || '#ec4899'}"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9"/></svg>`;
       case 'arrow':
-        return `<svg width="12" height="12" viewBox="0 0 24 24" fill="${obj.fillColor || '#38bdf8'}"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2.5"/></svg>`;
+        return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="${obj.fillColor || '#38bdf8'}" stroke-width="3"><path d="M5 12h14M12 5l7 7-7 7"/></svg>`;
       case 'burst':
         return `<span style="font-size:11px;">💥</span>`;
       case 'cross':
@@ -1436,6 +1520,10 @@ class Timeline {
   }
 
   render() {
+    this.headerWidth = this.computeHeaderWidth();
+    if (this.timelineCorner) this.timelineCorner.style.width = `${this.headerWidth}px`;
+    if (this.tracksHeader) this.tracksHeader.style.width = `${this.headerWidth}px`;
+
     this.resizeCanvas();
     this.drawRuler();
 
@@ -1448,7 +1536,7 @@ class Timeline {
     this.playheadLine.style.transform = `translateX(${playheadPx}px)`;
 
     const trackList = this.buildTrackList(objects);
-    this.trackCountBadge.textContent = `${objects.length} レイヤー (${trackList.length} トラック)`;
+    this.trackCountBadge.textContent = `${objects.length}個`;
 
     if (objects.length === 0) {
       this.emptyMsg.style.display = 'block';
@@ -1485,20 +1573,20 @@ class Timeline {
             <span class="track-name" title="${obj.name}">${obj.name}</span>
           </div>
           <div class="track-actions">
-            <button class="btn-track-action order-btn" data-action="layer-up" title="前面へ移動 (上へ)">▲</button>
-            <button class="btn-track-action order-btn" data-action="layer-down" title="背面へ移動 (下へ)">▼</button>
-            <button class="btn-track-action add-kf-btn" data-action="add-kf" title="キーフレーム追加">
+            <button type="button" class="btn-track-action order-btn" data-action="layer-up" title="前へ (上へ)">▲</button>
+            <button type="button" class="btn-track-action order-btn" data-action="layer-down" title="後ろへ (下へ)">▼</button>
+            <button type="button" class="btn-track-action add-kf-btn" data-action="add-kf" title="いまの時間に目印を追加">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="12 2 22 12 12 22 2 12"/>
               </svg>
             </button>
-            <button class="btn-track-action ${obj.visible ? 'active' : ''}" data-action="toggle-visible" title="${obj.visible ? '非表示' : '表示'}">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action ${obj.visible ? 'active' : ''}" data-action="toggle-visible" title="${obj.visible ? 'かくす' : '表示する'}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 ${obj.visible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
               </svg>
             </button>
-            <button class="btn-track-action danger" data-action="delete" title="削除">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action danger" data-action="delete" title="このパーツをけす">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
             </button>
@@ -1524,7 +1612,7 @@ class Timeline {
           }
 
           if (this.callbacks.onSelectionChanged) {
-            if (e.shiftKey) {
+            if (e.shiftKey || this.state.touchMultiSelect) {
               const cur = this.state.selectedObjectIds;
               const next = cur.includes(obj.id) ? cur.filter(id => id !== obj.id) : [...cur, obj.id];
               this.callbacks.onSelectionChanged(next);
@@ -1550,7 +1638,7 @@ class Timeline {
 
         groupRow.innerHTML = `
           <div class="track-header-info group-info">
-            <button class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを折りたたむ' : 'グループを展開する'}">
+            <button type="button" class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを閉じる' : 'グループを開く'}">
               <span class="toggle-arrow">${isExpanded ? '▼' : '▶'}</span>
             </button>
             <span class="track-group-icon">📁</span>
@@ -1558,18 +1646,18 @@ class Timeline {
             <span class="group-count">(${track.members.length})</span>
           </div>
           <div class="track-actions group-actions">
-            <button class="btn-track-action order-btn" data-action="group-layer-up" title="グループを前面へ移動 (上へ)">▲</button>
-            <button class="btn-track-action order-btn" data-action="group-layer-down" title="グループを背面へ移動 (下へ)">▼</button>
-            <button class="btn-track-action ${allVisible ? 'active' : ''}" data-action="toggle-group-visible" title="${allVisible ? 'グループ非表示' : 'グループ表示'}">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action order-btn" data-action="group-layer-up" title="グループを前へ">▲</button>
+            <button type="button" class="btn-track-action order-btn" data-action="group-layer-down" title="グループを後ろへ">▼</button>
+            <button type="button" class="btn-track-action ${allVisible ? 'active' : ''}" data-action="toggle-group-visible" title="${allVisible ? 'グループをかくす' : 'グループを表示'}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 ${allVisible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
               </svg>
             </button>
-            <button class="btn-track-action" data-action="ungroup" title="グループ解除 (⧈)">
+            <button type="button" class="btn-track-action" data-action="ungroup" title="グループをわける">
               <span style="font-size:11px;">⧈</span>
             </button>
-            <button class="btn-track-action danger" data-action="delete-group" title="グループ削除">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action danger" data-action="delete-group" title="グループをけす">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
             </button>
@@ -1596,9 +1684,8 @@ class Timeline {
             return;
           }
 
-          // 行クリックでグループ全体を一括選択
           if (this.callbacks.onSelectionChanged) {
-            if (e.shiftKey) {
+            if (e.shiftKey || this.state.touchMultiSelect) {
               if (isAllSelected) {
                 const next = selectedObjectIds.filter(id => !memberIds.includes(id));
                 this.callbacks.onSelectionChanged(next);
@@ -1612,7 +1699,6 @@ class Timeline {
           }
         });
 
-        // ダブルクリックで開閉トグル
         groupRow.addEventListener('dblclick', (e) => {
           if (!e.target.closest('[data-action]')) {
             this.toggleGroup(track.groupId);
@@ -1621,9 +1707,8 @@ class Timeline {
 
         this.tracksHeader.appendChild(groupRow);
 
-        // 展開時は子トラックを描画
         if (isExpanded) {
-          track.members.forEach((childObj, childIdx) => {
+          track.members.forEach((childObj) => {
             const isChildSelected = selectedObjectIds.includes(childObj.id);
             const childRow = document.createElement('div');
             childRow.className = `track-header-row group-child ${isChildSelected ? 'selected' : ''}`;
@@ -1638,20 +1723,20 @@ class Timeline {
                 <span class="track-name" title="${childObj.name}">${childObj.name}</span>
               </div>
               <div class="track-actions">
-                <button class="btn-track-action order-btn" data-action="layer-up" title="前面へ移動 (上へ)">▲</button>
-                <button class="btn-track-action order-btn" data-action="layer-down" title="背面へ移動 (下へ)">▼</button>
-                <button class="btn-track-action add-kf-btn" data-action="add-kf" title="キーフレーム追加">
+                <button type="button" class="btn-track-action order-btn" data-action="layer-up" title="前へ">▲</button>
+                <button type="button" class="btn-track-action order-btn" data-action="layer-down" title="後ろへ">▼</button>
+                <button type="button" class="btn-track-action add-kf-btn" data-action="add-kf" title="目印を追加">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
                     <polygon points="12 2 22 12 12 22 2 12"/>
                   </svg>
                 </button>
-                <button class="btn-track-action ${childObj.visible ? 'active' : ''}" data-action="toggle-visible" title="${childObj.visible ? '非表示' : '表示'}">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <button type="button" class="btn-track-action ${childObj.visible ? 'active' : ''}" data-action="toggle-visible" title="${childObj.visible ? 'かくす' : '表示'}">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     ${childObj.visible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
                   </svg>
                 </button>
-                <button class="btn-track-action danger" data-action="delete" title="削除">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <button type="button" class="btn-track-action danger" data-action="delete" title="けす">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
                   </svg>
                 </button>
@@ -1677,7 +1762,7 @@ class Timeline {
               }
 
               if (this.callbacks.onSelectionChanged) {
-                if (e.shiftKey) {
+                if (e.shiftKey || this.state.touchMultiSelect) {
                   const cur = this.state.selectedObjectIds;
                   const next = cur.includes(childObj.id) ? cur.filter(id => id !== childObj.id) : [...cur, childObj.id];
                   this.callbacks.onSelectionChanged(next);
@@ -1694,6 +1779,59 @@ class Timeline {
     });
   }
 
+  createTrackMarkers(trackRow, obj, selectedKeyframeId) {
+    const kfs = (obj.keyframes || []).slice().sort((a, b) => a.time - b.time);
+
+    if (kfs.length > 1) {
+      for (let i = 0; i < kfs.length - 1; i++) {
+        const startX = this.timeToPixels(kfs[i].time);
+        const endX = this.timeToPixels(kfs[i + 1].time);
+        const bar = document.createElement('div');
+        bar.className = 'tween-bar';
+        bar.style.left = `${startX}px`;
+        bar.style.width = `${Math.max(0, endX - startX)}px`;
+        bar.title = 'ダブルタップ・ダブルクリックで動きの目印を追加';
+        trackRow.appendChild(bar);
+      }
+    }
+
+    kfs.forEach(kf => {
+      const kfX = this.timeToPixels(kf.time);
+      const marker = document.createElement('div');
+      const isKfSelected = selectedKeyframeId === kf.id;
+      marker.className = `keyframe-marker ${isKfSelected ? 'selected' : ''}`;
+      marker.style.left = `${kfX}px`;
+      marker.setAttribute('data-obj-id', obj.id);
+      marker.setAttribute('data-kf-id', kf.id);
+      marker.title = `${kf.time.toFixed(2)}秒 (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
+      marker.innerHTML = `<div class="diamond-shape"></div>`;
+
+      marker.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.stopPropagation();
+        e.preventDefault();
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          clearTimeout(this.longPressTimer);
+          this.longPressTimer = setTimeout(() => {
+            if (this.draggedKfData && !this.draggedKfData.hasMoved) {
+              this.endKeyframeDrag(e);
+              this.showTimelineContextMenu(e, obj.id, kf.id, kf.time);
+            }
+          }, 550);
+        }
+        this.startKeyframeDrag(obj.id, kf.id, marker, e);
+      });
+
+      marker.addEventListener('contextmenu', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        this.showTimelineContextMenu(e, obj.id, kf.id, kf.time);
+      });
+
+      trackRow.appendChild(marker);
+    });
+  }
+
   renderTracksContent(trackList) {
     const { selectedObjectIds, selectedKeyframeId } = this.state;
     this.tracksContainer.innerHTML = '';
@@ -1705,61 +1843,9 @@ class Timeline {
         const trackRow = document.createElement('div');
         trackRow.className = `track-content-row ${isSelected ? 'selected' : ''}`;
         trackRow.style.height = `${this.trackHeight}px`;
-
         trackRow.setAttribute('data-track-obj-id', obj.id);
-                trackRow.addEventListener('contextmenu', (e) => {
-          if (e.target.closest('.keyframe-marker')) return;
-          e.stopPropagation();
-          e.preventDefault();
-          const rect = this.tracksContent.getBoundingClientRect();
-          const relativeX = e.clientX - rect.left + this.tracksContent.scrollLeft;
-          const time = Math.round(this.pixelsToTime(relativeX) * 20) / 20;
-          this.showTimelineContextMenu(e, obj.id, null, time);
-        });
 
-        const kfs = (obj.keyframes || []).slice().sort((a, b) => a.time - b.time);
-
-        if (kfs.length > 1) {
-          for (let i = 0; i < kfs.length - 1; i++) {
-            const startX = this.timeToPixels(kfs[i].time);
-            const endX = this.timeToPixels(kfs[i + 1].time);
-            const bar = document.createElement('div');
-            bar.className = 'tween-bar';
-            bar.style.left = `${startX}px`;
-            bar.style.width = `${endX - startX}px`;
-            bar.style.cursor = 'pointer';
-            bar.title = 'ダブルクリックでキーフレームを追加';
-
-            trackRow.appendChild(bar);
-          }
-        }
-
-        kfs.forEach(kf => {
-          const kfX = this.timeToPixels(kf.time);
-          const marker = document.createElement('div');
-          const isKfSelected = selectedKeyframeId === kf.id;
-          marker.className = `keyframe-marker ${isKfSelected ? 'selected' : ''}`;
-          marker.style.left = `${kfX}px`;
-          marker.title = `${kf.time.toFixed(2)}s (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
-
-          marker.innerHTML = `<div class="diamond-shape"></div>`;
-
-          marker.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0) return;
-            e.stopPropagation();
-            e.preventDefault();
-            this.startKeyframeDrag(obj.id, kf.id, marker, e);
-          });
-
-          marker.addEventListener('contextmenu', (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            this.showTimelineContextMenu(e, obj.id, kf.id, kf.time);
-          });
-
-          trackRow.appendChild(marker);
-        });
-
+        this.createTrackMarkers(trackRow, obj, selectedKeyframeId);
         this.tracksContainer.appendChild(trackRow);
 
       } else if (track.type === 'group') {
@@ -1767,12 +1853,10 @@ class Timeline {
         const memberIds = track.members.map(m => m.id);
         const isAllSelected = memberIds.every(id => selectedObjectIds.includes(id)) && memberIds.length > 0;
 
-        // グループ代表トラック行
         const groupRow = document.createElement('div');
         groupRow.className = `track-content-row group-content-row ${isAllSelected ? 'selected' : ''}`;
         groupRow.style.height = `${this.trackHeight}px`;
 
-        // 全メンバーのキーフレーム時刻を集約
         const timesSet = new Set();
         track.members.forEach(m => {
           (m.keyframes || []).forEach(kf => {
@@ -1787,7 +1871,7 @@ class Timeline {
           const bar = document.createElement('div');
           bar.className = 'tween-bar group-tween-bar';
           bar.style.left = `${startX}px`;
-          bar.style.width = `${endX - startX}px`;
+          bar.style.width = `${Math.max(0, endX - startX)}px`;
           groupRow.appendChild(bar);
         }
 
@@ -1796,7 +1880,7 @@ class Timeline {
           const marker = document.createElement('div');
           marker.className = 'keyframe-marker group-keyframe-marker';
           marker.style.left = `${kfX}px`;
-          marker.title = `${time.toFixed(2)}s (グループキーフレーム)`;
+          marker.title = `${time.toFixed(2)}秒 (グループの目印)`;
           marker.innerHTML = `<div class="diamond-shape group-diamond"></div>`;
 
           marker.addEventListener('pointerdown', (e) => {
@@ -1811,68 +1895,15 @@ class Timeline {
 
         this.tracksContainer.appendChild(groupRow);
 
-        // 展開時は子オブジェクトのキーフレーム行を描画
         if (isExpanded) {
           track.members.forEach(childObj => {
             const isChildSelected = selectedObjectIds.includes(childObj.id);
             const childRow = document.createElement('div');
             childRow.className = `track-content-row group-child-content ${isChildSelected ? 'selected' : ''}`;
             childRow.style.height = `${this.trackHeight}px`;
-
             childRow.setAttribute('data-track-obj-id', childObj.id);
-                        childRow.addEventListener('contextmenu', (e) => {
-              if (e.target.closest('.keyframe-marker')) return;
-              e.stopPropagation();
-              e.preventDefault();
-              const rect = this.tracksContent.getBoundingClientRect();
-              const relativeX = e.clientX - rect.left + this.tracksContent.scrollLeft;
-              const time = Math.round(this.pixelsToTime(relativeX) * 20) / 20;
-              this.showTimelineContextMenu(e, childObj.id, null, time);
-            });
 
-            const kfs = (childObj.keyframes || []).slice().sort((a, b) => a.time - b.time);
-
-            if (kfs.length > 1) {
-              for (let i = 0; i < kfs.length - 1; i++) {
-                const startX = this.timeToPixels(kfs[i].time);
-                const endX = this.timeToPixels(kfs[i + 1].time);
-                const bar = document.createElement('div');
-                bar.className = 'tween-bar';
-                bar.style.left = `${startX}px`;
-                bar.style.width = `${endX - startX}px`;
-                bar.style.cursor = 'pointer';
-                bar.title = 'ダブルクリックでキーフレームを追加';
-
-                childRow.appendChild(bar);
-              }
-            }
-
-            kfs.forEach(kf => {
-              const kfX = this.timeToPixels(kf.time);
-              const marker = document.createElement('div');
-              const isKfSelected = selectedKeyframeId === kf.id;
-              marker.className = `keyframe-marker ${isKfSelected ? 'selected' : ''}`;
-              marker.style.left = `${kfX}px`;
-              marker.title = `${kf.time.toFixed(2)}s (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
-
-              marker.innerHTML = `<div class="diamond-shape"></div>`;
-
-              marker.addEventListener('pointerdown', (e) => {
-                if (e.button !== 0) return;
-                e.stopPropagation();
-                e.preventDefault();
-                this.startKeyframeDrag(childObj.id, kf.id, marker, e);
-              });
-
-              marker.addEventListener('contextmenu', (e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                this.showTimelineContextMenu(e, childObj.id, kf.id, kf.time);
-              });
-
-              childRow.appendChild(marker);
-            });
-
+            this.createTrackMarkers(childRow, childObj, selectedKeyframeId);
             this.tracksContainer.appendChild(childRow);
           });
         }
@@ -1883,7 +1914,6 @@ class Timeline {
   startKeyframeDrag(objId, kfId, markerEl, e) {
     this.isDraggingKf = true;
 
-    // キーフレーム飛び越え防止: ドラッグ開始時点の前後のキーフレームから限界時刻（境界）を確定
     let minTime = 0;
     const stage = this.getCurrentStage();
     let maxTime = stage ? stage.duration : 5;
@@ -1917,15 +1947,13 @@ class Timeline {
       hasMoved: false
     };
 
-    // 視覚的な選択状態のみ更新（DOM再生成は絶対に避ける）
     this.tracksContainer.querySelectorAll('.keyframe-marker.selected').forEach(m => m.classList.remove('selected'));
     if (markerEl) markerEl.classList.add('selected');
     this.state.selectedKeyframeId = kfId;
     this.state.selectedObjectIds = [objId];
 
-    // ポインターキャプチャ
     if (markerEl && markerEl.setPointerCapture && e && e.pointerId !== undefined) {
-      try { markerEl.setPointerCapture(e.pointerId); } catch(err) {}
+      try { markerEl.setPointerCapture(e.pointerId); } catch (err) {}
     }
 
     window.addEventListener('pointermove', this.handleKfMove, { passive: false });
@@ -1939,12 +1967,15 @@ class Timeline {
     if (!this.isDraggingKf || !this.draggedKfData) return;
     if (e && e.preventDefault) e.preventDefault();
 
+    if (Math.abs(e.clientX - this.draggedKfData.startX) > 4) {
+      clearTimeout(this.longPressTimer);
+    }
+
     const rect = this.tracksContent.getBoundingClientRect();
     const clientX = e ? e.clientX : 0;
     const relativeX = clientX - rect.left + this.tracksContent.scrollLeft;
     const rawTime = this.pixelsToTime(relativeX);
 
-    // 飛び越え防止の境界クランプ
     const { minTime, maxTime, objId, kfId, markerEl } = this.draggedKfData;
     let clampedTime = rawTime;
     if (minTime <= maxTime) {
@@ -1963,13 +1994,11 @@ class Timeline {
       this.draggedKfData.hasMoved = true;
       kf.time = clampedTime;
 
-      // マーカー要素の位置を直接更新
       if (markerEl) {
         markerEl.style.left = `${this.timeToPixels(clampedTime)}px`;
-        markerEl.title = `${clampedTime.toFixed(2)}s (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
+        markerEl.title = `${clampedTime.toFixed(2)}秒 (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
       }
 
-      // トラック内の tween-bar もリアルタイム伸縮
       const trackRow = markerEl ? markerEl.closest('.track-content-row') : null;
       if (trackRow) {
         const sortedKfs = [...obj.keyframes].sort((a, b) => a.time - b.time);
@@ -1984,21 +2013,20 @@ class Timeline {
         }
       }
 
-      // ルーラーと再生ヘッド位置を更新
       this.state.currentTime = clampedTime;
       const playheadPx = this.timeToPixels(clampedTime);
       this.playheadHandle.style.transform = `translateX(${playheadPx}px)`;
       this.playheadLine.style.transform = `translateX(${playheadPx}px)`;
       this.drawRuler();
 
-      // ステージのライブ更新コールバック
       if (this.callbacks.onSeekLive) {
         this.callbacks.onSeekLive(clampedTime);
       }
     }
   }
 
-  endKeyframeDrag(e) {
+  endKeyframeDrag() {
+    clearTimeout(this.longPressTimer);
     if (!this.isDraggingKf) return;
     window.removeEventListener('pointermove', this.handleKfMove);
     window.removeEventListener('pointerup', this.handleKfUp);
@@ -2006,7 +2034,7 @@ class Timeline {
 
     const data = this.draggedKfData;
     if (data && data.markerEl && data.pointerId !== undefined) {
-      try { data.markerEl.releasePointerCapture(data.pointerId); } catch(err) {}
+      try { data.markerEl.releasePointerCapture(data.pointerId); } catch (err) {}
     }
 
     this.isDraggingKf = false;
@@ -2027,14 +2055,13 @@ class Timeline {
     }
   }
 
-  // --- タイムライン右クリックメニュー制御 ---
   setupContextMenu() {
     this.contextMenu = document.getElementById('timeline-context-menu');
     if (!this.contextMenu) return;
 
     this.contextMenuTarget = null;
 
-    window.addEventListener('click', (e) => {
+    window.addEventListener('pointerdown', (e) => {
       if (this.contextMenu && !this.contextMenu.contains(e.target)) {
         this.hideContextMenu();
       }
@@ -2074,14 +2101,14 @@ class Timeline {
     } else {
       if (addItem) {
         addItem.style.display = 'flex';
-        if (addLabel) addLabel.textContent = `ここにキーフレームを追加 (${time.toFixed(2)}s)`;
+        if (addLabel) addLabel.textContent = `ここに動きの目印を追加 (${time.toFixed(2)}秒)`;
       }
       if (deleteItem) deleteItem.style.display = 'none';
     }
 
     this.contextMenu.style.display = 'block';
-    const menuW = this.contextMenu.offsetWidth || 220;
-    const menuH = this.contextMenu.offsetHeight || 150;
+    const menuW = this.contextMenu.offsetWidth || 230;
+    const menuH = this.contextMenu.offsetHeight || 160;
     let x = e.clientX;
     let y = e.clientY;
     if (x + menuW > window.innerWidth) x = window.innerWidth - menuW - 10;
@@ -2197,34 +2224,34 @@ class Stage {
 
         <!-- ドロップ案内メッセージ -->
         <div class="empty-stage-hint" id="empty-stage-hint">
-          <svg class="hint-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <svg class="hint-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
             <path d="M12 5v14M5 12h14"/>
           </svg>
-          <p>右のオブジェクトをここにドラッグ＆ドロップして配置</p>
+          <p>「🧩 パーツを追加」から図形や文字をタップ・ドラッグして置いてみよう！</p>
         </div>
 
-        <!-- ステージ上右クリックメニュー -->
+        <!-- ステージ上メニュー（右クリック / 長押し / ⋯もっと） -->
         <div class="context-menu" id="canvas-context-menu" style="display:none;">
           <div class="context-menu-item" data-action="edit-text" id="menu-item-edit-text">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
             </svg>
-            <span>✏️ テキストを編集 (ダブルクリック)</span>
+            <span>✏️ 文字を書き直す</span>
           </div>
           <div class="context-menu-item context-menu-has-submenu" data-action="text-transition-menu" id="menu-item-text-transition">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M4 7V4h16v3M9 20h6M12 4v16"/>
             </svg>
-            <span>文字の変化方法</span>
+            <span>文字の変わり方</span>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
             <div class="context-submenu" id="text-transition-submenu">
               <div class="context-menu-item" data-action="set-text-transition" data-transition="fade">
-                <span>✨ フェードで変わる (徐々に変化)</span>
+                <span>✨ じわっと変わる（フェード）</span>
               </div>
               <div class="context-menu-item" data-action="set-text-transition" data-transition="step">
-                <span>⚡ パッと変わる (途中で切り替え)</span>
+                <span>⚡ パッと切り替わる</span>
               </div>
             </div>
           </div>
@@ -2233,65 +2260,65 @@ class Stage {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
             </svg>
-            <span>時計回りに90°回転</span>
+            <span>右に90°まわす</span>
           </div>
           <div class="context-menu-item" data-action="rotate-free">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.83 6.72 2.24L21 8"/>
               <polygon points="21 3 21 8 16 8"/>
             </svg>
-            <span>自由に回転... (-360°〜+360°)</span>
+            <span>自由に回転させる...</span>
           </div>
           <div class="context-menu-item" data-action="rotate-reset">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
             </svg>
-            <span>回転をリセット (0°)</span>
+            <span>回転をもどす (0°)</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" data-action="skew-free">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="5 4 21 4 19 20 3 20"/>
             </svg>
-            <span>自由に変形 (傾斜/シアー)... (-180°〜+180°)</span>
+            <span>ななめ変形（かたむける）...</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item context-menu-has-submenu" data-action="change-shape-menu" id="menu-item-change-shape">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
             </svg>
-            <span>図形を変更 (モーフィング)</span>
+            <span>形のへんしん (モーフィング)</span>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
             <div class="context-submenu" id="change-shape-submenu">
               <div class="context-menu-item" data-action="set-shape" data-shape="rect">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
-                <span>四角形 (Rect)</span>
+                <span>□ しかく</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="circle">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>
-                <span>円 (Circle)</span>
+                <span>◯ まる</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="triangle">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 3 21 20 3 20"/></svg>
-                <span>三角形 (Triangle)</span>
+                <span>△ さんかく</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="star">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/></svg>
-                <span>星型 (Star)</span>
+                <span>⭐ ほし</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="arrow">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                <span>矢印 (Arrow)</span>
+                <span>➡ やじるし</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="burst">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 7 21 6 18 11 22 15 16 16 16 22 11 18 7 21 8 15 2 13 7 10 5 4 11 6"/></svg>
-                <span>バースト (Burst)</span>
+                <span>💥 ばくはつ</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="cross">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                <span>十字 / バツ (Cross)</span>
+                <span>❌ バツ</span>
               </div>
             </div>
           </div>
@@ -2300,63 +2327,63 @@ class Stage {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
             </svg>
-            <span>最前面へ移動 (Ctrl+Shift+])</span>
+            <span>いちばん前へ</span>
           </div>
           <div class="context-menu-item" data-action="bring-forward">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>
             </svg>
-            <span>前面へ移動 (Ctrl+])</span>
+            <span>1つ前へ</span>
           </div>
           <div class="context-menu-item" data-action="send-backward">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>
             </svg>
-            <span>背面へ移動 (Ctrl+[)</span>
+            <span>1つ後ろへ</span>
           </div>
           <div class="context-menu-item" data-action="send-back">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="2 7 12 2 22 7"/><polyline points="2 12 12 7 22 12"/><polyline points="2 17 12 12 22 17"/>
             </svg>
-            <span>最背面へ移動 (Ctrl+Shift+[)</span>
+            <span>いちばん後ろへ</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" data-action="align-center-h">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="12" y1="2" x2="12" y2="22"/><rect x="4" y="5" width="16" height="5" rx="1"/><rect x="6" y="14" width="12" height="5" rx="1"/>
             </svg>
-            <span>水平中央揃え</span>
+            <span>左右のまんなかにそろえる</span>
           </div>
           <div class="context-menu-item" data-action="align-center-v">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="2" y1="12" x2="22" y2="12"/><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="6" width="5" height="12" rx="1"/>
             </svg>
-            <span>垂直中央揃え</span>
+            <span>上下のまんなかにそろえる</span>
           </div>
           <div class="context-menu-item" data-action="distribute-h">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="6" width="4" height="12" rx="1"/><rect x="10" y="6" width="4" height="12" rx="1"/><rect x="17" y="6" width="4" height="12" rx="1"/><line x1="2" y1="2" x2="2" y2="22"/><line x1="22" y1="2" x2="22" y2="22"/>
             </svg>
-            <span>↔ 水平に等間隔に整列</span>
+            <span>↔ 横を等間隔にならべる</span>
           </div>
           <div class="context-menu-item" data-action="distribute-v">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="6" y="3" width="12" height="4" rx="1"/><rect x="6" y="10" width="12" height="4" rx="1"/><rect x="6" y="17" width="12" height="4" rx="1"/><line x1="2" y1="2" x2="22" y2="2"/><line x1="2" y1="22" x2="22" y2="22"/>
             </svg>
-            <span>↕ 垂直に等間隔に整列</span>
+            <span>↕ 縦を等間隔にならべる</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" data-action="group">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
             </svg>
-            <span>グループ化 (Ctrl+G)</span>
+            <span>グループにまとめる (Ctrl+G)</span>
           </div>
           <div class="context-menu-item" data-action="ungroup">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 14l-7-7m0 0l-7 7m7-7v18"/>
             </svg>
-            <span>グループ解除 (Ctrl+Shift+G)</span>
+            <span>グループをわける</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" data-action="cut">
@@ -2387,13 +2414,13 @@ class Stage {
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
             </svg>
-            <span>複製 (Ctrl+D)</span>
+            <span>ふやす (複製)</span>
           </div>
           <div class="context-menu-item danger" data-action="delete">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
             </svg>
-            <span>削除 (Delete)</span>
+            <span>けす (削除)</span>
           </div>
         </div>
       </div>
@@ -2531,8 +2558,8 @@ class Stage {
 
     this.container.addEventListener('dblclick', handleStageDblClick);
 
-    window.addEventListener('click', (e) => {
-      if (!e.target.closest('#canvas-context-menu')) {
+    window.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('#canvas-context-menu') && !e.target.closest('#btn-quick-more')) {
         this.hideCanvasMenu();
       }
     });
@@ -2543,6 +2570,7 @@ class Stage {
       const action = item.getAttribute('data-action');
 
       if (action === 'change-shape-menu' || action === 'text-transition-menu') {
+        item.classList.toggle('submenu-open');
         return; // サブメニュー親のクリックは閉じない
       }
 
@@ -2644,8 +2672,15 @@ class Stage {
     });
 
     // ポインターダウン（移動 / リサイズ / 回転 / ラバーバンド）
+    this.longPressTimer = null;
+    this.didLongPress = false;
+    this.longPressStartPos = null;
+
     this.svg.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.isPrimary === false) return;
+      this.didLongPress = false;
+      clearTimeout(this.longPressTimer);
 
       const rotateHandle = e.target.closest('[data-rotate-handle]');
       const resizeHandle = e.target.closest('[data-resize-handle]');
@@ -2656,34 +2691,28 @@ class Stage {
         this.lastActiveObjId = this.state.selectedObjectIds[0];
       }
 
-      // 軌跡ラインまたはキーフレーム丸ポイントのクリック時は選択解除を防止
       const isMotionPathClick = e.target.closest && (e.target.closest('.motion-path-kf-point') || e.target.closest('.motion-path-line') || e.target.closest('[data-motion-path-obj-id]'));
       if (isMotionPathClick) {
         return;
       }
 
       if (rotateHandle) {
-        // 回転ハンドルのドラッグ開始
         this.startRotate(e);
       } else if (resizeHandle) {
-        // リサイズハンドルのドラッグ開始
         const handleType = resizeHandle.getAttribute('data-resize-handle');
         this.startResize(e, handleType);
       } else if (targetObjEl || (selectionBoxEl && this.state.selectedObjectIds.length > 0)) {
-        // オブジェクトの選択またはドラッグ移動開始
         const objId = targetObjEl ? targetObjEl.getAttribute('data-obj-id') : null;
         const obj = objId ? this.getCurrentStageObjects().find(o => o.id === objId) : null;
         if (obj && obj.locked) return;
 
         let newSelection = [...this.state.selectedObjectIds];
         this.pendingDeselectId = null;
+        const isMulti = e.shiftKey || !!this.state.touchMultiSelect;
 
         if (objId) {
-          if (e.shiftKey) {
+          if (isMulti) {
             if (newSelection.includes(objId)) {
-              // ★重要: すでに選択されているオブジェクトをShift+ダウンした場合は、
-              // 水平・垂直移動（Shift+ドラッグ）の可能性があるため、即座には解除しない！
-              // ドラッグせずクリックだけ（移動量<=2px）でマウスアップしたときに解除する
               this.pendingDeselectId = objId;
             } else {
               if (obj.groupId) {
@@ -2710,10 +2739,21 @@ class Stage {
           }
         }
 
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          this.longPressStartPos = { x: e.clientX, y: e.clientY };
+          this.longPressTimer = setTimeout(() => {
+            this.didLongPress = true;
+            this.mode = 'none';
+            this.currentDelta = null;
+            this.activeGhosts = [];
+            this.render();
+            this.showCanvasMenu(e.clientX, e.clientY);
+          }, 550);
+        }
+
         this.startMove(e, newSelection);
       } else {
-        // 背景クリック: 選択解除 or ラバーバンド範囲選択
-        if (!e.shiftKey) {
+        if (!e.shiftKey && !this.state.touchMultiSelect) {
           if (this.callbacks.onSelectionChanged) {
             this.callbacks.onSelectionChanged([]);
           }
@@ -2723,6 +2763,10 @@ class Stage {
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (e.isPrimary === false) return;
+      if (this.longPressStartPos && Math.hypot(e.clientX - this.longPressStartPos.x, e.clientY - this.longPressStartPos.y) > 8) {
+        clearTimeout(this.longPressTimer);
+      }
       if (this.mode === 'move') {
         this.updateMove(e);
       } else if (this.mode === 'resize') {
@@ -2736,15 +2780,25 @@ class Stage {
       }
     });
 
-    window.addEventListener('pointerup', (e) => {
+    const finishPointerInteraction = (e) => {
+      clearTimeout(this.longPressTimer);
+      this.longPressStartPos = null;
+      if (this.didLongPress) {
+        this.didLongPress = false;
+        this.mode = 'none';
+        return;
+      }
+
       const now = Date.now();
       const dt = now - this.lastPointerUpTime;
       const dist = Math.hypot(e.clientX - this.lastPointerUpPos.x, e.clientY - this.lastPointerUpPos.y);
 
-      this.lastPointerUpTime = now;
-      this.lastPointerUpPos = { x: e.clientX, y: e.clientY };
+      const wasInsideSvg = this.svg && this.svg.contains(e.target);
+      if (wasInsideSvg) {
+        this.lastPointerUpTime = now;
+        this.lastPointerUpPos = { x: e.clientX, y: e.clientY };
+      }
 
-      const wasMove = this.mode === 'move';
       if (this.mode === 'move') {
         this.endMove(e);
       } else if (this.mode === 'resize') {
@@ -2758,8 +2812,8 @@ class Stage {
       }
       this.mode = 'none';
 
-      // 実マウスでのダブルクリック検知（30ms〜450msの間隔かつ移動距離15px以内）
-      if (dt > 30 && dt < 450 && dist < 15) {
+      // 実マウス・タップでのダブルタップ検知（30ms〜450msの間隔かつ移動距離15px以内）
+      if (wasInsideSvg && dt > 30 && dt < 450 && dist < 15) {
         // 1. 軌跡上のキーフレーム丸ポイント（○）をダブルクリックした場合：そのキーフレームを選択・編集
         const kfPointEl = e.target.closest ? e.target.closest('.motion-path-kf-point') : null;
         if (kfPointEl) {
@@ -2822,7 +2876,9 @@ class Stage {
           return;
         }
       }
-    });
+    };
+    window.addEventListener('pointerup', finishPointerInteraction);
+    window.addEventListener('pointercancel', finishPointerInteraction);
 
     // 1. Ctrl + マウスホイールでステージ表示倍率をズーム変更
     this.container.addEventListener('wheel', (e) => {
@@ -2904,7 +2960,7 @@ class Stage {
 
     const baseW = this.width || 800;
     const baseH = this.height || 450;
-    const padding = 36;
+    const padding = window.innerWidth <= 820 ? 18 : 34;
 
     const containerW = Math.max(150, this.container.clientWidth - padding);
     const containerH = Math.max(150, this.container.clientHeight - padding);
@@ -3057,6 +3113,7 @@ class Stage {
       }
     });
 
+    this.canvasMenu.querySelectorAll('.submenu-open').forEach(el => el.classList.remove('submenu-open'));
     this.canvasMenu.style.display = 'block';
     const menuW = 190;
     const menuH = 430;
@@ -3285,8 +3342,8 @@ class Stage {
     }
 
     // インスペクターの座標数値をリアルタイム同期
-    const inputX = document.getElementById('prop-x');
-    const inputY = document.getElementById('prop-y');
+    const inputX = document.getElementById('prop-pos-x');
+    const inputY = document.getElementById('prop-pos-y');
     if (inputX) inputX.value = newX;
     if (inputY) inputY.value = newY;
 
@@ -4222,11 +4279,20 @@ class Stage {
     antennaStem.setAttribute('stroke-width', '1.5');
     groupEl.appendChild(antennaStem);
 
-    // 回転ハンドル円（●）
+    // 回転ハンドル円（●）＋ タッチ用拡大ヒットエリア
+    const rotateHit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    rotateHit.setAttribute('cx', 0);
+    rotateHit.setAttribute('cy', -halfH - 24);
+    rotateHit.setAttribute('r', '18');
+    rotateHit.setAttribute('fill', 'transparent');
+    rotateHit.setAttribute('data-rotate-handle', 'true');
+    rotateHit.style.cursor = 'grab';
+    groupEl.appendChild(rotateHit);
+
     const rotateKnob = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     rotateKnob.setAttribute('cx', 0);
     rotateKnob.setAttribute('cy', -halfH - 24);
-    rotateKnob.setAttribute('r', '6');
+    rotateKnob.setAttribute('r', '7');
     rotateKnob.setAttribute('fill', '#0f172a');
     rotateKnob.setAttribute('stroke', isGroup ? '#c084fc' : '#38bdf8');
     rotateKnob.setAttribute('stroke-width', '2');
@@ -4234,7 +4300,7 @@ class Stage {
     rotateKnob.style.cursor = 'grab';
     groupEl.appendChild(rotateKnob);
 
-    // 3. リサイズハンドル（四隅 ＆ 四辺中央）
+    // 3. リサイズハンドル（四隅 ＆ 四辺中央 ＋ タッチ用透明ヒット領域）
     const handles = [
       { type: 'nw', x: -halfW, y: -halfH, cursor: 'nwse-resize' },
       { type: 'ne', x: halfW, y: -halfH, cursor: 'nesw-resize' },
@@ -4247,11 +4313,22 @@ class Stage {
     ];
 
     handles.forEach(h => {
+      const hitRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      hitRect.setAttribute('x', h.x - 11);
+      hitRect.setAttribute('y', h.y - 11);
+      hitRect.setAttribute('width', '22');
+      hitRect.setAttribute('height', '22');
+      hitRect.setAttribute('fill', 'transparent');
+      hitRect.setAttribute('data-resize-handle', h.type);
+      hitRect.style.cursor = h.cursor;
+      groupEl.appendChild(hitRect);
+
       const handleRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      handleRect.setAttribute('x', h.x - 4);
-      handleRect.setAttribute('y', h.y - 4);
-      handleRect.setAttribute('width', '8');
-      handleRect.setAttribute('height', '8');
+      handleRect.setAttribute('x', h.x - 4.5);
+      handleRect.setAttribute('y', h.y - 4.5);
+      handleRect.setAttribute('width', '9');
+      handleRect.setAttribute('height', '9');
+      handleRect.setAttribute('rx', '1.5');
       handleRect.setAttribute('fill', '#ffffff');
       handleRect.setAttribute('stroke', isGroup ? '#9333ea' : '#0284c7');
       handleRect.setAttribute('stroke-width', '1.5');
@@ -4324,42 +4401,49 @@ class Stage {
     });
     g.appendChild(hitPath);
 
-    // 軌跡上のキーフレームポイント（丸 ○）
+    // 軌跡上のキーフレームポイント（丸 ○）＋ タッチ用拡大ヒットエリア
     kfs.forEach(kf => {
+      const hitCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      hitCircle.setAttribute('cx', kf.x);
+      hitCircle.setAttribute('cy', kf.y);
+      hitCircle.setAttribute('r', '16');
+      hitCircle.setAttribute('fill', 'transparent');
+      hitCircle.style.cursor = 'grab';
+      hitCircle.style.pointerEvents = 'all';
+      hitCircle.setAttribute('class', 'motion-path-kf-point');
+      hitCircle.setAttribute('data-obj-id', obj.id);
+      hitCircle.setAttribute('data-kf-id', kf.id);
+      hitCircle.setAttribute('data-time', kf.time);
+
       const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       circle.setAttribute('cx', kf.x);
       circle.setAttribute('cy', kf.y);
-      circle.setAttribute('r', '7');
+      circle.setAttribute('r', '7.5');
       circle.setAttribute('fill', '#a78bfa');
       circle.setAttribute('stroke', '#ffffff');
       circle.setAttribute('stroke-width', '2');
-      circle.style.cursor = 'grab';
-      circle.style.pointerEvents = 'all';
-      circle.setAttribute('class', 'motion-path-kf-point');
-      circle.setAttribute('data-obj-id', obj.id);
-      circle.setAttribute('data-kf-id', kf.id);
-      circle.setAttribute('data-time', kf.time);
-      circle.setAttribute('title', `${kf.time.toFixed(2)}秒のキーフレームを編集 (ダブルクリック)`);
+      circle.style.pointerEvents = 'none';
 
-      circle.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
+      hitCircle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
         e.stopPropagation();
         e.preventDefault();
         this.startKeyframePointDrag(e, obj.id, kf.id);
       });
 
-      circle.addEventListener('dblclick', (e) => {
+      hitCircle.addEventListener('dblclick', (e) => {
         e.stopPropagation();
         e.preventDefault();
         (this.callbacks?.onSelectKeyframePoint || this.onSelectKeyframePoint)?.(obj.id, kf.id, kf.time);
       });
 
-      circle.addEventListener('click', (e) => {
+      hitCircle.addEventListener('click', (e) => {
         e.stopPropagation();
         (this.callbacks?.onSelectKeyframePoint || this.onSelectKeyframePoint)?.(obj.id, kf.id, kf.time);
       });
 
       g.appendChild(circle);
+      g.appendChild(hitCircle);
     });
   }
 
@@ -4746,8 +4830,11 @@ class WebAnimationKit {
       selectedKeyframeId: null,
       onionSkinEnabled: true,
       motionPathEnabled: true,
-      pathType: 'bezier'
+      pathType: 'bezier',
+      touchMultiSelect: false
     };
+
+    this.deferredInstallPrompt = null;
 
     this.lastFrameTime = null;
     this.animationFrameId = null;
@@ -4767,6 +4854,7 @@ class WebAnimationKit {
   }
 
   init() {
+    this.setupPlatformAndTouchGuards();
     this.setupUI();
     this.setupStage();
     this.setupTimeline();
@@ -4778,12 +4866,311 @@ class WebAnimationKit {
     this.setupBackgroundControls();
     this.setupExportImport();
     this.setupKeyboardShortcuts();
+    this.setupResponsiveAndModals();
 
     this.render();
     requestAnimationFrame(() => {
       if (this.stage && this.stage.updateStageLayout) {
         this.stage.updateStageLayout();
       }
+    });
+  }
+
+  setupPlatformAndTouchGuards() {
+    // 1. Service Worker (PWA対応・キャッシュ常時無効化)
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      navigator.serviceWorker.register('sw.js?v=2.0.0', { updateViaCache: 'none' })
+        .then((reg) => {
+          reg.update().catch(() => {});
+        })
+        .catch(() => {});
+    }
+
+    // 2. Android / Chrome PWA インストールバナー制御
+    const btnInstall = document.getElementById('btn-install-pwa');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredInstallPrompt = e;
+      if (btnInstall) btnInstall.style.display = 'inline-flex';
+    });
+    if (btnInstall) {
+      btnInstall.addEventListener('click', async () => {
+        if (!this.deferredInstallPrompt) return;
+        this.deferredInstallPrompt.prompt();
+        const choice = await this.deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          this.showToast('📲 ホーム画面に追加されました！');
+        }
+        this.deferredInstallPrompt = null;
+        btnInstall.style.display = 'none';
+      });
+    }
+
+    // 3. iPad Safari アドレスバー・タブバー対応 (visualViewport 追従)
+    const syncViewportHeight = () => {
+      const vv = window.visualViewport;
+      const h = vv ? vv.height : window.innerHeight;
+      document.documentElement.style.setProperty('--app-height', `${Math.round(h)}px`);
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+      if (this.stage && this.stage.updateStageLayout) {
+        this.stage.updateStageLayout();
+      }
+      if (this.timeline && this.timeline.render) {
+        this.timeline.render();
+      }
+    };
+    syncViewportHeight();
+    window.addEventListener('resize', syncViewportHeight);
+    window.addEventListener('orientationchange', () => {
+      setTimeout(syncViewportHeight, 120);
+      setTimeout(syncViewportHeight, 350);
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+      window.visualViewport.addEventListener('scroll', syncViewportHeight);
+    }
+
+    // 4. タブレットのピンチイン・アウト及び画面全体スクロールを厳格に禁止
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
+      document.addEventListener(evtName, (e) => {
+        e.preventDefault();
+      }, { passive: false });
+    });
+
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length > 1) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    let lastTouchY = 0;
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length === 1) {
+        lastTouchY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 1) {
+        e.preventDefault();
+        return;
+      }
+      const scrollable = e.target && e.target.closest ? e.target.closest('.allow-scroll-y') : null;
+      const ribbonScroll = e.target && e.target.closest ? e.target.closest('.ribbon-bar') : null;
+      const quickBarScroll = e.target && e.target.closest ? e.target.closest('.stage-quick-bar') : null;
+      if (ribbonScroll || quickBarScroll) return;
+
+      if (!scrollable) {
+        e.preventDefault();
+        return;
+      }
+
+      // スクロール可能領域でも上下端でのページ全体バウンススクロールを防止
+      const curY = e.touches[0].clientY;
+      const dy = curY - lastTouchY;
+      lastTouchY = curY;
+      const atTop = scrollable.scrollTop <= 0;
+      const atBottom = scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1;
+      if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    // PCでのブラウザ拡大(Ctrl+Wheel)をステージ外で防止
+    document.addEventListener('wheel', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.target.closest('#stage-container')) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+  }
+
+  toggleFullscreen() {
+    const docEl = document.documentElement;
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!isFs) {
+      const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+      if (req) {
+        Promise.resolve(req.call(docEl)).then(() => {
+          this.showToast('⛶ 全画面表示にしました');
+        }).catch(() => {
+          this.showToast('📱 Safariの共有ボタン →「ホーム画面に追加」で全画面アプリとして使えます！', 3200);
+        });
+      } else {
+        this.showToast('📱 Safariの共有ボタン →「ホーム画面に追加」で全画面アプリとして使えます！', 3200);
+      }
+    } else {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+    }
+  }
+
+  async forceClearCachesAndReload() {
+    if (!confirm('キャッシュを削除して最新バージョンを読み込み直しますか？\n（作成中の作品がある場合は先に「保存」してください）')) {
+      return;
+    }
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch (e) {}
+    const url = new URL(location.href);
+    url.searchParams.set('_nocache', Date.now().toString());
+    location.replace(url.toString());
+  }
+
+  setupResponsiveAndModals() {
+    // 縦画面・スマホ用の下部タブ切り替え（デフォルトはタイムライン）
+    document.body.dataset.mobileTab = document.body.dataset.mobileTab || 'timeline';
+    const dockBtns = document.querySelectorAll('.dock-tab-btn');
+    dockBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.getAttribute('data-dock-tab');
+        document.body.dataset.mobileTab = tab;
+        dockBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        requestAnimationFrame(() => {
+          this.stage?.updateStageLayout();
+          this.timeline?.render();
+        });
+      });
+    });
+
+    // タブレット横画面の左右ペイン折りたたみ
+    const btnToggleScenes = document.getElementById('btn-toggle-scenes');
+    if (btnToggleScenes) {
+      btnToggleScenes.addEventListener('click', () => {
+        document.body.classList.toggle('collapse-scenes');
+        requestAnimationFrame(() => {
+          this.stage?.updateStageLayout();
+          this.timeline?.render();
+        });
+      });
+    }
+    const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+    if (btnToggleSidebar) {
+      btnToggleSidebar.addEventListener('click', () => {
+        document.body.classList.toggle('collapse-sidebar');
+        requestAnimationFrame(() => {
+          this.stage?.updateStageLayout();
+          this.timeline?.render();
+        });
+      });
+    }
+
+    // 全画面ボタン
+    const btnFullscreen = document.getElementById('btn-fullscreen');
+    if (btnFullscreen) {
+      btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
+    }
+
+    // はじめてガイドモーダル
+    const guideOverlay = document.getElementById('modal-guide-overlay');
+    const openGuideBtn = document.getElementById('btn-open-guide');
+    const closeGuideBtn = document.getElementById('btn-close-guide-modal');
+    const okGuideBtn = document.getElementById('btn-ok-guide-modal');
+    const forceRefreshBtn = document.getElementById('btn-force-refresh');
+    if (openGuideBtn && guideOverlay) {
+      openGuideBtn.addEventListener('click', () => { guideOverlay.style.display = 'flex'; });
+      if (closeGuideBtn) closeGuideBtn.addEventListener('click', () => { guideOverlay.style.display = 'none'; });
+      if (okGuideBtn) okGuideBtn.addEventListener('click', () => { guideOverlay.style.display = 'none'; });
+      guideOverlay.addEventListener('click', (e) => {
+        if (e.target === guideOverlay) guideOverlay.style.display = 'none';
+      });
+    }
+    if (forceRefreshBtn) {
+      forceRefreshBtn.addEventListener('click', () => this.forceClearCachesAndReload());
+    }
+
+    // 狭い画面用メニューモーダル
+    const mmOverlay = document.getElementById('modal-mobile-menu-overlay');
+    const btnMobileMore = document.getElementById('btn-mobile-more');
+    const btnCloseMm = document.getElementById('btn-close-mobile-menu');
+    const closeMm = () => { if (mmOverlay) mmOverlay.style.display = 'none'; };
+    if (btnMobileMore && mmOverlay) {
+      btnMobileMore.addEventListener('click', () => { mmOverlay.style.display = 'flex'; });
+      if (btnCloseMm) btnCloseMm.addEventListener('click', closeMm);
+      mmOverlay.addEventListener('click', (e) => { if (e.target === mmOverlay) closeMm(); });
+    }
+    document.getElementById('mm-load')?.addEventListener('click', () => {
+      closeMm();
+      document.getElementById('project-file-input')?.click();
+    });
+    document.getElementById('mm-save')?.addEventListener('click', () => {
+      closeMm();
+      this.exportProjectZip();
+    });
+    document.getElementById('mm-sample-marching')?.addEventListener('click', () => {
+      closeMm();
+      if (confirm('いま作っている内容は消えてしまいます。「見本：マーチング移動」を開きますか？')) {
+        this.loadMarchingBandDemo();
+      }
+    });
+    document.getElementById('mm-sample-morph')?.addEventListener('click', () => {
+      closeMm();
+      if (confirm('いま作っている内容は消えてしまいます。「見本：形のへんしん」を開きますか？')) {
+        this.loadMorphDemo();
+      }
+    });
+    document.getElementById('mm-fullscreen')?.addEventListener('click', () => {
+      closeMm();
+      this.toggleFullscreen();
+    });
+    document.getElementById('mm-refresh')?.addEventListener('click', () => {
+      closeMm();
+      this.forceClearCachesAndReload();
+    });
+    document.getElementById('mm-clear')?.addEventListener('click', () => {
+      closeMm();
+      if (confirm('すべてのシーンとパーツを消して、最初から作り直しますか？')) {
+        this.resetProject();
+      }
+    });
+
+    // タッチ複数選択トグル
+    const btnMulti = document.getElementById('btn-touch-multiselect');
+    if (btnMulti) {
+      btnMulti.addEventListener('click', () => {
+        this.state.touchMultiSelect = !this.state.touchMultiSelect;
+        btnMulti.classList.toggle('active', this.state.touchMultiSelect);
+        this.showToast(this.state.touchMultiSelect ? '☑️ 複数えらぶモード ON（タップで追加できるよ）' : '複数えらぶモード OFF');
+      });
+    }
+
+    // 選択中クイック操作バー
+    document.getElementById('btn-quick-add-kf')?.addEventListener('click', () => {
+      if (this.state.selectedObjectIds.length === 0) return;
+      this.state.selectedObjectIds.forEach((id) => this.addKeyframeAtCurrentTime(id));
+    });
+    document.getElementById('btn-quick-edit-text')?.addEventListener('click', () => {
+      const obj = this.getPrimarySelectedObject();
+      if (obj && obj.type === SHAPE_TYPES.TEXT && this.stage) {
+        const el = this.stage.layerObjects.querySelector(`[data-obj-id="${obj.id}"]`);
+        this.stage.startInlineTextEdit(obj, el);
+      }
+    });
+    document.getElementById('btn-quick-duplicate')?.addEventListener('click', () => this.duplicateSelected(24, 24));
+    document.getElementById('btn-quick-group')?.addEventListener('click', () => this.groupSelected());
+    document.getElementById('btn-quick-ungroup')?.addEventListener('click', () => this.ungroupSelected());
+    document.getElementById('btn-quick-delete')?.addEventListener('click', () => this.deleteSelected());
+    document.getElementById('btn-quick-more')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rect = e.currentTarget.getBoundingClientRect();
+      this.stage?.showCanvasMenu(rect.left, rect.bottom + 6);
+    });
+
+    // トランスポートバーの「目印を追加」ボタン
+    document.getElementById('btn-transport-add-kf')?.addEventListener('click', () => {
+      if (this.state.selectedObjectIds.length === 0) {
+        this.showToast('先にステージ上のパーツを1つタップしてえらんでね！');
+        return;
+      }
+      this.state.selectedObjectIds.forEach((id) => this.addKeyframeAtCurrentTime(id));
     });
   }
 
@@ -4838,7 +5225,7 @@ class WebAnimationKit {
     const btnSampleMarch = document.getElementById('btn-sample-marching');
     if (btnSampleMarch) {
       btnSampleMarch.addEventListener('click', () => {
-        if (confirm('現在の作業内容は上書きされます。「マーチング移動」サンプルを読み込みますか？')) {
+        if (confirm('いま作っている内容は消えてしまいます。「見本：マーチング移動」を開きますか？')) {
           this.loadMarchingBandDemo();
         }
       });
@@ -4847,7 +5234,7 @@ class WebAnimationKit {
     const btnSampleMorph = document.getElementById('btn-sample-morph');
     if (btnSampleMorph) {
       btnSampleMorph.addEventListener('click', () => {
-        if (confirm('現在の作業内容は上書きされます。「形状モーフィング」サンプルを読み込みますか？')) {
+        if (confirm('いま作っている内容は消えてしまいます。「見本：形のへんしん」を開きますか？')) {
           this.loadMorphDemo();
         }
       });
@@ -4857,7 +5244,7 @@ class WebAnimationKit {
     const btnClearAll = document.getElementById('btn-clear-all');
     if (btnClearAll) {
       btnClearAll.addEventListener('click', () => {
-        if (confirm('すべてのシーンとオブジェクトを完全に削除し、新規プロジェクトとして初期化しますか？')) {
+        if (confirm('すべてのシーンとパーツを消して、最初から作り直しますか？')) {
           this.resetProject();
         }
       });
@@ -4870,7 +5257,7 @@ class WebAnimationKit {
       {
         id: `stage_${Date.now()}`,
         name: 'シーン 1',
-        duration: 4.0,
+        duration: 5.0,
         backgroundColor: '#000000',
         backgroundImage: null,
         objects: []
@@ -4881,6 +5268,7 @@ class WebAnimationKit {
     this.state.selectedObjectIds = [];
     this.state.selectedKeyframeId = null;
     if (this.durationInput) this.durationInput.value = 5.0;
+    this.showToast('🗑 新しいプロジェクトにしました');
     this.render();
   }
 
@@ -4985,6 +5373,7 @@ class WebAnimationKit {
         startX = e.clientX;
         startW = leftPanel.offsetWidth;
         leftSplitter.classList.add('active');
+        try { leftSplitter.setPointerCapture(e.pointerId); } catch (err) {}
         e.preventDefault();
       });
       window.addEventListener('pointermove', (e) => {
@@ -4992,12 +5381,15 @@ class WebAnimationKit {
         const newW = Math.max(140, Math.min(360, startW + (e.clientX - startX)));
         leftPanel.style.width = `${newW}px`;
       });
-      window.addEventListener('pointerup', () => {
+      const endLeftDrag = () => {
         if (isDragging) {
           isDragging = false;
           leftSplitter.classList.remove('active');
+          this.stage?.updateStageLayout();
         }
-      });
+      };
+      window.addEventListener('pointerup', endLeftDrag);
+      window.addEventListener('pointercancel', endLeftDrag);
     }
 
     const hSplitter = document.getElementById('splitter-horizontal');
@@ -5010,6 +5402,7 @@ class WebAnimationKit {
         startY = e.clientY;
         startH = timelinePanel.offsetHeight;
         hSplitter.classList.add('active');
+        try { hSplitter.setPointerCapture(e.pointerId); } catch (err) {}
         e.preventDefault();
       });
       window.addEventListener('pointermove', (e) => {
@@ -5018,12 +5411,15 @@ class WebAnimationKit {
         timelinePanel.style.height = `${newH}px`;
         this.timeline.render();
       });
-      window.addEventListener('pointerup', () => {
+      const endHDrag = () => {
         if (isDragging) {
           isDragging = false;
           hSplitter.classList.remove('active');
+          this.stage?.updateStageLayout();
         }
-      });
+      };
+      window.addEventListener('pointerup', endHDrag);
+      window.addEventListener('pointercancel', endHDrag);
     }
 
     const rightSplitter = document.getElementById('splitter-right');
@@ -5036,6 +5432,7 @@ class WebAnimationKit {
         startX = e.clientX;
         startW = rightPanel.offsetWidth;
         rightSplitter.classList.add('active');
+        try { rightSplitter.setPointerCapture(e.pointerId); } catch (err) {}
         e.preventDefault();
       });
       window.addEventListener('pointermove', (e) => {
@@ -5043,12 +5440,15 @@ class WebAnimationKit {
         const newW = Math.max(220, Math.min(450, startW - (e.clientX - startX)));
         rightPanel.style.width = `${newW}px`;
       });
-      window.addEventListener('pointerup', () => {
+      const endRightDrag = () => {
         if (isDragging) {
           isDragging = false;
           rightSplitter.classList.remove('active');
+          this.stage?.updateStageLayout();
         }
-      });
+      };
+      window.addEventListener('pointerup', endRightDrag);
+      window.addEventListener('pointercancel', endRightDrag);
     }
   }
 
@@ -5264,8 +5664,23 @@ class WebAnimationKit {
     URL.revokeObjectURL(url);
   }
 
+  bytesToDataUrl(bytes) {
+    let mime = 'image/png';
+    if (bytes && bytes.length >= 4) {
+      if (bytes[0] === 0xFF && bytes[1] === 0xD8) mime = 'image/jpeg';
+      else if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) mime = 'image/gif';
+      else if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) mime = 'image/webp';
+    }
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return `data:${mime};base64,${btoa(binary)}`;
+  }
+
   importProjectFile(file) {
-    if (!confirm('現在の作業内容は上書きされます。プロジェクトファイルを読み込みますか？')) {
+    if (!confirm('いま作っている内容は消えてしまいます。この作品ファイルを読み込みますか？')) {
       return;
     }
 
@@ -5287,7 +5702,7 @@ class WebAnimationKit {
           const zipFiles = SimpleZip.parseZip(e.target.result);
           const projectJsonBytes = zipFiles['project.json'];
           if (!projectJsonBytes) {
-            throw new Error('ZIP内に project.json が見つかりませんでした。');
+            throw new Error('ZIPの中に project.json が見つかりませんでした。');
           }
 
           const decoder = new TextDecoder();
@@ -5295,20 +5710,17 @@ class WebAnimationKit {
 
           projectData.stages.forEach(stage => {
             if (stage.backgroundImage && zipFiles[stage.backgroundImage]) {
-              const bytes = zipFiles[stage.backgroundImage];
-              const blob = new Blob([bytes], { type: 'image/png' });
-              stage.backgroundImage = URL.createObjectURL(blob);
+              stage.backgroundImage = this.bytesToDataUrl(zipFiles[stage.backgroundImage]);
             }
             stage.objects.forEach(obj => {
               if (obj.imageUrl && zipFiles[obj.imageUrl]) {
-                const bytes = zipFiles[obj.imageUrl];
-                const blob = new Blob([bytes], { type: 'image/png' });
-                obj.imageUrl = URL.createObjectURL(blob);
+                obj.imageUrl = this.bytesToDataUrl(zipFiles[obj.imageUrl]);
               }
             });
           });
 
           this.applyImportedProject(projectData);
+          this.showToast('📂 作品を開きました！');
         } catch (err) {
           alert('ZIPファイルの読み込みに失敗しました: ' + err.message);
         }
@@ -5351,8 +5763,10 @@ class WebAnimationKit {
   setupPalette() {
     const paletteItems = document.querySelectorAll('.palette-item');
     paletteItems.forEach(item => {
+      const shapeType = item.getAttribute('data-shape');
+      if (!shapeType) return;
+
       item.addEventListener('dragstart', (e) => {
-        const shapeType = item.getAttribute('data-shape');
         const defaultColor = item.getAttribute('data-color') || '#2563eb';
         const itemData = {
           type: shapeType,
@@ -5365,18 +5779,85 @@ class WebAnimationKit {
         e.dataTransfer.effectAllowed = 'copy';
       });
 
+      // タブレット/スマホ向け：指でのドラッグ＆ドロップ配置にも対応
+      let touchDragState = null;
+      item.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return;
+        touchDragState = {
+          startX: e.clientX,
+          startY: e.clientY,
+          isDragging: false,
+          ghost: null
+        };
+
+        const onMove = (ev) => {
+          if (!touchDragState) return;
+          const dist = Math.hypot(ev.clientX - touchDragState.startX, ev.clientY - touchDragState.startY);
+          if (!touchDragState.isDragging && dist > 12) {
+            touchDragState.isDragging = true;
+            const ghost = document.createElement('div');
+            ghost.className = 'touch-drag-ghost';
+            ghost.innerHTML = item.innerHTML;
+            document.body.appendChild(ghost);
+            touchDragState.ghost = ghost;
+          }
+          if (touchDragState.isDragging && touchDragState.ghost) {
+            touchDragState.ghost.style.left = `${ev.clientX}px`;
+            touchDragState.ghost.style.top = `${ev.clientY}px`;
+          }
+        };
+
+        const onUp = (ev) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          if (!touchDragState) return;
+          const wasDragging = touchDragState.isDragging;
+          if (touchDragState.ghost) {
+            touchDragState.ghost.remove();
+          }
+          touchDragState = null;
+
+          if (wasDragging && this.stage && this.stage.svg) {
+            const svgRect = this.stage.svg.getBoundingClientRect();
+            if (ev.clientX >= svgRect.left && ev.clientX <= svgRect.right &&
+                ev.clientY >= svgRect.top && ev.clientY <= svgRect.bottom) {
+              const pt = this.stage.getSVGPoint(ev.clientX, ev.clientY);
+              const defaultColor = item.getAttribute('data-color') || '#2563eb';
+              this.addObject({
+                type: shapeType,
+                name: item.getAttribute('data-name') || 'パーツ',
+                fillColor: defaultColor,
+                strokeColor: '#ffffff',
+                strokeWidth: 2,
+                x: Math.max(40, Math.min(this.stage.width - 40, pt.x)),
+                y: Math.max(40, Math.min(this.stage.height - 40, pt.y))
+              });
+              this.showToast('✨ ステージにおきました！');
+            }
+          }
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
+
       item.addEventListener('click', () => {
-        const shapeType = item.getAttribute('data-shape');
         const defaultColor = item.getAttribute('data-color') || '#2563eb';
+        const stage = this.getCurrentStage();
+        const cx = (stage?.width || 800) / 2;
+        const cy = (stage?.height || 450) / 2;
         this.addObject({
           type: shapeType,
-          name: item.getAttribute('data-name') || '図形',
+          name: item.getAttribute('data-name') || 'パーツ',
           fillColor: defaultColor,
           strokeColor: '#ffffff',
           strokeWidth: 2,
-          x: 400 + (Math.random() * 60 - 30),
-          y: 225 + (Math.random() * 60 - 30)
+          x: Math.round(cx + (Math.random() * 50 - 25)),
+          y: Math.round(cy + (Math.random() * 50 - 25))
         });
+        this.showToast(`✨「${item.getAttribute('data-name') || 'パーツ'}」をおきました`);
       });
     });
 
@@ -5389,17 +5870,20 @@ class WebAnimationKit {
         if (file) {
           const reader = new FileReader();
           reader.onload = (event) => {
+            const stage = this.getCurrentStage();
             this.addObject({
               type: SHAPE_TYPES.IMAGE,
               name: file.name.substring(0, 10),
               imageUrl: event.target.result,
-              x: 400,
-              y: 225,
-              width: 100,
-              height: 100
+              x: Math.round((stage?.width || 800) / 2),
+              y: Math.round((stage?.height || 450) / 2),
+              width: 120,
+              height: 120
             });
+            this.showToast('🖼️ 画像を追加しました');
           };
           reader.readAsDataURL(file);
+          e.target.value = '';
         }
       });
     }
@@ -5447,7 +5931,7 @@ class WebAnimationKit {
       this.togglePathType.addEventListener('click', () => {
         this.state.pathType = this.state.pathType === 'bezier' ? 'linear' : 'bezier';
         this.togglePathType.classList.toggle('active', this.state.pathType === 'bezier');
-        this.togglePathType.querySelector('span:last-child').textContent = this.state.pathType === 'bezier' ? 'ベジェ曲線' : '直線移動';
+        this.togglePathType.querySelector('span:last-child').textContent = this.state.pathType === 'bezier' ? 'なめらかカーブ' : 'まっすぐ移動';
         this.render();
       });
     }
@@ -6347,7 +6831,7 @@ class WebAnimationKit {
       alert('シーンは最低1つ必要です。');
       return;
     }
-    if (confirm('このシーンを削除しますか？')) {
+    if (confirm('このシーンをけしますか？')) {
       this.saveHistory('シーン削除');
       const idx = this.state.stages.findIndex(s => s.id === stageId);
       this.state.stages = this.state.stages.filter(s => s.id !== stageId);
@@ -6359,7 +6843,7 @@ class WebAnimationKit {
   renameStage(stageId) {
     const stage = this.state.stages.find(s => s.id === stageId);
     if (!stage) return;
-    const newName = prompt('シーンの名前を入力してください:', stage.name);
+    const newName = prompt('シーンの新しい名前を入力してください:', stage.name);
     if (newName && newName.trim()) {
       this.saveHistory('シーン名変更');
       stage.name = newName.trim();
@@ -7061,6 +7545,7 @@ class WebAnimationKit {
     this.saveHistory('移動');
     const objects = this.getCurrentStage().objects;
     const currentTime = this.state.currentTime;
+    let createdNewKf = false;
 
     ids.forEach(objId => {
       const obj = objects.find(o => o.id === objId);
@@ -7096,6 +7581,7 @@ class WebAnimationKit {
         existingKf.x = newX;
         existingKf.y = newY;
       } else {
+        createdNewKf = true;
         const prevKf = [...obj.keyframes].filter(k => k.time <= currentTime).pop() || obj.keyframes[0];
         obj.keyframes.push({
           id: `kf_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
@@ -7119,6 +7605,9 @@ class WebAnimationKit {
       obj.keyframes.sort((a, b) => a.time - b.time);
     });
 
+    if (createdNewKf && currentTime > 0.05) {
+      this.showToast(`✨ ${currentTime.toFixed(2)}秒の動きの目印を自動でつくりました！`);
+    }
     this.render();
   }
 
@@ -8200,6 +8689,26 @@ class WebAnimationKit {
     const countBadge = document.getElementById('selected-count-badge');
     const kfBadge = document.getElementById('selected-kf-badge');
 
+    // ステージ上部フローティング操作バーの更新
+    const quickBar = document.getElementById('stage-quick-bar');
+    if (quickBar) {
+      if (count > 0 && !this.state.isPlaying) {
+        quickBar.style.display = 'flex';
+        const btnEditTxt = document.getElementById('btn-quick-edit-text');
+        const btnQGroup = document.getElementById('btn-quick-group');
+        const btnQUngroup = document.getElementById('btn-quick-ungroup');
+        const hasGrouped = this.state.selectedObjectIds.some(id => {
+          const o = stage?.objects?.find(x => x.id === id);
+          return o && o.groupId;
+        });
+        if (btnEditTxt) btnEditTxt.style.display = (count === 1 && obj && obj.type === SHAPE_TYPES.TEXT) ? 'inline-flex' : 'none';
+        if (btnQGroup) btnQGroup.style.display = count >= 2 ? 'inline-flex' : 'none';
+        if (btnQUngroup) btnQUngroup.style.display = hasGrouped ? 'inline-flex' : 'none';
+      } else {
+        quickBar.style.display = 'none';
+      }
+    }
+
     if (this.btnGroup) this.btnGroup.disabled = count < 2;
     if (this.btnUngroup) this.btnUngroup.disabled = !obj || !obj.groupId;
 
@@ -8318,11 +8827,11 @@ class WebAnimationKit {
 
     if (kfBadge) {
       if (kf && Math.abs(kf.time - this.state.currentTime) < 0.05) {
-        kfBadge.textContent = `キーフレーム (${kf.time.toFixed(2)}s)`;
+        kfBadge.textContent = `目印 (${kf.time.toFixed(2)}秒)`;
         kfBadge.className = 'badge active';
         if (this.btnDeleteKf) this.btnDeleteKf.disabled = obj.keyframes.length <= 1;
       } else {
-        kfBadge.textContent = `補間中 (${this.state.currentTime.toFixed(2)}s)`;
+        kfBadge.textContent = `つながる途中 (${this.state.currentTime.toFixed(2)}秒)`;
         kfBadge.className = 'badge';
         if (this.btnDeleteKf) this.btnDeleteKf.disabled = true;
       }
@@ -8393,7 +8902,7 @@ class WebAnimationKit {
     this.state.currentStageId = 'stage_march_1';
     this.state.currentTime = 0;
     this.state.pathType = 'bezier';
-    if (this.durationInput) this.durationInput.value = 5.0;
+    if (this.durationInput) this.durationInput.value = this.getCurrentStage().duration;
     this.setSelection([]);
     this.render();
   }

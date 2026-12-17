@@ -1,12 +1,15 @@
-// js/stage-manager.js - PowerPoint風縦並びステージ（シーン）一覧管理コンポーネント
+// js/stage-manager.js - PowerPoint風シーン一覧管理コンポーネント（ミニプレビュー＆タッチ長押し対応）
+import { evaluateObjectAtTime } from './animator.js';
+import { getShapeSvgPath, pointsToSvgPath, SHAPE_TYPES } from './shapes.js';
 
 export class StageManager {
   constructor(containerEl, state, callbacks) {
     this.container = containerEl;
     this.state = state;
-    this.callbacks = callbacks; // onSelectStage, onAddStage, onDuplicateStage, onDeleteStage, onRenameStage
+    this.callbacks = callbacks;
 
     this.contextMenuTargetId = null;
+    this.longPressTimer = null;
 
     this.initDOM();
     this.setupEventListeners();
@@ -24,30 +27,30 @@ export class StageManager {
             </svg>
             <span>シーン一覧</span>
           </div>
-          <button class="btn btn-sm btn-secondary" id="btn-add-stage-top" title="新しいシーンを追加">
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-add-stage-top" title="新しいシーンを追加する">
             + 追加
           </button>
         </div>
 
-        <div class="stage-strip-scroll vertical" id="stage-cards-container">
+        <div class="stage-strip-scroll vertical allow-scroll-y" id="stage-cards-container">
           <!-- cards -->
         </div>
 
-        <!-- 右クリックメニュー -->
+        <!-- コンテキストメニュー（右クリック・長押し・⋮ボタン） -->
         <div class="context-menu" id="stage-context-menu" style="display: none;">
           <div class="context-menu-item" data-action="duplicate">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
             </svg>
-            <span>シーンを複製</span>
+            <span>このシーンをふやす (コピー)</span>
           </div>
           <div class="context-menu-item" data-action="rename">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
             </svg>
-            <span>名前を変更</span>
+            <span>名前をかえる</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" data-action="add-new">
@@ -55,7 +58,7 @@ export class StageManager {
               <line x1="12" y1="5" x2="12" y2="19"/>
               <line x1="5" y1="12" x2="19" y2="12"/>
             </svg>
-            <span>新規シーン追加</span>
+            <span>新しいシーンを追加</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item danger" data-action="delete">
@@ -63,7 +66,7 @@ export class StageManager {
               <polyline points="3 6 5 6 21 6"/>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
             </svg>
-            <span>シーンを削除</span>
+            <span>このシーンをけす</span>
           </div>
         </div>
       </div>
@@ -79,8 +82,8 @@ export class StageManager {
       if (this.callbacks.onAddStage) this.callbacks.onAddStage();
     });
 
-    window.addEventListener('click', (e) => {
-      if (!e.target.closest('#stage-context-menu')) {
+    window.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('#stage-context-menu') && !e.target.closest('.stage-more-btn')) {
         this.hideContextMenu();
       }
     });
@@ -108,13 +111,42 @@ export class StageManager {
   showContextMenu(x, y, stageId) {
     this.contextMenuTargetId = stageId;
     this.contextMenu.style.display = 'block';
-    this.contextMenu.style.left = `${Math.min(window.innerWidth - 180, x)}px`;
-    this.contextMenu.style.top = `${Math.min(window.innerHeight - 150, y)}px`;
+    const menuW = this.contextMenu.offsetWidth || 200;
+    const menuH = this.contextMenu.offsetHeight || 160;
+    const posX = Math.max(8, Math.min(window.innerWidth - menuW - 8, x));
+    const posY = Math.max(8, Math.min(window.innerHeight - menuH - 8, y));
+    this.contextMenu.style.left = `${posX}px`;
+    this.contextMenu.style.top = `${posY}px`;
   }
 
   hideContextMenu() {
     this.contextMenu.style.display = 'none';
     this.contextMenuTargetId = null;
+  }
+
+  buildMiniPreviewSvg(stage) {
+    const sw = stage.width || 800;
+    const sh = stage.height || 450;
+    const objs = [...(stage.objects || [])].reverse();
+    let inner = '';
+
+    objs.forEach(obj => {
+      if (!obj.visible) return;
+      const previewTime = (obj.keyframes && obj.keyframes.length > 0) ? obj.keyframes[0].time : 0;
+      const st = evaluateObjectAtTime(obj, previewTime, this.state.pathType);
+      const transform = `translate(${st.x}, ${st.y}) rotate(${st.rotation || 0})`;
+      if (obj.type === SHAPE_TYPES.TEXT) {
+        const fs = Math.max(18, st.fontSize || 24);
+        inner += `<g transform="${transform}"><text x="0" y="0" fill="${st.fillColor || '#ffffff'}" font-size="${fs}" font-weight="bold" text-anchor="middle" dominant-baseline="central">${String(st.text || 'T').slice(0, 10).replace(/[<>&]/g, '')}</text></g>`;
+      } else if (obj.type === SHAPE_TYPES.IMAGE && obj.imageUrl) {
+        inner += `<g transform="${transform}"><rect x="${-st.width / 2}" y="${-st.height / 2}" width="${st.width}" height="${st.height}" rx="6" fill="rgba(167,139,250,0.35)" stroke="#a78bfa" stroke-width="3"/></g>`;
+      } else {
+        const d = st.points ? pointsToSvgPath(st.points, st.width, st.height) : getShapeSvgPath(st.shape || obj.type, st.width, st.height);
+        inner += `<g transform="${transform}"><path d="${d}" fill="${st.fillColor || '#2563eb'}" stroke="${st.strokeColor || '#ffffff'}" stroke-width="${Math.max(1, st.strokeWidth || 2)}"/></g>`;
+      }
+    });
+
+    return `<svg class="stage-card-mini-svg" viewBox="0 0 ${sw} ${sh}" preserveAspectRatio="xMidYMid meet">${inner}</svg>`;
   }
 
   render() {
@@ -131,21 +163,44 @@ export class StageManager {
         ? `background-color: ${stage.backgroundColor || '#000000'}; background-image: url(${stage.backgroundImage}); background-size: cover; background-position: center;`
         : `background-color: ${stage.backgroundColor || '#000000'};`;
 
+      const miniSvg = this.buildMiniPreviewSvg(stage);
+
       card.innerHTML = `
         <div class="stage-card-thumb" style="${bgStyle}">
+          ${miniSvg}
           <div class="stage-card-badge">${index + 1}</div>
           <div class="stage-card-preview-mini">
             <span class="preview-obj-count">${stage.objects.length} 個</span>
           </div>
-          <div class="stage-duration-tag">${stage.duration.toFixed(1)}s</div>
+          <div class="stage-duration-tag">${stage.duration.toFixed(1)}秒</div>
         </div>
         <div class="stage-card-footer">
           <span class="stage-card-name" title="${stage.name}">${stage.name}</span>
-          <button class="stage-more-btn" title="メニュー">⋮</button>
+          <button type="button" class="stage-more-btn" title="メニューを開く">⋮</button>
         </div>
       `;
 
+      let didLongPress = false;
+      card.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.stage-more-btn')) return;
+        didLongPress = false;
+        clearTimeout(this.longPressTimer);
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          this.longPressTimer = setTimeout(() => {
+            didLongPress = true;
+            this.showContextMenu(e.clientX, e.clientY, stage.id);
+          }, 520);
+        }
+      });
+      card.addEventListener('pointermove', () => clearTimeout(this.longPressTimer));
+      card.addEventListener('pointerup', () => clearTimeout(this.longPressTimer));
+      card.addEventListener('pointercancel', () => clearTimeout(this.longPressTimer));
+
       card.addEventListener('click', (e) => {
+        if (didLongPress) {
+          didLongPress = false;
+          return;
+        }
         if (e.target.closest('.stage-more-btn')) {
           e.stopPropagation();
           const rect = card.getBoundingClientRect();
@@ -171,11 +226,11 @@ export class StageManager {
     addCard.title = '新しいシーンを追加';
     addCard.innerHTML = `
       <div class="add-card-inner">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <line x1="12" y1="5" x2="12" y2="19"/>
           <line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
-        <span>+ シーン追加</span>
+        <span>新しいシーンを追加</span>
       </div>
     `;
     addCard.addEventListener('click', () => {

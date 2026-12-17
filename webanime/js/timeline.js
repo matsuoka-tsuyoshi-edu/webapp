@@ -1,20 +1,29 @@
-// js/timeline.js - 横長高解像度タイムラインUIコンポーネント
+// js/timeline.js - 横長高解像度タイムラインUIコンポーネント（タッチ・長押し・モバイル幅対応）
 export class Timeline {
   constructor(containerEl, state, callbacks) {
     this.container = containerEl;
     this.state = state;
-    this.callbacks = callbacks; // onSeek, onKeyframeSelected, onKeyframeMoved, onToggleVisible, onToggleLock, onAddKeyframe, onDeleteObject, onSelectionChanged
+    this.callbacks = callbacks;
 
     this.isScrubbing = false;
     this.isDraggingKf = false;
     this.draggedKfData = null;
     this.expandedGroups = new Set();
+    this.longPressTimer = null;
 
-    this.trackHeight = 32;
-    this.headerWidth = 180; // トラック名領域の幅
+    this.trackHeight = 34;
+    this.headerWidth = this.computeHeaderWidth();
 
     this.initDOM();
     this.setupEventListeners();
+  }
+
+  computeHeaderWidth() {
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth <= 600) return 132;
+      if (window.innerWidth <= 960) return 152;
+    }
+    return 180;
   }
 
   initDOM() {
@@ -22,27 +31,27 @@ export class Timeline {
       <div class="timeline-root horizontal-layout">
         <!-- ルーラー部 -->
         <div class="timeline-header-row">
-          <div class="timeline-corner" style="width: ${this.headerWidth}px;">
-            <span>レイヤー / トラック</span>
+          <div class="timeline-corner" id="timeline-corner" style="width: ${this.headerWidth}px;">
+            <span>パーツと重なり</span>
             <span class="track-count" id="track-count-badge">0</span>
           </div>
           <div class="timeline-ruler-container" id="ruler-container">
-            <canvas id="ruler-canvas" height="26"></canvas>
+            <canvas id="ruler-canvas" height="28"></canvas>
             <div class="playhead-handle" id="playhead-handle">
               <div class="playhead-head"></div>
             </div>
           </div>
         </div>
 
-        <!-- トラック一覧（縦スクロール ＆ 横スクロール同期） -->
+        <!-- トラック一覧 -->
         <div class="timeline-body" id="timeline-body">
           <div class="timeline-tracks-header" id="tracks-header" style="width: ${this.headerWidth}px;">
             <div class="empty-tracks-msg" id="empty-tracks-msg">
-              オブジェクトがありません
+              パーツを置くと、ここに<br>タイムラインが出るよ
             </div>
           </div>
 
-          <div class="timeline-tracks-content" id="tracks-content">
+          <div class="timeline-tracks-content allow-scroll-y" id="tracks-content">
             <div class="timeline-grid-bg" id="timeline-grid-bg"></div>
             <div class="tracks-container" id="tracks-container"></div>
             <div class="playhead-line" id="playhead-line"></div>
@@ -51,6 +60,7 @@ export class Timeline {
       </div>
     `;
 
+    this.timelineCorner = this.container.querySelector('#timeline-corner');
     this.rulerContainer = this.container.querySelector('#ruler-container');
     this.rulerCanvas = this.container.querySelector('#ruler-canvas');
     this.tracksHeader = this.container.querySelector('#tracks-header');
@@ -61,7 +71,6 @@ export class Timeline {
     this.emptyMsg = this.container.querySelector('#empty-tracks-msg');
     this.trackCountBadge = this.container.querySelector('#track-count-badge');
 
-    // タイムライン専用コンテキストメニューの生成
     const existingMenu = document.getElementById('timeline-context-menu');
     if (!existingMenu) {
       const menuDiv = document.createElement('div');
@@ -73,26 +82,26 @@ export class Timeline {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
           </svg>
-          <span id="timeline-menu-add-label">ここにキーフレームを追加</span>
+          <span id="timeline-menu-add-label">ここに動きの目印を追加</span>
         </div>
-        <div class="context-menu-item" data-action="kf-delete">
+        <div class="context-menu-item danger" data-action="kf-delete">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
           </svg>
-          <span>このキーフレームを削除</span>
+          <span>この目印をけす</span>
         </div>
         <div class="context-menu-divider"></div>
         <div class="context-menu-item" data-action="kf-fade-in">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
           </svg>
-          <span>✨ 登場: フェードインを追加 (0.5秒)</span>
+          <span>✨ じわっと登場を追加 (0.5秒)</span>
         </div>
         <div class="context-menu-item" data-action="kf-fade-out">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
           </svg>
-          <span>💨 消去: フェードアウトを追加 (0.5秒)</span>
+          <span>💨 じわっと消えるを追加 (0.5秒)</span>
         </div>
       `;
       document.body.appendChild(menuDiv);
@@ -105,6 +114,9 @@ export class Timeline {
 
   setupEventListeners() {
     window.addEventListener('resize', () => {
+      this.headerWidth = this.computeHeaderWidth();
+      if (this.timelineCorner) this.timelineCorner.style.width = `${this.headerWidth}px`;
+      if (this.tracksHeader) this.tracksHeader.style.width = `${this.headerWidth}px`;
       this.resizeCanvas();
       this.render();
     });
@@ -121,26 +133,30 @@ export class Timeline {
       }
     };
 
-    const handleRulerPointerDown = (e) => {
-      if (e.button !== 0) return;
-      this.isScrubbing = true;
-      this.updateScrubFromEvent(e);
-      window.addEventListener('pointermove', handlePointerMove);
-      window.addEventListener('pointerup', handlePointerUp);
-    };
-
     const handlePointerMove = (e) => {
       if (this.isScrubbing) {
         this.updateScrubFromEvent(e);
       }
     };
 
-    const handlePointerUp = (e) => {
+    const handlePointerUp = () => {
       if (this.isScrubbing) {
         this.isScrubbing = false;
       }
+      clearTimeout(this.longPressTimer);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+
+    const handleRulerPointerDown = (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      this.isScrubbing = true;
+      this.updateScrubFromEvent(e);
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
     };
 
     this.rulerContainer.addEventListener('pointerdown', handleRulerPointerDown);
@@ -150,14 +166,12 @@ export class Timeline {
     let lastHandledAddKfTime = 0;
 
     const triggerTimelineAddKeyframe = (e) => {
-      // キーフレームマーカーそのものの上、またはボタン、メニュー上なら追加しない
       if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
 
       const now = Date.now();
-      if (now - lastHandledAddKfTime < 500) return; // 二重発火ガード
+      if (now - lastHandledAddKfTime < 500) return;
       lastHandledAddKfTime = now;
 
-      // 対象オブジェクトの特定（ダブルクリックされたトラック行、または選択中オブジェクト）
       const trackRow = e.target.closest ? e.target.closest('[data-track-obj-id]') : null;
       let objId = trackRow ? trackRow.getAttribute('data-track-obj-id') : null;
       if (!objId) {
@@ -177,21 +191,20 @@ export class Timeline {
       this.callbacks.onAddKeyframeRequested?.(objId, time);
     };
 
-    // タイムライン上のどこでもダブルクリックしたときにキーフレームを追加
     this.tracksContent.addEventListener('dblclick', (e) => {
       triggerTimelineAddKeyframe(e);
     });
 
-    // DOM再生成によるネイティブdblclick未発火対策：pointerup連打検知
     this.tracksContent.addEventListener('pointerup', (e) => {
-      if (e.button !== 0) return;
+      clearTimeout(this.longPressTimer);
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
       const now = Date.now();
       const dt = now - lastTlClickTime;
       const dx = Math.abs(e.clientX - lastTlClickPos.x);
       const dy = Math.abs(e.clientY - lastTlClickPos.y);
 
-      if (dt >= 30 && dt <= 450 && dx <= 15 && dy <= 15) {
+      if (dt >= 30 && dt <= 450 && dx <= 18 && dy <= 18) {
         lastTlClickTime = 0;
         triggerTimelineAddKeyframe(e);
       } else {
@@ -201,20 +214,40 @@ export class Timeline {
     });
 
     this.tracksContent.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return; // 右クリック時はスクラブさせずコンテキストメニューを表示
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
+
+      // タッチ長押しでタイムラインメニュー表示
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        const trackRow = e.target.closest('.track-content-row');
+        const objId = trackRow ? trackRow.getAttribute('data-track-obj-id') : this.state.selectedObjectIds[0];
+        if (objId) {
+          const rect = this.tracksContent.getBoundingClientRect();
+          const relativeX = e.clientX - rect.left + this.tracksContent.scrollLeft;
+          const time = Math.round(this.pixelsToTime(relativeX) * 20) / 20;
+          clearTimeout(this.longPressTimer);
+          this.longPressTimer = setTimeout(() => {
+            this.isScrubbing = false;
+            this.showTimelineContextMenu(e, objId, null, time);
+          }, 550);
+        }
+      }
+
       this.isScrubbing = true;
       this.updateScrubFromEvent(e);
       window.addEventListener('pointermove', handlePointerMove);
       window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
     });
 
-    // タイムラインエリア全体の右クリックイベント委任（確実にコンテキストメニューを開く）
+    this.tracksContent.addEventListener('pointermove', () => {
+      clearTimeout(this.longPressTimer);
+    });
+
     this.tracksContent.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
 
-      // 1. キーフレームマーカーをクリックした場合
       const marker = e.target.closest('.keyframe-marker');
       if (marker) {
         const objId = marker.getAttribute('data-obj-id');
@@ -228,7 +261,6 @@ export class Timeline {
         }
       }
 
-      // 2. トラック行をクリックした場合
       const trackRow = e.target.closest('.track-content-row');
       let objId = trackRow ? trackRow.getAttribute('data-track-obj-id') : null;
       if (!objId && this.state.selectedObjectIds.length > 0) {
@@ -243,7 +275,6 @@ export class Timeline {
       }
     });
 
-    // スクロール同期
     this.tracksContent.addEventListener('scroll', () => {
       this.rulerContainer.scrollLeft = this.tracksContent.scrollLeft;
       this.tracksHeader.scrollTop = this.tracksContent.scrollTop;
@@ -260,27 +291,27 @@ export class Timeline {
     const width = Math.max(rect.width, 100);
     const dpr = window.devicePixelRatio || 1;
     this.rulerCanvas.width = width * dpr;
-    this.rulerCanvas.height = 26 * dpr;
+    this.rulerCanvas.height = 28 * dpr;
     this.rulerCanvas.style.width = `${width}px`;
-    this.rulerCanvas.style.height = `26px`;
+    this.rulerCanvas.style.height = `28px`;
 
     const ctx = this.rulerCanvas.getContext('2d');
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   timeToPixels(time) {
     const stage = this.getCurrentStage();
     const duration = stage ? stage.duration : 5;
     const contentWidth = this.tracksContent.clientWidth || 600;
-    return (time / duration) * (contentWidth - 24) + 12;
+    return (time / duration) * (contentWidth - 28) + 14;
   }
 
   pixelsToTime(px) {
     const stage = this.getCurrentStage();
     const duration = stage ? stage.duration : 5;
     const contentWidth = this.tracksContent.clientWidth || 600;
-    const clampedPx = Math.max(12, Math.min(contentWidth - 12, px));
-    const time = ((clampedPx - 12) / (contentWidth - 24)) * duration;
+    const clampedPx = Math.max(14, Math.min(contentWidth - 14, px));
+    const time = ((clampedPx - 14) / Math.max(1, contentWidth - 28)) * duration;
     return Math.round(time * 20) / 20;
   }
 
@@ -302,7 +333,7 @@ export class Timeline {
     const duration = stage ? stage.duration : 5;
 
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = '#15161e';
+    ctx.fillStyle = '#151722';
     ctx.fillRect(0, 0, width, height);
 
     ctx.font = '10px system-ui, sans-serif';
@@ -317,17 +348,19 @@ export class Timeline {
       const isMajor = Math.abs(t % step) < 0.01;
 
       if (isSecond) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(x, height);
         ctx.lineTo(x, height - 12);
         ctx.stroke();
 
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(`${t.toFixed(0)}s`, x, height - 14);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.textAlign = t < 0.05 ? 'left' : 'center';
+        ctx.fillText(`${t.toFixed(0)}秒`, t < 0.05 ? x + 5 : x, height - 14);
+        ctx.textAlign = 'center';
       } else if (isMajor) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, height);
@@ -343,7 +376,6 @@ export class Timeline {
       }
     }
   }
-
 
   toggleGroup(groupId) {
     if (this.expandedGroups.has(groupId)) {
@@ -390,7 +422,7 @@ export class Timeline {
       case 'star':
         return `<svg width="12" height="12" viewBox="0 0 24 24" fill="${obj.fillColor || '#ec4899'}"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9"/></svg>`;
       case 'arrow':
-        return `<svg width="12" height="12" viewBox="0 0 24 24" fill="${obj.fillColor || '#38bdf8'}"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2.5"/></svg>`;
+        return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="${obj.fillColor || '#38bdf8'}" stroke-width="3"><path d="M5 12h14M12 5l7 7-7 7"/></svg>`;
       case 'burst':
         return `<span style="font-size:11px;">💥</span>`;
       case 'cross':
@@ -405,6 +437,10 @@ export class Timeline {
   }
 
   render() {
+    this.headerWidth = this.computeHeaderWidth();
+    if (this.timelineCorner) this.timelineCorner.style.width = `${this.headerWidth}px`;
+    if (this.tracksHeader) this.tracksHeader.style.width = `${this.headerWidth}px`;
+
     this.resizeCanvas();
     this.drawRuler();
 
@@ -417,7 +453,7 @@ export class Timeline {
     this.playheadLine.style.transform = `translateX(${playheadPx}px)`;
 
     const trackList = this.buildTrackList(objects);
-    this.trackCountBadge.textContent = `${objects.length} レイヤー (${trackList.length} トラック)`;
+    this.trackCountBadge.textContent = `${objects.length}個`;
 
     if (objects.length === 0) {
       this.emptyMsg.style.display = 'block';
@@ -454,20 +490,20 @@ export class Timeline {
             <span class="track-name" title="${obj.name}">${obj.name}</span>
           </div>
           <div class="track-actions">
-            <button class="btn-track-action order-btn" data-action="layer-up" title="前面へ移動 (上へ)">▲</button>
-            <button class="btn-track-action order-btn" data-action="layer-down" title="背面へ移動 (下へ)">▼</button>
-            <button class="btn-track-action add-kf-btn" data-action="add-kf" title="キーフレーム追加">
+            <button type="button" class="btn-track-action order-btn" data-action="layer-up" title="前へ (上へ)">▲</button>
+            <button type="button" class="btn-track-action order-btn" data-action="layer-down" title="後ろへ (下へ)">▼</button>
+            <button type="button" class="btn-track-action add-kf-btn" data-action="add-kf" title="いまの時間に目印を追加">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="12 2 22 12 12 22 2 12"/>
               </svg>
             </button>
-            <button class="btn-track-action ${obj.visible ? 'active' : ''}" data-action="toggle-visible" title="${obj.visible ? '非表示' : '表示'}">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action ${obj.visible ? 'active' : ''}" data-action="toggle-visible" title="${obj.visible ? 'かくす' : '表示する'}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 ${obj.visible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
               </svg>
             </button>
-            <button class="btn-track-action danger" data-action="delete" title="削除">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action danger" data-action="delete" title="このパーツをけす">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
             </button>
@@ -493,7 +529,7 @@ export class Timeline {
           }
 
           if (this.callbacks.onSelectionChanged) {
-            if (e.shiftKey) {
+            if (e.shiftKey || this.state.touchMultiSelect) {
               const cur = this.state.selectedObjectIds;
               const next = cur.includes(obj.id) ? cur.filter(id => id !== obj.id) : [...cur, obj.id];
               this.callbacks.onSelectionChanged(next);
@@ -519,7 +555,7 @@ export class Timeline {
 
         groupRow.innerHTML = `
           <div class="track-header-info group-info">
-            <button class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを折りたたむ' : 'グループを展開する'}">
+            <button type="button" class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを閉じる' : 'グループを開く'}">
               <span class="toggle-arrow">${isExpanded ? '▼' : '▶'}</span>
             </button>
             <span class="track-group-icon">📁</span>
@@ -527,18 +563,18 @@ export class Timeline {
             <span class="group-count">(${track.members.length})</span>
           </div>
           <div class="track-actions group-actions">
-            <button class="btn-track-action order-btn" data-action="group-layer-up" title="グループを前面へ移動 (上へ)">▲</button>
-            <button class="btn-track-action order-btn" data-action="group-layer-down" title="グループを背面へ移動 (下へ)">▼</button>
-            <button class="btn-track-action ${allVisible ? 'active' : ''}" data-action="toggle-group-visible" title="${allVisible ? 'グループ非表示' : 'グループ表示'}">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action order-btn" data-action="group-layer-up" title="グループを前へ">▲</button>
+            <button type="button" class="btn-track-action order-btn" data-action="group-layer-down" title="グループを後ろへ">▼</button>
+            <button type="button" class="btn-track-action ${allVisible ? 'active' : ''}" data-action="toggle-group-visible" title="${allVisible ? 'グループをかくす' : 'グループを表示'}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 ${allVisible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
               </svg>
             </button>
-            <button class="btn-track-action" data-action="ungroup" title="グループ解除 (⧈)">
+            <button type="button" class="btn-track-action" data-action="ungroup" title="グループをわける">
               <span style="font-size:11px;">⧈</span>
             </button>
-            <button class="btn-track-action danger" data-action="delete-group" title="グループ削除">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-track-action danger" data-action="delete-group" title="グループをけす">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
             </button>
@@ -565,9 +601,8 @@ export class Timeline {
             return;
           }
 
-          // 行クリックでグループ全体を一括選択
           if (this.callbacks.onSelectionChanged) {
-            if (e.shiftKey) {
+            if (e.shiftKey || this.state.touchMultiSelect) {
               if (isAllSelected) {
                 const next = selectedObjectIds.filter(id => !memberIds.includes(id));
                 this.callbacks.onSelectionChanged(next);
@@ -581,7 +616,6 @@ export class Timeline {
           }
         });
 
-        // ダブルクリックで開閉トグル
         groupRow.addEventListener('dblclick', (e) => {
           if (!e.target.closest('[data-action]')) {
             this.toggleGroup(track.groupId);
@@ -590,9 +624,8 @@ export class Timeline {
 
         this.tracksHeader.appendChild(groupRow);
 
-        // 展開時は子トラックを描画
         if (isExpanded) {
-          track.members.forEach((childObj, childIdx) => {
+          track.members.forEach((childObj) => {
             const isChildSelected = selectedObjectIds.includes(childObj.id);
             const childRow = document.createElement('div');
             childRow.className = `track-header-row group-child ${isChildSelected ? 'selected' : ''}`;
@@ -607,20 +640,20 @@ export class Timeline {
                 <span class="track-name" title="${childObj.name}">${childObj.name}</span>
               </div>
               <div class="track-actions">
-                <button class="btn-track-action order-btn" data-action="layer-up" title="前面へ移動 (上へ)">▲</button>
-                <button class="btn-track-action order-btn" data-action="layer-down" title="背面へ移動 (下へ)">▼</button>
-                <button class="btn-track-action add-kf-btn" data-action="add-kf" title="キーフレーム追加">
+                <button type="button" class="btn-track-action order-btn" data-action="layer-up" title="前へ">▲</button>
+                <button type="button" class="btn-track-action order-btn" data-action="layer-down" title="後ろへ">▼</button>
+                <button type="button" class="btn-track-action add-kf-btn" data-action="add-kf" title="目印を追加">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
                     <polygon points="12 2 22 12 12 22 2 12"/>
                   </svg>
                 </button>
-                <button class="btn-track-action ${childObj.visible ? 'active' : ''}" data-action="toggle-visible" title="${childObj.visible ? '非表示' : '表示'}">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <button type="button" class="btn-track-action ${childObj.visible ? 'active' : ''}" data-action="toggle-visible" title="${childObj.visible ? 'かくす' : '表示'}">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     ${childObj.visible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
                   </svg>
                 </button>
-                <button class="btn-track-action danger" data-action="delete" title="削除">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <button type="button" class="btn-track-action danger" data-action="delete" title="けす">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
                   </svg>
                 </button>
@@ -646,7 +679,7 @@ export class Timeline {
               }
 
               if (this.callbacks.onSelectionChanged) {
-                if (e.shiftKey) {
+                if (e.shiftKey || this.state.touchMultiSelect) {
                   const cur = this.state.selectedObjectIds;
                   const next = cur.includes(childObj.id) ? cur.filter(id => id !== childObj.id) : [...cur, childObj.id];
                   this.callbacks.onSelectionChanged(next);
@@ -663,6 +696,59 @@ export class Timeline {
     });
   }
 
+  createTrackMarkers(trackRow, obj, selectedKeyframeId) {
+    const kfs = (obj.keyframes || []).slice().sort((a, b) => a.time - b.time);
+
+    if (kfs.length > 1) {
+      for (let i = 0; i < kfs.length - 1; i++) {
+        const startX = this.timeToPixels(kfs[i].time);
+        const endX = this.timeToPixels(kfs[i + 1].time);
+        const bar = document.createElement('div');
+        bar.className = 'tween-bar';
+        bar.style.left = `${startX}px`;
+        bar.style.width = `${Math.max(0, endX - startX)}px`;
+        bar.title = 'ダブルタップ・ダブルクリックで動きの目印を追加';
+        trackRow.appendChild(bar);
+      }
+    }
+
+    kfs.forEach(kf => {
+      const kfX = this.timeToPixels(kf.time);
+      const marker = document.createElement('div');
+      const isKfSelected = selectedKeyframeId === kf.id;
+      marker.className = `keyframe-marker ${isKfSelected ? 'selected' : ''}`;
+      marker.style.left = `${kfX}px`;
+      marker.setAttribute('data-obj-id', obj.id);
+      marker.setAttribute('data-kf-id', kf.id);
+      marker.title = `${kf.time.toFixed(2)}秒 (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
+      marker.innerHTML = `<div class="diamond-shape"></div>`;
+
+      marker.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.stopPropagation();
+        e.preventDefault();
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          clearTimeout(this.longPressTimer);
+          this.longPressTimer = setTimeout(() => {
+            if (this.draggedKfData && !this.draggedKfData.hasMoved) {
+              this.endKeyframeDrag(e);
+              this.showTimelineContextMenu(e, obj.id, kf.id, kf.time);
+            }
+          }, 550);
+        }
+        this.startKeyframeDrag(obj.id, kf.id, marker, e);
+      });
+
+      marker.addEventListener('contextmenu', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        this.showTimelineContextMenu(e, obj.id, kf.id, kf.time);
+      });
+
+      trackRow.appendChild(marker);
+    });
+  }
+
   renderTracksContent(trackList) {
     const { selectedObjectIds, selectedKeyframeId } = this.state;
     this.tracksContainer.innerHTML = '';
@@ -674,61 +760,9 @@ export class Timeline {
         const trackRow = document.createElement('div');
         trackRow.className = `track-content-row ${isSelected ? 'selected' : ''}`;
         trackRow.style.height = `${this.trackHeight}px`;
-
         trackRow.setAttribute('data-track-obj-id', obj.id);
-                trackRow.addEventListener('contextmenu', (e) => {
-          if (e.target.closest('.keyframe-marker')) return;
-          e.stopPropagation();
-          e.preventDefault();
-          const rect = this.tracksContent.getBoundingClientRect();
-          const relativeX = e.clientX - rect.left + this.tracksContent.scrollLeft;
-          const time = Math.round(this.pixelsToTime(relativeX) * 20) / 20;
-          this.showTimelineContextMenu(e, obj.id, null, time);
-        });
 
-        const kfs = (obj.keyframes || []).slice().sort((a, b) => a.time - b.time);
-
-        if (kfs.length > 1) {
-          for (let i = 0; i < kfs.length - 1; i++) {
-            const startX = this.timeToPixels(kfs[i].time);
-            const endX = this.timeToPixels(kfs[i + 1].time);
-            const bar = document.createElement('div');
-            bar.className = 'tween-bar';
-            bar.style.left = `${startX}px`;
-            bar.style.width = `${endX - startX}px`;
-            bar.style.cursor = 'pointer';
-            bar.title = 'ダブルクリックでキーフレームを追加';
-
-            trackRow.appendChild(bar);
-          }
-        }
-
-        kfs.forEach(kf => {
-          const kfX = this.timeToPixels(kf.time);
-          const marker = document.createElement('div');
-          const isKfSelected = selectedKeyframeId === kf.id;
-          marker.className = `keyframe-marker ${isKfSelected ? 'selected' : ''}`;
-          marker.style.left = `${kfX}px`;
-          marker.title = `${kf.time.toFixed(2)}s (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
-
-          marker.innerHTML = `<div class="diamond-shape"></div>`;
-
-          marker.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0) return;
-            e.stopPropagation();
-            e.preventDefault();
-            this.startKeyframeDrag(obj.id, kf.id, marker, e);
-          });
-
-          marker.addEventListener('contextmenu', (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            this.showTimelineContextMenu(e, obj.id, kf.id, kf.time);
-          });
-
-          trackRow.appendChild(marker);
-        });
-
+        this.createTrackMarkers(trackRow, obj, selectedKeyframeId);
         this.tracksContainer.appendChild(trackRow);
 
       } else if (track.type === 'group') {
@@ -736,12 +770,10 @@ export class Timeline {
         const memberIds = track.members.map(m => m.id);
         const isAllSelected = memberIds.every(id => selectedObjectIds.includes(id)) && memberIds.length > 0;
 
-        // グループ代表トラック行
         const groupRow = document.createElement('div');
         groupRow.className = `track-content-row group-content-row ${isAllSelected ? 'selected' : ''}`;
         groupRow.style.height = `${this.trackHeight}px`;
 
-        // 全メンバーのキーフレーム時刻を集約
         const timesSet = new Set();
         track.members.forEach(m => {
           (m.keyframes || []).forEach(kf => {
@@ -756,7 +788,7 @@ export class Timeline {
           const bar = document.createElement('div');
           bar.className = 'tween-bar group-tween-bar';
           bar.style.left = `${startX}px`;
-          bar.style.width = `${endX - startX}px`;
+          bar.style.width = `${Math.max(0, endX - startX)}px`;
           groupRow.appendChild(bar);
         }
 
@@ -765,7 +797,7 @@ export class Timeline {
           const marker = document.createElement('div');
           marker.className = 'keyframe-marker group-keyframe-marker';
           marker.style.left = `${kfX}px`;
-          marker.title = `${time.toFixed(2)}s (グループキーフレーム)`;
+          marker.title = `${time.toFixed(2)}秒 (グループの目印)`;
           marker.innerHTML = `<div class="diamond-shape group-diamond"></div>`;
 
           marker.addEventListener('pointerdown', (e) => {
@@ -780,68 +812,15 @@ export class Timeline {
 
         this.tracksContainer.appendChild(groupRow);
 
-        // 展開時は子オブジェクトのキーフレーム行を描画
         if (isExpanded) {
           track.members.forEach(childObj => {
             const isChildSelected = selectedObjectIds.includes(childObj.id);
             const childRow = document.createElement('div');
             childRow.className = `track-content-row group-child-content ${isChildSelected ? 'selected' : ''}`;
             childRow.style.height = `${this.trackHeight}px`;
-
             childRow.setAttribute('data-track-obj-id', childObj.id);
-                        childRow.addEventListener('contextmenu', (e) => {
-              if (e.target.closest('.keyframe-marker')) return;
-              e.stopPropagation();
-              e.preventDefault();
-              const rect = this.tracksContent.getBoundingClientRect();
-              const relativeX = e.clientX - rect.left + this.tracksContent.scrollLeft;
-              const time = Math.round(this.pixelsToTime(relativeX) * 20) / 20;
-              this.showTimelineContextMenu(e, childObj.id, null, time);
-            });
 
-            const kfs = (childObj.keyframes || []).slice().sort((a, b) => a.time - b.time);
-
-            if (kfs.length > 1) {
-              for (let i = 0; i < kfs.length - 1; i++) {
-                const startX = this.timeToPixels(kfs[i].time);
-                const endX = this.timeToPixels(kfs[i + 1].time);
-                const bar = document.createElement('div');
-                bar.className = 'tween-bar';
-                bar.style.left = `${startX}px`;
-                bar.style.width = `${endX - startX}px`;
-                bar.style.cursor = 'pointer';
-                bar.title = 'ダブルクリックでキーフレームを追加';
-
-                childRow.appendChild(bar);
-              }
-            }
-
-            kfs.forEach(kf => {
-              const kfX = this.timeToPixels(kf.time);
-              const marker = document.createElement('div');
-              const isKfSelected = selectedKeyframeId === kf.id;
-              marker.className = `keyframe-marker ${isKfSelected ? 'selected' : ''}`;
-              marker.style.left = `${kfX}px`;
-              marker.title = `${kf.time.toFixed(2)}s (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
-
-              marker.innerHTML = `<div class="diamond-shape"></div>`;
-
-              marker.addEventListener('pointerdown', (e) => {
-                if (e.button !== 0) return;
-                e.stopPropagation();
-                e.preventDefault();
-                this.startKeyframeDrag(childObj.id, kf.id, marker, e);
-              });
-
-              marker.addEventListener('contextmenu', (e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                this.showTimelineContextMenu(e, childObj.id, kf.id, kf.time);
-              });
-
-              childRow.appendChild(marker);
-            });
-
+            this.createTrackMarkers(childRow, childObj, selectedKeyframeId);
             this.tracksContainer.appendChild(childRow);
           });
         }
@@ -852,7 +831,6 @@ export class Timeline {
   startKeyframeDrag(objId, kfId, markerEl, e) {
     this.isDraggingKf = true;
 
-    // キーフレーム飛び越え防止: ドラッグ開始時点の前後のキーフレームから限界時刻（境界）を確定
     let minTime = 0;
     const stage = this.getCurrentStage();
     let maxTime = stage ? stage.duration : 5;
@@ -886,15 +864,13 @@ export class Timeline {
       hasMoved: false
     };
 
-    // 視覚的な選択状態のみ更新（DOM再生成は絶対に避ける）
     this.tracksContainer.querySelectorAll('.keyframe-marker.selected').forEach(m => m.classList.remove('selected'));
     if (markerEl) markerEl.classList.add('selected');
     this.state.selectedKeyframeId = kfId;
     this.state.selectedObjectIds = [objId];
 
-    // ポインターキャプチャ
     if (markerEl && markerEl.setPointerCapture && e && e.pointerId !== undefined) {
-      try { markerEl.setPointerCapture(e.pointerId); } catch(err) {}
+      try { markerEl.setPointerCapture(e.pointerId); } catch (err) {}
     }
 
     window.addEventListener('pointermove', this.handleKfMove, { passive: false });
@@ -908,12 +884,15 @@ export class Timeline {
     if (!this.isDraggingKf || !this.draggedKfData) return;
     if (e && e.preventDefault) e.preventDefault();
 
+    if (Math.abs(e.clientX - this.draggedKfData.startX) > 4) {
+      clearTimeout(this.longPressTimer);
+    }
+
     const rect = this.tracksContent.getBoundingClientRect();
     const clientX = e ? e.clientX : 0;
     const relativeX = clientX - rect.left + this.tracksContent.scrollLeft;
     const rawTime = this.pixelsToTime(relativeX);
 
-    // 飛び越え防止の境界クランプ
     const { minTime, maxTime, objId, kfId, markerEl } = this.draggedKfData;
     let clampedTime = rawTime;
     if (minTime <= maxTime) {
@@ -932,13 +911,11 @@ export class Timeline {
       this.draggedKfData.hasMoved = true;
       kf.time = clampedTime;
 
-      // マーカー要素の位置を直接更新
       if (markerEl) {
         markerEl.style.left = `${this.timeToPixels(clampedTime)}px`;
-        markerEl.title = `${clampedTime.toFixed(2)}s (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
+        markerEl.title = `${clampedTime.toFixed(2)}秒 (${Math.round(kf.x)}, ${Math.round(kf.y)})`;
       }
 
-      // トラック内の tween-bar もリアルタイム伸縮
       const trackRow = markerEl ? markerEl.closest('.track-content-row') : null;
       if (trackRow) {
         const sortedKfs = [...obj.keyframes].sort((a, b) => a.time - b.time);
@@ -953,21 +930,20 @@ export class Timeline {
         }
       }
 
-      // ルーラーと再生ヘッド位置を更新
       this.state.currentTime = clampedTime;
       const playheadPx = this.timeToPixels(clampedTime);
       this.playheadHandle.style.transform = `translateX(${playheadPx}px)`;
       this.playheadLine.style.transform = `translateX(${playheadPx}px)`;
       this.drawRuler();
 
-      // ステージのライブ更新コールバック
       if (this.callbacks.onSeekLive) {
         this.callbacks.onSeekLive(clampedTime);
       }
     }
   }
 
-  endKeyframeDrag(e) {
+  endKeyframeDrag() {
+    clearTimeout(this.longPressTimer);
     if (!this.isDraggingKf) return;
     window.removeEventListener('pointermove', this.handleKfMove);
     window.removeEventListener('pointerup', this.handleKfUp);
@@ -975,7 +951,7 @@ export class Timeline {
 
     const data = this.draggedKfData;
     if (data && data.markerEl && data.pointerId !== undefined) {
-      try { data.markerEl.releasePointerCapture(data.pointerId); } catch(err) {}
+      try { data.markerEl.releasePointerCapture(data.pointerId); } catch (err) {}
     }
 
     this.isDraggingKf = false;
@@ -996,14 +972,13 @@ export class Timeline {
     }
   }
 
-  // --- タイムライン右クリックメニュー制御 ---
   setupContextMenu() {
     this.contextMenu = document.getElementById('timeline-context-menu');
     if (!this.contextMenu) return;
 
     this.contextMenuTarget = null;
 
-    window.addEventListener('click', (e) => {
+    window.addEventListener('pointerdown', (e) => {
       if (this.contextMenu && !this.contextMenu.contains(e.target)) {
         this.hideContextMenu();
       }
@@ -1043,14 +1018,14 @@ export class Timeline {
     } else {
       if (addItem) {
         addItem.style.display = 'flex';
-        if (addLabel) addLabel.textContent = `ここにキーフレームを追加 (${time.toFixed(2)}s)`;
+        if (addLabel) addLabel.textContent = `ここに動きの目印を追加 (${time.toFixed(2)}秒)`;
       }
       if (deleteItem) deleteItem.style.display = 'none';
     }
 
     this.contextMenu.style.display = 'block';
-    const menuW = this.contextMenu.offsetWidth || 220;
-    const menuH = this.contextMenu.offsetHeight || 150;
+    const menuW = this.contextMenu.offsetWidth || 230;
+    const menuH = this.contextMenu.offsetHeight || 160;
     let x = e.clientX;
     let y = e.clientY;
     if (x + menuW > window.innerWidth) x = window.innerWidth - menuW - 10;
