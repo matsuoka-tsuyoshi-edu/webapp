@@ -1,5 +1,16 @@
 # WebAnimationKit（アニメスタジオ）アップデートログ
 
+## バージョン 2.3.2（2026-12-17）— 全画面再生「⏹ 止めて戻る」タッチ・クリック確実化修正
+
+### 1. 全画面再生の「⏹ 止めて戻る」ボタンが反応しない不具合の修正
+- **原因と対策**：
+  1. グローバル `touchmove` 抑止処理において、ボタン上のわずかな指ブレ（12px未満）や `.fs-controls-inner` でも `e.preventDefault()` が呼ばれ、iPad Safari 上で後続の `click` イベントが握りつぶされるケースがあったため、12px未満のタップブレおよび `.fs-controls-inner` 内では `click` 発火を妨げないよう修正（[app.js](js/app.js)）。
+  2. 全画面再生バーの各ボタン（`#fs-btn-restart` / `#fs-btn-play-pause` / `#fs-btn-loop` / `#fs-btn-exit`）に `pointerup` + `click` の二重フォールバック（`bindTapSafe`）を追加し、タップターゲット高さ（`36px`）と `z-index: 50020` を強化（[css/style.css](css/style.css)）。
+  3. iPad Safari でのネイティブ `requestFullscreen` によるタッチ干渉を回避し、オーバーレイ全画面のみで安定動作するよう調整、`closeFullscreenPlay()` の復帰処理も `try/finally` 的に堅牢化。
+- **検証**：iPad横向き（1024×680）・PC（1366×768）の両方で、`⏹ 止めて戻る` のクリックおよび指ブレを想定した4px移動付きポインタ操作の両方で確実に再生停止＋編集画面復帰できることを確認。
+
+---
+
 ## バージョン 2.3.1（2026-12-17）— 白背景初期値・長押しサブメニュー・iPad横向き右端見切れ完全解消版
 
 ### 1. 初期ステージ背景の白化 ＆ 文字初期色の調整

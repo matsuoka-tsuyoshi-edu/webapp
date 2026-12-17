@@ -5248,7 +5248,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.3.1', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.3.2', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -5357,9 +5357,11 @@ class WebAnimationKit {
     }, { passive: false });
 
     let lastTouchY = 0;
+    let touchStartPt = { x: 0, y: 0 };
     document.addEventListener('touchstart', (e) => {
       if (e.touches && e.touches.length === 1) {
         lastTouchY = e.touches[0].clientY;
+        touchStartPt = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       }
     }, { passive: true });
 
@@ -5369,8 +5371,17 @@ class WebAnimationKit {
         return;
       }
       const scrollable = e.target && e.target.closest ? e.target.closest('.allow-scroll-y') : null;
-      const horizScroll = e.target && e.target.closest ? e.target.closest('.ribbon-bar, .ribbon-tabs, .stage-quick-bar') : null;
+      const horizScroll = e.target && e.target.closest ? e.target.closest('.ribbon-bar, .ribbon-tabs, .stage-quick-bar, .fs-controls-inner') : null;
       if (horizScroll) return;
+
+      // ボタンタップ時のわずかな指ブレ(12px未満)ではpreventDefaultせずclickイベントを確実に通す
+      const tapTarget = e.target && e.target.closest
+        ? e.target.closest('button, .btn, .fs-ctrl-btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .btn-exit-stage-focus')
+        : null;
+      if (tapTarget && e.touches && e.touches.length === 1) {
+        const moveDist = Math.hypot(e.touches[0].clientX - touchStartPt.x, e.touches[0].clientY - touchStartPt.y);
+        if (moveDist < 12) return;
+      }
 
       if (!scrollable) {
         e.preventDefault();
@@ -5534,27 +5545,56 @@ class WebAnimationKit {
     // 全画面プレゼン再生ボタン
     document.getElementById('btn-fullscreen-play')?.addEventListener('click', () => this.openFullscreenPlay());
     document.getElementById('btn-stage-stop-playback')?.addEventListener('click', () => this.pause());
-    document.getElementById('fs-btn-restart')?.addEventListener('click', () => {
+    const bindTapSafe = (el, handler) => {
+      if (!el) return;
+      let lastHandledAt = 0;
+      let pDownPt = null;
+      const run = (e) => {
+        const now = Date.now();
+        if (now - lastHandledAt < 280) return;
+        lastHandledAt = now;
+        handler(e);
+      };
+      el.addEventListener('pointerdown', (e) => {
+        pDownPt = { x: e.clientX, y: e.clientY };
+        e.stopPropagation();
+      });
+      el.addEventListener('pointerup', (e) => {
+        e.stopPropagation();
+        if (pDownPt && Math.hypot(e.clientX - pDownPt.x, e.clientY - pDownPt.y) < 28) {
+          pDownPt = null;
+          run(e);
+        } else {
+          pDownPt = null;
+        }
+      });
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        run(e);
+      });
+    };
+
+    bindTapSafe(document.getElementById('fs-btn-restart'), () => {
       if (this.state.stages.length > 0) {
         this.state.currentStageId = this.state.stages[0].id;
         this.state.currentTime = 0;
         this.play(true);
       }
     });
-    document.getElementById('fs-btn-play-pause')?.addEventListener('click', () => {
+    bindTapSafe(document.getElementById('fs-btn-play-pause'), () => {
       if (this.state.isPlaying) {
         this.pause();
       } else {
         this.play(true);
       }
     });
-    document.getElementById('fs-btn-loop')?.addEventListener('click', () => {
+    bindTapSafe(document.getElementById('fs-btn-loop'), () => {
       this.state.isLooping = !this.state.isLooping;
       this.btnLoop?.classList.toggle('active', this.state.isLooping);
       document.getElementById('btn-ribbon-loop')?.classList.toggle('active', this.state.isLooping);
       document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
     });
-    document.getElementById('fs-btn-exit')?.addEventListener('click', () => this.closeFullscreenPlay());
+    bindTapSafe(document.getElementById('fs-btn-exit'), () => this.closeFullscreenPlay());
 
     // 全画面ボタン（もし存在する場合）
     const btnFullscreen = document.getElementById('btn-fullscreen');
@@ -6963,11 +7003,15 @@ class WebAnimationKit {
 
     document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
 
-    // PC・Androidで可能ならネイティブ全画面も試みる（iOS Safariではオーバーレイ全画面で動作）
-    const docEl = document.documentElement;
-    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-    if (reqFs) {
-      try { Promise.resolve(reqFs.call(docEl)).catch(() => {}); } catch (e) {}
+    // iPad Safariではオーバーレイ全画面の誤干渉を防ぐためネイティブrequestFullscreenはPC系のみで試行
+    const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!isAppleTouch) {
+      const docEl = document.documentElement;
+      const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+      if (reqFs) {
+        try { Promise.resolve(reqFs.call(docEl)).catch(() => {}); } catch (e) {}
+      }
     }
 
     if (this.state.stages.length > 0) {
@@ -6978,20 +7022,25 @@ class WebAnimationKit {
   }
 
   closeFullscreenPlay() {
-    if (!this.isFullscreenPlaying) return;
-    this.isFullscreenPlaying = false;
-    this.pause();
-
     const overlay = document.getElementById('fullscreen-player-overlay');
+    if (!this.isFullscreenPlaying && (!overlay || overlay.style.display === 'none')) return;
+    this.isFullscreenPlaying = false;
+
+    try {
+      this.pause();
+    } catch (e) {}
+
     if (overlay) overlay.style.display = 'none';
 
-    const wrapper = this.stage?.container?.querySelector('.stage-wrapper');
-    if (wrapper && this.stage && this.stage.svg) {
-      wrapper.insertBefore(this.stage.svg, wrapper.firstChild);
-    }
-    if (this.stage?.layerSelection) this.stage.layerSelection.style.display = '';
-    if (this.stage?.layerMotion) this.stage.layerMotion.style.display = '';
-    if (this.stage?.layerGhost) this.stage.layerGhost.style.display = '';
+    try {
+      const wrapper = this.stage?.container?.querySelector('.stage-wrapper');
+      if (wrapper && this.stage && this.stage.svg && this.stage.svg.parentNode !== wrapper) {
+        wrapper.insertBefore(this.stage.svg, wrapper.firstChild);
+      }
+      if (this.stage?.layerSelection) this.stage.layerSelection.style.display = '';
+      if (this.stage?.layerMotion) this.stage.layerMotion.style.display = '';
+      if (this.stage?.layerGhost) this.stage.layerGhost.style.display = '';
+    } catch (e) {}
 
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
     if (fsEl) {
