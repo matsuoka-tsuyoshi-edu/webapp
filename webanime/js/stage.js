@@ -44,6 +44,14 @@ export class Stage {
     this.zoomScale = 1.0;  // 1.0 = 100%
     this.isSpacePressed = false;
 
+    // 押さえながら複数選択 ＆ フリーハンドパス描画状態
+    this.primaryHoldState = null;
+    this.multiTouchSelecting = false;
+    this.isDrawingMotionPath = false;
+    this.isPathPointerDown = false;
+    this.pathDrawTargetId = null;
+    this.pathDrawPoints = [];
+
     this.initDOM();
     this.setupEventListeners();
     this.setupZoomControls();
@@ -501,15 +509,61 @@ export class Stage {
       }
     });
 
-    // ポインターダウン（移動 / リサイズ / 回転 / ラバーバンド）
+    // ポインターダウン（移動 / リサイズ / 回転 / ラバーバンド / パス描画 / 押さえながら複数選択）
     this.longPressTimer = null;
     this.didLongPress = false;
     this.longPressStartPos = null;
 
     this.svg.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (e.isPrimary === false) return;
+
+      // フリーハンド・パスライン描画モード中
+      if (this.isDrawingMotionPath) {
+        if (e.isPrimary === false) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.isPathPointerDown = true;
+        this.pathDrawPoints = [this.getSVGPoint(e.clientX, e.clientY)];
+        this.render();
+        return;
+      }
+
+      // 1本目の指でオブジェクトを押さえたまま、2本目の指で他オブジェクトをタップして複数選択
+      if (e.isPrimary === false) {
+        if (this.primaryHoldState && this.primaryHoldState.isStill) {
+          const secondTargetEl = e.target.closest('[data-obj-id]');
+          const secondObjId = secondTargetEl ? secondTargetEl.getAttribute('data-obj-id') : null;
+          if (secondObjId) {
+            e.preventDefault();
+            e.stopPropagation();
+            clearTimeout(this.longPressTimer);
+            this.multiTouchSelecting = true;
+            this.mode = 'none';
+            this.currentDelta = null;
+            this.activeGhosts = [];
+            this.activeSnapGuides = null;
+            document.getElementById('stage-quick-bar')?.classList.remove('is-dragging');
+
+            const secondObj = this.getCurrentStageObjects().find(o => o.id === secondObjId);
+            const targetIds = (secondObj && secondObj.groupId)
+              ? this.getCurrentStageObjects().filter(o => o.groupId === secondObj.groupId).map(o => o.id)
+              : [secondObjId];
+
+            let nextSel = [...this.state.selectedObjectIds];
+            const alreadyAll = targetIds.every(id => nextSel.includes(id));
+            if (alreadyAll && nextSel.length > targetIds.length) {
+              nextSel = nextSel.filter(id => !targetIds.includes(id));
+            } else {
+              nextSel = Array.from(new Set([...nextSel, ...targetIds]));
+            }
+            this.callbacks?.onSelectionChanged?.(nextSel);
+          }
+        }
+        return;
+      }
+
       this.didLongPress = false;
+      this.multiTouchSelecting = false;
       clearTimeout(this.longPressTimer);
 
       const rotateHandle = e.target.closest('[data-rotate-handle]');
@@ -527,8 +581,10 @@ export class Stage {
       }
 
       if (rotateHandle) {
+        this.primaryHoldState = null;
         this.startRotate(e);
       } else if (resizeHandle) {
+        this.primaryHoldState = null;
         const handleType = resizeHandle.getAttribute('data-resize-handle');
         this.startResize(e, handleType);
       } else if (targetObjEl || (selectionBoxEl && this.state.selectedObjectIds.length > 0)) {
@@ -547,7 +603,9 @@ export class Stage {
             } else {
               if (obj.groupId) {
                 const groupMembers = this.getCurrentStageObjects().filter(o => o.groupId === obj.groupId).map(o => o.id);
-                newSelection = Array.from(new Set([...newSelection, ...groupMembers]));
+                const leaderMember = this.getCurrentStageObjects().find(o => o.groupId === obj.groupId && o.id === o.groupLeaderId);
+                const ordered = leaderMember ? [leaderMember.id, ...groupMembers.filter(id => id !== leaderMember.id)] : groupMembers;
+                newSelection = Array.from(new Set([...newSelection, ...ordered]));
               } else {
                 newSelection.push(objId);
               }
@@ -558,7 +616,9 @@ export class Stage {
           } else {
             if (!newSelection.includes(objId)) {
               if (obj.groupId) {
-                newSelection = this.getCurrentStageObjects().filter(o => o.groupId === obj.groupId).map(o => o.id);
+                const groupMembers = this.getCurrentStageObjects().filter(o => o.groupId === obj.groupId).map(o => o.id);
+                const leaderMember = this.getCurrentStageObjects().find(o => o.groupId === obj.groupId && o.id === o.groupLeaderId);
+                newSelection = leaderMember ? [leaderMember.id, ...groupMembers.filter(id => id !== leaderMember.id)] : groupMembers;
               } else {
                 newSelection = [objId];
               }
@@ -569,10 +629,19 @@ export class Stage {
           }
         }
 
+        this.primaryHoldState = {
+          objId: objId || newSelection[0],
+          pointerId: e.pointerId,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          isStill: true
+        };
+
         // オブジェクト上の長押し（480ms）でサブメニューを真下に表示（タッチ・ペン・マウス対応）
         this.callbacks?.onHideQuickBar?.();
         this.longPressStartPos = { x: e.clientX, y: e.clientY };
         this.longPressTimer = setTimeout(() => {
+          if (this.multiTouchSelecting) return;
           this.didLongPress = true;
           this.mode = 'none';
           this.currentDelta = null;
@@ -586,6 +655,7 @@ export class Stage {
 
         this.startMove(e, newSelection);
       } else {
+        this.primaryHoldState = null;
         this.callbacks?.onHideQuickBar?.();
         if (!e.shiftKey && !this.state.touchMultiSelect) {
           if (this.callbacks.onSelectionChanged) {
@@ -597,7 +667,23 @@ export class Stage {
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (this.isDrawingMotionPath && this.isPathPointerDown && e.isPrimary !== false) {
+        e.preventDefault();
+        const pt = this.getSVGPoint(e.clientX, e.clientY);
+        const last = this.pathDrawPoints[this.pathDrawPoints.length - 1];
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
+          this.pathDrawPoints.push(pt);
+          this.render();
+        }
+        return;
+      }
+
       if (e.isPrimary === false) return;
+      if (this.primaryHoldState && this.primaryHoldState.isStill) {
+        if (Math.hypot(e.clientX - this.primaryHoldState.clientX, e.clientY - this.primaryHoldState.clientY) > 8) {
+          this.primaryHoldState.isStill = false;
+        }
+      }
       if (this.longPressStartPos && Math.hypot(e.clientX - this.longPressStartPos.x, e.clientY - this.longPressStartPos.y) > 8) {
         clearTimeout(this.longPressTimer);
       }
@@ -615,8 +701,33 @@ export class Stage {
     });
 
     const finishPointerInteraction = (e) => {
+      if (this.isDrawingMotionPath && this.isPathPointerDown && e.isPrimary !== false) {
+        this.isPathPointerDown = false;
+        const pt = this.getSVGPoint(e.clientX, e.clientY);
+        const last = this.pathDrawPoints[this.pathDrawPoints.length - 1];
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
+          this.pathDrawPoints.push(pt);
+        }
+        const drawnPts = [...this.pathDrawPoints];
+        const targetId = this.pathDrawTargetId;
+        this.cancelPathDrawMode();
+        this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts);
+        return;
+      }
+
+      if (e.isPrimary === false) return;
+
       clearTimeout(this.longPressTimer);
       this.longPressStartPos = null;
+      this.primaryHoldState = null;
+
+      if (this.multiTouchSelecting) {
+        this.multiTouchSelecting = false;
+        this.pendingDeselectId = null;
+        this.mode = 'none';
+        return;
+      }
+
       if (this.didLongPress) {
         this.didLongPress = false;
         this.mode = 'none';
@@ -2053,6 +2164,57 @@ export class Stage {
     }
 
     this.updateQuickBarPosition();
+
+    // 7. フリーハンド・パスライン描画プレビュー
+    if (this.isDrawingMotionPath && this.pathDrawPoints && this.pathDrawPoints.length >= 2) {
+      const ptsAttr = this.pathDrawPoints.map(p => `${p.x},${p.y}`).join(' ');
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      poly.setAttribute('points', ptsAttr);
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', '#2563eb');
+      poly.setAttribute('stroke-width', '3.5');
+      poly.setAttribute('stroke-linecap', 'round');
+      poly.setAttribute('stroke-linejoin', 'round');
+      poly.setAttribute('stroke-dasharray', '6,4');
+      this.layerDrag.appendChild(poly);
+
+      const firstP = this.pathDrawPoints[0];
+      const lastP = this.pathDrawPoints[this.pathDrawPoints.length - 1];
+      [firstP, lastP].forEach((p, idx) => {
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', p.x);
+        dot.setAttribute('cy', p.y);
+        dot.setAttribute('r', '6');
+        dot.setAttribute('fill', idx === 0 ? '#16a34a' : '#ef4444');
+        dot.setAttribute('stroke', '#ffffff');
+        dot.setAttribute('stroke-width', '2');
+        this.layerDrag.appendChild(dot);
+      });
+    }
+  }
+
+  startPathDrawMode(objId) {
+    if (!objId) return;
+    this.isDrawingMotionPath = true;
+    this.isPathPointerDown = false;
+    this.pathDrawTargetId = objId;
+    this.pathDrawPoints = [];
+    this.mode = 'none';
+    this.container?.classList.add('stage-drawing-path');
+    const banner = document.getElementById('stage-path-draw-banner');
+    if (banner) banner.style.display = 'flex';
+    this.render();
+  }
+
+  cancelPathDrawMode() {
+    this.isDrawingMotionPath = false;
+    this.isPathPointerDown = false;
+    this.pathDrawTargetId = null;
+    this.pathDrawPoints = [];
+    this.container?.classList.remove('stage-drawing-path');
+    const banner = document.getElementById('stage-path-draw-banner');
+    if (banner) banner.style.display = 'none';
+    this.render();
   }
 
   // 選択中オブジェクトの「真下」にサブメニュー（#stage-quick-bar）を配置

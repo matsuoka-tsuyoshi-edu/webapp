@@ -33,7 +33,7 @@ export class VideoExporter {
     });
   }
 
-  static async exportAllStages(stages, pathType = 'bezier', canvasEl, onProgress) {
+  static async exportAllStages(stages, pathType = 'bezier', canvasEl, onProgress, options = {}) {
     if (!stages || stages.length === 0) {
       throw new Error('書き出すシーンがありません。');
     }
@@ -117,7 +117,7 @@ export class VideoExporter {
       };
 
       // 最初のフレームを描画してから録画開始
-      VideoExporter.drawStageFrame(ctx, stages[0], 0, baseW, baseH, pathType, imageCache);
+      VideoExporter.drawStageFrame(ctx, stages[0], 0, baseW, baseH, pathType, imageCache, options);
       recorder.start(250);
 
       const startTime = performance.now();
@@ -128,7 +128,7 @@ export class VideoExporter {
 
         if (elapsed >= totalDuration) {
           const lastStage = stages[stages.length - 1];
-          VideoExporter.drawStageFrame(ctx, lastStage, lastStage.duration || 5.0, baseW, baseH, pathType, imageCache);
+          VideoExporter.drawStageFrame(ctx, lastStage, lastStage.duration || 5.0, baseW, baseH, pathType, imageCache, options);
           if (onProgress) {
             onProgress(1, stages.length, stages.length, totalDuration, totalDuration);
           }
@@ -156,7 +156,7 @@ export class VideoExporter {
           acc += dur;
         }
 
-        VideoExporter.drawStageFrame(ctx, curStage, localTime, baseW, baseH, pathType, imageCache);
+        VideoExporter.drawStageFrame(ctx, curStage, localTime, baseW, baseH, pathType, imageCache, options);
         if (onProgress) {
           onProgress(Math.min(0.99, elapsed / totalDuration), curStageIdx + 1, stages.length, elapsed, totalDuration);
         }
@@ -170,7 +170,7 @@ export class VideoExporter {
     return { promise: resultPromise, cancel: controller.cancel };
   }
 
-  static drawStageFrame(ctx, stage, time, canvasW, canvasH, pathType, imageCache) {
+  static drawStageFrame(ctx, stage, time, canvasW, canvasH, pathType, imageCache, options = {}) {
     const sw = stage.width || 800;
     const sh = stage.height || 450;
 
@@ -199,6 +199,39 @@ export class VideoExporter {
       const dw = iw * scale;
       const dh = ih * scale;
       ctx.drawImage(bgImg, (sw - dw) / 2, (sh - dh) / 2, dw, dh);
+    }
+
+    // グリッド線の書き出しオプション（薄い灰色 20px / 100px）
+    if (options && options.includeGrid) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let gx = 20; gx < sw; gx += 20) {
+        if (gx % 100 === 0) continue;
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, sh);
+      }
+      for (let gy = 20; gy < sh; gy += 20) {
+        if (gy % 100 === 0) continue;
+        ctx.moveTo(0, gy);
+        ctx.lineTo(sw, gy);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let gx = 100; gx < sw; gx += 100) {
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, sh);
+      }
+      for (let gy = 100; gy < sh; gy += 100) {
+        ctx.moveTo(0, gy);
+        ctx.lineTo(sw, gy);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
 
     // オブジェクト描画（最背面→最前面）

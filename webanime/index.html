@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.3.2">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.3.2">
-  <link rel="manifest" href="manifest.webmanifest?v=2.3.2">
-  <link rel="stylesheet" href="css/style.css?v=2.3.2">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.4.0">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.4.0">
+  <link rel="manifest" href="manifest.webmanifest?v=2.4.0">
+  <link rel="stylesheet" href="css/style.css?v=2.4.0">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '2.3.2-20261217';
+      var APP_VER = '2.4.0-20261217';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -315,6 +315,7 @@
           </div>
           <div class="ribbon-divider-v"></div>
           <div class="ribbon-inline-group">
+            <button type="button" class="btn btn-present btn-xs" id="btn-draw-motion-path" title="ステージにフリーハンドで線を描いて動きのコースを設定">✏️ パスライン設定</button>
             <button type="button" class="btn btn-kf-quick btn-xs" id="ribbon-btn-add-kf">◆ 目印を追加</button>
             <button type="button" class="btn btn-danger-outline btn-xs" id="ribbon-btn-del-kf">目印を削除</button>
           </div>
@@ -355,6 +356,9 @@
           </div>
           <div class="ribbon-divider-v"></div>
           <div class="ribbon-inline-group">
+            <button type="button" class="btn btn-secondary btn-xs" id="btn-bg-sample-track" title="白黒の運動場（陸上トラック）を背景にセット">
+              🏟 運動場（白黒）
+            </button>
             <button type="button" class="btn btn-secondary btn-xs" id="btn-upload-stage-bg" title="背景の写真・画像を設定">
               🖼️ 背景画像を選ぶ
             </button>
@@ -445,6 +449,12 @@
           <div class="stage-viewport-wrap">
             <div id="stage-container">
               <!-- stage.js により SVG マウント -->
+            </div>
+
+            <!-- パスライン（フリーハンド軌道）描画中の案内バナー -->
+            <div class="stage-path-draw-banner" id="stage-path-draw-banner" style="display:none;">
+              <span>✏️ 始点から終点まで指やマウスでコースを描いてください</span>
+              <button type="button" class="btn-cancel-path-draw" id="btn-cancel-path-draw">✕ キャンセル</button>
             </div>
 
             <!-- 編集集中モード用：右上の戻るフローティングボタン（全画面編集中のみ表示） -->
@@ -708,6 +718,7 @@
             <div class="form-row">
               <label>背景画像</label>
               <div class="scene-bg-image-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-sidebar-bg-track">🏟 運動場(白黒)</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-sidebar-upload-bg">🖼️ 画像を選ぶ</button>
                 <button type="button" class="btn btn-ghost btn-sm text-danger" id="btn-sidebar-clear-bg">✕ 解除</button>
               </div>
@@ -1013,6 +1024,11 @@
           </button>
         </div>
 
+        <label class="video-grid-option" for="chk-video-include-grid">
+          <input type="checkbox" id="chk-video-include-grid">
+          <span>⊞ 背景の後ろに薄い灰色のグリッド線を入れて出力する</span>
+        </label>
+
         <div class="video-preview-box" id="video-preview-box">
           <canvas id="video-export-canvas" class="video-export-canvas"></canvas>
           <video id="video-preview-player" class="video-preview-player" controls playsinline style="display:none;"></video>
@@ -1192,7 +1208,38 @@
     </div>
   </div>
 
+  <!-- パーツタップ時の複数同時挿入（縦1〜10 × 横1〜10）ポップオーバー -->
+  <div id="palette-matrix-popover" class="palette-matrix-popover" style="display:none;">
+    <div class="pm-header">
+      <span id="pm-title">🧩 パーツを挿入</span>
+      <button type="button" class="pm-close-btn" id="btn-pm-close" aria-label="閉じる">&times;</button>
+    </div>
+    <div class="pm-grid-controls">
+      <label class="pm-dim-label">
+        <span>縦</span>
+        <select id="pm-rows" class="select-transport pm-select" title="縦に並べる数">
+          <option value="1" selected>1</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+          <option value="10">10</option>
+        </select>
+      </label>
+      <span class="pm-times">×</span>
+      <label class="pm-dim-label">
+        <span>横</span>
+        <select id="pm-cols" class="select-transport pm-select" title="横に並べる数">
+          <option value="1" selected>1</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+          <option value="10">10</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-pm-insert">✨ 挿入</button>
+    </div>
+    <div class="pm-hint" id="pm-hint">1×1はそのまま配置／2個以上は最適サイズでグループ化して並びます</div>
+  </div>
+
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=2.3.2"></script>
+  <script src="js/bundle.js?v=2.4.0"></script>
 </body>
 </html>

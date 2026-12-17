@@ -355,11 +355,15 @@ export class Timeline {
         if (!processedGroupIds.has(obj.groupId)) {
           processedGroupIds.add(obj.groupId);
           const members = objects.filter(o => o.groupId === obj.groupId);
+          const leaderObj = members.find(m => m.id === m.groupLeaderId) || members[0];
+          const isUnifiedGroup = members.some(m => !!m.groupLeaderId);
           tracks.push({
             type: 'group',
             groupId: obj.groupId,
             groupName: obj.groupName || 'グループ',
-            members: members
+            members: members,
+            leaderObj: leaderObj,
+            isUnifiedGroup: isUnifiedGroup
           });
         }
       } else {
@@ -501,8 +505,12 @@ export class Timeline {
         this.tracksHeader.appendChild(row);
 
       } else if (track.type === 'group') {
-        const isExpanded = this.expandedGroups.has(track.groupId);
+        const isUnified = !!track.isUnifiedGroup;
+        const isExpanded = !isUnified && this.expandedGroups.has(track.groupId);
         const memberIds = track.members.map(m => m.id);
+        const orderedIds = track.leaderObj
+          ? [track.leaderObj.id, ...memberIds.filter(id => id !== track.leaderObj.id)]
+          : memberIds;
         const selectedCount = memberIds.filter(id => selectedObjectIds.includes(id)).length;
         const isAllSelected = selectedCount === memberIds.length && memberIds.length > 0;
         const isPartiallySelected = selectedCount > 0 && !isAllSelected;
@@ -512,24 +520,30 @@ export class Timeline {
         groupRow.className = `track-header-row group-header ${isAllSelected ? 'selected' : (isPartiallySelected ? 'partially-selected' : '')}`;
         groupRow.style.height = `${this.trackHeight}px`;
 
+        const collapseBtnHtml = isUnified
+          ? `<span class="track-group-icon" title="グループ（1つのパーツとして動作）">🔗</span>`
+          : `<button type="button" class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを閉じる' : 'グループを開く'}"><span class="toggle-arrow">${isExpanded ? '▼' : '▶'}</span></button><span class="track-group-icon">📁</span>`;
+
+        const addKfHtml = isUnified && track.leaderObj
+          ? `<button type="button" class="btn-track-action add-kf-btn" data-action="group-add-kf" title="目印を追加"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 22 12 12 22 2 12"/></svg></button>`
+          : '';
+
         groupRow.innerHTML = `
           <div class="track-header-info group-info">
-            <button type="button" class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを閉じる' : 'グループを開く'}">
-              <span class="toggle-arrow">${isExpanded ? '▼' : '▶'}</span>
-            </button>
-            <span class="track-group-icon">📁</span>
+            ${collapseBtnHtml}
             <span class="track-name group-name" title="${track.groupName}">${track.groupName}</span>
             <span class="group-count">(${track.members.length})</span>
           </div>
           <div class="track-actions group-actions">
             <button type="button" class="btn-track-action order-btn" data-action="group-layer-up" title="グループを前へ">▲</button>
             <button type="button" class="btn-track-action order-btn" data-action="group-layer-down" title="グループを後ろへ">▼</button>
+            ${addKfHtml}
             <button type="button" class="btn-track-action ${allVisible ? 'active' : ''}" data-action="toggle-group-visible" title="${allVisible ? 'グループをかくす' : 'グループを表示'}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 ${allVisible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
               </svg>
             </button>
-            <button type="button" class="btn-track-action" data-action="ungroup" title="グループをわける">
+            <button type="button" class="btn-track-action" data-action="ungroup" title="グループを解除">
               <span style="font-size:11px;">⧈</span>
             </button>
             <button type="button" class="btn-track-action danger" data-action="delete-group" title="グループをけす">
@@ -546,6 +560,8 @@ export class Timeline {
             const action = btn.getAttribute('data-action');
             if (action === 'toggle-collapse') {
               this.toggleGroup(track.groupId);
+            } else if (action === 'group-add-kf' && track.leaderObj && this.callbacks.onAddKeyframe) {
+              this.callbacks.onAddKeyframe(track.leaderObj.id);
             } else if (action === 'group-layer-up' && this.callbacks.onMoveGroupLayerUp) {
               this.callbacks.onMoveGroupLayerUp(track.groupId);
             } else if (action === 'group-layer-down' && this.callbacks.onMoveGroupLayerDown) {
@@ -566,11 +582,11 @@ export class Timeline {
                 const next = selectedObjectIds.filter(id => !memberIds.includes(id));
                 this.callbacks.onSelectionChanged(next);
               } else {
-                const next = Array.from(new Set([...selectedObjectIds, ...memberIds]));
+                const next = Array.from(new Set([...selectedObjectIds, ...orderedIds]));
                 this.callbacks.onSelectionChanged(next);
               }
             } else {
-              this.callbacks.onSelectionChanged(memberIds);
+              this.callbacks.onSelectionChanged(orderedIds);
             }
           }
         });
@@ -725,13 +741,21 @@ export class Timeline {
         this.tracksContainer.appendChild(trackRow);
 
       } else if (track.type === 'group') {
-        const isExpanded = this.expandedGroups.has(track.groupId);
+        const isUnified = !!track.isUnifiedGroup && !!track.leaderObj;
+        const isExpanded = !isUnified && this.expandedGroups.has(track.groupId);
         const memberIds = track.members.map(m => m.id);
         const isAllSelected = memberIds.every(id => selectedObjectIds.includes(id)) && memberIds.length > 0;
 
         const groupRow = document.createElement('div');
         groupRow.className = `track-content-row group-content-row ${isAllSelected ? 'selected' : ''}`;
         groupRow.style.height = `${this.trackHeight}px`;
+
+        if (isUnified) {
+          groupRow.setAttribute('data-track-obj-id', track.leaderObj.id);
+          this.createTrackMarkers(groupRow, track.leaderObj, selectedKeyframeId);
+          this.tracksContainer.appendChild(groupRow);
+          return;
+        }
 
         const timesSet = new Set();
         track.members.forEach(m => {

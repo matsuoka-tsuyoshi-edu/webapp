@@ -872,7 +872,7 @@ class VideoExporter {
     });
   }
 
-  static async exportAllStages(stages, pathType = 'bezier', canvasEl, onProgress) {
+  static async exportAllStages(stages, pathType = 'bezier', canvasEl, onProgress, options = {}) {
     if (!stages || stages.length === 0) {
       throw new Error('書き出すシーンがありません。');
     }
@@ -956,7 +956,7 @@ class VideoExporter {
       };
 
       // 最初のフレームを描画してから録画開始
-      VideoExporter.drawStageFrame(ctx, stages[0], 0, baseW, baseH, pathType, imageCache);
+      VideoExporter.drawStageFrame(ctx, stages[0], 0, baseW, baseH, pathType, imageCache, options);
       recorder.start(250);
 
       const startTime = performance.now();
@@ -967,7 +967,7 @@ class VideoExporter {
 
         if (elapsed >= totalDuration) {
           const lastStage = stages[stages.length - 1];
-          VideoExporter.drawStageFrame(ctx, lastStage, lastStage.duration || 5.0, baseW, baseH, pathType, imageCache);
+          VideoExporter.drawStageFrame(ctx, lastStage, lastStage.duration || 5.0, baseW, baseH, pathType, imageCache, options);
           if (onProgress) {
             onProgress(1, stages.length, stages.length, totalDuration, totalDuration);
           }
@@ -995,7 +995,7 @@ class VideoExporter {
           acc += dur;
         }
 
-        VideoExporter.drawStageFrame(ctx, curStage, localTime, baseW, baseH, pathType, imageCache);
+        VideoExporter.drawStageFrame(ctx, curStage, localTime, baseW, baseH, pathType, imageCache, options);
         if (onProgress) {
           onProgress(Math.min(0.99, elapsed / totalDuration), curStageIdx + 1, stages.length, elapsed, totalDuration);
         }
@@ -1009,7 +1009,7 @@ class VideoExporter {
     return { promise: resultPromise, cancel: controller.cancel };
   }
 
-  static drawStageFrame(ctx, stage, time, canvasW, canvasH, pathType, imageCache) {
+  static drawStageFrame(ctx, stage, time, canvasW, canvasH, pathType, imageCache, options = {}) {
     const sw = stage.width || 800;
     const sh = stage.height || 450;
 
@@ -1038,6 +1038,39 @@ class VideoExporter {
       const dw = iw * scale;
       const dh = ih * scale;
       ctx.drawImage(bgImg, (sw - dw) / 2, (sh - dh) / 2, dw, dh);
+    }
+
+    // グリッド線の書き出しオプション（薄い灰色 20px / 100px）
+    if (options && options.includeGrid) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let gx = 20; gx < sw; gx += 20) {
+        if (gx % 100 === 0) continue;
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, sh);
+      }
+      for (let gy = 20; gy < sh; gy += 20) {
+        if (gy % 100 === 0) continue;
+        ctx.moveTo(0, gy);
+        ctx.lineTo(sw, gy);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let gx = 100; gx < sw; gx += 100) {
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, sh);
+      }
+      for (let gy = 100; gy < sh; gy += 100) {
+        ctx.moveTo(0, gy);
+        ctx.lineTo(sw, gy);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
 
     // オブジェクト描画（最背面→最前面）
@@ -1766,11 +1799,15 @@ class Timeline {
         if (!processedGroupIds.has(obj.groupId)) {
           processedGroupIds.add(obj.groupId);
           const members = objects.filter(o => o.groupId === obj.groupId);
+          const leaderObj = members.find(m => m.id === m.groupLeaderId) || members[0];
+          const isUnifiedGroup = members.some(m => !!m.groupLeaderId);
           tracks.push({
             type: 'group',
             groupId: obj.groupId,
             groupName: obj.groupName || 'グループ',
-            members: members
+            members: members,
+            leaderObj: leaderObj,
+            isUnifiedGroup: isUnifiedGroup
           });
         }
       } else {
@@ -1912,8 +1949,12 @@ class Timeline {
         this.tracksHeader.appendChild(row);
 
       } else if (track.type === 'group') {
-        const isExpanded = this.expandedGroups.has(track.groupId);
+        const isUnified = !!track.isUnifiedGroup;
+        const isExpanded = !isUnified && this.expandedGroups.has(track.groupId);
         const memberIds = track.members.map(m => m.id);
+        const orderedIds = track.leaderObj
+          ? [track.leaderObj.id, ...memberIds.filter(id => id !== track.leaderObj.id)]
+          : memberIds;
         const selectedCount = memberIds.filter(id => selectedObjectIds.includes(id)).length;
         const isAllSelected = selectedCount === memberIds.length && memberIds.length > 0;
         const isPartiallySelected = selectedCount > 0 && !isAllSelected;
@@ -1923,24 +1964,30 @@ class Timeline {
         groupRow.className = `track-header-row group-header ${isAllSelected ? 'selected' : (isPartiallySelected ? 'partially-selected' : '')}`;
         groupRow.style.height = `${this.trackHeight}px`;
 
+        const collapseBtnHtml = isUnified
+          ? `<span class="track-group-icon" title="グループ（1つのパーツとして動作）">🔗</span>`
+          : `<button type="button" class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを閉じる' : 'グループを開く'}"><span class="toggle-arrow">${isExpanded ? '▼' : '▶'}</span></button><span class="track-group-icon">📁</span>`;
+
+        const addKfHtml = isUnified && track.leaderObj
+          ? `<button type="button" class="btn-track-action add-kf-btn" data-action="group-add-kf" title="目印を追加"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 22 12 12 22 2 12"/></svg></button>`
+          : '';
+
         groupRow.innerHTML = `
           <div class="track-header-info group-info">
-            <button type="button" class="btn-group-toggle" data-action="toggle-collapse" title="${isExpanded ? 'グループを閉じる' : 'グループを開く'}">
-              <span class="toggle-arrow">${isExpanded ? '▼' : '▶'}</span>
-            </button>
-            <span class="track-group-icon">📁</span>
+            ${collapseBtnHtml}
             <span class="track-name group-name" title="${track.groupName}">${track.groupName}</span>
             <span class="group-count">(${track.members.length})</span>
           </div>
           <div class="track-actions group-actions">
             <button type="button" class="btn-track-action order-btn" data-action="group-layer-up" title="グループを前へ">▲</button>
             <button type="button" class="btn-track-action order-btn" data-action="group-layer-down" title="グループを後ろへ">▼</button>
+            ${addKfHtml}
             <button type="button" class="btn-track-action ${allVisible ? 'active' : ''}" data-action="toggle-group-visible" title="${allVisible ? 'グループをかくす' : 'グループを表示'}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 ${allVisible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
               </svg>
             </button>
-            <button type="button" class="btn-track-action" data-action="ungroup" title="グループをわける">
+            <button type="button" class="btn-track-action" data-action="ungroup" title="グループを解除">
               <span style="font-size:11px;">⧈</span>
             </button>
             <button type="button" class="btn-track-action danger" data-action="delete-group" title="グループをけす">
@@ -1957,6 +2004,8 @@ class Timeline {
             const action = btn.getAttribute('data-action');
             if (action === 'toggle-collapse') {
               this.toggleGroup(track.groupId);
+            } else if (action === 'group-add-kf' && track.leaderObj && this.callbacks.onAddKeyframe) {
+              this.callbacks.onAddKeyframe(track.leaderObj.id);
             } else if (action === 'group-layer-up' && this.callbacks.onMoveGroupLayerUp) {
               this.callbacks.onMoveGroupLayerUp(track.groupId);
             } else if (action === 'group-layer-down' && this.callbacks.onMoveGroupLayerDown) {
@@ -1977,11 +2026,11 @@ class Timeline {
                 const next = selectedObjectIds.filter(id => !memberIds.includes(id));
                 this.callbacks.onSelectionChanged(next);
               } else {
-                const next = Array.from(new Set([...selectedObjectIds, ...memberIds]));
+                const next = Array.from(new Set([...selectedObjectIds, ...orderedIds]));
                 this.callbacks.onSelectionChanged(next);
               }
             } else {
-              this.callbacks.onSelectionChanged(memberIds);
+              this.callbacks.onSelectionChanged(orderedIds);
             }
           }
         });
@@ -2136,13 +2185,21 @@ class Timeline {
         this.tracksContainer.appendChild(trackRow);
 
       } else if (track.type === 'group') {
-        const isExpanded = this.expandedGroups.has(track.groupId);
+        const isUnified = !!track.isUnifiedGroup && !!track.leaderObj;
+        const isExpanded = !isUnified && this.expandedGroups.has(track.groupId);
         const memberIds = track.members.map(m => m.id);
         const isAllSelected = memberIds.every(id => selectedObjectIds.includes(id)) && memberIds.length > 0;
 
         const groupRow = document.createElement('div');
         groupRow.className = `track-content-row group-content-row ${isAllSelected ? 'selected' : ''}`;
         groupRow.style.height = `${this.trackHeight}px`;
+
+        if (isUnified) {
+          groupRow.setAttribute('data-track-obj-id', track.leaderObj.id);
+          this.createTrackMarkers(groupRow, track.leaderObj, selectedKeyframeId);
+          this.tracksContainer.appendChild(groupRow);
+          return;
+        }
 
         const timesSet = new Set();
         track.members.forEach(m => {
@@ -2457,6 +2514,14 @@ class Stage {
     this.zoomMode = 'fit'; // 'fit' | 'manual'
     this.zoomScale = 1.0;  // 1.0 = 100%
     this.isSpacePressed = false;
+
+    // 押さえながら複数選択 ＆ フリーハンドパス描画状態
+    this.primaryHoldState = null;
+    this.multiTouchSelecting = false;
+    this.isDrawingMotionPath = false;
+    this.isPathPointerDown = false;
+    this.pathDrawTargetId = null;
+    this.pathDrawPoints = [];
 
     this.initDOM();
     this.setupEventListeners();
@@ -2915,15 +2980,61 @@ class Stage {
       }
     });
 
-    // ポインターダウン（移動 / リサイズ / 回転 / ラバーバンド）
+    // ポインターダウン（移動 / リサイズ / 回転 / ラバーバンド / パス描画 / 押さえながら複数選択）
     this.longPressTimer = null;
     this.didLongPress = false;
     this.longPressStartPos = null;
 
     this.svg.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (e.isPrimary === false) return;
+
+      // フリーハンド・パスライン描画モード中
+      if (this.isDrawingMotionPath) {
+        if (e.isPrimary === false) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.isPathPointerDown = true;
+        this.pathDrawPoints = [this.getSVGPoint(e.clientX, e.clientY)];
+        this.render();
+        return;
+      }
+
+      // 1本目の指でオブジェクトを押さえたまま、2本目の指で他オブジェクトをタップして複数選択
+      if (e.isPrimary === false) {
+        if (this.primaryHoldState && this.primaryHoldState.isStill) {
+          const secondTargetEl = e.target.closest('[data-obj-id]');
+          const secondObjId = secondTargetEl ? secondTargetEl.getAttribute('data-obj-id') : null;
+          if (secondObjId) {
+            e.preventDefault();
+            e.stopPropagation();
+            clearTimeout(this.longPressTimer);
+            this.multiTouchSelecting = true;
+            this.mode = 'none';
+            this.currentDelta = null;
+            this.activeGhosts = [];
+            this.activeSnapGuides = null;
+            document.getElementById('stage-quick-bar')?.classList.remove('is-dragging');
+
+            const secondObj = this.getCurrentStageObjects().find(o => o.id === secondObjId);
+            const targetIds = (secondObj && secondObj.groupId)
+              ? this.getCurrentStageObjects().filter(o => o.groupId === secondObj.groupId).map(o => o.id)
+              : [secondObjId];
+
+            let nextSel = [...this.state.selectedObjectIds];
+            const alreadyAll = targetIds.every(id => nextSel.includes(id));
+            if (alreadyAll && nextSel.length > targetIds.length) {
+              nextSel = nextSel.filter(id => !targetIds.includes(id));
+            } else {
+              nextSel = Array.from(new Set([...nextSel, ...targetIds]));
+            }
+            this.callbacks?.onSelectionChanged?.(nextSel);
+          }
+        }
+        return;
+      }
+
       this.didLongPress = false;
+      this.multiTouchSelecting = false;
       clearTimeout(this.longPressTimer);
 
       const rotateHandle = e.target.closest('[data-rotate-handle]');
@@ -2941,8 +3052,10 @@ class Stage {
       }
 
       if (rotateHandle) {
+        this.primaryHoldState = null;
         this.startRotate(e);
       } else if (resizeHandle) {
+        this.primaryHoldState = null;
         const handleType = resizeHandle.getAttribute('data-resize-handle');
         this.startResize(e, handleType);
       } else if (targetObjEl || (selectionBoxEl && this.state.selectedObjectIds.length > 0)) {
@@ -2961,7 +3074,9 @@ class Stage {
             } else {
               if (obj.groupId) {
                 const groupMembers = this.getCurrentStageObjects().filter(o => o.groupId === obj.groupId).map(o => o.id);
-                newSelection = Array.from(new Set([...newSelection, ...groupMembers]));
+                const leaderMember = this.getCurrentStageObjects().find(o => o.groupId === obj.groupId && o.id === o.groupLeaderId);
+                const ordered = leaderMember ? [leaderMember.id, ...groupMembers.filter(id => id !== leaderMember.id)] : groupMembers;
+                newSelection = Array.from(new Set([...newSelection, ...ordered]));
               } else {
                 newSelection.push(objId);
               }
@@ -2972,7 +3087,9 @@ class Stage {
           } else {
             if (!newSelection.includes(objId)) {
               if (obj.groupId) {
-                newSelection = this.getCurrentStageObjects().filter(o => o.groupId === obj.groupId).map(o => o.id);
+                const groupMembers = this.getCurrentStageObjects().filter(o => o.groupId === obj.groupId).map(o => o.id);
+                const leaderMember = this.getCurrentStageObjects().find(o => o.groupId === obj.groupId && o.id === o.groupLeaderId);
+                newSelection = leaderMember ? [leaderMember.id, ...groupMembers.filter(id => id !== leaderMember.id)] : groupMembers;
               } else {
                 newSelection = [objId];
               }
@@ -2983,10 +3100,19 @@ class Stage {
           }
         }
 
+        this.primaryHoldState = {
+          objId: objId || newSelection[0],
+          pointerId: e.pointerId,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          isStill: true
+        };
+
         // オブジェクト上の長押し（480ms）でサブメニューを真下に表示（タッチ・ペン・マウス対応）
         this.callbacks?.onHideQuickBar?.();
         this.longPressStartPos = { x: e.clientX, y: e.clientY };
         this.longPressTimer = setTimeout(() => {
+          if (this.multiTouchSelecting) return;
           this.didLongPress = true;
           this.mode = 'none';
           this.currentDelta = null;
@@ -3000,6 +3126,7 @@ class Stage {
 
         this.startMove(e, newSelection);
       } else {
+        this.primaryHoldState = null;
         this.callbacks?.onHideQuickBar?.();
         if (!e.shiftKey && !this.state.touchMultiSelect) {
           if (this.callbacks.onSelectionChanged) {
@@ -3011,7 +3138,23 @@ class Stage {
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (this.isDrawingMotionPath && this.isPathPointerDown && e.isPrimary !== false) {
+        e.preventDefault();
+        const pt = this.getSVGPoint(e.clientX, e.clientY);
+        const last = this.pathDrawPoints[this.pathDrawPoints.length - 1];
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
+          this.pathDrawPoints.push(pt);
+          this.render();
+        }
+        return;
+      }
+
       if (e.isPrimary === false) return;
+      if (this.primaryHoldState && this.primaryHoldState.isStill) {
+        if (Math.hypot(e.clientX - this.primaryHoldState.clientX, e.clientY - this.primaryHoldState.clientY) > 8) {
+          this.primaryHoldState.isStill = false;
+        }
+      }
       if (this.longPressStartPos && Math.hypot(e.clientX - this.longPressStartPos.x, e.clientY - this.longPressStartPos.y) > 8) {
         clearTimeout(this.longPressTimer);
       }
@@ -3029,8 +3172,33 @@ class Stage {
     });
 
     const finishPointerInteraction = (e) => {
+      if (this.isDrawingMotionPath && this.isPathPointerDown && e.isPrimary !== false) {
+        this.isPathPointerDown = false;
+        const pt = this.getSVGPoint(e.clientX, e.clientY);
+        const last = this.pathDrawPoints[this.pathDrawPoints.length - 1];
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
+          this.pathDrawPoints.push(pt);
+        }
+        const drawnPts = [...this.pathDrawPoints];
+        const targetId = this.pathDrawTargetId;
+        this.cancelPathDrawMode();
+        this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts);
+        return;
+      }
+
+      if (e.isPrimary === false) return;
+
       clearTimeout(this.longPressTimer);
       this.longPressStartPos = null;
+      this.primaryHoldState = null;
+
+      if (this.multiTouchSelecting) {
+        this.multiTouchSelecting = false;
+        this.pendingDeselectId = null;
+        this.mode = 'none';
+        return;
+      }
+
       if (this.didLongPress) {
         this.didLongPress = false;
         this.mode = 'none';
@@ -4467,6 +4635,57 @@ class Stage {
     }
 
     this.updateQuickBarPosition();
+
+    // 7. フリーハンド・パスライン描画プレビュー
+    if (this.isDrawingMotionPath && this.pathDrawPoints && this.pathDrawPoints.length >= 2) {
+      const ptsAttr = this.pathDrawPoints.map(p => `${p.x},${p.y}`).join(' ');
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      poly.setAttribute('points', ptsAttr);
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', '#2563eb');
+      poly.setAttribute('stroke-width', '3.5');
+      poly.setAttribute('stroke-linecap', 'round');
+      poly.setAttribute('stroke-linejoin', 'round');
+      poly.setAttribute('stroke-dasharray', '6,4');
+      this.layerDrag.appendChild(poly);
+
+      const firstP = this.pathDrawPoints[0];
+      const lastP = this.pathDrawPoints[this.pathDrawPoints.length - 1];
+      [firstP, lastP].forEach((p, idx) => {
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', p.x);
+        dot.setAttribute('cy', p.y);
+        dot.setAttribute('r', '6');
+        dot.setAttribute('fill', idx === 0 ? '#16a34a' : '#ef4444');
+        dot.setAttribute('stroke', '#ffffff');
+        dot.setAttribute('stroke-width', '2');
+        this.layerDrag.appendChild(dot);
+      });
+    }
+  }
+
+  startPathDrawMode(objId) {
+    if (!objId) return;
+    this.isDrawingMotionPath = true;
+    this.isPathPointerDown = false;
+    this.pathDrawTargetId = objId;
+    this.pathDrawPoints = [];
+    this.mode = 'none';
+    this.container?.classList.add('stage-drawing-path');
+    const banner = document.getElementById('stage-path-draw-banner');
+    if (banner) banner.style.display = 'flex';
+    this.render();
+  }
+
+  cancelPathDrawMode() {
+    this.isDrawingMotionPath = false;
+    this.isPathPointerDown = false;
+    this.pathDrawTargetId = null;
+    this.pathDrawPoints = [];
+    this.container?.classList.remove('stage-drawing-path');
+    const banner = document.getElementById('stage-path-draw-banner');
+    if (banner) banner.style.display = 'none';
+    this.render();
   }
 
   // 選択中オブジェクトの「真下」にサブメニュー（#stage-quick-bar）を配置
@@ -5248,7 +5467,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.3.2', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.4.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -5352,6 +5571,12 @@ class WebAnimationKit {
 
     document.addEventListener('touchstart', (e) => {
       if (e.touches && e.touches.length > 1) {
+        // オブジェクト押さえながら別オブジェクトをタップする複数選択中は、2本目のタップを阻害しない
+        const isHoldingObj = this.stage?.primaryHoldState?.isStill;
+        const t1Target = e.touches[1]?.target;
+        if (isHoldingObj && t1Target && t1Target.closest && t1Target.closest('#stage-svg [data-obj-id]')) {
+          return;
+        }
         e.preventDefault();
       }
     }, { passive: false });
@@ -5906,7 +6131,8 @@ class WebAnimationKit {
       onKeyframePositionChanged: (objId, kfId, x, y) => this.handleKeyframePositionChanged(objId, kfId, x, y),
       onToggleStageFocusMode: () => this.toggleStageFocusMode(),
       onShowQuickBar: () => this.showQuickBar(),
-      onHideQuickBar: () => this.hideQuickBar()
+      onHideQuickBar: () => this.hideQuickBar(),
+      onMotionPathDrawn: (objId, points) => this.handleMotionPathDrawn(objId, points)
     });
   }
 
@@ -5955,6 +6181,8 @@ class WebAnimationKit {
       onKeyframeSelected: (objId, kfId) => this.selectKeyframe(objId, kfId),
       onKeyframeDragEnd: (objId, kfId) => {
         this.saveHistory('キーフレーム移動');
+        const obj = this.getCurrentStage()?.objects.find(o => o.id === objId);
+        if (obj && obj.groupId) this.syncGroupFromLeader(obj.groupId);
         this.render();
       },
       onKeyframeAddAtTime: (objId, time) => this.addKeyframeAtTime(objId, time),
@@ -6183,6 +6411,24 @@ class WebAnimationKit {
     if (this.btnSidebarClearBg) {
       this.btnSidebarClearBg.addEventListener('click', clearBgImage);
     }
+
+    // 白黒・運動場トラック背景サンプルの適用
+    const applyTrackSampleBg = () => {
+      const stage = this.getCurrentStage();
+      if (!stage) return;
+      this.saveHistory('運動場背景設定');
+      const sw = stage.width || 800;
+      const sh = stage.height || 450;
+      stage.backgroundColor = '#ffffff';
+      stage.backgroundImage = this.generateBwTrackDataUrl(sw, sh);
+      if (this.stageBgColorInput) this.stageBgColorInput.value = '#ffffff';
+      if (this.sidebarBgColorInput) this.sidebarBgColorInput.value = '#ffffff';
+      this.updateBgSwatchesActive('#ffffff');
+      this.render();
+      this.showToast('🏟 白黒の運動場トラックを背景にセットしました');
+    };
+    document.getElementById('btn-bg-sample-track')?.addEventListener('click', applyTrackSampleBg);
+    document.getElementById('btn-sidebar-bg-track')?.addEventListener('click', applyTrackSampleBg);
 
     // サイドバーのシーン名変更
     if (this.propSceneName) {
@@ -6484,23 +6730,21 @@ class WebAnimationKit {
         window.addEventListener('pointercancel', onUp);
       });
 
-      item.addEventListener('click', () => {
-        const defaultColor = item.getAttribute('data-color') || '#2563eb';
-        const stage = this.getCurrentStage();
-        const cx = (stage?.width || 800) / 2;
-        const cy = (stage?.height || 450) / 2;
-        this.addObject({
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const defaultColor = item.getAttribute('data-color') || (shapeType === SHAPE_TYPES.TEXT ? '#000000' : '#2563eb');
+        const labelName = item.getAttribute('data-name') || 'パーツ';
+        this.openPaletteMatrixPopover(item, {
           type: shapeType,
-          name: item.getAttribute('data-name') || 'パーツ',
+          name: labelName,
           fillColor: defaultColor,
           strokeColor: '#ffffff',
-          strokeWidth: 2,
-          x: Math.round(cx + (Math.random() * 50 - 25)),
-          y: Math.round(cy + (Math.random() * 50 - 25))
+          strokeWidth: 2
         });
-        this.showToast(`✨「${item.getAttribute('data-name') || 'パーツ'}」をおきました`);
       });
     });
+
+    this.setupPaletteMatrixPopover();
 
     const imgUploadInput = document.getElementById('image-upload-input');
     const btnUpload = document.getElementById('btn-upload-image');
@@ -6532,6 +6776,341 @@ class WebAnimationKit {
         }
       });
     }
+  }
+
+  /**
+   * 運動場の陸上トラック（両端半円・中央長方形・白背景黒ライン）PNG DataURLを生成
+   */
+  generateBwTrackDataUrl(sw = 800, sh = 450) {
+    const scale = 2;
+    const w = Math.max(400, sw);
+    const h = Math.max(225, sh);
+    const canvas = document.createElement('canvas');
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    const marginX = w * 0.08;
+    const marginY = h * 0.13;
+    const outerH = h - marginY * 2;
+    const outerR = outerH / 2;
+    const straightW = Math.max(60, (w - marginX * 2) - outerH);
+    const leftCx = (w - straightW) / 2;
+    const rightCx = (w + straightW) / 2;
+    const cy = h / 2;
+
+    const laneCount = 4;
+    const maxTrackBand = outerR * 0.44;
+    const laneStep = maxTrackBand / laneCount;
+
+    const strokeStadium = (r, lineWidth) => {
+      if (r <= 4) return;
+      ctx.beginPath();
+      ctx.lineWidth = lineWidth;
+      ctx.moveTo(leftCx, cy - r);
+      ctx.lineTo(rightCx, cy - r);
+      ctx.arc(rightCx, cy, r, -Math.PI / 2, Math.PI / 2, false);
+      ctx.lineTo(leftCx, cy + r);
+      ctx.arc(leftCx, cy, r, Math.PI / 2, -Math.PI / 2, false);
+      ctx.closePath();
+      ctx.stroke();
+    };
+
+    ctx.strokeStyle = '#111111';
+    for (let i = 0; i <= laneCount; i++) {
+      const r = outerR - i * laneStep;
+      const isEdge = (i === 0 || i === laneCount);
+      strokeStadium(r, isEdge ? 2.8 : 1.4);
+    }
+
+    const innerR = outerR - laneCount * laneStep;
+
+    // ゴール/スタートライン（下側直線の中央）
+    ctx.beginPath();
+    ctx.lineWidth = 2.6;
+    ctx.moveTo(w / 2, cy + innerR);
+    ctx.lineTo(w / 2, cy + outerR);
+    ctx.stroke();
+
+    // 直線・曲線の境界目印（薄い点線）
+    ctx.save();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    [leftCx, rightCx].forEach(cx => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerR);
+      ctx.lineTo(cx, cy - innerR);
+      ctx.moveTo(cx, cy + innerR);
+      ctx.lineTo(cx, cy + outerR);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    return canvas.toDataURL('image/png');
+  }
+
+  setupPaletteMatrixPopover() {
+    this._paletteMatrixPopover = document.getElementById('palette-matrix-popover');
+    this._pmRows = document.getElementById('pm-rows');
+    this._pmCols = document.getElementById('pm-cols');
+    this._pmHint = document.getElementById('pm-hint');
+    this._btnPmInsert = document.getElementById('btn-pm-insert');
+    this._btnPmClose = document.getElementById('btn-pm-close');
+    this._pendingPaletteSpec = null;
+
+    if (!this._paletteMatrixPopover) return;
+
+    const updateHint = () => {
+      const r = Math.max(1, Math.min(10, parseInt(this._pmRows?.value || '1', 10) || 1));
+      const c = Math.max(1, Math.min(10, parseInt(this._pmCols?.value || '1', 10) || 1));
+      const total = r * c;
+      if (this._pmHint) {
+        this._pmHint.textContent = total === 1
+          ? '合計 1個（1つだけ配置）'
+          : `合計 ${total}個（最適な大きさでグループ化して配置）`;
+      }
+    };
+
+    if (this._pmRows) this._pmRows.addEventListener('change', updateHint);
+    if (this._pmCols) this._pmCols.addEventListener('change', updateHint);
+    if (this._btnPmClose) {
+      this._btnPmClose.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.closePaletteMatrixPopover();
+      });
+    }
+    if (this._btnPmInsert) {
+      this._btnPmInsert.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.insertPaletteMatrix();
+      });
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!this._paletteMatrixPopover || this._paletteMatrixPopover.style.display === 'none') return;
+      if (this._paletteMatrixPopover.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.palette-item')) return;
+      this.closePaletteMatrixPopover();
+    });
+  }
+
+  openPaletteMatrixPopover(anchorEl, spec) {
+    if (!this._paletteMatrixPopover) {
+      this.addObject(spec);
+      return;
+    }
+    this._pendingPaletteSpec = spec;
+    const pmTitle = document.getElementById('pm-title');
+    if (pmTitle) pmTitle.textContent = `🧩 ${spec.name} を挿入`;
+    if (this._pmRows) this._pmRows.value = '1';
+    if (this._pmCols) this._pmCols.value = '1';
+    if (this._pmHint) {
+      this._pmHint.textContent = `${spec.name}: 縦×横を選んで「挿入」を押してね`;
+    }
+
+    this._paletteMatrixPopover.style.display = 'flex';
+    if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      const popW = Math.min(280, window.innerWidth - 16);
+      const popH = this._paletteMatrixPopover.offsetHeight || 160;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
+      const top = (rect.bottom + 8 + popH > window.innerHeight - 8)
+        ? Math.max(8, rect.top - popH - 8)
+        : rect.bottom + 8;
+      this._paletteMatrixPopover.style.left = `${Math.round(left)}px`;
+      this._paletteMatrixPopover.style.top = `${Math.round(top)}px`;
+    }
+  }
+
+  closePaletteMatrixPopover() {
+    if (this._paletteMatrixPopover) {
+      this._paletteMatrixPopover.style.display = 'none';
+    }
+    this._pendingPaletteSpec = null;
+  }
+
+  insertPaletteMatrix() {
+    const spec = this._pendingPaletteSpec;
+    if (!spec) {
+      this.closePaletteMatrixPopover();
+      return;
+    }
+    const rows = Math.max(1, Math.min(10, parseInt(this._pmRows?.value || '1', 10) || 1));
+    const cols = Math.max(1, Math.min(10, parseInt(this._pmCols?.value || '1', 10) || 1));
+    this.closePaletteMatrixPopover();
+
+    const stage = this.getCurrentStage();
+    if (!stage) return;
+    const sw = stage.width || 800;
+    const sh = stage.height || 450;
+    const total = rows * cols;
+
+    if (total === 1) {
+      this.addObject({
+        ...spec,
+        x: Math.round(sw / 2),
+        y: Math.round(sh / 2)
+      });
+      this.showToast(`✨ ${spec.name} をステージに配置しました！`);
+      return;
+    }
+
+    this.saveHistory(`${spec.name} ${rows}×${cols} 一括配置`);
+
+    const availW = sw * 0.80;
+    const availH = sh * 0.80;
+    const cellW = availW / cols;
+    const cellH = availH / rows;
+    const isText = spec.type === SHAPE_TYPES.TEXT;
+    const baseSize = Math.max(16, Math.min(72, Math.floor(Math.min(cellW, cellH) * 0.72)));
+    const objW = isText ? Math.max(28, Math.min(110, Math.floor(cellW * 0.82))) : baseSize;
+    const objH = isText ? Math.max(20, Math.min(64, Math.floor(cellH * 0.72))) : baseSize;
+    const fontSize = isText ? Math.max(11, Math.min(26, Math.floor(objH * 0.55))) : 24;
+
+    const stepX = cols > 1 ? Math.min(cellW, objW * 1.8 + 18) : 0;
+    const stepY = rows > 1 ? Math.min(cellH, objH * 1.8 + 18) : 0;
+    const startX = sw / 2 - ((cols - 1) * stepX) / 2;
+    const startY = sh / 2 - ((rows - 1) * stepY) / 2;
+
+    const createdObjs = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cx = Math.round(startX + c * stepX);
+        const cy = Math.round(startY + r * stepY);
+        const created = this.addObject({
+          ...spec,
+          x: cx,
+          y: cy,
+          width: objW,
+          height: objH,
+          fontSize: fontSize
+        }, { skipHistory: true, skipSelect: true });
+        if (created) createdObjs.push(created);
+      }
+    }
+
+    if (createdObjs.length >= 2) {
+      const groupId = `group_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      const leader = createdObjs[0];
+      const lk0 = leader.keyframes[0];
+      const groupName = `${spec.name} (${rows}×${cols})`;
+      createdObjs.forEach((m) => {
+        const mk0 = m.keyframes[0];
+        m.groupId = groupId;
+        m.groupName = groupName;
+        m.groupLeaderId = leader.id;
+        m.groupOffsetX = Math.round((mk0.x - lk0.x) * 10) / 10;
+        m.groupOffsetY = Math.round((mk0.y - lk0.y) * 10) / 10;
+      });
+      this.syncGroupFromLeader(groupId);
+      this.setSelection(createdObjs.map(o => o.id));
+    } else if (createdObjs.length === 1) {
+      this.setSelection([createdObjs[0].id]);
+    }
+    this.showToast(`✨ ${spec.name} を ${rows}×${cols} (${total}個) グループ配置しました`);
+  }
+
+  /**
+   * ステージ上でフリーハンド描画されたパスラインからキーフレーム群を自動生成
+   */
+  handleMotionPathDrawn(objId, rawPoints) {
+    const stage = this.getCurrentStage();
+    if (!stage || !rawPoints || rawPoints.length < 2) {
+      this.showToast('⚠️ もう少し長い線を描いてください');
+      return;
+    }
+
+    const rawObj = stage.objects.find(o => o.id === objId);
+    if (!rawObj) return;
+    const targetObj = (rawObj.groupId && rawObj.groupLeaderId)
+      ? (stage.objects.find(o => o.id === rawObj.groupLeaderId) || rawObj)
+      : rawObj;
+
+    // 累積弧長で滑らかに均等リサンプリング
+    const cumDist = [0];
+    for (let i = 1; i < rawPoints.length; i++) {
+      const dx = rawPoints[i].x - rawPoints[i - 1].x;
+      const dy = rawPoints[i].y - rawPoints[i - 1].y;
+      cumDist.push(cumDist[i - 1] + Math.hypot(dx, dy));
+    }
+    const totalLen = cumDist[cumDist.length - 1];
+    if (totalLen < 12) {
+      this.showToast('⚠️ もう少し長い線を描いてください');
+      return;
+    }
+
+    const sampleCount = Math.max(4, Math.min(12, Math.round(totalLen / 75) + 1));
+    const sampled = [];
+    let segIdx = 0;
+    for (let k = 0; k < sampleCount; k++) {
+      const targetDist = (k === sampleCount - 1) ? totalLen : (totalLen * k) / (sampleCount - 1);
+      while (segIdx < cumDist.length - 2 && cumDist[segIdx + 1] < targetDist) {
+        segIdx++;
+      }
+      const segLen = cumDist[segIdx + 1] - cumDist[segIdx];
+      const frac = segLen > 0 ? Math.max(0, Math.min(1, (targetDist - cumDist[segIdx]) / segLen)) : 0;
+      const p0 = rawPoints[segIdx];
+      const p1 = rawPoints[segIdx + 1] || p0;
+      sampled.push({
+        x: Math.round(p0.x + (p1.x - p0.x) * frac),
+        y: Math.round(p0.y + (p1.y - p0.y) * frac)
+      });
+    }
+
+    this.saveHistory('パスライン設定');
+
+    const baseKf = (targetObj.keyframes && targetObj.keyframes[0]) || evaluateObjectAtTime(targetObj, 0, this.state.pathType);
+    const duration = Math.max(0.5, stage.duration || 5.0);
+
+    // なめらかなパスに沿うようカーブ移動を有効化
+    this.state.pathType = 'bezier';
+    if (this.togglePathType) {
+      this.togglePathType.classList.add('active');
+      const labelSpan = this.togglePathType.querySelector('span:last-child');
+      if (labelSpan) labelSpan.textContent = '曲線';
+    }
+
+    targetObj.keyframes = sampled.map((pt, idx) => {
+      const isLast = idx === sampled.length - 1;
+      const t = isLast ? duration : Math.round(((duration * idx) / (sampled.length - 1)) * 100) / 100;
+      return {
+        id: `kf_${Date.now()}_path_${idx}_${Math.floor(Math.random() * 1000)}`,
+        time: t,
+        autoEnd: isLast,
+        x: pt.x,
+        y: pt.y,
+        width: baseKf.width ?? 64,
+        height: baseKf.height ?? 64,
+        rotation: baseKf.rotation || 0,
+        skewX: baseKf.skewX || 0,
+        skewY: baseKf.skewY || 0,
+        opacity: baseKf.opacity ?? 1,
+        fillColor: normalizeColor(baseKf.fillColor || targetObj.fillColor || '#2563eb'),
+        strokeColor: normalizeColor(baseKf.strokeColor || targetObj.strokeColor || '#ffffff'),
+        strokeWidth: baseKf.strokeWidth ?? targetObj.strokeWidth ?? 2,
+        shape: baseKf.shape || targetObj.type || SHAPE_TYPES.CIRCLE,
+        text: baseKf.text ?? targetObj.text ?? 'テキスト',
+        fontSize: baseKf.fontSize ?? targetObj.fontSize ?? 24,
+        textAlign: targetObj.textAlign || 'center',
+        verticalAlign: targetObj.verticalAlign || 'middle',
+        textTransition: targetObj.textTransition || 'fade',
+        spinEffect: baseKf.spinEffect || targetObj.spinEffect || 'none',
+        easing: 'linear'
+      };
+    });
+
+    if (targetObj.groupId && targetObj.groupLeaderId) {
+      this.syncGroupFromLeader(targetObj.groupId);
+    }
+
+    this.state.currentTime = 0;
+    this.render();
+    this.showToast(`〰️ ${targetObj.name}: パスライン（${sampled.length}点・なめらかカーブ）を設定しました`);
   }
 
   setupTransport() {
@@ -6650,6 +7229,21 @@ class WebAnimationKit {
     const propSkewY = document.getElementById('prop-skew-y');
     if (propSkewY) propSkewY.addEventListener('input', (e) => updateCurrentKfProp('skewY', parseFloat(e.target.value) || 0));
     if (this.propOpacity) this.propOpacity.addEventListener('input', (e) => updateCurrentKfProp('opacity', parseFloat(e.target.value)));
+
+    // 動き方リボン：フリーハンド・パスライン設定 ＆ キャンセル
+    document.getElementById('btn-draw-motion-path')?.addEventListener('click', () => {
+      if (this.state.selectedObjectIds.length === 0) {
+        this.showToast('先に動かしたいパーツをステージでタップしてえらんでね！');
+        return;
+      }
+      const targetId = this.state.selectedObjectIds[0];
+      this.hideQuickBar();
+      this.stage?.startPathDrawMode(targetId);
+      this.showToast('✏️ ステージに始点から終点まで指やマウスで線を引いてね');
+    });
+    document.getElementById('btn-cancel-path-draw')?.addEventListener('click', () => {
+      this.stage?.cancelPathDrawMode();
+    });
 
     if (this.propCustomFill) {
       this.propCustomFill.addEventListener('input', (e) => this.applyColorToSelected('fillColor', e.target.value));
@@ -7074,6 +7668,16 @@ class WebAnimationKit {
     });
 
     document.getElementById('btn-start-video-export')?.addEventListener('click', () => this.startVideoExport());
+    document.getElementById('chk-video-include-grid')?.addEventListener('change', () => {
+      const canvasEl = document.getElementById('video-export-canvas');
+      const firstStage = this.state.stages[0];
+      if (canvasEl && firstStage && canvasEl.style.display !== 'none') {
+        const w = canvasEl.width || 800;
+        const h = canvasEl.height || 450;
+        const includeGrid = !!document.getElementById('chk-video-include-grid')?.checked;
+        VideoExporter.drawStageFrame(canvasEl.getContext('2d'), firstStage, 0, w, h, this.state.pathType, new Map(), { includeGrid });
+      }
+    });
 
     document.getElementById('btn-download-video')?.addEventListener('click', () => {
       if (this.videoExportMode === 'per-stage' && this.exportedStageVideos.length > 0) {
@@ -7202,7 +7806,8 @@ class WebAnimationKit {
       canvasEl.width = w;
       canvasEl.height = h;
       const ctx = canvasEl.getContext('2d');
-      VideoExporter.drawStageFrame(ctx, firstStage, 0, w, h, this.state.pathType, new Map());
+      const includeGrid = !!document.getElementById('chk-video-include-grid')?.checked;
+      VideoExporter.drawStageFrame(ctx, firstStage, 0, w, h, this.state.pathType, new Map(), { includeGrid });
     }
 
     overlay.style.display = 'flex';
@@ -7267,6 +7872,7 @@ class WebAnimationKit {
     }
 
     try {
+      const includeGrid = !!document.getElementById('chk-video-include-grid')?.checked;
       if (this.videoExportMode === 'per-stage') {
         if (previewBox) previewBox.style.display = 'none';
         if (perStageList) {
@@ -7286,7 +7892,8 @@ class WebAnimationKit {
               if (statusEl) {
                 statusEl.textContent = `録画中 (${i + 1}/${total})：${stg.name || `シーン ${i + 1}`} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
               }
-            }
+            },
+            { includeGrid }
           );
           this.activeVideoExportCancel = job.cancel;
           const result = await job.promise;
@@ -7361,7 +7968,8 @@ class WebAnimationKit {
             if (statusEl) {
               statusEl.textContent = `録画中... シーン ${sceneNum}/${totalScenes} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
             }
-          }
+          },
+          { includeGrid }
         );
         this.activeVideoExportCancel = job.cancel;
         const result = await job.promise;
@@ -7782,7 +8390,9 @@ class WebAnimationKit {
       // 2. Escape: 全画面再生終了、再生中は停止、または選択解除
       if (e.code === 'Escape') {
         e.preventDefault();
-        if (this.isFullscreenPlaying) {
+        if (this.stage?.isDrawingMotionPath) {
+          this.stage.cancelPathDrawMode();
+        } else if (this.isFullscreenPlaying) {
           this.closeFullscreenPlay();
         } else if (document.body.classList.contains('stage-edit-fullscreen')) {
           this.toggleStageFocusMode(false);
@@ -8203,6 +8813,7 @@ class WebAnimationKit {
     const groupName = `グループ ${groupNum}`;
     const stage = this.getCurrentStage();
     const objects = stage.objects;
+    const currentTime = this.state.currentTime;
 
     let minIdx = objects.length;
     ids.forEach(id => {
@@ -8210,12 +8821,20 @@ class WebAnimationKit {
       if (idx !== -1 && idx < minIdx) minIdx = idx;
     });
 
+    const leaderId = ids[0];
+    const leaderObj = objects.find(o => o.id === leaderId);
+    const leaderState = leaderObj ? evaluateObjectAtTime(leaderObj, currentTime, this.state.pathType) : { x: 0, y: 0 };
+
     const selectedObjs = [];
     ids.forEach(id => {
       const obj = objects.find(o => o.id === id);
       if (obj) {
+        const st = evaluateObjectAtTime(obj, currentTime, this.state.pathType);
         obj.groupId = newGroupId;
         obj.groupName = groupName;
+        obj.groupLeaderId = leaderId;
+        obj.groupOffsetX = id === leaderId ? 0 : Math.round((st.x - leaderState.x) * 10) / 10;
+        obj.groupOffsetY = id === leaderId ? 0 : Math.round((st.y - leaderState.y) * 10) / 10;
         selectedObjs.push(obj);
       }
     });
@@ -8224,12 +8843,73 @@ class WebAnimationKit {
     remaining.splice(minIdx, 0, ...selectedObjs);
     stage.objects = remaining;
 
+    this.syncGroupFromLeader(newGroupId);
+
     if (this.timeline && this.timeline.expandedGroups) {
       this.timeline.expandedGroups.delete(newGroupId);
     }
 
-    this.showToast(`⧉ ${groupName} にグループ化しました (${ids.length}個)`);
+    this.showToast(`🔗 ${groupName} にまとめました (${ids.length}個・1つの動きとして連動)`);
     this.render();
+  }
+
+  // 先頭（最初に選んだ）オブジェクトのタイムライン・動きに合わせてメンバー全員を同期
+  syncGroupFromLeader(groupId) {
+    if (!groupId) return;
+    const stage = this.getCurrentStage();
+    if (!stage) return;
+    const members = (stage.objects || []).filter(o => o.groupId === groupId);
+    if (members.length < 2) return;
+
+    const leader = members.find(m => m.id === m.groupLeaderId);
+    if (!leader || !leader.keyframes || leader.keyframes.length === 0) return;
+
+    leader.keyframes.sort((a, b) => a.time - b.time);
+
+    members.forEach((m) => {
+      if (m.id === leader.id) return;
+      if (m.groupOffsetX === undefined || m.groupOffsetY === undefined) {
+        const mk0 = m.keyframes && m.keyframes[0];
+        const lk0 = leader.keyframes[0];
+        m.groupOffsetX = mk0 ? Math.round((mk0.x - lk0.x) * 10) / 10 : 0;
+        m.groupOffsetY = mk0 ? Math.round((mk0.y - lk0.y) * 10) / 10 : 0;
+      }
+
+      const baseKf = (m.keyframes && m.keyframes[0]) || {};
+      const baseW = baseKf.width ?? 40;
+      const baseH = baseKf.height ?? 40;
+      const baseFill = baseKf.fillColor || m.fillColor || '#2563eb';
+      const baseStroke = baseKf.strokeColor || m.strokeColor || '#ffffff';
+      const baseStrokeW = baseKf.strokeWidth ?? m.strokeWidth ?? 2;
+      const baseShape = baseKf.shape || m.type || 'rect';
+      const baseText = baseKf.text ?? m.text ?? 'テキスト';
+      const baseFontSize = baseKf.fontSize ?? m.fontSize ?? 24;
+
+      m.keyframes = leader.keyframes.map((lkf, idx) => ({
+        id: `kf_${Date.now()}_${idx}_${Math.floor(Math.random() * 10000)}`,
+        time: lkf.time,
+        autoEnd: !!lkf.autoEnd,
+        x: Math.round((lkf.x + m.groupOffsetX) * 10) / 10,
+        y: Math.round((lkf.y + m.groupOffsetY) * 10) / 10,
+        width: m.keyframes?.[idx]?.width ?? baseW,
+        height: m.keyframes?.[idx]?.height ?? baseH,
+        rotation: lkf.rotation || 0,
+        skewX: lkf.skewX || 0,
+        skewY: lkf.skewY || 0,
+        opacity: lkf.opacity ?? 1,
+        fillColor: m.keyframes?.[idx]?.fillColor || baseFill,
+        strokeColor: m.keyframes?.[idx]?.strokeColor || baseStroke,
+        strokeWidth: m.keyframes?.[idx]?.strokeWidth ?? baseStrokeW,
+        shape: m.keyframes?.[idx]?.shape || baseShape,
+        text: m.keyframes?.[idx]?.text ?? baseText,
+        fontSize: m.keyframes?.[idx]?.fontSize ?? baseFontSize,
+        textAlign: m.textAlign || 'center',
+        verticalAlign: m.verticalAlign || 'middle',
+        textTransition: m.textTransition || 'fade',
+        spinEffect: lkf.spinEffect || 'none',
+        easing: lkf.easing || 'linear'
+      }));
+    });
   }
 
   ungroupSelected(targetGroupId = null) {
@@ -8242,6 +8922,9 @@ class WebAnimationKit {
         if (o.groupId === targetGroupId) {
           o.groupId = null;
           o.groupName = null;
+          o.groupLeaderId = null;
+          delete o.groupOffsetX;
+          delete o.groupOffsetY;
         }
       });
       if (this.timeline && this.timeline.expandedGroups) {
@@ -8257,6 +8940,9 @@ class WebAnimationKit {
           removedGroupIds.add(obj.groupId);
           obj.groupId = null;
           obj.groupName = null;
+          obj.groupLeaderId = null;
+          delete obj.groupOffsetX;
+          delete obj.groupOffsetY;
         }
       });
       if (this.timeline && this.timeline.expandedGroups) {
@@ -8685,12 +9371,12 @@ class WebAnimationKit {
     this.render();
   }
 
-  addObject(data) {
-    this.saveHistory('図形追加');
+  addObject(data, options = {}) {
+    if (!options.skipHistory) this.saveHistory('図形追加');
     const stage = this.getCurrentStage();
     const stageW = stage.width || 800;
     const stageH = stage.height || 450;
-    const id = `obj_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const id = `obj_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const x = data.x ?? Math.round(stageW / 2);
     const y = data.y ?? Math.round(stageH / 2);
     const width = data.width ?? (data.type === SHAPE_TYPES.TEXT ? 180 : 64);
@@ -8710,7 +9396,7 @@ class WebAnimationKit {
     // 追加時は0秒とタイムライン末尾にキーフレームを作成し、最初から端まで存在させる
     const stageDuration = stage.duration || 5.0;
     const initialKf = {
-      id: `kf_${Date.now()}_1`,
+      id: `kf_${Date.now()}_1_${Math.floor(Math.random() * 10000)}`,
       time: 0.0,
       x: x,
       y: y,
@@ -8735,7 +9421,7 @@ class WebAnimationKit {
 
     const autoEndKf = {
       ...initialKf,
-      id: `kf_${Date.now()}_end`,
+      id: `kf_${Date.now()}_end_${Math.floor(Math.random() * 10000)}`,
       time: stageDuration,
       autoEnd: true
     };
@@ -8760,8 +9446,9 @@ class WebAnimationKit {
       keyframes: [initialKf, autoEndKf]
     };
 
-    this.getCurrentStage().objects.push(newObj);
-    this.setSelection([id]);
+    stage.objects.push(newObj);
+    if (!options.skipSelect) this.setSelection([id]);
+    return newObj;
   }
 
   // 自動生成された末尾キーフレームを編集内容と同期（ユーザーが明示的に末尾を操作するまで端まで存在・維持）
@@ -8862,6 +9549,13 @@ class WebAnimationKit {
       this.syncAutoEndKeyframe(obj, currentTime);
     });
 
+    const movedGroups = new Set();
+    ids.forEach((objId) => {
+      const obj = objects.find(o => o.id === objId);
+      if (obj && obj.groupId && obj.groupLeaderId) movedGroups.add(obj.groupId);
+    });
+    movedGroups.forEach(gid => this.syncGroupFromLeader(gid));
+
     if (createdNewKf && currentTime > 0.05) {
       this.showToast(`✨ ${currentTime.toFixed(2)}秒の動きの目印を自動でつくりました！`);
     }
@@ -8913,6 +9607,26 @@ class WebAnimationKit {
       }
       obj.keyframes.sort((a, b) => a.time - b.time);
       this.syncAutoEndKeyframe(obj, currentTime);
+    });
+
+    const resizedGroups = new Set();
+    transformMap.forEach((trans, objId) => {
+      const obj = objects.find(o => o.id === objId);
+      if (obj && obj.groupId && obj.groupLeaderId) resizedGroups.add(obj.groupId);
+    });
+    resizedGroups.forEach(gid => {
+      const members = objects.filter(o => o.groupId === gid);
+      const leader = members.find(m => m.id === m.groupLeaderId);
+      if (leader) {
+        const lState = evaluateObjectAtTime(leader, currentTime, this.state.pathType);
+        members.forEach(m => {
+          if (m.id === leader.id || !transformMap.has(m.id)) return;
+          const t = transformMap.get(m.id);
+          m.groupOffsetX = Math.round((t.x - lState.x) * 10) / 10;
+          m.groupOffsetY = Math.round((t.y - lState.y) * 10) / 10;
+        });
+        this.syncGroupFromLeader(gid);
+      }
     });
 
     this.render();
@@ -8994,6 +9708,26 @@ class WebAnimationKit {
       this.syncAutoEndKeyframe(obj, currentTime);
     });
 
+    const rotatedGroups = new Set();
+    ids.forEach(objId => {
+      const obj = objects.find(o => o.id === objId);
+      if (obj && obj.groupId && obj.groupLeaderId) rotatedGroups.add(obj.groupId);
+    });
+    rotatedGroups.forEach(gid => {
+      const members = objects.filter(o => o.groupId === gid);
+      const leader = members.find(m => m.id === m.groupLeaderId);
+      if (leader) {
+        const lState = evaluateObjectAtTime(leader, currentTime, this.state.pathType);
+        members.forEach(m => {
+          if (m.id === leader.id || !ids.includes(m.id)) return;
+          const mState = evaluateObjectAtTime(m, currentTime, this.state.pathType);
+          m.groupOffsetX = Math.round((mState.x - lState.x) * 10) / 10;
+          m.groupOffsetY = Math.round((mState.y - lState.y) * 10) / 10;
+        });
+        this.syncGroupFromLeader(gid);
+      }
+    });
+
     this.render();
   }
 
@@ -9005,6 +9739,7 @@ class WebAnimationKit {
     if (this.state.selectedObjectIds.length === 0) return;
     this.saveHistory('回転リセット');
     const objects = this.getCurrentStage().objects;
+    const rotGroups = new Set();
     this.state.selectedObjectIds.forEach(objId => {
       const obj = objects.find(o => o.id === objId);
       if (!obj) return;
@@ -9013,7 +9748,9 @@ class WebAnimationKit {
         kf.rotation = deg;
         this.syncAutoEndKeyframe(obj, kf.time);
       }
+      if (obj.groupId && obj.groupLeaderId) rotGroups.add(obj.groupId);
     });
+    rotGroups.forEach(gid => this.syncGroupFromLeader(gid));
     this.render();
   }
 
@@ -9321,6 +10058,7 @@ class WebAnimationKit {
     }
     this.saveHistory('キーフレーム削除');
     obj.keyframes = obj.keyframes.filter(k => k.id !== kfId);
+    if (obj.groupId) this.syncGroupFromLeader(obj.groupId);
     if (this.state.selectedKeyframeId === kfId) {
       this.state.selectedKeyframeId = obj.keyframes[0]?.id || null;
     }
@@ -9338,6 +10076,7 @@ class WebAnimationKit {
       kf.x = x;
       kf.y = y;
     }
+    if (obj.groupId) this.syncGroupFromLeader(obj.groupId);
     this.showToast(`🎯 キーフレーム位置を変更しました (X: ${x}, Y: ${y})`);
     this.render();
   }
@@ -9469,8 +10208,13 @@ class WebAnimationKit {
 
     obj.keyframes.push(newKf);
     obj.keyframes.sort((a, b) => a.time - b.time);
+    if (obj.groupId) this.syncGroupFromLeader(obj.groupId);
     this.state.selectedKeyframeId = newKf.id;
-    this.state.selectedObjectIds = [objId];
+    if (obj.groupId && obj.groupLeaderId) {
+      this.state.selectedObjectIds = this.getCurrentStage().objects.filter(o => o.groupId === obj.groupId).map(o => o.id);
+    } else {
+      this.state.selectedObjectIds = [objId];
+    }
 
     this.seekTo(clampedTime);
     this.showToast(`➕ ${clampedTime.toFixed(2)}秒にキーフレームを追加しました`);
@@ -9517,6 +10261,7 @@ class WebAnimationKit {
       });
       obj.keyframes.sort((a, b) => a.time - b.time);
     }
+    if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
 
     this.render();
     this.showToast(`✨ ${obj.name}: 登場フェードイン (0.5秒) を設定しました`);
@@ -9589,6 +10334,7 @@ class WebAnimationKit {
       });
       obj.keyframes.sort((a, b) => a.time - b.time);
     }
+    if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
 
     this.render();
     this.showToast(`💨 ${obj.name}: 消去フェードアウト (0.5秒) を設定しました`);
