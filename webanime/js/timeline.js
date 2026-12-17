@@ -161,56 +161,14 @@ export class Timeline {
 
     this.rulerContainer.addEventListener('pointerdown', handleRulerPointerDown);
 
-    let lastTlClickTime = 0;
-    let lastTlClickPos = { x: 0, y: 0 };
-    let lastHandledAddKfTime = 0;
-
-    const triggerTimelineAddKeyframe = (e) => {
-      if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
-
-      const now = Date.now();
-      if (now - lastHandledAddKfTime < 500) return;
-      lastHandledAddKfTime = now;
-
-      const trackRow = e.target.closest ? e.target.closest('[data-track-obj-id]') : null;
-      let objId = trackRow ? trackRow.getAttribute('data-track-obj-id') : null;
-      if (!objId) {
-        const stage = this.getCurrentStage();
-        if (stage && stage.objects.length > 0) {
-          objId = (this.state.selectedObjectIds && this.state.selectedObjectIds[0]) || stage.objects[0].id;
-        }
-      }
-      if (!objId) return;
-
-      const rect = this.tracksContent.getBoundingClientRect();
-      const relativeX = e.clientX - rect.left + this.tracksContent.scrollLeft;
-      const stage = this.getCurrentStage();
-      const duration = stage ? stage.duration : 5.0;
-      const time = Math.max(0, Math.min(duration, Math.round(this.pixelsToTime(relativeX) * 20) / 20));
-
-      this.callbacks.onAddKeyframeRequested?.(objId, time);
-    };
-
+    // ダブルタップ・ダブルクリックによる誤操作・誤ズームを抑止
     this.tracksContent.addEventListener('dblclick', (e) => {
-      triggerTimelineAddKeyframe(e);
+      e.preventDefault();
+      e.stopPropagation();
     });
 
-    this.tracksContent.addEventListener('pointerup', (e) => {
+    this.tracksContent.addEventListener('pointerup', () => {
       clearTimeout(this.longPressTimer);
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (e.target.closest('.keyframe-marker') || e.target.closest('.btn-track-action') || e.target.closest('.context-menu')) return;
-      const now = Date.now();
-      const dt = now - lastTlClickTime;
-      const dx = Math.abs(e.clientX - lastTlClickPos.x);
-      const dy = Math.abs(e.clientY - lastTlClickPos.y);
-
-      if (dt >= 30 && dt <= 450 && dx <= 18 && dy <= 18) {
-        lastTlClickTime = 0;
-        triggerTimelineAddKeyframe(e);
-      } else {
-        lastTlClickTime = now;
-        lastTlClickPos = { x: e.clientX, y: e.clientY };
-      }
     });
 
     this.tracksContent.addEventListener('pointerdown', (e) => {
@@ -708,7 +666,7 @@ export class Timeline {
         bar.className = 'tween-bar';
         bar.style.left = `${startX}px`;
         bar.style.width = `${Math.max(0, endX - startX)}px`;
-        bar.title = 'ダブルタップ・ダブルクリックで動きの目印を追加';
+        bar.title = '長押し・右クリック、または「◆ 目印を追加」で動きを追加';
         trackRow.appendChild(bar);
       }
     }
@@ -910,6 +868,7 @@ export class Timeline {
 
     if (Math.abs(kf.time - clampedTime) > 0.001) {
       this.draggedKfData.hasMoved = true;
+      kf.autoEnd = false;
       kf.time = clampedTime;
 
       if (markerEl) {

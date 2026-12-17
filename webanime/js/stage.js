@@ -56,11 +56,11 @@ export class Stage {
         <svg id="stage-svg" viewBox="0 0 ${this.width} ${this.height}" preserveAspectRatio="xMidYMid meet">
           <defs>
             <pattern id="smallGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(148,163,184,0.28)" stroke-width="1"/>
             </pattern>
             <pattern id="mainGrid" width="100" height="100" patternUnits="userSpaceOnUse">
               <rect width="100" height="100" fill="url(#smallGrid)"/>
-              <path d="M 100 0 L 0 0 0 100" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+              <path d="M 100 0 L 0 0 0 100" fill="none" stroke="rgba(148,163,184,0.5)" stroke-width="1.5"/>
             </pattern>
             <marker id="ghost-arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa" />
@@ -303,6 +303,7 @@ export class Stage {
     this.svg = this.container.querySelector('#stage-svg');
     this.bgRect = this.svg.querySelector('#stage-bg-rect');
     this.bgImage = this.svg.querySelector('#stage-bg-image');
+    this.bgGrid = this.svg.querySelector('#stage-bg-grid');
     this.layerMotion = this.svg.querySelector('#layer-motion-path');
     this.layerGhost = this.svg.querySelector('#layer-ghost');
     this.layerObjects = this.svg.querySelector('#layer-objects');
@@ -381,56 +382,11 @@ export class Stage {
       this.showCanvasMenu(e.clientX, e.clientY);
     });
 
-    // テキストオブジェクトのダブルクリックでインライン編集開始（ステージ全体で検知）
-    const handleStageDblClick = (e) => {
-      // 1. 軌跡のキーフレーム丸ポイント（○）をダブルクリックした場合
-      const kfPointEl = e.target.closest ? e.target.closest('.motion-path-kf-point') : null;
-      if (kfPointEl) {
-        const kfObjId = kfPointEl.getAttribute('data-obj-id');
-        const kfId = kfPointEl.getAttribute('data-kf-id');
-        const kfTime = parseFloat(kfPointEl.getAttribute('data-time'));
-        if (kfObjId && kfId) {
-          (this.callbacks?.onSelectKeyframePoint || this.onSelectKeyframePoint)?.(kfObjId, kfId, kfTime);
-          return;
-        }
-      }
-
-      // 2. テキストオブジェクトをダブルクリックした場合
-      let targetObjEl = e.target.closest ? e.target.closest('[data-obj-id]') : null;
-      let objId = targetObjEl ? targetObjEl.getAttribute('data-obj-id') : null;
-      let obj = objId ? this.getCurrentStageObjects().find(o => o.id === objId) : null;
-
-      if (!obj && this.state.selectedObjectIds.length === 1) {
-        const selObj = this.getCurrentStageObjects().find(o => o.id === this.state.selectedObjectIds[0]);
-        if (selObj && selObj.type === SHAPE_TYPES.TEXT) {
-          obj = selObj;
-          objId = selObj.id;
-          targetObjEl = this.layerObjects.querySelector(`[data-obj-id="${objId}"]`);
-        }
-      }
-
-      if (obj && obj.type === SHAPE_TYPES.TEXT) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.startInlineTextEdit(obj, targetObjEl);
-        return;
-      }
-
-      // 3. 軌跡のキーフレーム（○）以外、またはステージ上をダブルクリックした場合：
-      // 選択中オブジェクトの軌跡上（指定位置）に新しいキーフレームをダイレクト挿入！
-      const activeObjId = objId || (this.state.selectedObjectIds.length > 0 ? this.state.selectedObjectIds[0] : null) || this.lastActiveObjId;
-      const activeObj = activeObjId ? this.getCurrentStageObjects().find(o => o.id === activeObjId) : null;
-      if (activeObj && !activeObj.locked && activeObj.keyframes && activeObj.keyframes.length >= 1) {
-        const now = Date.now();
-        if (this.lastStageAddKfTime && now - this.lastStageAddKfTime < 400) return;
-        this.lastStageAddKfTime = now;
-        const pt = this.getSVGPoint(e.clientX, e.clientY);
-        const bestTime = this.findPathTimeAtPoint(activeObj, pt.x, pt.y, this.state.pathType);
-        (this.callbacks?.onAddKeyframeOnPath || this.onAddKeyframeOnPath)?.(activeObj.id, bestTime, pt.x, pt.y);
-      }
-    };
-
-    this.container.addEventListener('dblclick', handleStageDblClick);
+    // ダブルタップ・ダブルクリックによる誤拡大・誤操作を厳格に抑止
+    this.container.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
 
     window.addEventListener('pointerdown', (e) => {
       if (!e.target.closest('#canvas-context-menu') && !e.target.closest('#btn-quick-more')) {
@@ -685,71 +641,6 @@ export class Stage {
         this.endKeyframePointDrag(e);
       }
       this.mode = 'none';
-
-      // 実マウス・タップでのダブルタップ検知（30ms〜450msの間隔かつ移動距離15px以内）
-      if (wasInsideSvg && dt > 30 && dt < 450 && dist < 15) {
-        // 1. 軌跡上のキーフレーム丸ポイント（○）をダブルクリックした場合：そのキーフレームを選択・編集
-        const kfPointEl = e.target.closest ? e.target.closest('.motion-path-kf-point') : null;
-        if (kfPointEl) {
-          const kfObjId = kfPointEl.getAttribute('data-obj-id');
-          const kfId = kfPointEl.getAttribute('data-kf-id');
-          const kfTime = parseFloat(kfPointEl.getAttribute('data-time'));
-          if (kfObjId && kfId) {
-            (this.callbacks?.onSelectKeyframePoint || this.onSelectKeyframePoint)?.(kfObjId, kfId, kfTime);
-            return;
-          }
-        }
-
-        // 2. テキストオブジェクトがダブルクリックされた場合：インライン直接テキスト編集
-        let targetObjEl = e.target.closest ? e.target.closest('[data-obj-id]') : null;
-        let objId = targetObjEl ? targetObjEl.getAttribute('data-obj-id') : null;
-        let obj = objId ? this.getCurrentStageObjects().find(o => o.id === objId) : null;
-
-        if (!obj && this.state.selectedObjectIds.length === 1) {
-          const selObj = this.getCurrentStageObjects().find(o => o.id === this.state.selectedObjectIds[0]);
-          if (selObj && selObj.type === SHAPE_TYPES.TEXT) {
-            obj = selObj;
-            objId = selObj.id;
-            targetObjEl = this.layerObjects.querySelector(`[data-obj-id="${objId}"]`);
-          }
-        }
-
-        if (!obj) {
-          const pt = this.getSVGPoint(e.clientX, e.clientY);
-          const textObjs = this.getCurrentStageObjects().filter(o => o.type === SHAPE_TYPES.TEXT && !o.locked);
-          for (let i = textObjs.length - 1; i >= 0; i--) {
-            const to = textObjs[i];
-            const st = evaluateObjectAtTime(to, this.state.currentTime, this.state.pathType);
-            const hw = Math.max(st.width || 120, 60) / 2;
-            const hh = Math.max(st.height || 40, (st.fontSize || 24) * 1.5) / 2;
-            if (pt.x >= st.x - hw && pt.x <= st.x + hw && pt.y >= st.y - hh && pt.y <= st.y + hh) {
-              obj = to;
-              objId = to.id;
-              targetObjEl = this.layerObjects.querySelector(`[data-obj-id="${objId}"]`);
-              break;
-            }
-          }
-        }
-
-        if (obj && obj.type === SHAPE_TYPES.TEXT) {
-          this.startInlineTextEdit(obj, targetObjEl);
-          return;
-        }
-
-        // 3. 軌跡のキーフレーム（○）以外をダブルクリックした場合：
-        // 選択中オブジェクト（または軌跡）の指定位置に新しいキーフレームをダイレクト挿入！
-        const activeObjId = objId || (this.state.selectedObjectIds.length > 0 ? this.state.selectedObjectIds[0] : null);
-        const activeObj = activeObjId ? this.getCurrentStageObjects().find(o => o.id === activeObjId) : null;
-        if (activeObj && !activeObj.locked && activeObj.keyframes && activeObj.keyframes.length >= 1) {
-          const now = Date.now();
-          if (this.lastStageAddKfTime && now - this.lastStageAddKfTime < 500) return;
-          this.lastStageAddKfTime = now;
-          const pt = this.getSVGPoint(e.clientX, e.clientY);
-          const bestTime = this.findPathTimeAtPoint(activeObj, pt.x, pt.y, this.state.pathType);
-          (this.callbacks?.onAddKeyframeOnPath || this.onAddKeyframeOnPath)?.(activeObj.id, bestTime, pt.x, pt.y);
-          return;
-        }
-      }
     };
     window.addEventListener('pointerup', finishPointerInteraction);
     window.addEventListener('pointercancel', finishPointerInteraction);
@@ -856,6 +747,7 @@ export class Stage {
     wrapper.style.aspectRatio = `${baseW} / ${baseH}`;
 
     this.updateZoomUI();
+    requestAnimationFrame(() => this.updateQuickBarPosition());
   }
 
   setZoom(newScale, isFit = false) {
@@ -882,7 +774,7 @@ export class Stage {
   setupZoomControls() {
     const btnZoomOut = document.getElementById('btn-zoom-out');
     const btnZoomIn = document.getElementById('btn-zoom-in');
-    const btnZoomFit = document.getElementById('btn-zoom-fit');
+    const btnStageFocus = document.getElementById('btn-stage-focus-mode');
     const btnZoomMenu = document.getElementById('btn-zoom-preset-menu');
     const zoomMenu = document.getElementById('zoom-popup-menu');
 
@@ -900,10 +792,10 @@ export class Stage {
       });
     }
 
-    if (btnZoomFit) {
-      btnZoomFit.addEventListener('click', (e) => {
+    if (btnStageFocus) {
+      btnStageFocus.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.setZoom(1.0, true);
+        this.callbacks?.onToggleStageFocusMode?.();
       });
     }
 
@@ -1244,13 +1136,101 @@ export class Stage {
     this.render();
   }
 
-  // --- 1. 移動 (Move) ---
+  // --- 1. 移動 (Move: スマートガイドライン ＆ グリッド吸着対応) ---
+  computeMoveSnapping(rawDx, rawDy) {
+    const box = this.dragStartGroupBox;
+    if (!box) return { dx: rawDx, dy: rawDy, guides: { x: null, y: null } };
+
+    const SNAP_THRESHOLD = 9;
+    const GRID_SIZE = 20;
+    const sw = this.width || 800;
+    const sh = this.height || 450;
+    const selectedIds = this.state.selectedObjectIds || [];
+    const objects = this.getCurrentStageObjects();
+    const { currentTime, pathType } = this.state;
+
+    // ターゲット収集：ステージ中央 ＋ 周囲の他オブジェクト
+    const xTargets = [{ pos: sw / 2, isCenter: true }];
+    const yTargets = [{ pos: sh / 2, isCenter: true }];
+
+    objects.forEach((obj) => {
+      if (!obj.visible || selectedIds.includes(obj.id)) return;
+      const st = evaluateObjectAtTime(obj, currentTime, pathType);
+      if (st.visible === false || (st.opacity !== undefined && st.opacity <= 0.001)) return;
+      const hw = (st.width || 40) / 2;
+      const hh = (st.height || 40) / 2;
+      xTargets.push({ pos: st.x }, { pos: st.x - hw }, { pos: st.x + hw });
+      yTargets.push({ pos: st.y }, { pos: st.y - hh }, { pos: st.y + hh });
+    });
+
+    const candCx = box.cx + rawDx;
+    const candMinX = box.minX + rawDx;
+    const candMaxX = box.maxX + rawDx;
+
+    let bestDx = rawDx;
+    let minDiffX = SNAP_THRESHOLD + 0.001;
+    let guideX = null;
+
+    xTargets.forEach((t) => {
+      const checks = t.isCenter ? [candCx] : [candCx, candMinX, candMaxX];
+      checks.forEach((anchorVal) => {
+        const diff = t.pos - anchorVal;
+        if (Math.abs(diff) < minDiffX) {
+          minDiffX = Math.abs(diff);
+          bestDx = rawDx + diff;
+          guideX = t.pos;
+        }
+      });
+    });
+
+    const candCy = box.cy + rawDy;
+    const candMinY = box.minY + rawDy;
+    const candMaxY = box.maxY + rawDy;
+
+    let bestDy = rawDy;
+    let minDiffY = SNAP_THRESHOLD + 0.001;
+    let guideY = null;
+
+    yTargets.forEach((t) => {
+      const checks = t.isCenter ? [candCy] : [candCy, candMinY, candMaxY];
+      checks.forEach((anchorVal) => {
+        const diff = t.pos - anchorVal;
+        if (Math.abs(diff) < minDiffY) {
+          minDiffY = Math.abs(diff);
+          bestDy = rawDy + diff;
+          guideY = t.pos;
+        }
+      });
+    });
+
+    // スマートガイド未吸着の軸に、グリッド吸着がONなら20px単位で吸着
+    if (this.state.gridSnapEnabled !== false) {
+      if (guideX === null) {
+        const snappedCx = Math.round((box.cx + rawDx) / GRID_SIZE) * GRID_SIZE;
+        bestDx = snappedCx - box.cx;
+      }
+      if (guideY === null) {
+        const snappedCy = Math.round((box.cy + rawDy) / GRID_SIZE) * GRID_SIZE;
+        bestDy = snappedCy - box.cy;
+      }
+    }
+
+    return {
+      dx: Math.round(bestDx * 10) / 10,
+      dy: Math.round(bestDy * 10) / 10,
+      guides: { x: guideX, y: guideY }
+    };
+  }
+
   startMove(e, selectedIds) {
     if (selectedIds.length === 0) return;
     this.mode = 'move';
     this.dragStartClientPos = { x: e.clientX, y: e.clientY };
+    this.dragStartGroupBox = this.calculateSelectionBoundingBox();
+    this.activeSnapGuides = null;
     this.isCloneDrag = !!(e.ctrlKey || e.metaKey);
     this.svg.style.cursor = this.isCloneDrag ? 'copy' : 'move';
+    document.getElementById('stage-quick-bar')?.classList.add('is-dragging');
 
     this.dragStartPositions.clear();
     this.activeGhosts = [];
@@ -1295,6 +1275,11 @@ export class Stage {
       else dx = 0;
     }
 
+    const snapped = this.computeMoveSnapping(dx, dy);
+    dx = snapped.dx;
+    dy = snapped.dy;
+    this.activeSnapGuides = snapped.guides;
+
     this.isCloneDrag = !!(e.ctrlKey || e.metaKey);
     this.svg.style.cursor = this.isCloneDrag ? 'copy' : 'move';
 
@@ -1307,10 +1292,13 @@ export class Stage {
     const dist = Math.hypot(delta.dx, delta.dy);
     const wasClone = this.isCloneDrag || (e && (e.ctrlKey || e.metaKey));
     this.currentDelta = null;
+    this.dragStartGroupBox = null;
+    this.activeSnapGuides = null;
     this.isCloneDrag = false;
     this.activeGhosts = [];
     this.mode = 'none';
     this.svg.style.cursor = 'default';
+    document.getElementById('stage-quick-bar')?.classList.remove('is-dragging');
 
     if (dist > 2) {
       this.pendingDeselectId = null;
@@ -1768,6 +1756,10 @@ export class Stage {
       this.bgRect.setAttribute('width', width);
       this.bgRect.setAttribute('height', height);
     }
+    if (this.bgGrid) {
+      this.bgGrid.setAttribute('width', width);
+      this.bgGrid.setAttribute('height', height);
+    }
     if (this.bgImage) {
       this.bgImage.setAttribute('width', width);
       this.bgImage.setAttribute('height', height);
@@ -1792,7 +1784,14 @@ export class Stage {
         this.svg.setAttribute('viewBox', `0 0 ${sw} ${sh}`);
         this.bgRect.setAttribute('width', sw);
         this.bgRect.setAttribute('height', sh);
+        if (this.bgGrid) {
+          this.bgGrid.setAttribute('width', sw);
+          this.bgGrid.setAttribute('height', sh);
+        }
         this.updateStageLayout();
+      }
+      if (this.bgGrid) {
+        this.bgGrid.style.opacity = this.state.gridSnapEnabled !== false ? '1' : '0.32';
       }
       this.bgRect.setAttribute('fill', stage.backgroundColor || '#16171d');
       if (stage.backgroundImage) {
@@ -2021,6 +2020,83 @@ export class Stage {
 
       this.layerDrag.appendChild(badge);
     }
+
+    // 6. スマートガイドライン（薄い赤色の点線：中央または周囲オブジェクトとの位置合わせ）
+    if (this.mode === 'move' && this.activeSnapGuides) {
+      const { x: gx, y: gy } = this.activeSnapGuides;
+      if (gx !== null && gx !== undefined) {
+        const lineX = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        lineX.setAttribute('x1', gx);
+        lineX.setAttribute('y1', 0);
+        lineX.setAttribute('x2', gx);
+        lineX.setAttribute('y2', this.height);
+        lineX.setAttribute('stroke', 'rgba(239, 68, 68, 0.72)');
+        lineX.setAttribute('stroke-width', '1.5');
+        lineX.setAttribute('stroke-dasharray', '5,4');
+        this.layerDrag.appendChild(lineX);
+      }
+      if (gy !== null && gy !== undefined) {
+        const lineY = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        lineY.setAttribute('x1', 0);
+        lineY.setAttribute('y1', gy);
+        lineY.setAttribute('x2', this.width);
+        lineY.setAttribute('y2', gy);
+        lineY.setAttribute('stroke', 'rgba(239, 68, 68, 0.72)');
+        lineY.setAttribute('stroke-width', '1.5');
+        lineY.setAttribute('stroke-dasharray', '5,4');
+        this.layerDrag.appendChild(lineY);
+      }
+    }
+
+    this.updateQuickBarPosition();
+  }
+
+  // 選択中オブジェクトの「真下」にサブメニュー（#stage-quick-bar）を配置
+  updateQuickBarPosition() {
+    const quickBar = document.getElementById('stage-quick-bar');
+    if (!quickBar || !this.svg) return;
+    if (this.state.selectedObjectIds.length === 0 || this.state.isPlaying) return;
+
+    const wrap = this.container?.closest('.stage-viewport-wrap');
+    if (!wrap) return;
+
+    const box = this.calculateSelectionBoundingBox();
+    if (!box) return;
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const svgRect = this.svg.getBoundingClientRect();
+    if (wrapRect.width <= 0 || svgRect.width <= 0) return;
+
+    const scaleX = svgRect.width / (this.width || 800);
+    const scaleY = svgRect.height / (this.height || 450);
+
+    const moveDx = this.mode === 'move' ? (this.currentDelta?.dx || 0) : 0;
+    const moveDy = this.mode === 'move' ? (this.currentDelta?.dy || 0) : 0;
+
+    const objCenterX = svgRect.left - wrapRect.left + (box.cx + moveDx) * scaleX;
+    const objTopY = svgRect.top - wrapRect.top + (box.minY + moveDy) * scaleY;
+    const objBottomY = svgRect.top - wrapRect.top + (box.maxY + moveDy) * scaleY;
+
+    const barW = quickBar.offsetWidth || 260;
+    const barH = quickBar.offsetHeight || 36;
+
+    const clampedLeft = Math.max(8, Math.min(wrapRect.width - barW - 8, objCenterX - barW / 2));
+
+    // 原則オブジェクトの真下に配置（画面下端のツールバーに重なるときだけ上側へ回避）
+    const bottomReserve = 52;
+    let topPos = objBottomY + 14;
+    if (topPos + barH > wrapRect.height - bottomReserve) {
+      const aboveTop = objTopY - barH - 28;
+      if (aboveTop >= 8) {
+        topPos = aboveTop;
+      } else {
+        topPos = Math.max(8, wrapRect.height - barH - bottomReserve);
+      }
+    }
+
+    quickBar.style.left = `${Math.round(clampedLeft)}px`;
+    quickBar.style.top = `${Math.round(topPos)}px`;
+    quickBar.style.transform = 'none';
   }
 
   // 統合された選択枠 ＆ アンテナ回転ハンドル ＆ 拡縮ハンドル
@@ -2269,9 +2345,6 @@ export class Stage {
     hitPath.addEventListener('dblclick', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      const pt = this.getSVGPoint(e.clientX, e.clientY);
-      const bestTime = this.findPathTimeAtPoint(obj, pt.x, pt.y, pathType);
-      (this.callbacks?.onAddKeyframeOnPath || this.onAddKeyframeOnPath)?.(obj.id, bestTime, pt.x, pt.y);
     });
     g.appendChild(hitPath);
 
@@ -2308,7 +2381,6 @@ export class Stage {
       hitCircle.addEventListener('dblclick', (e) => {
         e.stopPropagation();
         e.preventDefault();
-        (this.callbacks?.onSelectKeyframePoint || this.onSelectKeyframePoint)?.(obj.id, kf.id, kf.time);
       });
 
       hitCircle.addEventListener('click', (e) => {

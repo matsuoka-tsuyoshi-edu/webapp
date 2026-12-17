@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -12,24 +12,26 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="アニメスタジオ">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#f8fafc">
   <meta name="format-detection" content="telephone=no">
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.2.0">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.2.0">
-  <link rel="manifest" href="manifest.webmanifest?v=2.2.0">
-  <link rel="stylesheet" href="css/style.css?v=2.2.0">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.3.0">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.3.0">
+  <link rel="manifest" href="manifest.webmanifest?v=2.3.0">
+  <link rel="stylesheet" href="css/style.css?v=2.3.0">
 
-  <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト -->
+  <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '2.2.0-20261217';
+      var APP_VER = '2.3.0-20261217';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
           document.documentElement.setAttribute('data-theme', savedTheme);
+        } else {
+          document.documentElement.setAttribute('data-theme', 'light');
         }
         if ('caches' in window) {
           caches.keys().then(function (keys) {
@@ -72,34 +74,44 @@
           </div>
         </div>
 
-        <!-- 立体3D・縁取りリボン見出しタブ -->
-        <nav class="ribbon-tabs" id="ribbon-tabs" role="tablist" aria-label="リボンメニュー">
-          <button type="button" class="ribbon-tab-btn" data-ribbon-tab="file" role="tab">
-            📁 ファイル
-          </button>
-          <button type="button" class="ribbon-tab-btn active" data-ribbon-tab="parts" role="tab">
-            🧩 パーツ
-          </button>
-          <!-- コンテキストタブ：ステージ上でパーツを選択した時だけ表示 -->
-          <button type="button" class="ribbon-tab-btn ribbon-tab-contextual" data-ribbon-tab="style" id="ribbon-tab-style" role="tab" style="display:none;">
-            🎨 色・形
-          </button>
-          <button type="button" class="ribbon-tab-btn" data-ribbon-tab="motion" role="tab">
-            🚀 動き方
-          </button>
-          <button type="button" class="ribbon-tab-btn" data-ribbon-tab="play" id="ribbon-tab-play" role="tab">
-            ▶ 再生
-          </button>
-          <button type="button" class="ribbon-tab-btn" data-ribbon-tab="bg" role="tab">
-            🖼 背景
-          </button>
-          <button type="button" class="ribbon-tab-btn" data-ribbon-tab="design" role="tab">
-            📐 画面
-          </button>
-          <button type="button" class="ribbon-tab-btn" data-ribbon-tab="help" role="tab">
-            ❓ ヘルプ
-          </button>
-        </nav>
+        <!-- 立体3D・下のメニューと繋がるリボン見出しタブ＋ヘルプ右に再生中ステータス -->
+        <div class="top-ribbon-zone">
+          <nav class="ribbon-tabs" id="ribbon-tabs" role="tablist" aria-label="リボンメニュー">
+            <button type="button" class="ribbon-tab-btn" data-ribbon-tab="file" role="tab">
+              📁 ファイル
+            </button>
+            <button type="button" class="ribbon-tab-btn active" data-ribbon-tab="parts" role="tab">
+              🧩 パーツ
+            </button>
+            <!-- コンテキストタブ：ステージ上でパーツを選択した時だけ表示 -->
+            <button type="button" class="ribbon-tab-btn ribbon-tab-contextual" data-ribbon-tab="style" id="ribbon-tab-style" role="tab" style="display:none;">
+              🎨 色・形
+            </button>
+            <button type="button" class="ribbon-tab-btn" data-ribbon-tab="motion" role="tab">
+              🚀 動き方
+            </button>
+            <button type="button" class="ribbon-tab-btn" data-ribbon-tab="play" id="ribbon-tab-play" role="tab">
+              ▶ 再生
+            </button>
+            <button type="button" class="ribbon-tab-btn" data-ribbon-tab="bg" role="tab">
+              🖼 背景
+            </button>
+            <button type="button" class="ribbon-tab-btn" data-ribbon-tab="design" role="tab">
+              📐 画面
+            </button>
+            <button type="button" class="ribbon-tab-btn" data-ribbon-tab="help" role="tab">
+              ❓ ヘルプ
+            </button>
+          </nav>
+
+          <!-- 再生中表示：ヘルプリボンの右横に配置しステージを隠さない -->
+          <div class="header-play-status-pill" id="stage-play-stop-banner" style="display:none;">
+            <span class="play-banner-status" id="play-banner-status">▶ 再生中...</span>
+            <button type="button" class="btn-stop-banner" id="btn-stage-stop-playback" title="再生を停止する">
+              ⏹ 停止
+            </button>
+          </div>
+        </div>
 
         <!-- 右端常駐：元に戻す / やり直す / テーマ / 詳細 / たたむ -->
         <div class="top-utility-group">
@@ -119,7 +131,7 @@
           </div>
 
           <button type="button" class="btn btn-secondary btn-icon-only hide-on-narrow" id="btn-theme-toggle" title="ダーク / ライトテーマ切替" aria-label="テーマ切替">
-            <span id="theme-toggle-icon">☀️</span>
+            <span id="theme-toggle-icon">🌙</span>
           </button>
 
           <button type="button" class="btn btn-secondary btn-sm landscape-toggle-btn" id="btn-toggle-sidebar" title="数値・整列などの詳細設定を開く/閉じる">
@@ -357,8 +369,8 @@
           <div class="ribbon-inline-group">
             <span class="ribbon-mini-label">テーマ</span>
             <div class="segmented-pills">
-              <button type="button" class="seg-pill active" id="btn-theme-dark" data-theme-choice="dark">🌙 ダーク</button>
-              <button type="button" class="seg-pill" id="btn-theme-light" data-theme-choice="light">☀️ ライト</button>
+              <button type="button" class="seg-pill" id="btn-theme-dark" data-theme-choice="dark">🌙 ダーク</button>
+              <button type="button" class="seg-pill active" id="btn-theme-light" data-theme-choice="light">☀️ ライト</button>
             </div>
           </div>
           <div class="ribbon-divider-v"></div>
@@ -435,15 +447,12 @@
               <!-- stage.js により SVG マウント -->
             </div>
 
-            <!-- 再生中ストップバナー -->
-            <div class="stage-play-stop-banner" id="stage-play-stop-banner" style="display:none;">
-              <span class="play-banner-status" id="play-banner-status">▶ 再生中...</span>
-              <button type="button" class="btn-stop-banner" id="btn-stage-stop-playback">
-                ⏹ 再生を停止
-              </button>
-            </div>
+            <!-- 編集集中モード用：右上の戻るフローティングボタン（全画面編集中のみ表示） -->
+            <button type="button" class="btn-exit-stage-focus" id="btn-exit-stage-focus" style="display:none;" title="メニューやタイムラインを表示して元の編集画面に戻る">
+              ↩ 元の画面に戻る
+            </button>
 
-            <!-- 選択中オブジェクト用フローティング操作バー -->
+            <!-- 選択中オブジェクト用フローティング操作バー（選択オブジェクトの真下に動的追従） -->
             <div class="stage-quick-bar" id="stage-quick-bar" style="display:none;">
               <button type="button" class="quick-pill-btn primary" id="btn-quick-add-kf" title="いまの時間に動きの目印を追加">
                 ◆ 目印追加
@@ -471,22 +480,26 @@
               </button>
             </div>
 
-            <!-- 左下フローティング：複数選択トグル（タブレット向け） -->
+            <!-- 左下フローティング：複数選択 ＆ グリッド吸着トグル -->
             <div class="stage-touch-tools" id="stage-touch-tools">
               <button type="button" class="touch-tool-pill" id="btn-touch-multiselect" title="ONにするとタップだけで複数選択できます（PCのShiftキーと同じ）">
                 <span class="check-dot"></span>
                 <span>複数選択</span>
               </button>
+              <button type="button" class="touch-tool-pill active" id="btn-touch-grid-snap" title="ONにすると背景のグリッドに沿ってぴったり移動できます">
+                <span class="check-dot"></span>
+                <span>グリッド吸着</span>
+              </button>
             </div>
 
-            <!-- ステージ右下フローティング表示倍率コントロール -->
+            <!-- ステージ右下フローティング表示倍率 ＆ ステージ全画面編集ボタン -->
             <div class="stage-zoom-bar" id="stage-zoom-bar">
               <button type="button" class="zoom-btn" id="btn-zoom-out" title="縮小表示">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                   <line x1="5" y1="12" x2="19" y2="12"/>
                 </svg>
               </button>
-              <button type="button" class="zoom-level-btn" id="btn-zoom-preset-menu" title="拡大率を選択">
+              <button type="button" class="zoom-level-btn" id="btn-zoom-preset-menu" title="拡大率・画面に合わせる">
                 <span id="zoom-level-text">フィット</span>
               </button>
               <button type="button" class="zoom-btn" id="btn-zoom-in" title="拡大表示">
@@ -494,7 +507,7 @@
                   <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                 </svg>
               </button>
-              <button type="button" class="zoom-btn" id="btn-zoom-fit" title="画面に合わせる">
+              <button type="button" class="zoom-btn" id="btn-stage-focus-mode" title="ステージだけの全画面編集モードを切り替え（メニュー・タイムラインを隠す）">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
                 </svg>
@@ -559,8 +572,13 @@
               </button>
             </div>
 
-            <div class="stage-footer-hints">
-              <span>💡 <b>タイムラインで時間を選んで</b>パーツを動かすと自動でアニメーションになります</span>
+            <div class="transport-right">
+              <div class="stage-footer-hints">
+                <span>💡 <b>タイムラインで時間を選んで</b>パーツを動かすと自動でアニメーションになります</span>
+              </div>
+              <button type="button" class="timeline-collapse-btn hide-on-narrow" id="btn-toggle-timeline" title="タイムラインをたたむ / ひらく">
+                ▼ タイムライン
+              </button>
             </div>
           </div>
         </section>
@@ -983,13 +1001,25 @@
       </div>
       <div class="modal-body allow-scroll-y">
         <p class="modal-desc" id="video-export-desc">
-          すべてのシーンをつなげて 1本の動画ファイル（MP4 / WebM）を作成します。作成した動画は端末に保存したり、iPadの共有メニューから <b>ロイロノート</b> へ直接提出したりできます！
+          作成したアニメーションを動画ファイル（MP4 / WebM）にします。全シーンを1本につなげるか、シーンごとにバラバラに書き出すかを選べます！
         </p>
 
-        <div class="video-preview-box">
+        <div class="video-mode-selector" id="video-mode-selector">
+          <button type="button" class="video-mode-btn active" data-video-mode="all" id="btn-video-mode-all">
+            🎞 全シーンまとめて（1本の動画）
+          </button>
+          <button type="button" class="video-mode-btn" data-video-mode="per-stage" id="btn-video-mode-per-stage">
+            📑 シーンごとにバラバラ（1シーン1本）
+          </button>
+        </div>
+
+        <div class="video-preview-box" id="video-preview-box">
           <canvas id="video-export-canvas" class="video-export-canvas"></canvas>
           <video id="video-preview-player" class="video-preview-player" controls playsinline style="display:none;"></video>
         </div>
+
+        <!-- シーン別バラバラ出力結果リスト -->
+        <div class="video-per-stage-list allow-scroll-y" id="video-per-stage-list" style="display:none;"></div>
 
         <div class="video-progress-wrap" id="video-progress-wrap" style="display:none;">
           <div class="video-progress-bar">
@@ -999,7 +1029,7 @@
         </div>
 
         <div class="video-share-tip" id="video-share-tip" style="display:none;">
-          💡 <b>ロイロノートへの提出方法（iPad）</b>：「📤 共有 / ロイロノートへ送る」を押して共有メニューから「ロイロノート」を選ぶか、「💾 動画ファイルを保存」で「ファイル」に保存してからロイロノートの「ファイル」より読み込んでください。
+          💡 <b>ロイロノートへの提出方法（iPad）</b>：「📤 共有 / ロイロノートへ送る」を押して共有メニューから「ロイロノート」を選ぶと<b>動画カードのみ</b>送信されます。「💾 動画ファイルを保存」で端末に保存することもできます。
         </div>
       </div>
       <div class="modal-footer modal-footer-between">
@@ -1163,6 +1193,6 @@
   </div>
 
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=2.2.0"></script>
+  <script src="js/bundle.js?v=2.3.0"></script>
 </body>
 </html>

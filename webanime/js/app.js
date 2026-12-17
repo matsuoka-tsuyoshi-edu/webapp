@@ -73,11 +73,14 @@ class WebAnimationKit {
       onionSkinEnabled: true,
       motionPathEnabled: true,
       pathType: 'bezier',
-      touchMultiSelect: false
+      touchMultiSelect: false,
+      gridSnapEnabled: true
     };
 
     this.deferredInstallPrompt = null;
     this.isFullscreenPlaying = false;
+    this.videoExportMode = 'all';
+    this.exportedStageVideos = [];
 
     this.lastFrameTime = null;
     this.animationFrameId = null;
@@ -122,7 +125,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.2.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.3.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -154,6 +157,13 @@ class WebAnimationKit {
       const vv = window.visualViewport;
       const h = vv ? vv.height : window.innerHeight;
       document.documentElement.style.setProperty('--app-height', `${Math.round(h)}px`);
+      // 万一ブラウザが拡大倍率を上げてしまった場合は即リセットして画面を戻す
+      if (vv && vv.scale && vv.scale > 1.02) {
+        const vpMeta = document.querySelector('meta[name="viewport"]');
+        if (vpMeta) {
+          vpMeta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
+        }
+      }
       if (window.scrollY !== 0 || window.scrollX !== 0) {
         window.scrollTo(0, 0);
       }
@@ -175,12 +185,46 @@ class WebAnimationKit {
       window.visualViewport.addEventListener('scroll', syncViewportHeight);
     }
 
-    // 4. タブレットのピンチイン・アウト及び画面全体スクロールを厳格に禁止
+    // 4. タブレットのピンチイン・アウト、ダブルタップ拡大、不用意なスワイプを厳格に禁止
     ['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
       document.addEventListener(evtName, (e) => {
         e.preventDefault();
       }, { passive: false });
     });
+
+    document.addEventListener('dblclick', (e) => {
+      const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        e.preventDefault();
+      }
+    }, { capture: true, passive: false });
+
+    let lastTouchEndTime = 0;
+    let lastTouchEndPos = { x: 0, y: 0 };
+    document.addEventListener('touchend', (e) => {
+      if (!e.changedTouches || e.changedTouches.length === 0) return;
+      const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const touch = e.changedTouches[0];
+      const now = Date.now();
+      const dt = now - lastTouchEndTime;
+      const dist = Math.hypot(touch.clientX - lastTouchEndPos.x, touch.clientY - lastTouchEndPos.y);
+      lastTouchEndTime = now;
+      lastTouchEndPos = { x: touch.clientX, y: touch.clientY };
+
+      // 連続タップ時はブラウザ側のダブルタップ拡大を厳格に無効化
+      if (dt > 0 && dt < 420 && dist < 48) {
+        e.preventDefault();
+        // UIボタン連打が効かなくなるのを防ぐためボタン類はクリックのみ通す
+        const clickable = e.target && e.target.closest
+          ? e.target.closest('button, .btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .stage-card, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item')
+          : null;
+        if (clickable && !clickable.disabled) {
+          clickable.click();
+        }
+      }
+    }, { passive: false });
 
     document.addEventListener('touchstart', (e) => {
       if (e.touches && e.touches.length > 1) {
@@ -201,9 +245,8 @@ class WebAnimationKit {
         return;
       }
       const scrollable = e.target && e.target.closest ? e.target.closest('.allow-scroll-y') : null;
-      const ribbonScroll = e.target && e.target.closest ? e.target.closest('.ribbon-bar') : null;
-      const quickBarScroll = e.target && e.target.closest ? e.target.closest('.stage-quick-bar') : null;
-      if (ribbonScroll || quickBarScroll) return;
+      const horizScroll = e.target && e.target.closest ? e.target.closest('.ribbon-bar, .ribbon-tabs, .stage-quick-bar') : null;
+      if (horizScroll) return;
 
       if (!scrollable) {
         e.preventDefault();
@@ -284,14 +327,14 @@ class WebAnimationKit {
       });
     });
 
-    // テーマ適用（ダーク / ライト）
-    const initialTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+    // テーマ適用（初期値：ライト / ダーク切替可）
+    const initialTheme = document.documentElement.getAttribute('data-theme') || 'light';
     this.setTheme(initialTheme, true);
 
     const btnThemeToggle = document.getElementById('btn-theme-toggle');
     if (btnThemeToggle) {
       btnThemeToggle.addEventListener('click', () => {
-        const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        const cur = document.documentElement.getAttribute('data-theme') || 'light';
         this.setTheme(cur === 'light' ? 'dark' : 'light');
       });
     }
@@ -307,11 +350,14 @@ class WebAnimationKit {
         p.classList.toggle('active', p.getAttribute('data-ribbon-panel') === tabName);
       });
       const shell = document.getElementById('ribbon-shell');
-      if (shell && shell.classList.contains('collapsed')) {
-        shell.classList.remove('collapsed');
-        const cBtn = document.getElementById('btn-toggle-ribbon');
-        if (cBtn) cBtn.textContent = '▲';
-        requestAnimationFrame(() => this.stage?.updateStageLayout());
+      if (shell) {
+        shell.classList.toggle('style-active', tabName === 'style');
+        if (shell.classList.contains('collapsed')) {
+          shell.classList.remove('collapsed');
+          const cBtn = document.getElementById('btn-toggle-ribbon');
+          if (cBtn) cBtn.textContent = '▲';
+          requestAnimationFrame(() => this.stage?.updateStageLayout());
+        }
       }
     };
     document.querySelectorAll('.ribbon-tab-btn').forEach((btn) => {
@@ -475,6 +521,35 @@ class WebAnimationKit {
         this.state.touchMultiSelect = !this.state.touchMultiSelect;
         btnMulti.classList.toggle('active', this.state.touchMultiSelect);
         this.showToast(this.state.touchMultiSelect ? '☑️ 複数えらぶモード ON（タップで追加できるよ）' : '複数えらぶモード OFF');
+      });
+    }
+
+    // グリッド吸着トグル（デフォルトON）
+    const btnGridSnap = document.getElementById('btn-touch-grid-snap');
+    if (btnGridSnap) {
+      btnGridSnap.classList.toggle('active', this.state.gridSnapEnabled !== false);
+      btnGridSnap.addEventListener('click', () => {
+        this.state.gridSnapEnabled = !this.state.gridSnapEnabled;
+        btnGridSnap.classList.toggle('active', this.state.gridSnapEnabled);
+        this.stage?.render();
+        this.showToast(this.state.gridSnapEnabled ? '⊞ グリッド吸着 ON（背景マス目に沿うよ）' : '⊞ グリッド吸着 OFF（自由に置けるよ）');
+      });
+    }
+
+    // ステージだけの全画面編集集中モード戻るボタン
+    document.getElementById('btn-exit-stage-focus')?.addEventListener('click', () => this.toggleStageFocusMode(false));
+
+    // タイムライン折りたたみボタン（再生バー右端）
+    const btnToggleTimeline = document.getElementById('btn-toggle-timeline');
+    if (btnToggleTimeline) {
+      btnToggleTimeline.addEventListener('click', () => {
+        const collapsed = document.body.classList.toggle('collapse-timeline');
+        btnToggleTimeline.classList.toggle('active', collapsed);
+        btnToggleTimeline.textContent = collapsed ? '▲ タイムライン' : '▼ タイムライン';
+        requestAnimationFrame(() => {
+          this.stage?.updateStageLayout();
+          if (!collapsed) this.timeline?.render();
+        });
       });
     }
 
@@ -648,8 +723,28 @@ class WebAnimationKit {
         this.addKeyframeAtTime(objId, time, x, y);
         this.showToast(`✨ 軌跡上にキーフレーム (${time.toFixed(2)}秒) を追加しました`);
       },
-      onKeyframePositionChanged: (objId, kfId, x, y) => this.handleKeyframePositionChanged(objId, kfId, x, y)
+      onKeyframePositionChanged: (objId, kfId, x, y) => this.handleKeyframePositionChanged(objId, kfId, x, y),
+      onToggleStageFocusMode: () => this.toggleStageFocusMode()
     });
+  }
+
+  toggleStageFocusMode(forceState = null) {
+    const isNext = forceState === null
+      ? !document.body.classList.contains('stage-edit-fullscreen')
+      : !!forceState;
+    document.body.classList.toggle('stage-edit-fullscreen', isNext);
+
+    const btnFocus = document.getElementById('btn-stage-focus-mode');
+    const btnExit = document.getElementById('btn-exit-stage-focus');
+    if (btnFocus) btnFocus.classList.toggle('active', isNext);
+    if (btnExit) btnExit.style.display = isNext ? 'inline-flex' : 'none';
+
+    this.stage?.setZoom(1.0, true);
+    requestAnimationFrame(() => {
+      this.stage?.updateStageLayout();
+      if (!isNext) this.timeline?.render();
+    });
+    this.showToast(isNext ? '⛶ ステージだけの編集集中モード（右上で戻れます）' : '編集画面に戻りました');
   }
 
   setupTimeline() {
@@ -909,13 +1004,26 @@ class WebAnimationKit {
       this.propSceneDuration.addEventListener('change', (e) => {
         const val = parseFloat(e.target.value);
         if (!isNaN(val) && val >= 0.5) {
-          const stage = this.getCurrentStage();
-          stage.duration = val;
-          if (this.durationInput) this.durationInput.value = val;
-          this.render();
+          this.updateCurrentStageDuration(Math.min(60, Math.max(1, val)));
         }
       });
     }
+  }
+
+  updateCurrentStageDuration(val) {
+    const stage = this.getCurrentStage();
+    if (!stage) return;
+    stage.duration = val;
+    (stage.objects || []).forEach(obj => {
+      if (!obj.keyframes || obj.keyframes.length === 0) return;
+      obj.keyframes.forEach(k => {
+        if (k.autoEnd) k.time = val;
+      });
+      obj.keyframes.sort((a, b) => a.time - b.time);
+    });
+    if (this.durationInput) this.durationInput.value = val;
+    if (this.propSceneDuration) this.propSceneDuration.value = val;
+    this.render();
   }
 
   updateBgSwatchesActive(colorVal) {
@@ -1266,10 +1374,7 @@ class WebAnimationKit {
       let val = parseFloat(e.target.value);
       if (isNaN(val) || val < 1) val = 1;
       if (val > 60) val = 60;
-      const stage = this.getCurrentStage();
-      stage.duration = val;
-      e.target.value = val;
-      this.render();
+      this.updateCurrentStageDuration(val);
     });
 
     this.toggleOnionSkin.addEventListener('click', () => {
@@ -1331,6 +1436,7 @@ class WebAnimationKit {
       const kf = this.getSelectedOrActiveKeyframe(obj);
       if (!kf) return;
       kf[field] = val;
+      this.syncAutoEndKeyframe(obj, kf.time);
       this.render();
     };
 
@@ -1366,7 +1472,10 @@ class WebAnimationKit {
           if (o) {
             o.strokeWidth = val;
             const kf = this.getSelectedOrActiveKeyframe(o);
-            if (kf) kf.strokeWidth = val;
+            if (kf) {
+              kf.strokeWidth = val;
+              this.syncAutoEndKeyframe(o, kf.time);
+            }
           }
         });
         this.render();
@@ -1742,7 +1851,7 @@ class WebAnimationKit {
     requestAnimationFrame(() => this.stage?.updateStageLayout());
   }
 
-  // --- 動画ファイル書き出し ＆ ロイロノート共有 ---
+  // --- 動画ファイル書き出し ＆ ロイロノート共有（まとめて / シーン別対応） ---
   setupVideoExportModal() {
     const overlay = document.getElementById('modal-video-export-overlay');
     if (!overlay) return;
@@ -1753,44 +1862,116 @@ class WebAnimationKit {
       if (e.target === overlay) this.closeVideoExportModal();
     });
 
+    document.querySelectorAll('.video-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (this.activeVideoExportCancel) return;
+        const mode = btn.getAttribute('data-video-mode') || 'all';
+        this.setVideoExportMode(mode);
+      });
+    });
+
     document.getElementById('btn-start-video-export')?.addEventListener('click', () => this.startVideoExport());
 
     document.getElementById('btn-download-video')?.addEventListener('click', () => {
+      if (this.videoExportMode === 'per-stage' && this.exportedStageVideos.length > 0) {
+        this.exportedStageVideos.forEach((item, idx) => {
+          setTimeout(() => {
+            this.downloadSingleVideoBlob(item.url, item.extension, `${idx + 1}_${item.stageName}`);
+          }, idx * 250);
+        });
+        this.showToast(`💾 ${this.exportedStageVideos.length}本の動画ファイルを順番に保存します`);
+        return;
+      }
       if (!this.exportedVideoUrl || !this.exportedVideoResult) return;
       const ext = this.exportedVideoResult.extension || 'mp4';
-      const a = document.createElement('a');
-      a.href = this.exportedVideoUrl;
-      a.download = `アニメ作品_${new Date().toISOString().slice(0, 10)}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      this.downloadSingleVideoBlob(this.exportedVideoUrl, ext, `アニメ作品_${new Date().toISOString().slice(0, 10)}`);
       this.showToast(`💾 動画ファイル (.${ext}) を保存しました`);
     });
 
     document.getElementById('btn-share-video')?.addEventListener('click', async () => {
       if (!this.exportedVideoResult || !this.exportedVideoResult.blob) return;
-      const ext = this.exportedVideoResult.extension || 'mp4';
-      const mime = this.exportedVideoResult.mimeType || (ext === 'mp4' ? 'video/mp4' : 'video/webm');
-      const file = new File([this.exportedVideoResult.blob], `アニメ作品.${ext}`, { type: mime });
-
-      if (navigator.share) {
-        try {
-          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: 'アニメスタジオの作品'
-            });
-            this.showToast('📤 共有メニューから送信しました！');
-            return;
-          }
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-        }
-      }
-      // 直接ファイル共有に非対応のPCブラウザ等では保存ボタンを案内・ダウンロード実行
-      document.getElementById('btn-download-video')?.click();
-      this.showToast('ℹ️ このブラウザは直接共有に非対応のため、動画ファイルを保存しました');
+      await this.shareSingleVideoFile(
+        this.exportedVideoResult.blob,
+        this.exportedVideoResult.mimeType,
+        this.exportedVideoResult.extension,
+        'アニメ作品',
+        this.exportedVideoUrl
+      );
     });
+  }
+
+  downloadSingleVideoBlob(url, extension, filenameBase) {
+    if (!url) return;
+    const ext = extension || 'mp4';
+    const safeName = String(filenameBase || 'アニメ作品').replace(/[\\/:*?"<>|]/g, '_');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  async shareSingleVideoFile(blob, mimeType, extension, filenameBase, fallbackUrl) {
+    const ext = extension || 'mp4';
+    const mime = mimeType || (ext === 'mp4' ? 'video/mp4' : 'video/webm');
+    const safeName = String(filenameBase || 'アニメ作品').replace(/[\\/:*?"<>|]/g, '_');
+    const file = new File([blob], `${safeName}.${ext}`, { type: mime });
+
+    if (navigator.share) {
+      try {
+        // ロイロノートに不要な文字カードを作らせないため、files のみを渡す
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file] });
+          this.showToast('📤 動画ファイルを共有しました！');
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    this.downloadSingleVideoBlob(fallbackUrl || URL.createObjectURL(blob), ext, safeName);
+    this.showToast('ℹ️ このブラウザは直接共有に非対応のため、動画ファイルを保存しました');
+  }
+
+  setVideoExportMode(mode) {
+    this.videoExportMode = mode === 'per-stage' ? 'per-stage' : 'all';
+    document.querySelectorAll('.video-mode-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-video-mode') === this.videoExportMode);
+    });
+
+    const previewBox = document.getElementById('video-preview-box');
+    const perStageList = document.getElementById('video-per-stage-list');
+    const btnDownload = document.getElementById('btn-download-video');
+    const btnShare = document.getElementById('btn-share-video');
+    const shareTip = document.getElementById('video-share-tip');
+    const btnStart = document.getElementById('btn-start-video-export');
+
+    this.revokeExportedVideo();
+    if (previewBox) previewBox.style.display = this.videoExportMode === 'all' ? 'flex' : 'none';
+    if (perStageList) {
+      perStageList.innerHTML = '';
+      perStageList.style.display = 'none';
+    }
+    const canvasEl = document.getElementById('video-export-canvas');
+    const playerEl = document.getElementById('video-preview-player');
+    if (canvasEl) canvasEl.style.display = 'block';
+    if (playerEl) {
+      playerEl.pause();
+      playerEl.style.display = 'none';
+    }
+    if (btnDownload) {
+      btnDownload.style.display = 'none';
+      btnDownload.textContent = '💾 動画ファイルを保存';
+    }
+    if (btnShare) btnShare.style.display = 'none';
+    if (shareTip) shareTip.style.display = 'none';
+    if (btnStart) {
+      btnStart.disabled = false;
+      btnStart.textContent = this.videoExportMode === 'per-stage'
+        ? `🎬 シーン別(${this.state.stages.length}本)を作成`
+        : '🎬 動画を作成する';
+    }
   }
 
   openVideoExportModal() {
@@ -1798,35 +1979,17 @@ class WebAnimationKit {
 
     const overlay = document.getElementById('modal-video-export-overlay');
     const canvasEl = document.getElementById('video-export-canvas');
-    const playerEl = document.getElementById('video-preview-player');
     const progressWrap = document.getElementById('video-progress-wrap');
     const progressFill = document.getElementById('video-export-progress-fill');
     const statusEl = document.getElementById('video-export-status');
-    const shareTip = document.getElementById('video-share-tip');
-    const btnStart = document.getElementById('btn-start-video-export');
-    const btnDownload = document.getElementById('btn-download-video');
-    const btnShare = document.getElementById('btn-share-video');
 
     if (!overlay || !canvasEl) return;
 
-    this.revokeExportedVideo();
+    this.setVideoExportMode(this.videoExportMode || 'all');
 
-    canvasEl.style.display = 'block';
-    if (playerEl) {
-      playerEl.pause();
-      playerEl.removeAttribute('src');
-      playerEl.style.display = 'none';
-    }
     if (progressWrap) progressWrap.style.display = 'none';
     if (progressFill) progressFill.style.width = '0%';
     if (statusEl) statusEl.textContent = '準備中...';
-    if (shareTip) shareTip.style.display = 'none';
-    if (btnDownload) btnDownload.style.display = 'none';
-    if (btnShare) btnShare.style.display = 'none';
-    if (btnStart) {
-      btnStart.disabled = false;
-      btnStart.textContent = '🎬 動画を作成する';
-    }
 
     // シーン1の先頭フレームをプレビュー表示
     const firstStage = this.state.stages[0];
@@ -1860,11 +2023,19 @@ class WebAnimationKit {
       this.exportedVideoUrl = null;
     }
     this.exportedVideoResult = null;
+    if (Array.isArray(this.exportedStageVideos)) {
+      this.exportedStageVideos.forEach(v => {
+        if (v && v.url) URL.revokeObjectURL(v.url);
+      });
+    }
+    this.exportedStageVideos = [];
   }
 
   async startVideoExport() {
     const canvasEl = document.getElementById('video-export-canvas');
+    const previewBox = document.getElementById('video-preview-box');
     const playerEl = document.getElementById('video-preview-player');
+    const perStageList = document.getElementById('video-per-stage-list');
     const progressWrap = document.getElementById('video-progress-wrap');
     const progressFill = document.getElementById('video-export-progress-fill');
     const statusEl = document.getElementById('video-export-status');
@@ -1881,11 +2052,6 @@ class WebAnimationKit {
     }
     this.revokeExportedVideo();
 
-    canvasEl.style.display = 'block';
-    if (playerEl) {
-      playerEl.pause();
-      playerEl.style.display = 'none';
-    }
     if (btnDownload) btnDownload.style.display = 'none';
     if (btnShare) btnShare.style.display = 'none';
     if (shareTip) shareTip.style.display = 'none';
@@ -1898,43 +2064,132 @@ class WebAnimationKit {
     }
 
     try {
-      const job = await VideoExporter.exportAllStages(
-        this.state.stages,
-        this.state.pathType,
-        canvasEl,
-        (ratio, sceneNum, totalScenes, elapsed, totalDur) => {
-          if (progressFill) progressFill.style.width = `${Math.round(ratio * 100)}%`;
-          if (statusEl) {
-            statusEl.textContent = `録画中... シーン ${sceneNum}/${totalScenes} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
+      if (this.videoExportMode === 'per-stage') {
+        if (previewBox) previewBox.style.display = 'none';
+        if (perStageList) {
+          perStageList.innerHTML = '';
+          perStageList.style.display = 'flex';
+        }
+        const total = this.state.stages.length;
+        for (let i = 0; i < total; i++) {
+          const stg = this.state.stages[i];
+          const job = await VideoExporter.exportAllStages(
+            [stg],
+            this.state.pathType,
+            canvasEl,
+            (ratio, _s, _t, elapsed, totalDur) => {
+              const overall = ((i + ratio) / total) * 100;
+              if (progressFill) progressFill.style.width = `${Math.round(overall)}%`;
+              if (statusEl) {
+                statusEl.textContent = `録画中 (${i + 1}/${total})：${stg.name || `シーン ${i + 1}`} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
+              }
+            }
+          );
+          this.activeVideoExportCancel = job.cancel;
+          const result = await job.promise;
+          this.activeVideoExportCancel = null;
+
+          const url = URL.createObjectURL(result.blob);
+          const item = {
+            stageName: stg.name || `シーン ${i + 1}`,
+            duration: stg.duration || 5.0,
+            blob: result.blob,
+            mimeType: result.mimeType,
+            extension: result.extension,
+            url
+          };
+          this.exportedStageVideos.push(item);
+
+          if (perStageList) {
+            const kb = Math.max(1, Math.round(result.blob.size / 1024));
+            const card = document.createElement('div');
+            card.className = 'video-stage-card';
+            card.innerHTML = `
+              <video class="video-stage-thumb" src="${url}" controls playsinline muted></video>
+              <div class="video-stage-meta">
+                <div class="video-stage-title">${i + 1}. ${item.stageName}</div>
+                <div class="video-stage-sub">${item.duration.toFixed(1)}秒 ・ .${item.extension.toUpperCase()} ・ 約${kb} KB</div>
+              </div>
+              <div class="video-stage-actions">
+                <button type="button" class="btn btn-secondary btn-xs btn-stage-vid-save">💾 保存</button>
+                <button type="button" class="btn btn-present btn-xs btn-stage-vid-share">📤 ロイロへ</button>
+              </div>
+            `;
+            card.querySelector('.btn-stage-vid-save')?.addEventListener('click', () => {
+              this.downloadSingleVideoBlob(item.url, item.extension, `${i + 1}_${item.stageName}`);
+              this.showToast(`💾 「${item.stageName}」を保存しました`);
+            });
+            card.querySelector('.btn-stage-vid-share')?.addEventListener('click', () => {
+              this.shareSingleVideoFile(item.blob, item.mimeType, item.extension, `${i + 1}_${item.stageName}`, item.url);
+            });
+            perStageList.appendChild(card);
           }
         }
-      );
-      this.activeVideoExportCancel = job.cancel;
-      const result = await job.promise;
-      this.activeVideoExportCancel = null;
 
-      this.exportedVideoResult = result;
-      this.exportedVideoUrl = URL.createObjectURL(result.blob);
+        if (progressFill) progressFill.style.width = '100%';
+        if (statusEl) {
+          statusEl.textContent = `✅ 全 ${total} シーンの動画が完成しました！個別に保存・ロイロノート共有できます。`;
+        }
+        if (btnDownload) {
+          btnDownload.textContent = `💾 すべて保存 (${total}本)`;
+          btnDownload.style.display = 'inline-flex';
+        }
+        if (shareTip) shareTip.style.display = 'block';
+        if (btnStart) {
+          btnStart.disabled = false;
+          btnStart.textContent = '🔄 作り直す';
+        }
+        this.showToast(`🎬 シーン別の動画(${total}本)が完成しました！`);
+      } else {
+        if (previewBox) previewBox.style.display = 'flex';
+        if (perStageList) perStageList.style.display = 'none';
+        canvasEl.style.display = 'block';
+        if (playerEl) {
+          playerEl.pause();
+          playerEl.style.display = 'none';
+        }
 
-      canvasEl.style.display = 'none';
-      if (playerEl) {
-        playerEl.src = this.exportedVideoUrl;
-        playerEl.style.display = 'block';
-        playerEl.load();
+        const job = await VideoExporter.exportAllStages(
+          this.state.stages,
+          this.state.pathType,
+          canvasEl,
+          (ratio, sceneNum, totalScenes, elapsed, totalDur) => {
+            if (progressFill) progressFill.style.width = `${Math.round(ratio * 100)}%`;
+            if (statusEl) {
+              statusEl.textContent = `録画中... シーン ${sceneNum}/${totalScenes} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
+            }
+          }
+        );
+        this.activeVideoExportCancel = job.cancel;
+        const result = await job.promise;
+        this.activeVideoExportCancel = null;
+
+        this.exportedVideoResult = result;
+        this.exportedVideoUrl = URL.createObjectURL(result.blob);
+
+        canvasEl.style.display = 'none';
+        if (playerEl) {
+          playerEl.src = this.exportedVideoUrl;
+          playerEl.style.display = 'block';
+          playerEl.load();
+        }
+        if (progressFill) progressFill.style.width = '100%';
+        if (statusEl) {
+          const kb = Math.max(1, Math.round(result.blob.size / 1024));
+          statusEl.textContent = `✅ 動画が完成しました！ (.${result.extension.toUpperCase()} / 約${kb} KB)`;
+        }
+        if (btnDownload) {
+          btnDownload.textContent = '💾 動画ファイルを保存';
+          btnDownload.style.display = 'inline-flex';
+        }
+        if (btnShare) btnShare.style.display = 'inline-flex';
+        if (shareTip) shareTip.style.display = 'block';
+        if (btnStart) {
+          btnStart.disabled = false;
+          btnStart.textContent = '🔄 動画を作り直す';
+        }
+        this.showToast('🎬 動画が完成しました！保存やロイロノート共有ができます');
       }
-      if (progressFill) progressFill.style.width = '100%';
-      if (statusEl) {
-        const kb = Math.max(1, Math.round(result.blob.size / 1024));
-        statusEl.textContent = `✅ 動画が完成しました！ (.${result.extension.toUpperCase()} / 約${kb} KB)`;
-      }
-      if (btnDownload) btnDownload.style.display = 'inline-flex';
-      if (btnShare) btnShare.style.display = 'inline-flex';
-      if (shareTip) shareTip.style.display = 'block';
-      if (btnStart) {
-        btnStart.disabled = false;
-        btnStart.textContent = '🔄 動画を作り直す';
-      }
-      this.showToast('🎬 動画が完成しました！保存やロイロノート共有ができます');
     } catch (err) {
       this.activeVideoExportCancel = null;
       if (err && err.message === 'CANCELLED') return;
@@ -1943,7 +2198,9 @@ class WebAnimationKit {
       }
       if (btnStart) {
         btnStart.disabled = false;
-        btnStart.textContent = '🎬 動画を作成する';
+        btnStart.textContent = this.videoExportMode === 'per-stage'
+          ? `🎬 シーン別(${this.state.stages.length}本)を作成`
+          : '🎬 動画を作成する';
       }
       this.showToast('⚠️ 動画の作成に失敗しました');
     }
@@ -2083,7 +2340,10 @@ class WebAnimationKit {
       if (o) {
         o[field] = normColor;
         const kf = this.getSelectedOrActiveKeyframe(o);
-        if (kf) kf[field] = normColor;
+        if (kf) {
+          kf[field] = normColor;
+          this.syncAutoEndKeyframe(o, kf.time);
+        }
       }
     });
     this.render();
@@ -2321,6 +2581,8 @@ class WebAnimationKit {
         e.preventDefault();
         if (this.isFullscreenPlaying) {
           this.closeFullscreenPlay();
+        } else if (document.body.classList.contains('stage-edit-fullscreen')) {
+          this.toggleStageFocusMode(false);
         } else if (this.state.isPlaying || this.state.isPlayingAllStages) {
           this.pause();
           this.showToast('⏹ 再生を停止しました');
@@ -3240,8 +3502,8 @@ class WebAnimationKit {
     const sameTypeCount = stage.objects.filter(o => o.name && o.name.startsWith(baseName)).length;
     const finalName = `${baseName} ${sameTypeCount + 1}`;
 
-    // オブジェクト追加時は一番最初のフレーム (0.0s) にキーフレームを1つのみ作成
-    // ユーザーがタイムライン上で右クリック→「キーフレームを追加」することで存在時間を自由に指定可能
+    // 追加時は0秒とタイムライン末尾にキーフレームを作成し、最初から端まで存在させる
+    const stageDuration = stage.duration || 5.0;
     const initialKf = {
       id: `kf_${Date.now()}_1`,
       time: 0.0,
@@ -3266,6 +3528,13 @@ class WebAnimationKit {
       easing: 'linear'
     };
 
+    const autoEndKf = {
+      ...initialKf,
+      id: `kf_${Date.now()}_end`,
+      time: stageDuration,
+      autoEnd: true
+    };
+
     const newObj = {
       id: id,
       groupId: null,
@@ -3283,11 +3552,43 @@ class WebAnimationKit {
       fillColor: fill,
       strokeColor: stroke,
       strokeWidth: strokeW,
-      keyframes: [initialKf]
+      keyframes: [initialKf, autoEndKf]
     };
 
     this.getCurrentStage().objects.push(newObj);
     this.setSelection([id]);
+  }
+
+  // 自動生成された末尾キーフレームを編集内容と同期（ユーザーが明示的に末尾を操作するまで端まで存在・維持）
+  syncAutoEndKeyframe(obj, editedTime = null) {
+    if (!obj || !obj.keyframes || obj.keyframes.length < 2) return;
+    obj.keyframes.sort((a, b) => a.time - b.time);
+    const lastKf = obj.keyframes[obj.keyframes.length - 1];
+    if (!lastKf.autoEnd) return;
+
+    if (editedTime !== null && editedTime >= lastKf.time - 0.05) {
+      lastKf.autoEnd = false;
+      return;
+    }
+
+    const srcKf = obj.keyframes[obj.keyframes.length - 2];
+    if (!srcKf) return;
+    lastKf.x = srcKf.x;
+    lastKf.y = srcKf.y;
+    lastKf.width = srcKf.width;
+    lastKf.height = srcKf.height;
+    lastKf.rotation = srcKf.rotation || 0;
+    lastKf.skewX = srcKf.skewX || 0;
+    lastKf.skewY = srcKf.skewY || 0;
+    lastKf.opacity = srcKf.opacity ?? 1;
+    lastKf.fillColor = srcKf.fillColor;
+    lastKf.strokeColor = srcKf.strokeColor;
+    lastKf.strokeWidth = srcKf.strokeWidth;
+    lastKf.shape = srcKf.shape;
+    lastKf.text = srcKf.text;
+    lastKf.fontSize = srcKf.fontSize;
+    lastKf.textAlign = srcKf.textAlign;
+    lastKf.verticalAlign = srcKf.verticalAlign;
   }
 
   handleObjectsMoved(ids, dx, dy) {
@@ -3353,6 +3654,7 @@ class WebAnimationKit {
         });
       }
       obj.keyframes.sort((a, b) => a.time - b.time);
+      this.syncAutoEndKeyframe(obj, currentTime);
     });
 
     if (createdNewKf && currentTime > 0.05) {
@@ -3405,6 +3707,7 @@ class WebAnimationKit {
         });
       }
       obj.keyframes.sort((a, b) => a.time - b.time);
+      this.syncAutoEndKeyframe(obj, currentTime);
     });
 
     this.render();
@@ -3483,6 +3786,7 @@ class WebAnimationKit {
         });
       }
       obj.keyframes.sort((a, b) => a.time - b.time);
+      this.syncAutoEndKeyframe(obj, currentTime);
     });
 
     this.render();
@@ -3500,7 +3804,10 @@ class WebAnimationKit {
       const obj = objects.find(o => o.id === objId);
       if (!obj) return;
       const kf = this.getSelectedOrActiveKeyframe(obj);
-      if (kf) kf.rotation = deg;
+      if (kf) {
+        kf.rotation = deg;
+        this.syncAutoEndKeyframe(obj, kf.time);
+      }
     });
     this.render();
   }
@@ -3716,9 +4023,10 @@ class WebAnimationKit {
 
       if (targetKf) {
         targetKf.shape = newShape;
-        if (obj.keyframes.length === 1 && Math.abs(targetKf.time) < 0.05) {
+        if ((obj.keyframes.length === 1 || (obj.keyframes.length === 2 && obj.keyframes[1].autoEnd)) && Math.abs(targetKf.time) < 0.05) {
           obj.type = newShape;
         }
+        this.syncAutoEndKeyframe(obj, targetKf.time);
       } else {
         // 現在時刻にキーフレームがない場合：現在時刻にキーフレームを追加して形状変更（モーフィング生成）
         this.addKeyframeAtTime(obj.id, currentTime);
@@ -3726,6 +4034,7 @@ class WebAnimationKit {
         if (addedKf) {
           addedKf.shape = newShape;
         }
+        this.syncAutoEndKeyframe(obj, currentTime);
       }
     });
 
@@ -3743,6 +4052,7 @@ class WebAnimationKit {
     const kf = this.getSelectedOrActiveKeyframe(obj);
     if (kf) {
       kf.text = newText;
+      this.syncAutoEndKeyframe(obj, kf.time);
     }
     if (this.propText) {
       this.propText.value = newText;
@@ -4042,7 +4352,8 @@ class WebAnimationKit {
     obj.keyframes.sort((a, b) => a.time - b.time);
     const lastKf = obj.keyframes[obj.keyframes.length - 1];
 
-    // 終了キーフレームの不透明度を 0% に設定
+    // 終了キーフレームの不透明度を 0% に設定（明示的なフェードアウト指定）
+    lastKf.autoEnd = false;
     lastKf.opacity = 0;
 
     // 終了の手前0.5秒の位置に不透明度 100% のキーフレームを作成（既存があれば更新）
@@ -4481,6 +4792,8 @@ class WebAnimationKit {
         if (btnEditTxt) btnEditTxt.style.display = (count === 1 && obj && obj.type === SHAPE_TYPES.TEXT) ? 'inline-flex' : 'none';
         if (btnQGroup) btnQGroup.style.display = count >= 2 ? 'inline-flex' : 'none';
         if (btnQUngroup) btnQUngroup.style.display = hasGrouped ? 'inline-flex' : 'none';
+        this.stage?.updateQuickBarPosition();
+        requestAnimationFrame(() => this.stage?.updateQuickBarPosition());
       } else {
         quickBar.style.display = 'none';
       }
