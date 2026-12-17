@@ -5,6 +5,7 @@ import { StageManager } from './stage-manager.js';
 import { SHAPE_TYPES } from './shapes.js';
 import { evaluateObjectAtTime } from './animator.js';
 import { SimpleZip } from './zip.js';
+import { VideoExporter } from './video-exporter.js';
 
 // 基本8色パレット（黒、青、赤、紫、緑、水色、黄色、白）
 export const CLASSIC_8_COLORS = [
@@ -121,7 +122,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.1.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.2.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -329,21 +330,12 @@ class WebAnimationKit {
       });
     }
 
-    // 見本ドロップダウン
-    const btnSampleMenu = document.getElementById('btn-sample-menu');
-    const sampleMenu = document.getElementById('sample-dropdown-menu');
-    if (btnSampleMenu && sampleMenu) {
-      btnSampleMenu.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = sampleMenu.style.display === 'flex';
-        sampleMenu.style.display = isOpen ? 'none' : 'flex';
-      });
-      window.addEventListener('pointerdown', (e) => {
-        if (!e.target.closest('#sample-dropdown-wrap')) {
-          sampleMenu.style.display = 'none';
-        }
-      });
-    }
+    // 最新版に更新（ヘルプリボン）
+    document.getElementById('btn-ribbon-refresh')?.addEventListener('click', () => this.forceClearCachesAndReload());
+
+    // 動画書き出し ＆ ロイロノート共有モーダル
+    this.setupVideoExportModal();
+    document.getElementById('btn-export-video')?.addEventListener('click', () => this.openVideoExportModal());
 
     // タブレット・PC横画面の左右ペイン折りたたみ
     const btnToggleScenes = document.getElementById('btn-toggle-scenes');
@@ -389,6 +381,7 @@ class WebAnimationKit {
     document.getElementById('fs-btn-loop')?.addEventListener('click', () => {
       this.state.isLooping = !this.state.isLooping;
       this.btnLoop?.classList.toggle('active', this.state.isLooping);
+      document.getElementById('btn-ribbon-loop')?.classList.toggle('active', this.state.isLooping);
       document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
     });
     document.getElementById('fs-btn-exit')?.addEventListener('click', () => this.closeFullscreenPlay());
@@ -427,6 +420,14 @@ class WebAnimationKit {
       if (btnCloseMm) btnCloseMm.addEventListener('click', closeMm);
       mmOverlay.addEventListener('click', (e) => { if (e.target === mmOverlay) closeMm(); });
     }
+    document.getElementById('mm-export-video')?.addEventListener('click', () => {
+      closeMm();
+      this.openVideoExportModal();
+    });
+    document.getElementById('mm-guide')?.addEventListener('click', () => {
+      closeMm();
+      if (guideOverlay) guideOverlay.style.display = 'flex';
+    });
     document.getElementById('mm-load')?.addEventListener('click', () => {
       closeMm();
       document.getElementById('project-file-input')?.click();
@@ -559,12 +560,10 @@ class WebAnimationKit {
       });
     }
 
-    // 左上のサンプルボタン（ドロップダウン閉鎖含む）
-    const sampleMenuEl = document.getElementById('sample-dropdown-menu');
+    // ヘルプリボンの見本ボタン
     const btnSampleMarch = document.getElementById('btn-sample-marching');
     if (btnSampleMarch) {
       btnSampleMarch.addEventListener('click', () => {
-        if (sampleMenuEl) sampleMenuEl.style.display = 'none';
         if (confirm('いま作っている内容は消えてしまいます。「見本：マーチング移動」を開きますか？')) {
           this.loadMarchingBandDemo();
         }
@@ -574,8 +573,7 @@ class WebAnimationKit {
     const btnSampleMorph = document.getElementById('btn-sample-morph');
     if (btnSampleMorph) {
       btnSampleMorph.addEventListener('click', () => {
-        if (sampleMenuEl) sampleMenuEl.style.display = 'none';
-        if (confirm('いま作っている内容は消えてしまいます。「見本：形のへんしん」を開きますか？')) {
+        if (confirm('いま作っている内容は消えてしまいます。「見本：形の変形」を開きますか？')) {
           this.loadMorphDemo();
         }
       });
@@ -1252,10 +1250,17 @@ class WebAnimationKit {
     this.btnPrevKf.addEventListener('click', () => this.jumpToNeighborKeyframe(-1));
     this.btnNextKf.addEventListener('click', () => this.jumpToNeighborKeyframe(1));
 
-    this.btnLoop.addEventListener('click', () => {
+    const toggleLoopState = () => {
       this.state.isLooping = !this.state.isLooping;
-      this.btnLoop.classList.toggle('active', this.state.isLooping);
-    });
+      this.btnLoop?.classList.toggle('active', this.state.isLooping);
+      document.getElementById('btn-ribbon-loop')?.classList.toggle('active', this.state.isLooping);
+      document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
+    };
+    this.btnLoop.addEventListener('click', toggleLoopState);
+    document.getElementById('btn-ribbon-loop')?.addEventListener('click', toggleLoopState);
+    document.getElementById('btn-ribbon-play-scene')?.addEventListener('click', () => this.togglePlay(false));
+    document.getElementById('btn-ribbon-stop')?.addEventListener('click', () => this.stop());
+    document.getElementById('btn-ribbon-rewind')?.addEventListener('click', () => this.rewind());
 
     this.durationInput.addEventListener('change', (e) => {
       let val = parseFloat(e.target.value);
@@ -1735,6 +1740,213 @@ class WebAnimationKit {
 
     this.render();
     requestAnimationFrame(() => this.stage?.updateStageLayout());
+  }
+
+  // --- 動画ファイル書き出し ＆ ロイロノート共有 ---
+  setupVideoExportModal() {
+    const overlay = document.getElementById('modal-video-export-overlay');
+    if (!overlay) return;
+
+    document.getElementById('btn-close-video-modal')?.addEventListener('click', () => this.closeVideoExportModal());
+    document.getElementById('btn-cancel-video-modal')?.addEventListener('click', () => this.closeVideoExportModal());
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) this.closeVideoExportModal();
+    });
+
+    document.getElementById('btn-start-video-export')?.addEventListener('click', () => this.startVideoExport());
+
+    document.getElementById('btn-download-video')?.addEventListener('click', () => {
+      if (!this.exportedVideoUrl || !this.exportedVideoResult) return;
+      const ext = this.exportedVideoResult.extension || 'mp4';
+      const a = document.createElement('a');
+      a.href = this.exportedVideoUrl;
+      a.download = `アニメ作品_${new Date().toISOString().slice(0, 10)}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      this.showToast(`💾 動画ファイル (.${ext}) を保存しました`);
+    });
+
+    document.getElementById('btn-share-video')?.addEventListener('click', async () => {
+      if (!this.exportedVideoResult || !this.exportedVideoResult.blob) return;
+      const ext = this.exportedVideoResult.extension || 'mp4';
+      const mime = this.exportedVideoResult.mimeType || (ext === 'mp4' ? 'video/mp4' : 'video/webm');
+      const file = new File([this.exportedVideoResult.blob], `アニメ作品.${ext}`, { type: mime });
+
+      if (navigator.share) {
+        try {
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: 'アニメスタジオの作品'
+            });
+            this.showToast('📤 共有メニューから送信しました！');
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      // 直接ファイル共有に非対応のPCブラウザ等では保存ボタンを案内・ダウンロード実行
+      document.getElementById('btn-download-video')?.click();
+      this.showToast('ℹ️ このブラウザは直接共有に非対応のため、動画ファイルを保存しました');
+    });
+  }
+
+  openVideoExportModal() {
+    if (this.state.isPlaying) this.pause();
+
+    const overlay = document.getElementById('modal-video-export-overlay');
+    const canvasEl = document.getElementById('video-export-canvas');
+    const playerEl = document.getElementById('video-preview-player');
+    const progressWrap = document.getElementById('video-progress-wrap');
+    const progressFill = document.getElementById('video-export-progress-fill');
+    const statusEl = document.getElementById('video-export-status');
+    const shareTip = document.getElementById('video-share-tip');
+    const btnStart = document.getElementById('btn-start-video-export');
+    const btnDownload = document.getElementById('btn-download-video');
+    const btnShare = document.getElementById('btn-share-video');
+
+    if (!overlay || !canvasEl) return;
+
+    this.revokeExportedVideo();
+
+    canvasEl.style.display = 'block';
+    if (playerEl) {
+      playerEl.pause();
+      playerEl.removeAttribute('src');
+      playerEl.style.display = 'none';
+    }
+    if (progressWrap) progressWrap.style.display = 'none';
+    if (progressFill) progressFill.style.width = '0%';
+    if (statusEl) statusEl.textContent = '準備中...';
+    if (shareTip) shareTip.style.display = 'none';
+    if (btnDownload) btnDownload.style.display = 'none';
+    if (btnShare) btnShare.style.display = 'none';
+    if (btnStart) {
+      btnStart.disabled = false;
+      btnStart.textContent = '🎬 動画を作成する';
+    }
+
+    // シーン1の先頭フレームをプレビュー表示
+    const firstStage = this.state.stages[0];
+    if (firstStage) {
+      const w = Math.max(200, Math.round((firstStage.width || 800) / 2) * 2);
+      const h = Math.max(200, Math.round((firstStage.height || 450) / 2) * 2);
+      canvasEl.width = w;
+      canvasEl.height = h;
+      const ctx = canvasEl.getContext('2d');
+      VideoExporter.drawStageFrame(ctx, firstStage, 0, w, h, this.state.pathType, new Map());
+    }
+
+    overlay.style.display = 'flex';
+  }
+
+  closeVideoExportModal() {
+    if (this.activeVideoExportCancel) {
+      this.activeVideoExportCancel();
+      this.activeVideoExportCancel = null;
+    }
+    const overlay = document.getElementById('modal-video-export-overlay');
+    const playerEl = document.getElementById('video-preview-player');
+    if (playerEl) playerEl.pause();
+    if (overlay) overlay.style.display = 'none';
+    this.revokeExportedVideo();
+  }
+
+  revokeExportedVideo() {
+    if (this.exportedVideoUrl) {
+      URL.revokeObjectURL(this.exportedVideoUrl);
+      this.exportedVideoUrl = null;
+    }
+    this.exportedVideoResult = null;
+  }
+
+  async startVideoExport() {
+    const canvasEl = document.getElementById('video-export-canvas');
+    const playerEl = document.getElementById('video-preview-player');
+    const progressWrap = document.getElementById('video-progress-wrap');
+    const progressFill = document.getElementById('video-export-progress-fill');
+    const statusEl = document.getElementById('video-export-status');
+    const shareTip = document.getElementById('video-share-tip');
+    const btnStart = document.getElementById('btn-start-video-export');
+    const btnDownload = document.getElementById('btn-download-video');
+    const btnShare = document.getElementById('btn-share-video');
+
+    if (!canvasEl) return;
+
+    if (this.activeVideoExportCancel) {
+      this.activeVideoExportCancel();
+      this.activeVideoExportCancel = null;
+    }
+    this.revokeExportedVideo();
+
+    canvasEl.style.display = 'block';
+    if (playerEl) {
+      playerEl.pause();
+      playerEl.style.display = 'none';
+    }
+    if (btnDownload) btnDownload.style.display = 'none';
+    if (btnShare) btnShare.style.display = 'none';
+    if (shareTip) shareTip.style.display = 'none';
+    if (progressWrap) progressWrap.style.display = 'flex';
+    if (progressFill) progressFill.style.width = '0%';
+    if (statusEl) statusEl.textContent = '動画の録画を準備しています...';
+    if (btnStart) {
+      btnStart.disabled = true;
+      btnStart.textContent = '⏳ 動画を作成中...';
+    }
+
+    try {
+      const job = await VideoExporter.exportAllStages(
+        this.state.stages,
+        this.state.pathType,
+        canvasEl,
+        (ratio, sceneNum, totalScenes, elapsed, totalDur) => {
+          if (progressFill) progressFill.style.width = `${Math.round(ratio * 100)}%`;
+          if (statusEl) {
+            statusEl.textContent = `録画中... シーン ${sceneNum}/${totalScenes} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
+          }
+        }
+      );
+      this.activeVideoExportCancel = job.cancel;
+      const result = await job.promise;
+      this.activeVideoExportCancel = null;
+
+      this.exportedVideoResult = result;
+      this.exportedVideoUrl = URL.createObjectURL(result.blob);
+
+      canvasEl.style.display = 'none';
+      if (playerEl) {
+        playerEl.src = this.exportedVideoUrl;
+        playerEl.style.display = 'block';
+        playerEl.load();
+      }
+      if (progressFill) progressFill.style.width = '100%';
+      if (statusEl) {
+        const kb = Math.max(1, Math.round(result.blob.size / 1024));
+        statusEl.textContent = `✅ 動画が完成しました！ (.${result.extension.toUpperCase()} / 約${kb} KB)`;
+      }
+      if (btnDownload) btnDownload.style.display = 'inline-flex';
+      if (btnShare) btnShare.style.display = 'inline-flex';
+      if (shareTip) shareTip.style.display = 'block';
+      if (btnStart) {
+        btnStart.disabled = false;
+        btnStart.textContent = '🔄 動画を作り直す';
+      }
+      this.showToast('🎬 動画が完成しました！保存やロイロノート共有ができます');
+    } catch (err) {
+      this.activeVideoExportCancel = null;
+      if (err && err.message === 'CANCELLED') return;
+      if (statusEl) {
+        statusEl.textContent = `⚠️ 書き出しできませんでした: ${err?.message || err}`;
+      }
+      if (btnStart) {
+        btnStart.disabled = false;
+        btnStart.textContent = '🎬 動画を作成する';
+      }
+      this.showToast('⚠️ 動画の作成に失敗しました');
+    }
   }
 
   // --- ステージサイズ管理 ---
@@ -3356,7 +3568,7 @@ class WebAnimationKit {
       const lblFull = document.getElementById('label-play-all');
       const lblShort = document.getElementById('label-play-all-short');
       if (iconAll) iconAll.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
-      if (lblFull) lblFull.textContent = 'ぜんぶ再生';
+      if (lblFull) lblFull.textContent = '全シーン再生';
       if (lblShort) lblShort.textContent = '全再生';
     }
 
@@ -3474,11 +3686,11 @@ class WebAnimationKit {
       rect: '四角形',
       circle: '円',
       triangle: '三角形',
-      star: '星型',
+      star: '星',
       arrow: '矢印',
-      burst: 'バースト',
-      cross: '十字/バツ',
-      text: 'テキスト',
+      burst: '爆発',
+      cross: 'バツ印',
+      text: '文字',
       image: '画像'
     };
     return names[type] || type;
@@ -4293,15 +4505,24 @@ class WebAnimationKit {
       btn.disabled = count === 0;
     });
 
-    // リボンの「色・形」「デザイン」状態の同期
+    // リボンのコンテキストタブ（「🎨 色・形」選択時のみ表示）「デザイン」状態の同期
     const ribStyleEmpty = document.getElementById('ribbon-style-empty');
     const ribStyleControls = document.getElementById('ribbon-style-controls');
-    const ribStyleDot = document.getElementById('ribbon-style-dot');
+    const ribStyleTab = document.getElementById('ribbon-tab-style');
     const ribSceneName = document.getElementById('ribbon-scene-name');
     if (ribSceneName && stage && document.activeElement !== ribSceneName) {
       ribSceneName.value = stage.name;
     }
-    if (ribStyleDot) ribStyleDot.style.display = count > 0 ? 'inline-block' : 'none';
+    if (ribStyleTab) {
+      if (count > 0) {
+        ribStyleTab.style.display = 'inline-flex';
+      } else {
+        if (ribStyleTab.classList.contains('active')) {
+          this.switchRibbonTab?.('parts');
+        }
+        ribStyleTab.style.display = 'none';
+      }
+    }
 
     // 未選択時はシーン＆背景設定を表示
     if (!obj) {

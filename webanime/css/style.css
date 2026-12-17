@@ -123,26 +123,26 @@ html, body {
   -webkit-overflow-scrolling: touch;
 }
 
-/* 1. トップヘッダー */
-#app-header {
-  height: 44px;
+/* 1. 最上部統合トップバー (アプリ名 ＋ 立体リボン見出し ＋ 右端操作) */
+#app-top-bar,
+.app-top-bar {
   min-height: 44px;
   background: var(--header-bg);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px;
+  padding: 4px 8px;
   gap: 8px;
   z-index: 30;
   flex-shrink: 0;
 }
 
-.header-left {
+.top-brand-group {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .logo {
@@ -165,7 +165,7 @@ html, body {
 }
 
 .logo-text {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   letter-spacing: -0.2px;
   background: linear-gradient(135deg, #3b82f6 0%, #9333ea 100%);
@@ -174,11 +174,17 @@ html, body {
   white-space: nowrap;
 }
 
-.header-right {
+.top-utility-group {
   display: flex;
   gap: 5px;
   align-items: center;
   flex-shrink: 0;
+}
+
+.history-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .header-divider {
@@ -509,77 +515,130 @@ html[data-theme="light"] .add-card-inner { color: #2563eb; }
   position: relative;
 }
 
-/* === 上部タブ式統合リボン === */
+/* === 上部統合立体リボン見出し ＆ パネル === */
 .ribbon-shell {
   background: var(--ribbon-bg);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
-  z-index: 15;
+  z-index: 30;
 }
-.ribbon-tabs-row {
+
+.ribbon-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  background: var(--ribbon-tab-bg);
-  border-bottom: 1px solid var(--border-color);
-  padding: 0 8px;
-  height: 29px;
-}
-.ribbon-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 3px;
+  gap: 5px;
   overflow-x: auto;
+  overflow-y: visible;
   scrollbar-width: none;
   touch-action: pan-x;
-  height: 100%;
+  padding: 2px 2px 3px 2px;
 }
 .ribbon-tabs::-webkit-scrollbar { display: none; }
 
+@keyframes ribbonTabPopIn {
+  0% { opacity: 0; transform: scale(0.84) translateY(-3px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 .ribbon-tab-btn {
-  background: transparent;
-  border: none;
-  border-bottom: 2.5px solid transparent;
-  color: var(--text-muted);
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  border: 1.5px solid #475569;
+  border-bottom-width: 2.5px;
+  border-radius: 8px;
+  color: #e2e8f0;
   font-size: 11.5px;
   font-weight: 700;
-  padding: 0 10px;
+  padding: 5px 10px;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  transition: all 0.15s ease;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 0 #090e1a, inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  touch-action: manipulation;
 }
-.ribbon-tab-btn:hover { color: var(--text-primary); }
+.ribbon-tab-btn:hover {
+  background: linear-gradient(180deg, #475569 0%, #273549 100%);
+  border-color: #64748b;
+  color: #ffffff;
+}
+.ribbon-tab-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 #090e1a, inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
 .ribbon-tab-btn.active {
-  color: var(--accent-blue-light);
-  background: var(--ribbon-bg);
-  border-bottom-color: #38bdf8;
-  border-radius: 6px 6px 0 0;
-}
-html[data-theme="light"] .ribbon-tab-btn.active {
-  color: #2563eb;
-  border-bottom-color: #2563eb;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #7dd3fc;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #075985, 0 0 10px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  transform: translateY(-1px);
 }
 
-.tab-sel-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #38bdf8;
-  box-shadow: 0 0 6px #38bdf8;
+/* コンテキストタブ（パーツ選択時のみ表示される「色・形」） */
+.ribbon-tab-contextual {
+  border-color: #c084fc;
+  background: linear-gradient(180deg, #581c87 0%, #3b0764 100%);
+  color: #f3e8ff;
+  box-shadow: 0 2px 0 #240046, 0 0 8px rgba(192, 132, 252, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  animation: ribbonTabPopIn 0.18s ease-out;
+}
+.ribbon-tab-contextual:hover {
+  background: linear-gradient(180deg, #6b21a8 0%, #4c1d95 100%);
+  border-color: #d8b4fe;
+}
+.ribbon-tab-contextual.active {
+  background: linear-gradient(180deg, #c084fc 0%, #9333ea 100%);
+  border-color: #f3e8ff;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #581c87, 0 0 12px rgba(168, 85, 247, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+/* ライトテーマ用 立体リボン見出し */
+html[data-theme="light"] .ribbon-tab-btn {
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  border-color: #94a3b8;
+  color: #1e293b;
+  box-shadow: 0 2px 0 #94a3b8, inset 0 1px 0 #ffffff;
+}
+html[data-theme="light"] .ribbon-tab-btn:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+  border-color: #64748b;
+  color: #0f172a;
+}
+html[data-theme="light"] .ribbon-tab-btn.active {
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+  border-color: #93c5fd;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #1e3a8a, 0 0 8px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+html[data-theme="light"] .ribbon-tab-contextual {
+  background: linear-gradient(180deg, #faf5ff 0%, #e9d5ff 100%);
+  border-color: #a855f7;
+  color: #6b21a8;
+  box-shadow: 0 2px 0 #a855f7, inset 0 1px 0 #ffffff;
+}
+html[data-theme="light"] .ribbon-tab-contextual.active {
+  background: linear-gradient(180deg, #a855f7 0%, #7e22ce 100%);
+  border-color: #d8b4fe;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #581c87, inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .ribbon-collapse-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 4px 8px;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 6px;
   flex-shrink: 0;
+  min-height: 28px;
 }
 .ribbon-collapse-btn:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
 .ribbon-shell.collapsed #ribbon-bar { display: none; }
@@ -1338,22 +1397,85 @@ html[data-theme="light"] .guide-tips-box h5 { color: #2563eb; }
 
 .mobile-bottom-dock { display: none; }
 
+/* 動画書き出し＆ロイロノート共有モーダル */
+.video-preview-box {
+  background: #020617;
+  border: 1.5px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 190px;
+  max-height: 290px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+.video-export-canvas,
+.video-preview-player {
+  max-width: 100%;
+  max-height: 266px;
+  border-radius: 6px;
+  background: #000000;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.video-progress-wrap {
+  margin: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.video-progress-bar {
+  width: 100%;
+  height: 10px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.video-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #3b82f6, #a855f7);
+  transition: width 0.12s linear;
+}
+.video-progress-status {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.video-share-tip {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--text-primary);
+  line-height: 1.55;
+}
+
 /* =========================================================
    タブレット横向き対応 (iPad Safari / Android Tablet Landscape)
    ========================================================= */
-@media (max-width: 1200px) and (orientation: landscape) {
+@media (max-width: 1180px) {
   .btn-label-text { display: none; }
   .btn-label-tablet { display: none; }
-  #app-header { padding: 0 8px; gap: 5px; height: 42px; min-height: 42px; }
-  #stage-strip-container { width: 136px; }
-  #timeline-panel { height: 134px; }
+}
+@media (max-width: 1140px) and (orientation: landscape) {
+  #app-top-bar { padding: 3px 6px; gap: 5px; min-height: 40px; }
+  .logo-text { font-size: 12.5px; }
+  .ribbon-tab-btn { font-size: 11px; padding: 4px 7.5px; }
+  #stage-strip-container { width: 132px; }
+  #timeline-panel { height: 130px; }
   #stage-container { padding: 8px; }
 }
 
 /* =========================================================
-   スマホ縦向き・タブレット縦向き対応 (iPhone / Android Portrait)
+   スマホ縦向き・タブレット縦向き・狭いウィンドウ対応
    ========================================================= */
-@media (max-width: 820px), (max-width: 1024px) and (orientation: portrait) {
+@media (max-width: 900px), (max-width: 1024px) and (orientation: portrait) {
   .hide-on-narrow { display: none !important; }
   .landscape-toggle-btn { display: none !important; }
   .show-on-narrow { display: inline-flex !important; }
@@ -1362,24 +1484,33 @@ html[data-theme="light"] .guide-tips-box h5 { color: #2563eb; }
   .play-all-label-short { display: inline; }
   .kf-btn-full { display: none; }
   .kf-btn-short { display: inline; }
-  #btn-open-guide span { display: none; }
-  #btn-open-guide::after { content: "📖"; }
 
-  #app-header { padding: 0 6px; gap: 4px; height: 42px; min-height: 42px; }
-  .header-left { gap: 4px; }
-  .header-right { gap: 4px; }
+  #app-top-bar {
+    flex-wrap: wrap;
+    padding: 4px 6px 2px 6px;
+    gap: 4px;
+    min-height: 40px;
+  }
+  .top-brand-group { gap: 4px; }
+  .top-utility-group { gap: 4px; margin-left: auto; }
+  .ribbon-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    padding: 3px 0 4px 0;
+    border-top: 1px solid var(--border-color);
+  }
   .logo-badge-icon { width: 22px; height: 22px; border-radius: 6px; }
   .logo-text { font-size: 12.5px; }
   .header-divider { display: none; }
-  #app-header .btn-sm { padding: 4px 7px; min-height: 30px; font-size: 11px; }
+  #app-top-bar .btn-sm { padding: 4px 7px; min-height: 28px; font-size: 11px; }
 
   .splitter-vertical, .splitter-horizontal { display: none !important; }
   #workspace { flex-direction: column; }
   #center-main-area { display: contents; }
   #ribbon-shell { order: 0; }
-  #stage-panel { order: 1; flex: 1 1 0%; min-height: 185px; }
+  #stage-panel { order: 1; flex: 1 1 0%; min-height: 180px; }
 
-  .ribbon-tab-btn { font-size: 10.5px; padding: 0 7px; }
+  .ribbon-tab-btn { font-size: 10.5px; padding: 4px 8px; }
   .ribbon-bar { padding: 3px 6px; min-height: 40px; }
 
   #stage-container { padding: 6px; }

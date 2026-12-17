@@ -839,6 +839,334 @@ class SimpleZip {
 }
 
 
+// === js/video-exporter.js ===
+// js/video-exporter.js - ブラウザ完結型 MP4 / WebM 動画書き出しエンジン（iPad Safari / Chrome 対応）
+class VideoExporter {
+  static getSupportedMimeType() {
+    if (typeof MediaRecorder === 'undefined') return null;
+    const candidates = [
+      'video/mp4;codecs=avc1.42E01E',
+      'video/mp4',
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm'
+    ];
+    for (const mime of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported(mime)) {
+          return mime;
+        }
+      } catch (e) {}
+    }
+    return '';
+  }
+
+  static loadImage(src) {
+    return new Promise((resolve) => {
+      if (!src) { resolve(null); return; }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  static async exportAllStages(stages, pathType = 'bezier', canvasEl, onProgress) {
+    if (!stages || stages.length === 0) {
+      throw new Error('書き出すシーンがありません。');
+    }
+    if (typeof MediaRecorder === 'undefined' || !canvasEl || !canvasEl.captureStream) {
+      throw new Error('このブラウザでは動画の書き出しに対応していません。Safari または最新の Chrome をお使いください。');
+    }
+
+    const mimeType = VideoExporter.getSupportedMimeType();
+    if (mimeType === null) {
+      throw new Error('動画録画機能（MediaRecorder）が利用できません。');
+    }
+
+    // 1. 全画像を事前にロード
+    const imageCache = new Map();
+    const urls = new Set();
+    stages.forEach(s => {
+      if (s.backgroundImage) urls.add(s.backgroundImage);
+      (s.objects || []).forEach(o => {
+        if (o.imageUrl) urls.add(o.imageUrl);
+      });
+    });
+    await Promise.all(Array.from(urls).map(async (u) => {
+      const img = await VideoExporter.loadImage(u);
+      if (img) imageCache.set(u, img);
+    }));
+
+    // 2. キャンバス解像度設定（偶数サイズにしてH.264エンコーダ互換性を確保）
+    const baseW = Math.max(200, Math.round((stages[0].width || 800) / 2) * 2);
+    const baseH = Math.max(200, Math.round((stages[0].height || 450) / 2) * 2);
+    canvasEl.width = baseW;
+    canvasEl.height = baseH;
+    const ctx = canvasEl.getContext('2d');
+
+    const totalDuration = stages.reduce((sum, s) => sum + Math.max(0.5, s.duration || 5.0), 0);
+
+    // 3. MediaRecorder 準備
+    const stream = canvasEl.captureStream(30);
+    const recorderOptions = mimeType ? { mimeType, videoBitsPerSecond: 3500000 } : { videoBitsPerSecond: 3500000 };
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, recorderOptions);
+    } catch (e) {
+      recorder = new MediaRecorder(stream);
+    }
+
+    const chunks = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        chunks.push(e.data);
+      }
+    };
+
+    let cancelled = false;
+    let rafId = null;
+
+    const controller = {
+      cancel: () => {
+        cancelled = true;
+        if (rafId) cancelAnimationFrame(rafId);
+        try {
+          if (recorder && recorder.state !== 'inactive') recorder.stop();
+        } catch (e) {}
+      }
+    };
+
+    const resultPromise = new Promise((resolve, reject) => {
+      recorder.onerror = (err) => reject(err?.error || new Error('動画エンコード中にエラーが発生しました。'));
+      recorder.onstop = () => {
+        if (cancelled) {
+          reject(new Error('CANCELLED'));
+          return;
+        }
+        const finalMime = recorder.mimeType || mimeType || 'video/mp4';
+        const isMp4 = finalMime.toLowerCase().includes('mp4');
+        const blob = new Blob(chunks, { type: finalMime });
+        resolve({
+          blob,
+          mimeType: finalMime,
+          extension: isMp4 ? 'mp4' : 'webm'
+        });
+      };
+
+      // 最初のフレームを描画してから録画開始
+      VideoExporter.drawStageFrame(ctx, stages[0], 0, baseW, baseH, pathType, imageCache);
+      recorder.start(250);
+
+      const startTime = performance.now();
+
+      const step = () => {
+        if (cancelled) return;
+        const elapsed = (performance.now() - startTime) / 1000;
+
+        if (elapsed >= totalDuration) {
+          const lastStage = stages[stages.length - 1];
+          VideoExporter.drawStageFrame(ctx, lastStage, lastStage.duration || 5.0, baseW, baseH, pathType, imageCache);
+          if (onProgress) {
+            onProgress(1, stages.length, stages.length, totalDuration, totalDuration);
+          }
+          setTimeout(() => {
+            if (!cancelled && recorder.state !== 'inactive') {
+              recorder.stop();
+            }
+          }, 120);
+          return;
+        }
+
+        // 現在どのシーンの何秒目かを計算
+        let acc = 0;
+        let curStage = stages[0];
+        let curStageIdx = 0;
+        let localTime = 0;
+        for (let i = 0; i < stages.length; i++) {
+          const dur = Math.max(0.5, stages[i].duration || 5.0);
+          if (elapsed <= acc + dur || i === stages.length - 1) {
+            curStage = stages[i];
+            curStageIdx = i;
+            localTime = Math.min(dur, Math.max(0, elapsed - acc));
+            break;
+          }
+          acc += dur;
+        }
+
+        VideoExporter.drawStageFrame(ctx, curStage, localTime, baseW, baseH, pathType, imageCache);
+        if (onProgress) {
+          onProgress(Math.min(0.99, elapsed / totalDuration), curStageIdx + 1, stages.length, elapsed, totalDuration);
+        }
+
+        rafId = requestAnimationFrame(step);
+      };
+
+      rafId = requestAnimationFrame(step);
+    });
+
+    return { promise: resultPromise, cancel: controller.cancel };
+  }
+
+  static drawStageFrame(ctx, stage, time, canvasW, canvasH, pathType, imageCache) {
+    const sw = stage.width || 800;
+    const sh = stage.height || 450;
+
+    ctx.save();
+    ctx.clearRect(0, 0, canvasW, canvasH);
+    ctx.fillStyle = stage.backgroundColor || '#000000';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    // ステージ解像度が異なるシーンでもキャンバスへフィットさせる
+    const fitScale = Math.min(canvasW / sw, canvasH / sh);
+    const offsetX = (canvasW - sw * fitScale) / 2;
+    const offsetY = (canvasH - sh * fitScale) / 2;
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(fitScale, fitScale);
+
+    ctx.beginPath();
+    ctx.rect(0, 0, sw, sh);
+    ctx.clip();
+
+    // 背景画像 (cover / xMidYMid slice)
+    if (stage.backgroundImage && imageCache.has(stage.backgroundImage)) {
+      const bgImg = imageCache.get(stage.backgroundImage);
+      const iw = bgImg.naturalWidth || sw;
+      const ih = bgImg.naturalHeight || sh;
+      const scale = Math.max(sw / iw, sh / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      ctx.drawImage(bgImg, (sw - dw) / 2, (sh - dh) / 2, dw, dh);
+    }
+
+    // オブジェクト描画（最背面→最前面）
+    const objects = [...(stage.objects || [])].reverse();
+    objects.forEach((obj) => {
+      if (!obj.visible) return;
+      const st = evaluateObjectAtTime(obj, time, pathType);
+      if (st.visible === false || (st.opacity !== undefined && st.opacity <= 0.001)) return;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, st.opacity ?? 1));
+      ctx.translate(st.x, st.y);
+      if (st.rotation) {
+        ctx.rotate((st.rotation * Math.PI) / 180);
+      }
+      if (st.skewX || st.skewY) {
+        const tx = Math.tan(((st.skewX || 0) * Math.PI) / 180);
+        const ty = Math.tan(((st.skewY || 0) * Math.PI) / 180);
+        ctx.transform(1, ty, tx, 1, 0, 0);
+      }
+
+      if (obj.type === SHAPE_TYPES.TEXT) {
+        if (st.textCrossfade && st.textCrossfade.textA !== st.textCrossfade.textB) {
+          if (st.textCrossfade.opacityA > 0.005) {
+            VideoExporter.drawText(ctx, st, st.textCrossfade.textA, st.textCrossfade.opacityA);
+          }
+          if (st.textCrossfade.opacityB > 0.005) {
+            VideoExporter.drawText(ctx, st, st.textCrossfade.textB, st.textCrossfade.opacityB);
+          }
+        } else {
+          VideoExporter.drawText(ctx, st, st.text, 1);
+        }
+      } else if (obj.type === SHAPE_TYPES.IMAGE && obj.imageUrl && imageCache.has(obj.imageUrl)) {
+        const img = imageCache.get(obj.imageUrl);
+        const w = st.width || 100;
+        const h = st.height || 100;
+        const iw = img.naturalWidth || w;
+        const ih = img.naturalHeight || h;
+        const scale = Math.min(w / iw, h / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      } else {
+        const pts = st.points || SHAPE_POINTS[st.shape || obj.type] || SHAPE_POINTS[SHAPE_TYPES.RECT];
+        const rx = (st.width || 64) / 2;
+        const ry = (st.height || 64) / 2;
+        if (pts && pts.length > 0) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x * rx, pts[0].y * ry);
+          for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(pts[i].x * rx, pts[i].y * ry);
+          }
+          ctx.closePath();
+          if (st.fillColor && st.fillColor !== 'transparent' && st.fillColor !== 'none') {
+            ctx.fillStyle = st.fillColor;
+            ctx.fill();
+          }
+          if ((st.strokeWidth ?? 2) > 0 && st.strokeColor && st.strokeColor !== 'transparent' && st.strokeColor !== 'none') {
+            ctx.lineWidth = st.strokeWidth ?? 2;
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = st.strokeColor;
+            ctx.stroke();
+          }
+        }
+      }
+
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  static drawText(ctx, st, textStr, extraOpacity = 1) {
+    const fontSize = st.fontSize || 24;
+    const rawText = (textStr !== undefined && textStr !== null) ? textStr : (st.text || '文字');
+    const boxWidth = Math.max(st.width || 180, 40);
+    const boxHeight = Math.max(st.height || 60, 30);
+    const padX = 8;
+    const padY = 6;
+    const maxWidth = Math.max(20, boxWidth - padX * 2);
+    const textAlign = st.textAlign || 'center';
+    const verticalAlign = st.verticalAlign || 'middle';
+
+    const lines = wrapTextLines(rawText, fontSize, maxWidth, 'sans-serif', 'bold');
+    const lineHeight = Math.round(fontSize * 1.28);
+    const lineCount = Math.max(1, lines.length);
+
+    let lineX = 0;
+    let align = 'center';
+    if (textAlign === 'left') {
+      align = 'left';
+      lineX = -boxWidth / 2 + padX;
+    } else if (textAlign === 'right') {
+      align = 'right';
+      lineX = boxWidth / 2 - padX;
+    }
+
+    let startY = 0;
+    if (verticalAlign === 'top') {
+      startY = -boxHeight / 2 + padY + lineHeight / 2;
+    } else if (verticalAlign === 'bottom') {
+      startY = boxHeight / 2 - padY - lineHeight / 2 - (lineCount - 1) * lineHeight;
+    } else {
+      startY = -((lineCount - 1) * lineHeight) / 2;
+    }
+
+    ctx.save();
+    ctx.globalAlpha *= extraOpacity;
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+
+    lines.forEach((lineText, idx) => {
+      const y = startY + idx * lineHeight;
+      const txt = lineText || ' ';
+      if ((st.strokeWidth || 0) > 0 && st.strokeColor && st.strokeColor !== 'transparent') {
+        ctx.lineWidth = st.strokeWidth * 0.5;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = st.strokeColor;
+        ctx.strokeText(txt, lineX, y);
+      }
+      ctx.fillStyle = st.fillColor || '#ffffff';
+      ctx.fillText(txt, lineX, y);
+    });
+    ctx.restore();
+  }
+}
+
+
 // === js/stage-manager.js ===
 // js/stage-manager.js - PowerPoint風シーン一覧管理コンポーネント（ミニプレビュー＆タッチ長押し対応）
 class StageManager {
@@ -2228,7 +2556,7 @@ class Stage {
           <svg class="hint-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
             <path d="M12 5v14M5 12h14"/>
           </svg>
-          <p>「🧩 パーツを追加」から図形や文字をタップ・ドラッグして置いてみよう！</p>
+          <p>「🧩 パーツ」リボンから図形や文字をタップ・ドラッグして置いてみよう！</p>
         </div>
 
         <!-- ステージ上メニュー（右クリック / 長押し / ⋯もっと） -->
@@ -2307,7 +2635,7 @@ class Stage {
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="star">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/></svg>
-                <span>⭐ ほし</span>
+                <span>⭐ 星</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="arrow">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
@@ -2315,11 +2643,11 @@ class Stage {
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="burst">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 7 21 6 18 11 22 15 16 16 16 22 11 18 7 21 8 15 2 13 7 10 5 4 11 6"/></svg>
-                <span>💥 ばくはつ</span>
+                <span>💥 爆発</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="cross">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                <span>❌ バツ</span>
+                <span>❌ バツ印</span>
               </div>
             </div>
           </div>
@@ -4881,7 +5209,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.1.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.2.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -5089,21 +5417,12 @@ class WebAnimationKit {
       });
     }
 
-    // 見本ドロップダウン
-    const btnSampleMenu = document.getElementById('btn-sample-menu');
-    const sampleMenu = document.getElementById('sample-dropdown-menu');
-    if (btnSampleMenu && sampleMenu) {
-      btnSampleMenu.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = sampleMenu.style.display === 'flex';
-        sampleMenu.style.display = isOpen ? 'none' : 'flex';
-      });
-      window.addEventListener('pointerdown', (e) => {
-        if (!e.target.closest('#sample-dropdown-wrap')) {
-          sampleMenu.style.display = 'none';
-        }
-      });
-    }
+    // 最新版に更新（ヘルプリボン）
+    document.getElementById('btn-ribbon-refresh')?.addEventListener('click', () => this.forceClearCachesAndReload());
+
+    // 動画書き出し ＆ ロイロノート共有モーダル
+    this.setupVideoExportModal();
+    document.getElementById('btn-export-video')?.addEventListener('click', () => this.openVideoExportModal());
 
     // タブレット・PC横画面の左右ペイン折りたたみ
     const btnToggleScenes = document.getElementById('btn-toggle-scenes');
@@ -5149,6 +5468,7 @@ class WebAnimationKit {
     document.getElementById('fs-btn-loop')?.addEventListener('click', () => {
       this.state.isLooping = !this.state.isLooping;
       this.btnLoop?.classList.toggle('active', this.state.isLooping);
+      document.getElementById('btn-ribbon-loop')?.classList.toggle('active', this.state.isLooping);
       document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
     });
     document.getElementById('fs-btn-exit')?.addEventListener('click', () => this.closeFullscreenPlay());
@@ -5187,6 +5507,14 @@ class WebAnimationKit {
       if (btnCloseMm) btnCloseMm.addEventListener('click', closeMm);
       mmOverlay.addEventListener('click', (e) => { if (e.target === mmOverlay) closeMm(); });
     }
+    document.getElementById('mm-export-video')?.addEventListener('click', () => {
+      closeMm();
+      this.openVideoExportModal();
+    });
+    document.getElementById('mm-guide')?.addEventListener('click', () => {
+      closeMm();
+      if (guideOverlay) guideOverlay.style.display = 'flex';
+    });
     document.getElementById('mm-load')?.addEventListener('click', () => {
       closeMm();
       document.getElementById('project-file-input')?.click();
@@ -5319,12 +5647,10 @@ class WebAnimationKit {
       });
     }
 
-    // 左上のサンプルボタン（ドロップダウン閉鎖含む）
-    const sampleMenuEl = document.getElementById('sample-dropdown-menu');
+    // ヘルプリボンの見本ボタン
     const btnSampleMarch = document.getElementById('btn-sample-marching');
     if (btnSampleMarch) {
       btnSampleMarch.addEventListener('click', () => {
-        if (sampleMenuEl) sampleMenuEl.style.display = 'none';
         if (confirm('いま作っている内容は消えてしまいます。「見本：マーチング移動」を開きますか？')) {
           this.loadMarchingBandDemo();
         }
@@ -5334,8 +5660,7 @@ class WebAnimationKit {
     const btnSampleMorph = document.getElementById('btn-sample-morph');
     if (btnSampleMorph) {
       btnSampleMorph.addEventListener('click', () => {
-        if (sampleMenuEl) sampleMenuEl.style.display = 'none';
-        if (confirm('いま作っている内容は消えてしまいます。「見本：形のへんしん」を開きますか？')) {
+        if (confirm('いま作っている内容は消えてしまいます。「見本：形の変形」を開きますか？')) {
           this.loadMorphDemo();
         }
       });
@@ -6012,10 +6337,17 @@ class WebAnimationKit {
     this.btnPrevKf.addEventListener('click', () => this.jumpToNeighborKeyframe(-1));
     this.btnNextKf.addEventListener('click', () => this.jumpToNeighborKeyframe(1));
 
-    this.btnLoop.addEventListener('click', () => {
+    const toggleLoopState = () => {
       this.state.isLooping = !this.state.isLooping;
-      this.btnLoop.classList.toggle('active', this.state.isLooping);
-    });
+      this.btnLoop?.classList.toggle('active', this.state.isLooping);
+      document.getElementById('btn-ribbon-loop')?.classList.toggle('active', this.state.isLooping);
+      document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
+    };
+    this.btnLoop.addEventListener('click', toggleLoopState);
+    document.getElementById('btn-ribbon-loop')?.addEventListener('click', toggleLoopState);
+    document.getElementById('btn-ribbon-play-scene')?.addEventListener('click', () => this.togglePlay(false));
+    document.getElementById('btn-ribbon-stop')?.addEventListener('click', () => this.stop());
+    document.getElementById('btn-ribbon-rewind')?.addEventListener('click', () => this.rewind());
 
     this.durationInput.addEventListener('change', (e) => {
       let val = parseFloat(e.target.value);
@@ -6495,6 +6827,213 @@ class WebAnimationKit {
 
     this.render();
     requestAnimationFrame(() => this.stage?.updateStageLayout());
+  }
+
+  // --- 動画ファイル書き出し ＆ ロイロノート共有 ---
+  setupVideoExportModal() {
+    const overlay = document.getElementById('modal-video-export-overlay');
+    if (!overlay) return;
+
+    document.getElementById('btn-close-video-modal')?.addEventListener('click', () => this.closeVideoExportModal());
+    document.getElementById('btn-cancel-video-modal')?.addEventListener('click', () => this.closeVideoExportModal());
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) this.closeVideoExportModal();
+    });
+
+    document.getElementById('btn-start-video-export')?.addEventListener('click', () => this.startVideoExport());
+
+    document.getElementById('btn-download-video')?.addEventListener('click', () => {
+      if (!this.exportedVideoUrl || !this.exportedVideoResult) return;
+      const ext = this.exportedVideoResult.extension || 'mp4';
+      const a = document.createElement('a');
+      a.href = this.exportedVideoUrl;
+      a.download = `アニメ作品_${new Date().toISOString().slice(0, 10)}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      this.showToast(`💾 動画ファイル (.${ext}) を保存しました`);
+    });
+
+    document.getElementById('btn-share-video')?.addEventListener('click', async () => {
+      if (!this.exportedVideoResult || !this.exportedVideoResult.blob) return;
+      const ext = this.exportedVideoResult.extension || 'mp4';
+      const mime = this.exportedVideoResult.mimeType || (ext === 'mp4' ? 'video/mp4' : 'video/webm');
+      const file = new File([this.exportedVideoResult.blob], `アニメ作品.${ext}`, { type: mime });
+
+      if (navigator.share) {
+        try {
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: 'アニメスタジオの作品'
+            });
+            this.showToast('📤 共有メニューから送信しました！');
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      // 直接ファイル共有に非対応のPCブラウザ等では保存ボタンを案内・ダウンロード実行
+      document.getElementById('btn-download-video')?.click();
+      this.showToast('ℹ️ このブラウザは直接共有に非対応のため、動画ファイルを保存しました');
+    });
+  }
+
+  openVideoExportModal() {
+    if (this.state.isPlaying) this.pause();
+
+    const overlay = document.getElementById('modal-video-export-overlay');
+    const canvasEl = document.getElementById('video-export-canvas');
+    const playerEl = document.getElementById('video-preview-player');
+    const progressWrap = document.getElementById('video-progress-wrap');
+    const progressFill = document.getElementById('video-export-progress-fill');
+    const statusEl = document.getElementById('video-export-status');
+    const shareTip = document.getElementById('video-share-tip');
+    const btnStart = document.getElementById('btn-start-video-export');
+    const btnDownload = document.getElementById('btn-download-video');
+    const btnShare = document.getElementById('btn-share-video');
+
+    if (!overlay || !canvasEl) return;
+
+    this.revokeExportedVideo();
+
+    canvasEl.style.display = 'block';
+    if (playerEl) {
+      playerEl.pause();
+      playerEl.removeAttribute('src');
+      playerEl.style.display = 'none';
+    }
+    if (progressWrap) progressWrap.style.display = 'none';
+    if (progressFill) progressFill.style.width = '0%';
+    if (statusEl) statusEl.textContent = '準備中...';
+    if (shareTip) shareTip.style.display = 'none';
+    if (btnDownload) btnDownload.style.display = 'none';
+    if (btnShare) btnShare.style.display = 'none';
+    if (btnStart) {
+      btnStart.disabled = false;
+      btnStart.textContent = '🎬 動画を作成する';
+    }
+
+    // シーン1の先頭フレームをプレビュー表示
+    const firstStage = this.state.stages[0];
+    if (firstStage) {
+      const w = Math.max(200, Math.round((firstStage.width || 800) / 2) * 2);
+      const h = Math.max(200, Math.round((firstStage.height || 450) / 2) * 2);
+      canvasEl.width = w;
+      canvasEl.height = h;
+      const ctx = canvasEl.getContext('2d');
+      VideoExporter.drawStageFrame(ctx, firstStage, 0, w, h, this.state.pathType, new Map());
+    }
+
+    overlay.style.display = 'flex';
+  }
+
+  closeVideoExportModal() {
+    if (this.activeVideoExportCancel) {
+      this.activeVideoExportCancel();
+      this.activeVideoExportCancel = null;
+    }
+    const overlay = document.getElementById('modal-video-export-overlay');
+    const playerEl = document.getElementById('video-preview-player');
+    if (playerEl) playerEl.pause();
+    if (overlay) overlay.style.display = 'none';
+    this.revokeExportedVideo();
+  }
+
+  revokeExportedVideo() {
+    if (this.exportedVideoUrl) {
+      URL.revokeObjectURL(this.exportedVideoUrl);
+      this.exportedVideoUrl = null;
+    }
+    this.exportedVideoResult = null;
+  }
+
+  async startVideoExport() {
+    const canvasEl = document.getElementById('video-export-canvas');
+    const playerEl = document.getElementById('video-preview-player');
+    const progressWrap = document.getElementById('video-progress-wrap');
+    const progressFill = document.getElementById('video-export-progress-fill');
+    const statusEl = document.getElementById('video-export-status');
+    const shareTip = document.getElementById('video-share-tip');
+    const btnStart = document.getElementById('btn-start-video-export');
+    const btnDownload = document.getElementById('btn-download-video');
+    const btnShare = document.getElementById('btn-share-video');
+
+    if (!canvasEl) return;
+
+    if (this.activeVideoExportCancel) {
+      this.activeVideoExportCancel();
+      this.activeVideoExportCancel = null;
+    }
+    this.revokeExportedVideo();
+
+    canvasEl.style.display = 'block';
+    if (playerEl) {
+      playerEl.pause();
+      playerEl.style.display = 'none';
+    }
+    if (btnDownload) btnDownload.style.display = 'none';
+    if (btnShare) btnShare.style.display = 'none';
+    if (shareTip) shareTip.style.display = 'none';
+    if (progressWrap) progressWrap.style.display = 'flex';
+    if (progressFill) progressFill.style.width = '0%';
+    if (statusEl) statusEl.textContent = '動画の録画を準備しています...';
+    if (btnStart) {
+      btnStart.disabled = true;
+      btnStart.textContent = '⏳ 動画を作成中...';
+    }
+
+    try {
+      const job = await VideoExporter.exportAllStages(
+        this.state.stages,
+        this.state.pathType,
+        canvasEl,
+        (ratio, sceneNum, totalScenes, elapsed, totalDur) => {
+          if (progressFill) progressFill.style.width = `${Math.round(ratio * 100)}%`;
+          if (statusEl) {
+            statusEl.textContent = `録画中... シーン ${sceneNum}/${totalScenes} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
+          }
+        }
+      );
+      this.activeVideoExportCancel = job.cancel;
+      const result = await job.promise;
+      this.activeVideoExportCancel = null;
+
+      this.exportedVideoResult = result;
+      this.exportedVideoUrl = URL.createObjectURL(result.blob);
+
+      canvasEl.style.display = 'none';
+      if (playerEl) {
+        playerEl.src = this.exportedVideoUrl;
+        playerEl.style.display = 'block';
+        playerEl.load();
+      }
+      if (progressFill) progressFill.style.width = '100%';
+      if (statusEl) {
+        const kb = Math.max(1, Math.round(result.blob.size / 1024));
+        statusEl.textContent = `✅ 動画が完成しました！ (.${result.extension.toUpperCase()} / 約${kb} KB)`;
+      }
+      if (btnDownload) btnDownload.style.display = 'inline-flex';
+      if (btnShare) btnShare.style.display = 'inline-flex';
+      if (shareTip) shareTip.style.display = 'block';
+      if (btnStart) {
+        btnStart.disabled = false;
+        btnStart.textContent = '🔄 動画を作り直す';
+      }
+      this.showToast('🎬 動画が完成しました！保存やロイロノート共有ができます');
+    } catch (err) {
+      this.activeVideoExportCancel = null;
+      if (err && err.message === 'CANCELLED') return;
+      if (statusEl) {
+        statusEl.textContent = `⚠️ 書き出しできませんでした: ${err?.message || err}`;
+      }
+      if (btnStart) {
+        btnStart.disabled = false;
+        btnStart.textContent = '🎬 動画を作成する';
+      }
+      this.showToast('⚠️ 動画の作成に失敗しました');
+    }
   }
 
   // --- ステージサイズ管理 ---
@@ -8116,7 +8655,7 @@ class WebAnimationKit {
       const lblFull = document.getElementById('label-play-all');
       const lblShort = document.getElementById('label-play-all-short');
       if (iconAll) iconAll.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
-      if (lblFull) lblFull.textContent = 'ぜんぶ再生';
+      if (lblFull) lblFull.textContent = '全シーン再生';
       if (lblShort) lblShort.textContent = '全再生';
     }
 
@@ -8234,11 +8773,11 @@ class WebAnimationKit {
       rect: '四角形',
       circle: '円',
       triangle: '三角形',
-      star: '星型',
+      star: '星',
       arrow: '矢印',
-      burst: 'バースト',
-      cross: '十字/バツ',
-      text: 'テキスト',
+      burst: '爆発',
+      cross: 'バツ印',
+      text: '文字',
       image: '画像'
     };
     return names[type] || type;
@@ -9053,15 +9592,24 @@ class WebAnimationKit {
       btn.disabled = count === 0;
     });
 
-    // リボンの「色・形」「デザイン」状態の同期
+    // リボンのコンテキストタブ（「🎨 色・形」選択時のみ表示）「デザイン」状態の同期
     const ribStyleEmpty = document.getElementById('ribbon-style-empty');
     const ribStyleControls = document.getElementById('ribbon-style-controls');
-    const ribStyleDot = document.getElementById('ribbon-style-dot');
+    const ribStyleTab = document.getElementById('ribbon-tab-style');
     const ribSceneName = document.getElementById('ribbon-scene-name');
     if (ribSceneName && stage && document.activeElement !== ribSceneName) {
       ribSceneName.value = stage.name;
     }
-    if (ribStyleDot) ribStyleDot.style.display = count > 0 ? 'inline-block' : 'none';
+    if (ribStyleTab) {
+      if (count > 0) {
+        ribStyleTab.style.display = 'inline-flex';
+      } else {
+        if (ribStyleTab.classList.contains('active')) {
+          this.switchRibbonTab?.('parts');
+        }
+        ribStyleTab.style.display = 'none';
+      }
+    }
 
     // 未選択時はシーン＆背景設定を表示
     if (!obj) {

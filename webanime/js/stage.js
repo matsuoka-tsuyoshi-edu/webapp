@@ -101,7 +101,7 @@ export class Stage {
           <svg class="hint-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
             <path d="M12 5v14M5 12h14"/>
           </svg>
-          <p>「🧩 パーツを追加」から図形や文字をタップ・ドラッグして置いてみよう！</p>
+          <p>「🧩 パーツ」リボンから図形や文字をタップ・ドラッグして置いてみよう！</p>
         </div>
 
         <!-- ステージ上メニュー（右クリック / 長押し / ⋯もっと） -->
@@ -180,7 +180,7 @@ export class Stage {
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="star">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/></svg>
-                <span>⭐ ほし</span>
+                <span>⭐ 星</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="arrow">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
@@ -188,11 +188,11 @@ export class Stage {
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="burst">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 7 21 6 18 11 22 15 16 16 16 22 11 18 7 21 8 15 2 13 7 10 5 4 11 6"/></svg>
-                <span>💥 ばくはつ</span>
+                <span>💥 爆発</span>
               </div>
               <div class="context-menu-item" data-action="set-shape" data-shape="cross">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                <span>❌ バツ</span>
+                <span>❌ バツ印</span>
               </div>
             </div>
           </div>
