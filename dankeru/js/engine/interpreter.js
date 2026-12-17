@@ -7,7 +7,7 @@
  * - 小学校高学年向けのやさしい実行トレースメッセージを生成
  */
 
-import { DnclError } from './errors.js?v=20261217-01';
+import { DnclError } from './errors.js?v=20261217-02';
 
 const DEFAULT_MAX_STEPS = 10000;
 const DEFAULT_MAX_CALL_DEPTH = 200;

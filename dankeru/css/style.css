@@ -1085,7 +1085,8 @@ body {
     display: none;
   }
   .run-actions .btn-run .btn-lbl,
-  .run-actions .btn-check .btn-lbl {
+  .run-actions .btn-check .btn-lbl,
+  .run-actions .btn-tutorial-start .btn-lbl {
     display: inline;
   }
   .btn-guide {
@@ -1463,4 +1464,67 @@ body {
   font-size: 0.78rem;
   font-weight: 700;
   color: #b45309;
+}
+
+/* 自由制作モード：保存/読込 & チュートリアル切替ボタン */
+.btn-tutorial-start {
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+  color: #ffffff;
+}
+
+.btn-tutorial-exit {
+  background: linear-gradient(180deg, #0d9488 0%, #0f766e 100%);
+  color: #ffffff;
+}
+
+.pane-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.file-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mini-btn-save {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  font-weight: 800;
+}
+
+.mini-btn-load {
+  background: #fefce8;
+  border-color: #fde047;
+  color: #854d0e;
+  font-weight: 800;
+}
+
+.save-field-label {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #1e293b;
+  margin-bottom: 6px;
+}
+
+.save-text-input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  font-family: var(--ui-font);
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  outline: none;
+  margin-bottom: 6px;
+}
+
+.save-text-input:focus {
+  border-color: #3b82f6;
 }

@@ -6,19 +6,21 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261217-01';
-import { parse } from './engine/parser.js?v=20261217-01';
-import { createInterpreter } from './engine/interpreter.js?v=20261217-01';
-import { DnclError } from './engine/errors.js?v=20261217-01';
-import { getSamples } from './samples.js?v=20261217-01';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261217-01';
-import { evaluateChapter } from './evaluator.js?v=20261217-01';
+import { tokenize } from './engine/lexer.js?v=20261217-02';
+import { parse } from './engine/parser.js?v=20261217-02';
+import { createInterpreter } from './engine/interpreter.js?v=20261217-02';
+import { DnclError } from './engine/errors.js?v=20261217-02';
+import { getSamples } from './samples.js?v=20261217-02';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261217-02';
+import { evaluateChapter } from './evaluator.js?v=20261217-02';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
 const LS_CLEARED = 'dunkel_cleared_chapters';
 const LS_SAVED_CODES = 'dunkel_saved_codes';
-const LS_LAST_MODE = 'dunkel_last_mode';
+const LS_LAST_FREE = 'dunkel_last_free_mode';
+const LS_LAST_TUTORIAL = 'dunkel_last_tutorial_chapter';
+const LS_FREE_BASE = 'dunkel_free_index_base';
 
 // ---- DOM 参照 ----
 const codeEditor = document.getElementById('code-editor');
@@ -48,10 +50,17 @@ const btnMissionToggle = document.getElementById('btn-mission-toggle');
 const btnRun = document.getElementById('btn-run');
 const btnRunLabel = document.getElementById('btn-run-label');
 const btnCheck = document.getElementById('btn-check');
+const btnModeToggle = document.getElementById('btn-mode-toggle');
+const btnModeToggleLabel = document.getElementById('btn-mode-toggle-label');
 const btnStep = document.getElementById('btn-step');
 const btnStop = document.getElementById('btn-stop');
 const btnClear = document.getElementById('btn-clear');
 const btnClearOutput = document.getElementById('btn-clear-output');
+
+const fileActions = document.getElementById('file-actions');
+const btnSaveJson = document.getElementById('btn-save-json');
+const btnLoadJson = document.getElementById('btn-load-json');
+const fileLoadInput = document.getElementById('file-load-input');
 
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnInstallPwa = document.getElementById('btn-install-pwa');
@@ -103,6 +112,14 @@ const panelAnswer = document.getElementById('panel-answer');
 const answerCodePreview = document.getElementById('answer-code-preview');
 const btnApplyAnswer = document.getElementById('btn-apply-answer');
 
+// 保存モーダル
+const saveModal = document.getElementById('save-modal');
+const btnCloseSave = document.getElementById('btn-close-save');
+const saveTitleInput = document.getElementById('save-title-input');
+const saveMetaInfo = document.getElementById('save-meta-info');
+const btnSaveCancel = document.getElementById('btn-save-cancel');
+const btnSaveDownload = document.getElementById('btn-save-download');
+
 // 設定・確認・iOSガイドモーダル
 const settingsModal = document.getElementById('settings-modal');
 const btnCloseSettings = document.getElementById('btn-close-settings');
@@ -125,7 +142,10 @@ const btnIosFsOk = document.getElementById('btn-ios-fs-ok');
 
 // ---- アプリ状態 ----
 let freeIndexBase = 0;
-let currentModeValue = 'ch01';
+let currentModeValue = 'free:blank';
+let lastFreeMode = 'free:blank';
+let lastTutorialChapter = 'ch01';
+let lastLoadedTitle = '';
 let clearedChapters = new Set();
 let savedCodes = {};
 let consecutiveFails = 0;
@@ -1379,32 +1399,34 @@ function refreshModeSelect() {
   const prevVal = currentModeValue;
   modeSelect.innerHTML = '';
 
-  const tutGroup = document.createElement('optgroup');
-  tutGroup.label = '📚 チュートリアル（第1章〜第10章）';
-  for (const ch of TUTORIAL_CHAPTERS) {
-    const opt = document.createElement('option');
-    opt.value = ch.id;
-    const mark = clearedChapters.has(ch.id) ? '✅ ' : '';
-    opt.textContent = `${mark}${ch.title}`;
-    tutGroup.appendChild(opt);
-  }
-  modeSelect.appendChild(tutGroup);
+  if (isTutorialMode()) {
+    const tutGroup = document.createElement('optgroup');
+    tutGroup.label = '📚 チュートリアル（第1章〜第10章）';
+    for (const ch of TUTORIAL_CHAPTERS) {
+      const opt = document.createElement('option');
+      opt.value = ch.id;
+      const mark = clearedChapters.has(ch.id) ? '✅ ' : '';
+      opt.textContent = `${mark}${ch.title}`;
+      tutGroup.appendChild(opt);
+    }
+    modeSelect.appendChild(tutGroup);
+  } else {
+    const freeGroup = document.createElement('optgroup');
+    freeGroup.label = '🎨 自由制作・サンプル';
+    const blankOpt = document.createElement('option');
+    blankOpt.value = 'free:blank';
+    blankOpt.textContent = '🎨 自由制作（白紙から書く）';
+    freeGroup.appendChild(blankOpt);
 
-  const freeGroup = document.createElement('optgroup');
-  freeGroup.label = '🎨 自由制作モード';
-  const blankOpt = document.createElement('option');
-  blankOpt.value = 'free:blank';
-  blankOpt.textContent = '🎨 自由制作（白紙から書く）';
-  freeGroup.appendChild(blankOpt);
-
-  const samples = getSamples(getEffectiveIndexBase());
-  for (const s of samples) {
-    const opt = document.createElement('option');
-    opt.value = `free:sample:${s.id}`;
-    opt.textContent = `📝 サンプル：${s.title}`;
-    freeGroup.appendChild(opt);
+    const samples = getSamples(getEffectiveIndexBase());
+    for (const s of samples) {
+      const opt = document.createElement('option');
+      opt.value = `free:sample:${s.id}`;
+      opt.textContent = `📝 サンプル：${s.title}`;
+      freeGroup.appendChild(opt);
+    }
+    modeSelect.appendChild(freeGroup);
   }
-  modeSelect.appendChild(freeGroup);
 
   modeSelect.value = prevVal;
 }
@@ -1430,7 +1452,23 @@ function updateModeChrome() {
   btnCheck.classList.toggle('hidden', !inTut);
   missionCard.classList.toggle('hidden', !inTut);
   tutorialProgressBadge.classList.toggle('hidden', !inTut);
+  fileActions.classList.toggle('hidden', inTut);
   editorPaneTitle.textContent = inTut ? '📝 ミッション編集' : '📝 自由制作エディタ';
+
+  const modeToggleIcon = btnModeToggle.querySelector('.btn-ico');
+  if (inTut) {
+    if (modeToggleIcon) modeToggleIcon.textContent = '🎨';
+    btnModeToggleLabel.textContent = '自由制作へ';
+    btnModeToggle.title = '自由制作エディタに戻る';
+    btnModeToggle.classList.remove('btn-tutorial-start');
+    btnModeToggle.classList.add('btn-tutorial-exit');
+  } else {
+    if (modeToggleIcon) modeToggleIcon.textContent = '📚';
+    btnModeToggleLabel.textContent = 'チュートリアル';
+    btnModeToggle.title = '第1章〜第10章のチュートリアルを始める';
+    btnModeToggle.classList.add('btn-tutorial-start');
+    btnModeToggle.classList.remove('btn-tutorial-exit');
+  }
 
   const effectiveBase = getEffectiveIndexBase();
   indexModeBadge.textContent = inTut
@@ -1458,7 +1496,13 @@ function updateModeChrome() {
 function activateMode(modeValue, { resetCode = false } = {}) {
   currentModeValue = modeValue;
   consecutiveFails = 0;
-  saveStorageJson(LS_LAST_MODE, modeValue);
+  if (isTutorialMode()) {
+    lastTutorialChapter = modeValue;
+    saveStorageJson(LS_LAST_TUTORIAL, modeValue);
+  } else {
+    lastFreeMode = modeValue;
+    saveStorageJson(LS_LAST_FREE, modeValue);
+  }
 
   refreshModeSelect();
   modeSelect.value = modeValue;
@@ -1482,7 +1526,10 @@ function activateMode(modeValue, { resetCode = false } = {}) {
         : '# 自由制作モード：新DNCLで好きなプログラムを書いてみよう！\n表示する("こんにちは、だんける！")\n';
     saveCurrentEditorCode();
     resetExecutionState(false);
-    setDunkelState('idle', '自由制作モードです。思いついたプログラムを自由に動かしてみよう！');
+    setDunkelState(
+      'idle',
+      '自由制作エディタです。コードを書いて「▶ 実行」するか、「📚 チュートリアル」で1〜10章を練習しよう！'
+    );
   } else if (modeValue.startsWith('free:sample:')) {
     const sampleId = modeValue.replace('free:sample:', '');
     const samples = getSamples(getEffectiveIndexBase());
@@ -1497,6 +1544,134 @@ function activateMode(modeValue, { resetCode = false } = {}) {
   codeEditor.scrollTop = 0;
   codeEditor.scrollLeft = 0;
   renderEditorOverlay();
+}
+
+function toggleTutorialMode() {
+  if (isTutorialMode()) {
+    activateMode(lastFreeMode || 'free:blank');
+    return;
+  }
+  const firstUncleared = TUTORIAL_CHAPTERS.find((ch) => !clearedChapters.has(ch.id));
+  const targetId = firstUncleared
+    ? firstUncleared.id
+    : TUTORIAL_CHAPTERS.some((ch) => ch.id === lastTutorialChapter)
+      ? lastTutorialChapter
+      : 'ch01';
+  activateMode(targetId);
+  if (isMobileTabLayout()) {
+    switchMobileTab('editor');
+  }
+}
+
+// ---- JSON 保存・読み込み（自由制作モード用） ----
+
+function formatTimestampForFilename() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+}
+
+function openSaveModal() {
+  const defaultTitle = lastLoadedTitle || `dunkel_${formatTimestampForFilename()}`;
+  saveTitleInput.value = defaultTitle;
+  const lineCount = codeEditor.value.split('\n').length;
+  saveMetaInfo.textContent = `内容：${lineCount} 行 / 配列設定：${freeIndexBase}始まり（JSON形式で保存されます）`;
+  openModal(saveModal);
+  setTimeout(() => {
+    saveTitleInput.focus();
+    saveTitleInput.select();
+  }, 30);
+}
+
+function downloadJsonProgram() {
+  const rawTitle = saveTitleInput.value.trim();
+  const safeBase =
+    rawTitle.replace(/[\\/:*?"<>|]/g, '_').replace(/\.json$/i, '').trim() ||
+    `dunkel_${formatTimestampForFilename()}`;
+  const filename = `${safeBase}.json`;
+  lastLoadedTitle = safeBase;
+
+  const payload = {
+    app: 'dunkel',
+    formatVersion: 1,
+    title: safeBase,
+    savedAt: new Date().toISOString(),
+    indexBase: freeIndexBase,
+    code: codeEditor.value,
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  closeModal(saveModal);
+  setDunkelState('success', `「${filename}」をJSONファイルとして保存しました！`);
+}
+
+async function handleJsonFileSelected(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+
+    if (!data || typeof data.code !== 'string' || (data.app && data.app !== 'dunkel')) {
+      setDunkelState(
+        'error',
+        'このJSONファイルは「だんける」のプログラム形式ではないようです。',
+        { hint: 'だんけるの「💾 保存」で作った .json ファイルを選んでください。' }
+      );
+      if (isMobileTabLayout()) {
+        switchMobileTab('output');
+      }
+      return;
+    }
+
+    if (data.indexBase === 0 || data.indexBase === 1) {
+      freeIndexBase = data.indexBase;
+      saveStorageJson(LS_FREE_BASE, freeIndexBase);
+    }
+
+    const baseName = file.name.replace(/\.json$/i, '');
+    lastLoadedTitle = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : baseName;
+
+    // 自由制作モードへ読み込む
+    currentModeValue = 'free:blank';
+    lastFreeMode = 'free:blank';
+    saveStorageJson(LS_LAST_FREE, 'free:blank');
+
+    refreshModeSelect();
+    modeSelect.value = 'free:blank';
+    updateModeChrome();
+
+    codeEditor.value = data.code;
+    saveCurrentEditorCode();
+    resetExecutionState(false);
+    renderEditorOverlay();
+    codeEditor.scrollTop = 0;
+    codeEditor.scrollLeft = 0;
+
+    setDunkelState(
+      'success',
+      `「${file.name}」を読み込みました！（配列：${freeIndexBase}始まり）`
+    );
+  } catch {
+    setDunkelState(
+      'error',
+      'JSONファイルの読み込みに失敗しました。ファイルが壊れているか形式が正しくありません。',
+      { hint: '「だんける」で保存した .json ファイルか確認してください。' }
+    );
+    if (isMobileTabLayout()) {
+      switchMobileTab('output');
+    }
+  } finally {
+    fileLoadInput.value = '';
+  }
 }
 
 function openGuideModal() {
@@ -1543,6 +1718,7 @@ function setFreeIndexBase(newBase) {
   if (isTutorialMode()) return;
   const oldBase = freeIndexBase;
   freeIndexBase = newBase === 1 ? 1 : 0;
+  saveStorageJson(LS_FREE_BASE, freeIndexBase);
 
   if (currentModeValue.startsWith('free:sample:')) {
     const sampleId = currentModeValue.replace('free:sample:', '');
@@ -1581,13 +1757,21 @@ function init() {
 
   clearedChapters = new Set(loadStorageJson(LS_CLEARED, []));
   savedCodes = loadStorageJson(LS_SAVED_CODES, {});
-  const lastMode = loadStorageJson(LS_LAST_MODE, 'ch01');
-  const isValidLast =
-    TUTORIAL_CHAPTERS.some((ch) => ch.id === lastMode) ||
-    lastMode === 'free:blank' ||
-    lastMode.startsWith('free:sample:');
+  freeIndexBase = loadStorageJson(LS_FREE_BASE, 0) === 1 ? 1 : 0;
 
-  activateMode(isValidLast ? lastMode : 'ch01');
+  const storedLastFree = loadStorageJson(LS_LAST_FREE, 'free:blank');
+  lastFreeMode =
+    storedLastFree === 'free:blank' || String(storedLastFree).startsWith('free:sample:')
+      ? storedLastFree
+      : 'free:blank';
+
+  const storedLastTut = loadStorageJson(LS_LAST_TUTORIAL, 'ch01');
+  lastTutorialChapter = TUTORIAL_CHAPTERS.some((ch) => ch.id === storedLastTut)
+    ? storedLastTut
+    : 'ch01';
+
+  // 起動時は常に自由制作エディタから起動
+  activateMode(lastFreeMode);
 
   // エディタイベント（日本語IME確定後に全角記号・引用符・空白・演算子スペースを自動変換）
   codeEditor.addEventListener('compositionstart', () => {
@@ -1707,11 +1891,35 @@ function init() {
     setDunkelState('idle', '模範解答をエディタに反映しました。「✅ 答え合わせ」で動きを確かめよう！');
   });
 
-  // 実行コントロール
+  // 実行コントロール & チュートリアル切替 & JSON保存/読込
   btnRun.addEventListener('click', runAll);
   btnCheck.addEventListener('click', checkTutorialAnswer);
+  btnModeToggle.addEventListener('click', toggleTutorialMode);
   btnStep.addEventListener('click', stepOnce);
   btnStop.addEventListener('click', stopExecution);
+
+  btnSaveJson.addEventListener('click', openSaveModal);
+  btnCloseSave.addEventListener('click', () => closeModal(saveModal));
+  btnSaveCancel.addEventListener('click', () => closeModal(saveModal));
+  btnSaveDownload.addEventListener('click', downloadJsonProgram);
+  saveTitleInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      downloadJsonProgram();
+    }
+  });
+  saveModal.addEventListener('click', (e) => {
+    if (e.target === saveModal) closeModal(saveModal);
+  });
+
+  btnLoadJson.addEventListener('click', () => {
+    fileLoadInput.value = '';
+    fileLoadInput.click();
+  });
+  fileLoadInput.addEventListener('change', () => {
+    const file = fileLoadInput.files && fileLoadInput.files[0];
+    handleJsonFileSelected(file);
+  });
 
   btnClearOutput.addEventListener('click', () => renderConsole([]));
 
