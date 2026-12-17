@@ -332,8 +332,9 @@ export class Timeline {
     const stage = this.getCurrentStage();
     const duration = stage ? stage.duration : 5;
 
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = '#151722';
+    ctx.fillStyle = isLight ? '#eef2f6' : '#151722';
     ctx.fillRect(0, 0, width, height);
 
     ctx.font = '10px system-ui, sans-serif';
@@ -348,26 +349,26 @@ export class Timeline {
       const isMajor = Math.abs(t % step) < 0.01;
 
       if (isSecond) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+        ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.5)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(x, height);
         ctx.lineTo(x, height - 12);
         ctx.stroke();
 
-        ctx.fillStyle = '#e2e8f0';
+        ctx.fillStyle = isLight ? '#0f172a' : '#e2e8f0';
         ctx.textAlign = t < 0.05 ? 'left' : 'center';
         ctx.fillText(`${t.toFixed(0)}秒`, t < 0.05 ? x + 5 : x, height - 14);
         ctx.textAlign = 'center';
       } else if (isMajor) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.3)' : 'rgba(255, 255, 255, 0.28)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, height);
         ctx.lineTo(x, height - 8);
         ctx.stroke();
       } else {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.1)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, height);

@@ -65,7 +65,7 @@ class WebAnimationKit {
       currentTime: 0.0,
       isPlaying: false,
       isPlayingAllStages: false,
-      isLooping: true,
+      isLooping: false,
       playbackRate: 1.0,
       selectedObjectIds: [],
       selectedKeyframeId: null,
@@ -76,6 +76,7 @@ class WebAnimationKit {
     };
 
     this.deferredInstallPrompt = null;
+    this.isFullscreenPlaying = false;
 
     this.lastFrameTime = null;
     this.animationFrameId = null;
@@ -120,7 +121,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.0.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.1.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -282,11 +283,74 @@ class WebAnimationKit {
       });
     });
 
-    // タブレット横画面の左右ペイン折りたたみ
+    // テーマ適用（ダーク / ライト）
+    const initialTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+    this.setTheme(initialTheme, true);
+
+    const btnThemeToggle = document.getElementById('btn-theme-toggle');
+    if (btnThemeToggle) {
+      btnThemeToggle.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        this.setTheme(cur === 'light' ? 'dark' : 'light');
+      });
+    }
+    document.getElementById('btn-theme-dark')?.addEventListener('click', () => this.setTheme('dark'));
+    document.getElementById('btn-theme-light')?.addEventListener('click', () => this.setTheme('light'));
+
+    // 上部タブ式リボンの切り替え ＆ 折りたたみ
+    this.switchRibbonTab = (tabName) => {
+      document.querySelectorAll('.ribbon-tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-ribbon-tab') === tabName);
+      });
+      document.querySelectorAll('.ribbon-panel').forEach((p) => {
+        p.classList.toggle('active', p.getAttribute('data-ribbon-panel') === tabName);
+      });
+      const shell = document.getElementById('ribbon-shell');
+      if (shell && shell.classList.contains('collapsed')) {
+        shell.classList.remove('collapsed');
+        const cBtn = document.getElementById('btn-toggle-ribbon');
+        if (cBtn) cBtn.textContent = '▲';
+        requestAnimationFrame(() => this.stage?.updateStageLayout());
+      }
+    };
+    document.querySelectorAll('.ribbon-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.switchRibbonTab(btn.getAttribute('data-ribbon-tab'));
+      });
+    });
+    const btnToggleRibbon = document.getElementById('btn-toggle-ribbon');
+    if (btnToggleRibbon) {
+      btnToggleRibbon.addEventListener('click', () => {
+        const shell = document.getElementById('ribbon-shell');
+        if (!shell) return;
+        const collapsed = shell.classList.toggle('collapsed');
+        btnToggleRibbon.textContent = collapsed ? '▼' : '▲';
+        requestAnimationFrame(() => this.stage?.updateStageLayout());
+      });
+    }
+
+    // 見本ドロップダウン
+    const btnSampleMenu = document.getElementById('btn-sample-menu');
+    const sampleMenu = document.getElementById('sample-dropdown-menu');
+    if (btnSampleMenu && sampleMenu) {
+      btnSampleMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = sampleMenu.style.display === 'flex';
+        sampleMenu.style.display = isOpen ? 'none' : 'flex';
+      });
+      window.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('#sample-dropdown-wrap')) {
+          sampleMenu.style.display = 'none';
+        }
+      });
+    }
+
+    // タブレット・PC横画面の左右ペイン折りたたみ
     const btnToggleScenes = document.getElementById('btn-toggle-scenes');
     if (btnToggleScenes) {
       btnToggleScenes.addEventListener('click', () => {
         document.body.classList.toggle('collapse-scenes');
+        btnToggleScenes.classList.toggle('active-toggle', !document.body.classList.contains('collapse-scenes'));
         requestAnimationFrame(() => {
           this.stage?.updateStageLayout();
           this.timeline?.render();
@@ -297,6 +361,7 @@ class WebAnimationKit {
     if (btnToggleSidebar) {
       btnToggleSidebar.addEventListener('click', () => {
         document.body.classList.toggle('collapse-sidebar');
+        btnToggleSidebar.classList.toggle('active-toggle', !document.body.classList.contains('collapse-sidebar'));
         requestAnimationFrame(() => {
           this.stage?.updateStageLayout();
           this.timeline?.render();
@@ -304,7 +369,31 @@ class WebAnimationKit {
       });
     }
 
-    // 全画面ボタン
+    // 全画面プレゼン再生ボタン
+    document.getElementById('btn-fullscreen-play')?.addEventListener('click', () => this.openFullscreenPlay());
+    document.getElementById('btn-stage-stop-playback')?.addEventListener('click', () => this.pause());
+    document.getElementById('fs-btn-restart')?.addEventListener('click', () => {
+      if (this.state.stages.length > 0) {
+        this.state.currentStageId = this.state.stages[0].id;
+        this.state.currentTime = 0;
+        this.play(true);
+      }
+    });
+    document.getElementById('fs-btn-play-pause')?.addEventListener('click', () => {
+      if (this.state.isPlaying) {
+        this.pause();
+      } else {
+        this.play(true);
+      }
+    });
+    document.getElementById('fs-btn-loop')?.addEventListener('click', () => {
+      this.state.isLooping = !this.state.isLooping;
+      this.btnLoop?.classList.toggle('active', this.state.isLooping);
+      document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
+    });
+    document.getElementById('fs-btn-exit')?.addEventListener('click', () => this.closeFullscreenPlay());
+
+    // 全画面ボタン（もし存在する場合）
     const btnFullscreen = document.getElementById('btn-fullscreen');
     if (btnFullscreen) {
       btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
@@ -358,9 +447,14 @@ class WebAnimationKit {
         this.loadMorphDemo();
       }
     });
-    document.getElementById('mm-fullscreen')?.addEventListener('click', () => {
+    document.getElementById('mm-theme')?.addEventListener('click', () => {
       closeMm();
-      this.toggleFullscreen();
+      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+      this.setTheme(cur === 'light' ? 'dark' : 'light');
+    });
+    document.getElementById('mm-fullscreen-play')?.addEventListener('click', () => {
+      closeMm();
+      this.openFullscreenPlay();
     });
     document.getElementById('mm-refresh')?.addEventListener('click', () => {
       closeMm();
@@ -387,6 +481,9 @@ class WebAnimationKit {
     document.getElementById('btn-quick-add-kf')?.addEventListener('click', () => {
       if (this.state.selectedObjectIds.length === 0) return;
       this.state.selectedObjectIds.forEach((id) => this.addKeyframeAtCurrentTime(id));
+    });
+    document.getElementById('btn-quick-style-tab')?.addEventListener('click', () => {
+      this.switchRibbonTab?.('style');
     });
     document.getElementById('btn-quick-edit-text')?.addEventListener('click', () => {
       const obj = this.getPrimarySelectedObject();
@@ -462,10 +559,12 @@ class WebAnimationKit {
       });
     }
 
-    // 左上のサンプルボタン
+    // 左上のサンプルボタン（ドロップダウン閉鎖含む）
+    const sampleMenuEl = document.getElementById('sample-dropdown-menu');
     const btnSampleMarch = document.getElementById('btn-sample-marching');
     if (btnSampleMarch) {
       btnSampleMarch.addEventListener('click', () => {
+        if (sampleMenuEl) sampleMenuEl.style.display = 'none';
         if (confirm('いま作っている内容は消えてしまいます。「見本：マーチング移動」を開きますか？')) {
           this.loadMarchingBandDemo();
         }
@@ -475,6 +574,7 @@ class WebAnimationKit {
     const btnSampleMorph = document.getElementById('btn-sample-morph');
     if (btnSampleMorph) {
       btnSampleMorph.addEventListener('click', () => {
+        if (sampleMenuEl) sampleMenuEl.style.display = 'none';
         if (confirm('いま作っている内容は消えてしまいます。「見本：形のへんしん」を開きますか？')) {
           this.loadMorphDemo();
         }
@@ -1104,6 +1204,10 @@ class WebAnimationKit {
 
     const imgUploadInput = document.getElementById('image-upload-input');
     const btnUpload = document.getElementById('btn-upload-image');
+    const btnUploadMobile = document.getElementById('btn-upload-image-mobile');
+    if (btnUploadMobile && imgUploadInput) {
+      btnUploadMobile.addEventListener('click', () => imgUploadInput.click());
+    }
     if (btnUpload && imgUploadInput) {
       btnUpload.addEventListener('click', () => imgUploadInput.click());
       imgUploadInput.addEventListener('change', (e) => {
@@ -1133,7 +1237,14 @@ class WebAnimationKit {
   setupTransport() {
     this.btnPlay.addEventListener('click', () => this.togglePlay(false));
     if (this.btnPlayAll) {
-      this.btnPlayAll.addEventListener('click', () => this.togglePlay(true));
+      this.btnPlayAll.addEventListener('click', () => {
+        if (this.state.isPlaying) {
+          this.pause();
+          this.showToast('⏹ 再生をとめました');
+        } else {
+          this.playAllFromBeginning();
+        }
+      });
     }
     this.btnRewind.addEventListener('click', () => this.rewind());
     this.btnStop.addEventListener('click', () => this.stop());
@@ -1472,6 +1583,158 @@ class WebAnimationKit {
         this.setStageDimensions(w, h, 'custom', applyAll);
       });
     }
+
+    // 上部リボンの「色・形」「動き方」「画面デザイン」コントロールの連携
+    document.getElementById('ribbon-custom-fill')?.addEventListener('input', (e) => this.applyColorToSelected('fillColor', e.target.value));
+    document.getElementById('ribbon-custom-stroke')?.addEventListener('input', (e) => this.applyColorToSelected('strokeColor', e.target.value));
+    document.getElementById('ribbon-stroke-width')?.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value) || 0;
+      this.state.selectedObjectIds.forEach(id => {
+        const o = this.getCurrentStage().objects.find(x => x.id === id);
+        if (o) {
+          o.strokeWidth = val;
+          const kf = this.getSelectedOrActiveKeyframe(o);
+          if (kf) kf.strokeWidth = val;
+        }
+      });
+      this.render();
+    });
+    document.getElementById('ribbon-prop-shape')?.addEventListener('change', (e) => this.changeShape(e.target.value));
+    document.getElementById('ribbon-btn-edit-text')?.addEventListener('click', () => {
+      const obj = this.getPrimarySelectedObject();
+      if (obj && obj.type === SHAPE_TYPES.TEXT && this.stage) {
+        const el = this.stage.layerObjects.querySelector(`[data-obj-id="${obj.id}"]`);
+        this.stage.startInlineTextEdit(obj, el);
+      }
+    });
+    document.getElementById('ribbon-btn-rot-90')?.addEventListener('click', () => this.handleRotateRelative(90));
+    document.getElementById('ribbon-btn-rot-free')?.addEventListener('click', () => this.openRotateDialog());
+    document.getElementById('ribbon-btn-skew')?.addEventListener('click', () => this.openSkewDialog());
+    document.getElementById('ribbon-btn-fade-in')?.addEventListener('click', () => {
+      this.state.selectedObjectIds.forEach(id => this.addFadeIn(id));
+    });
+    document.getElementById('ribbon-btn-fade-out')?.addEventListener('click', () => {
+      this.state.selectedObjectIds.forEach(id => this.addFadeOut(id));
+    });
+    document.getElementById('ribbon-btn-front')?.addEventListener('click', () => this.bringToFront());
+    document.getElementById('ribbon-btn-back')?.addEventListener('click', () => this.sendToBack());
+
+    document.getElementById('ribbon-prop-easing')?.addEventListener('change', (e) => {
+      const obj = this.getPrimarySelectedObject();
+      if (!obj) return;
+      const kf = this.getSelectedOrActiveKeyframe(obj);
+      if (kf) {
+        kf.easing = e.target.value;
+        this.render();
+      }
+    });
+    document.getElementById('ribbon-btn-add-kf')?.addEventListener('click', () => {
+      if (this.state.selectedObjectIds.length === 0) {
+        this.showToast('先にステージ上のパーツを1つタップしてえらんでね！');
+        return;
+      }
+      this.state.selectedObjectIds.forEach(id => this.addKeyframeAtCurrentTime(id));
+    });
+    document.getElementById('ribbon-btn-del-kf')?.addEventListener('click', () => {
+      const obj = this.getPrimarySelectedObject();
+      if (obj && this.state.selectedKeyframeId) {
+        this.deleteKeyframe(obj.id, this.state.selectedKeyframeId);
+      }
+    });
+
+    document.getElementById('ribbon-scene-name')?.addEventListener('input', (e) => {
+      const stage = this.getCurrentStage();
+      if (stage) {
+        stage.name = e.target.value || 'シーン';
+        this.stageManager.render();
+      }
+    });
+    document.getElementById('btn-ribbon-apply-dim')?.addEventListener('click', () => {
+      const w = parseInt(document.getElementById('ribbon-stage-width')?.value) || 800;
+      const h = parseInt(document.getElementById('ribbon-stage-height')?.value) || 450;
+      const chkApplyAll = document.getElementById('chk-apply-all-stages');
+      const applyAll = chkApplyAll ? chkApplyAll.checked : true;
+      this.setStageDimensions(w, h, 'custom', applyAll);
+    });
+  }
+
+  setTheme(theme, silent = false) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('wak_theme', t); } catch (e) {}
+
+    const iconEl = document.getElementById('theme-toggle-icon');
+    if (iconEl) iconEl.textContent = t === 'light' ? '🌙' : '☀️';
+
+    document.getElementById('btn-theme-dark')?.classList.toggle('active', t === 'dark');
+    document.getElementById('btn-theme-light')?.classList.toggle('active', t === 'light');
+
+    if (this.timeline && this.timeline.render) {
+      this.timeline.render();
+    }
+    if (!silent) {
+      this.showToast(t === 'light' ? '☀️ ライトテーマにしました' : '🌙 ダークテーマにしました');
+    }
+  }
+
+  openFullscreenPlay() {
+    const overlay = document.getElementById('fullscreen-player-overlay');
+    const host = document.getElementById('fs-stage-host');
+    if (!overlay || !host || !this.stage || !this.stage.svg) return;
+
+    this.isFullscreenPlaying = true;
+    overlay.style.display = 'flex';
+
+    // 補助レイヤー（選択枠・軌跡・残像）を一時非表示にして作品だけ美しく再生
+    if (this.stage.layerSelection) this.stage.layerSelection.style.display = 'none';
+    if (this.stage.layerMotion) this.stage.layerMotion.style.display = 'none';
+    if (this.stage.layerGhost) this.stage.layerGhost.style.display = 'none';
+    if (this.stage.emptyHint) this.stage.emptyHint.style.display = 'none';
+
+    host.appendChild(this.stage.svg);
+
+    document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
+
+    // PC・Androidで可能ならネイティブ全画面も試みる（iOS Safariではオーバーレイ全画面で動作）
+    const docEl = document.documentElement;
+    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (reqFs) {
+      try { Promise.resolve(reqFs.call(docEl)).catch(() => {}); } catch (e) {}
+    }
+
+    if (this.state.stages.length > 0) {
+      this.state.currentStageId = this.state.stages[0].id;
+      this.state.currentTime = 0;
+    }
+    this.play(true);
+  }
+
+  closeFullscreenPlay() {
+    if (!this.isFullscreenPlaying) return;
+    this.isFullscreenPlaying = false;
+    this.pause();
+
+    const overlay = document.getElementById('fullscreen-player-overlay');
+    if (overlay) overlay.style.display = 'none';
+
+    const wrapper = this.stage?.container?.querySelector('.stage-wrapper');
+    if (wrapper && this.stage && this.stage.svg) {
+      wrapper.insertBefore(this.stage.svg, wrapper.firstChild);
+    }
+    if (this.stage?.layerSelection) this.stage.layerSelection.style.display = '';
+    if (this.stage?.layerMotion) this.stage.layerMotion.style.display = '';
+    if (this.stage?.layerGhost) this.stage.layerGhost.style.display = '';
+
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) {
+      const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exitFs) {
+        try { Promise.resolve(exitFs.call(document)).catch(() => {}); } catch (e) {}
+      }
+    }
+
+    this.render();
+    requestAnimationFrame(() => this.stage?.updateStageLayout());
   }
 
   // --- ステージサイズ管理 ---
@@ -1520,6 +1783,10 @@ class WebAnimationKit {
     const propStageHeight = document.getElementById('prop-stage-height');
     if (propStageWidth) propStageWidth.value = w;
     if (propStageHeight) propStageHeight.value = h;
+    const ribStageWidth = document.getElementById('ribbon-stage-width');
+    const ribStageHeight = document.getElementById('ribbon-stage-height');
+    if (ribStageWidth) ribStageWidth.value = w;
+    if (ribStageHeight) ribStageHeight.value = h;
 
     const presetBtns = document.querySelectorAll('[data-aspect-preset]');
     presetBtns.forEach(btn => {
@@ -1541,29 +1808,57 @@ class WebAnimationKit {
   }
 
   renderColorSwatches() {
-    if (!this.fillSwatchesContainer || !this.strokeSwatchesContainer) return;
+    const ribFill = document.getElementById('ribbon-fill-swatches');
+    const ribStroke = document.getElementById('ribbon-stroke-swatches');
 
-    this.fillSwatchesContainer.innerHTML = '';
-    this.strokeSwatchesContainer.innerHTML = '';
+    if (this.fillSwatchesContainer) this.fillSwatchesContainer.innerHTML = '';
+    if (this.strokeSwatchesContainer) this.strokeSwatchesContainer.innerHTML = '';
+    if (ribFill) ribFill.innerHTML = '';
+    if (ribStroke) ribStroke.innerHTML = '';
 
     CLASSIC_8_COLORS.forEach(c => {
-      const fillBtn = document.createElement('button');
-      fillBtn.className = 'color-swatch-btn';
-      fillBtn.style.backgroundColor = c.value;
-      fillBtn.style.borderColor = c.border;
-      fillBtn.dataset.color = c.value.toLowerCase();
-      fillBtn.title = `塗り: ${c.name} (${c.value})`;
-      fillBtn.addEventListener('click', () => this.applyColorToSelected('fillColor', c.value));
-      this.fillSwatchesContainer.appendChild(fillBtn);
-
-      const strokeBtn = document.createElement('button');
-      strokeBtn.className = 'color-swatch-btn';
-      strokeBtn.style.backgroundColor = c.value;
-      strokeBtn.style.borderColor = c.border;
-      strokeBtn.dataset.color = c.value.toLowerCase();
-      strokeBtn.title = `縁色: ${c.name} (${c.value})`;
-      strokeBtn.addEventListener('click', () => this.applyColorToSelected('strokeColor', c.value));
-      this.strokeSwatchesContainer.appendChild(strokeBtn);
+      if (this.fillSwatchesContainer) {
+        const fillBtn = document.createElement('button');
+        fillBtn.className = 'color-swatch-btn';
+        fillBtn.style.backgroundColor = c.value;
+        fillBtn.style.borderColor = c.border;
+        fillBtn.dataset.color = c.value.toLowerCase();
+        fillBtn.title = `中の色: ${c.name}`;
+        fillBtn.addEventListener('click', () => this.applyColorToSelected('fillColor', c.value));
+        this.fillSwatchesContainer.appendChild(fillBtn);
+      }
+      if (this.strokeSwatchesContainer) {
+        const strokeBtn = document.createElement('button');
+        strokeBtn.className = 'color-swatch-btn';
+        strokeBtn.style.backgroundColor = c.value;
+        strokeBtn.style.borderColor = c.border;
+        strokeBtn.dataset.color = c.value.toLowerCase();
+        strokeBtn.title = `ふち色: ${c.name}`;
+        strokeBtn.addEventListener('click', () => this.applyColorToSelected('strokeColor', c.value));
+        this.strokeSwatchesContainer.appendChild(strokeBtn);
+      }
+      if (ribFill) {
+        const rfBtn = document.createElement('button');
+        rfBtn.type = 'button';
+        rfBtn.className = 'bg-swatch-btn';
+        rfBtn.style.backgroundColor = c.value;
+        rfBtn.style.borderColor = c.border;
+        rfBtn.dataset.color = c.value.toLowerCase();
+        rfBtn.title = `中の色: ${c.name}`;
+        rfBtn.addEventListener('click', () => this.applyColorToSelected('fillColor', c.value));
+        ribFill.appendChild(rfBtn);
+      }
+      if (ribStroke) {
+        const rsBtn = document.createElement('button');
+        rsBtn.type = 'button';
+        rsBtn.className = 'bg-swatch-btn';
+        rsBtn.style.backgroundColor = c.value;
+        rsBtn.style.borderColor = c.border;
+        rsBtn.dataset.color = c.value.toLowerCase();
+        rsBtn.title = `ふち色: ${c.name}`;
+        rsBtn.addEventListener('click', () => this.applyColorToSelected('strokeColor', c.value));
+        ribStroke.appendChild(rsBtn);
+      }
     });
   }
 
@@ -1809,12 +2104,14 @@ class WebAnimationKit {
         return;
       }
 
-      // 2. Escape: 再生中は停止、または選択解除
+      // 2. Escape: 全画面再生終了、再生中は停止、または選択解除
       if (e.code === 'Escape') {
         e.preventDefault();
-        if (this.state.isPlaying || this.state.isPlayingAllStages) {
+        if (this.isFullscreenPlaying) {
+          this.closeFullscreenPlay();
+        } else if (this.state.isPlaying || this.state.isPlayingAllStages) {
           this.pause();
-          this.showToast('⏸ 再生を停止しました');
+          this.showToast('⏹ 再生を停止しました');
         } else {
           this.setSelection([]);
         }
@@ -3025,8 +3322,21 @@ class WebAnimationKit {
       </svg>
     `;
     if (this.btnPlayAll) {
-      this.btnPlayAll.classList.toggle('active', allStages);
+      this.btnPlayAll.classList.toggle('playing-active', true);
+      const iconAll = document.getElementById('icon-play-all');
+      const lblFull = document.getElementById('label-play-all');
+      const lblShort = document.getElementById('label-play-all-short');
+      if (iconAll) iconAll.innerHTML = '<rect x="5" y="5" width="14" height="14" rx="2"/>';
+      if (lblFull) lblFull.textContent = '停止する';
+      if (lblShort) lblShort.textContent = '停止';
     }
+
+    const stopBanner = document.getElementById('stage-play-stop-banner');
+    if (stopBanner && !this.isFullscreenPlaying) {
+      stopBanner.style.display = 'flex';
+    }
+    const fsBtnPP = document.getElementById('fs-btn-play-pause');
+    if (fsBtnPP) fsBtnPP.textContent = '⏸ 一時停止';
 
     this.lastFrameTime = performance.now();
     this.loop();
@@ -3040,12 +3350,26 @@ class WebAnimationKit {
         <polygon points="5 3 19 12 5 21 5 3"/>
       </svg>
     `;
-    if (this.btnPlayAll) this.btnPlayAll.classList.remove('active');
+    if (this.btnPlayAll) {
+      this.btnPlayAll.classList.remove('playing-active');
+      const iconAll = document.getElementById('icon-play-all');
+      const lblFull = document.getElementById('label-play-all');
+      const lblShort = document.getElementById('label-play-all-short');
+      if (iconAll) iconAll.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+      if (lblFull) lblFull.textContent = 'ぜんぶ再生';
+      if (lblShort) lblShort.textContent = '全再生';
+    }
+
+    const stopBanner = document.getElementById('stage-play-stop-banner');
+    if (stopBanner) stopBanner.style.display = 'none';
+    const fsBtnPP = document.getElementById('fs-btn-play-pause');
+    if (fsBtnPP) fsBtnPP.textContent = '▶ 再生する';
 
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
+    this.updateInspector();
   }
 
   stop() {
@@ -3969,8 +4293,23 @@ class WebAnimationKit {
       btn.disabled = count === 0;
     });
 
+    // リボンの「色・形」「デザイン」状態の同期
+    const ribStyleEmpty = document.getElementById('ribbon-style-empty');
+    const ribStyleControls = document.getElementById('ribbon-style-controls');
+    const ribStyleDot = document.getElementById('ribbon-style-dot');
+    const ribSceneName = document.getElementById('ribbon-scene-name');
+    if (ribSceneName && stage && document.activeElement !== ribSceneName) {
+      ribSceneName.value = stage.name;
+    }
+    if (ribStyleDot) ribStyleDot.style.display = count > 0 ? 'inline-block' : 'none';
+
     // 未選択時はシーン＆背景設定を表示
     if (!obj) {
+      if (ribStyleEmpty) ribStyleEmpty.style.display = 'block';
+      if (ribStyleControls) ribStyleControls.style.display = 'none';
+      const ribDelKf = document.getElementById('ribbon-btn-del-kf');
+      if (ribDelKf) ribDelKf.disabled = true;
+
       if (this.sceneInspectorForm) this.sceneInspectorForm.style.display = 'flex';
       if (this.objectInspectorForm) this.objectInspectorForm.style.display = 'none';
 
@@ -3992,6 +4331,8 @@ class WebAnimationKit {
     }
 
     // オブジェクト選択時はオブジェクトプロパティを表示
+    if (ribStyleEmpty) ribStyleEmpty.style.display = 'none';
+    if (ribStyleControls) ribStyleControls.style.display = 'flex';
     if (this.sceneInspectorForm) this.sceneInspectorForm.style.display = 'none';
     if (this.objectInspectorForm) this.objectInspectorForm.style.display = 'flex';
 
@@ -4019,6 +4360,15 @@ class WebAnimationKit {
     const normStroke = normalizeColor(state.strokeColor);
     if (this.propCustomFill) this.propCustomFill.value = normFill.startsWith('#') && normFill.length === 7 ? normFill : '#ef4444';
     if (this.propCustomStroke) this.propCustomStroke.value = normStroke.startsWith('#') && normStroke.length === 7 ? normStroke : '#ffffff';
+
+    const ribCustomFill = document.getElementById('ribbon-custom-fill');
+    const ribCustomStroke = document.getElementById('ribbon-custom-stroke');
+    const ribStrokeWidth = document.getElementById('ribbon-stroke-width');
+    const ribEditText = document.getElementById('ribbon-btn-edit-text');
+    if (ribCustomFill) ribCustomFill.value = normFill.startsWith('#') && normFill.length === 7 ? normFill : '#ef4444';
+    if (ribCustomStroke) ribCustomStroke.value = normStroke.startsWith('#') && normStroke.length === 7 ? normStroke : '#ffffff';
+    if (ribStrokeWidth) ribStrokeWidth.value = Math.round(state.strokeWidth);
+    if (ribEditText) ribEditText.style.display = (count === 1 && obj.type === SHAPE_TYPES.TEXT) ? 'inline-flex' : 'none';
 
     this.updateSwatchHighlights(normFill, normStroke);
 
@@ -4055,8 +4405,17 @@ class WebAnimationKit {
       this.propShape.value = kf?.shape || obj.type || 'rect';
       this.propShape.disabled = obj.type === SHAPE_TYPES.IMAGE || obj.type === SHAPE_TYPES.TEXT;
     }
+    const ribPropShape = document.getElementById('ribbon-prop-shape');
+    if (ribPropShape) {
+      ribPropShape.value = kf?.shape || obj.type || 'rect';
+      ribPropShape.disabled = obj.type === SHAPE_TYPES.IMAGE || obj.type === SHAPE_TYPES.TEXT;
+    }
     if (this.propEasing) {
       this.propEasing.value = kf?.easing || 'linear';
+    }
+    const ribPropEasing = document.getElementById('ribbon-prop-easing');
+    if (ribPropEasing) {
+      ribPropEasing.value = kf?.easing || 'linear';
     }
     const currentSpin = kf?.spinEffect || obj?.spinEffect || 'none';
     if (this.propSpinEffect) {
@@ -4066,15 +4425,18 @@ class WebAnimationKit {
       this.motionSpinSelect.value = currentSpin;
     }
 
+    const ribDelKf = document.getElementById('ribbon-btn-del-kf');
     if (kfBadge) {
       if (kf && Math.abs(kf.time - this.state.currentTime) < 0.05) {
         kfBadge.textContent = `目印 (${kf.time.toFixed(2)}秒)`;
         kfBadge.className = 'badge active';
         if (this.btnDeleteKf) this.btnDeleteKf.disabled = obj.keyframes.length <= 1;
+        if (ribDelKf) ribDelKf.disabled = obj.keyframes.length <= 1;
       } else {
         kfBadge.textContent = `つながる途中 (${this.state.currentTime.toFixed(2)}秒)`;
         kfBadge.className = 'badge';
         if (this.btnDeleteKf) this.btnDeleteKf.disabled = true;
+        if (ribDelKf) ribDelKf.disabled = true;
       }
     }
   }
@@ -4093,6 +4455,18 @@ class WebAnimationKit {
         btn.classList.toggle('selected', btn.dataset.color === normStroke);
       });
     }
+    const ribFill = document.getElementById('ribbon-fill-swatches');
+    if (ribFill) {
+      Array.from(ribFill.children).forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.color === normFill);
+      });
+    }
+    const ribStroke = document.getElementById('ribbon-stroke-swatches');
+    if (ribStroke) {
+      Array.from(ribStroke.children).forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.color === normStroke);
+      });
+    }
 
     // 背景スウォッチのハイライト
     const stage = this.getCurrentStage();
@@ -4101,13 +4475,27 @@ class WebAnimationKit {
 
   updateTimeDisplay() {
     const cur = this.state.currentTime;
-    const dur = this.getCurrentStage().duration;
+    const stage = this.getCurrentStage();
+    const dur = stage.duration;
     const formatSec = (s) => {
       const mins = Math.floor(s / 60);
       const secs = (s % 60).toFixed(2);
       return `${mins.toString().padStart(2, '0')}:${secs.padStart(5, '0')}`;
     };
     this.timeDisplay.textContent = `${formatSec(cur)} / ${formatSec(dur)}`;
+
+    const stageIdx = Math.max(0, this.state.stages.findIndex(s => s.id === stage.id)) + 1;
+    const totalStages = this.state.stages.length;
+    const bannerStatus = document.getElementById('play-banner-status');
+    if (bannerStatus) {
+      bannerStatus.textContent = this.state.isPlayingAllStages
+        ? `▶ ぜんぶ再生中 (シーン ${stageIdx}/${totalStages})`
+        : `▶ 再生中 (${cur.toFixed(1)}秒)`;
+    }
+    const fsStatus = document.getElementById('fs-status-text');
+    if (fsStatus) {
+      fsStatus.textContent = `シーン ${stageIdx}/${totalStages} ・ ${cur.toFixed(2)}s / ${dur.toFixed(1)}s`;
+    }
   }
 
   render() {
