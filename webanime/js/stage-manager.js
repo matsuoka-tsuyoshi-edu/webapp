@@ -160,8 +160,8 @@ export class StageManager {
       card.setAttribute('data-stage-id', stage.id);
 
       const bgStyle = stage.backgroundImage
-        ? `background-color: ${stage.backgroundColor || '#000000'}; background-image: url(${stage.backgroundImage}); background-size: cover; background-position: center;`
-        : `background-color: ${stage.backgroundColor || '#000000'};`;
+        ? `background-color: ${stage.backgroundColor || '#ffffff'}; background-image: url(${stage.backgroundImage}); background-size: cover; background-position: center;`
+        : `background-color: ${stage.backgroundColor || '#ffffff'};`;
 
       const miniSvg = this.buildMiniPreviewSvg(stage);
 

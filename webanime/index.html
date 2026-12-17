@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.3.0">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.3.0">
-  <link rel="manifest" href="manifest.webmanifest?v=2.3.0">
-  <link rel="stylesheet" href="css/style.css?v=2.3.0">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.3.1">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.3.1">
+  <link rel="manifest" href="manifest.webmanifest?v=2.3.1">
+  <link rel="stylesheet" href="css/style.css?v=2.3.1">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '2.3.0-20261217';
+      var APP_VER = '2.3.1-20261217';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -213,8 +213,8 @@
               <div class="item-preview"><span style="font-size:17px; font-weight:bold; color:#ef4444;">✕</span></div>
               <span class="item-label">バツ印</span>
             </div>
-            <div class="palette-item ribbon-palette-item" draggable="true" data-shape="text" data-name="文字" data-color="#ffffff" title="文字（テキスト）を追加">
-              <div class="item-preview"><span style="font-size:17px; font-weight:800; color:#60a5fa;">T</span></div>
+            <div class="palette-item ribbon-palette-item" draggable="true" data-shape="text" data-name="文字" data-color="#000000" title="文字（テキスト）を追加">
+              <div class="item-preview"><span style="font-size:17px; font-weight:800; color:#2563eb;">T</span></div>
               <span class="item-label">文字</span>
             </div>
             <div class="palette-item ribbon-palette-item image-upload-btn-item" id="btn-upload-image" title="写真やイラストを追加">
@@ -349,7 +349,7 @@
             <span class="ribbon-mini-label">🎨 背景色</span>
             <div class="bg-color-swatches" id="bg-swatches"></div>
             <label class="custom-color-picker-wrap" title="自由色を選ぶ">
-              <input type="color" id="stage-bg-color" class="input-color-micro" value="#000000" title="自由色ピッカー">
+              <input type="color" id="stage-bg-color" class="input-color-micro" value="#ffffff" title="自由色ピッカー">
               <span class="custom-color-label">自由色</span>
             </label>
           </div>
@@ -636,8 +636,8 @@
               <div class="item-preview"><span style="font-size:20px; font-weight:bold; color:#ef4444;">✕</span></div>
               <span class="item-label">バツ印</span>
             </div>
-            <div class="palette-item" draggable="true" data-shape="text" data-name="文字" data-color="#ffffff">
-              <div class="item-preview"><span style="font-size:20px; font-weight:800; color:#60a5fa;">T</span></div>
+            <div class="palette-item" draggable="true" data-shape="text" data-name="文字" data-color="#000000">
+              <div class="item-preview"><span style="font-size:20px; font-weight:800; color:#2563eb;">T</span></div>
               <span class="item-label">文字</span>
             </div>
             <div class="palette-item image-upload-btn-item" id="btn-upload-image-mobile">
@@ -1193,6 +1193,6 @@
   </div>
 
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=2.3.0"></script>
+  <script src="js/bundle.js?v=2.3.1"></script>
 </body>
 </html>

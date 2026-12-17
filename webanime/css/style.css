@@ -112,6 +112,8 @@ html, body {
   display: flex;
   flex-direction: column;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: var(--app-height);
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   overflow: hidden;
@@ -127,6 +129,9 @@ html, body {
 /* 1. 最上部統合トップバー (アプリ名 ＋ 立体リボン見出し ＋ 再生中ピル ＋ 右端操作) */
 #app-top-bar,
 .app-top-bar {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 42px;
   background: var(--header-bg);
   display: flex;
@@ -136,6 +141,7 @@ html, body {
   gap: 8px;
   z-index: 30;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .top-brand-group {
@@ -147,11 +153,12 @@ html, body {
 }
 
 .top-ribbon-zone {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
   display: flex;
   align-items: flex-end;
   gap: 6px;
+  overflow: hidden;
 }
 
 .header-play-status-pill {
@@ -382,6 +389,9 @@ html[data-theme="light"] .btn-danger-outline { color: #dc2626; }
 #workspace {
   display: flex;
   flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
   position: relative;
   background-color: var(--bg-darker);
@@ -485,7 +495,7 @@ body.collapse-scenes #splitter-left {
 }
 .stage-card-thumb {
   flex: 1;
-  background: #14151c;
+  background: #ffffff;
   position: relative;
   display: flex;
   align-items: center;
@@ -541,13 +551,15 @@ html[data-theme="light"] .add-card-inner { color: #2563eb; }
 
 /* 中央メインエリア */
 #center-main-area {
-  flex: 1;
+  flex: 1 1 0%;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-width: 100%;
   min-height: 0;
   background: var(--stage-area-bg);
   position: relative;
+  overflow: hidden;
 }
 
 /* === 上部統合立体リボン見出し ＆ タブ連結メニュー枠 === */
@@ -561,18 +573,22 @@ html[data-theme="light"] {
 }
 
 .ribbon-shell {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   background: var(--header-bg);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
   z-index: 30;
   padding-bottom: 4px;
+  overflow: hidden;
 }
 .ribbon-shell.collapsed {
   padding-bottom: 0;
 }
 
 .ribbon-tabs {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: flex-end;
@@ -715,6 +731,9 @@ html[data-theme="light"] .ribbon-tab-contextual.active {
   z-index: 32;
   display: flex;
   align-items: center;
+  width: calc(100% - 16px);
+  max-width: calc(100% - 16px);
+  min-width: 0;
   min-height: 44px;
   padding: 4px 10px;
   margin: 0 8px;
@@ -851,6 +870,9 @@ html[data-theme="light"] .toggle-btn.active {
   flex: 1;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 150px;
   position: relative;
   overflow: hidden;
@@ -859,6 +881,9 @@ html[data-theme="light"] .toggle-btn.active {
 .stage-viewport-wrap {
   position: relative;
   flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
   display: flex;
   overflow: hidden;
@@ -866,6 +891,7 @@ html[data-theme="light"] .toggle-btn.active {
 
 #stage-container {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -879,10 +905,10 @@ html[data-theme="light"] .toggle-btn.active {
 
 .stage-wrapper {
   position: relative;
-  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.65), 0 0 0 1.5px rgba(148, 163, 184, 0.28);
+  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.45), 0 0 0 1.5px rgba(148, 163, 184, 0.35);
   border-radius: 6px;
   overflow: hidden;
-  background: #16171d;
+  background: #ffffff;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1034,6 +1060,9 @@ html[data-theme="light"] .toggle-btn.active {
 
 /* トランスポートバー */
 #transport-bar.stage-transport-bar {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 40px;
   background: var(--bg-dark);
   border-top: 1px solid var(--border-color);
@@ -1046,11 +1075,13 @@ html[data-theme="light"] .toggle-btn.active {
   gap: 8px;
   z-index: 5;
   flex-shrink: 0;
+  overflow: hidden;
 }
 #transport-bar.stage-transport-bar .transport-left {
   display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: nowrap;
-  margin: 0 auto;
+  flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none;
 }
+#transport-bar.stage-transport-bar .transport-left::-webkit-scrollbar { display: none; }
 #transport-bar.stage-transport-bar .transport-right {
   display: flex; align-items: center; gap: 8px; flex-shrink: 0;
 }
@@ -1158,15 +1189,18 @@ body.stage-edit-fullscreen #stage-panel {
 
 /* 下部タイムライン */
 #timeline-panel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 152px;
   background: var(--bg-dark);
   display: flex; flex-direction: column; overflow: hidden; position: relative; flex-shrink: 0;
 }
-#timeline-container { height: 100%; width: 100%; }
-.timeline-root.horizontal-layout { display: flex; flex-direction: column; height: 100%; width: 100%; }
+#timeline-container { height: 100%; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
+.timeline-root.horizontal-layout { display: flex; flex-direction: column; height: 100%; width: 100%; max-width: 100%; min-width: 0; }
 .timeline-header-row {
   height: 26px; background: var(--ribbon-tab-bg); border-bottom: 1px solid var(--border-color);
-  display: flex; flex-shrink: 0;
+  display: flex; flex-shrink: 0; width: 100%; min-width: 0; overflow: hidden;
 }
 .timeline-corner {
   height: 100%; background: var(--bg-dark); border-right: 1px solid var(--border-color);
@@ -1177,8 +1211,8 @@ body.stage-edit-fullscreen #stage-panel {
   font-size: 9.5px; background: var(--bg-surface-elevated); color: var(--text-secondary);
   padding: 1px 6px; border-radius: 9999px;
 }
-.timeline-ruler-container { flex: 1; height: 100%; position: relative; overflow: hidden; cursor: pointer; touch-action: none; }
-#ruler-canvas { display: block; }
+.timeline-ruler-container { flex: 1 1 0%; min-width: 0; height: 100%; position: relative; overflow: hidden; cursor: pointer; touch-action: none; }
+#ruler-canvas { display: block; max-width: 100%; }
 .playhead-handle { position: absolute; top: 0; left: 0; width: 0; height: 100%; pointer-events: none; z-index: 30; }
 .playhead-head {
   position: absolute; top: 0; left: -6px; width: 12px; height: 14px;
@@ -1188,7 +1222,7 @@ body.stage-edit-fullscreen #stage-panel {
   position: absolute; top: 0; left: 0; width: 2px; height: 100%;
   background: var(--playhead-color); pointer-events: none; z-index: 25;
 }
-.timeline-body { flex: 1; display: flex; overflow: hidden; position: relative; }
+.timeline-body { flex: 1; display: flex; overflow: hidden; position: relative; width: 100%; min-width: 0; }
 .timeline-tracks-header {
   background: var(--bg-dark); border-right: 1px solid var(--border-color);
   overflow: hidden; flex-shrink: 0;
@@ -1212,7 +1246,7 @@ body.stage-edit-fullscreen #stage-panel {
 .btn-track-action.active { color: #38bdf8; }
 .btn-track-action.danger:hover { color: var(--accent-danger); }
 .timeline-tracks-content {
-  flex: 1; position: relative; overflow-x: hidden; overflow-y: auto;
+  flex: 1 1 0%; min-width: 0; position: relative; overflow-x: hidden; overflow-y: auto;
   background: var(--timeline-bg); touch-action: pan-y; overscroll-behavior: contain;
 }
 .track-content-row { position: relative; border-bottom: 1px solid var(--border-color); }
@@ -1694,18 +1728,37 @@ html[data-theme="dark"] .video-mode-btn.active {
 /* =========================================================
    タブレット横向き対応 (iPad Safari / Android Tablet Landscape)
    ========================================================= */
+@media (max-width: 1320px) {
+  .ribbon-inline-tip { display: none; }
+}
 @media (max-width: 1180px) {
   .btn-label-text { display: none; }
   .btn-label-tablet { display: none; }
 }
-@media (max-width: 1140px) and (orientation: landscape) {
-  #app-top-bar { padding: 3px 6px 0 6px; gap: 5px; min-height: 40px; }
-  .logo-text { font-size: 12.5px; }
-  .ribbon-tab-btn { font-size: 11px; padding: 4px 7.5px; }
-  .ribbon-tab-btn.active { padding: 5px 8.5px 7px 8.5px; margin-bottom: -2px; }
-  #stage-strip-container { width: 132px; }
+@media (max-width: 1220px) and (orientation: landscape) {
+  #app-top-bar { padding: 3px 6px 0 6px; gap: 4px; min-height: 40px; }
+  .top-brand-group { gap: 4px; }
+  .logo-text { font-size: 12px; }
+  .ribbon-tabs { gap: 3px; }
+  .ribbon-tab-btn { font-size: 10.5px; padding: 4px 6.5px; gap: 2.5px; }
+  .ribbon-tab-btn.active { padding: 5px 7.5px 7px 7.5px; margin-bottom: -2px; }
+  .top-utility-group { gap: 3px; }
+  .top-utility-group .btn-sm { padding: 3px 6px; min-height: 27px; font-size: 10.5px; }
+  .top-utility-group .btn-icon-only { width: 27px; height: 27px; }
+  .ribbon-collapse-btn { padding: 3px 6px; min-height: 27px; font-size: 10px; }
+  #ribbon-bar { width: calc(100% - 12px); max-width: calc(100% - 12px); margin: 0 6px; padding: 3px 8px; }
+  #stage-strip-container { width: 130px; }
   #timeline-panel { height: 130px; }
   #stage-container { padding: 8px; }
+  .stage-zoom-bar { bottom: 8px; right: 8px; padding: 2px 4px; }
+  .zoom-level-btn { min-width: 48px; font-size: 10px; }
+  #transport-bar.stage-transport-bar { padding: 3px 6px; gap: 4px; }
+  #transport-bar.stage-transport-bar .transport-left { gap: 3px; justify-content: flex-start; }
+  .btn-transport { width: 27px; height: 27px; }
+  .btn-transport-primary { width: 31px; height: 29px; }
+  .time-display-box { font-size: 10.5px; padding: 3px 5px; margin-left: 2px; }
+  #btn-transport-add-kf { padding: 3px 7px; font-size: 10.5px; min-height: 27px; }
+  .timeline-collapse-btn { padding: 3px 7px; font-size: 10.5px; }
 }
 
 /* =========================================================

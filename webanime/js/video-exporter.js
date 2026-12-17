@@ -176,7 +176,7 @@ export class VideoExporter {
 
     ctx.save();
     ctx.clearRect(0, 0, canvasW, canvasH);
-    ctx.fillStyle = stage.backgroundColor || '#000000';
+    ctx.fillStyle = stage.backgroundColor || '#ffffff';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
     // ステージ解像度が異なるシーンでもキャンバスへフィットさせる

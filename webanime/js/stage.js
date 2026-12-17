@@ -72,7 +72,7 @@ export class Stage {
 
           <!-- 0. 背景レイヤー（色または画像） -->
           <g id="layer-background">
-            <rect id="stage-bg-rect" width="${this.width}" height="${this.height}" fill="#16171d"/>
+            <rect id="stage-bg-rect" width="${this.width}" height="${this.height}" fill="#ffffff"/>
             <image id="stage-bg-image" width="${this.width}" height="${this.height}" preserveAspectRatio="xMidYMid slice" style="display:none;"/>
             <rect id="stage-bg-grid" width="${this.width}" height="${this.height}" fill="url(#mainGrid)"/>
           </g>
@@ -569,20 +569,24 @@ export class Stage {
           }
         }
 
-        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-          this.longPressStartPos = { x: e.clientX, y: e.clientY };
-          this.longPressTimer = setTimeout(() => {
-            this.didLongPress = true;
-            this.mode = 'none';
-            this.currentDelta = null;
-            this.activeGhosts = [];
-            this.render();
-            this.showCanvasMenu(e.clientX, e.clientY);
-          }, 550);
-        }
+        // オブジェクト上の長押し（480ms）でサブメニューを真下に表示（タッチ・ペン・マウス対応）
+        this.callbacks?.onHideQuickBar?.();
+        this.longPressStartPos = { x: e.clientX, y: e.clientY };
+        this.longPressTimer = setTimeout(() => {
+          this.didLongPress = true;
+          this.mode = 'none';
+          this.currentDelta = null;
+          this.dragStartGroupBox = null;
+          this.activeSnapGuides = null;
+          this.activeGhosts = [];
+          document.getElementById('stage-quick-bar')?.classList.remove('is-dragging');
+          this.render();
+          this.callbacks?.onShowQuickBar?.();
+        }, 480);
 
         this.startMove(e, newSelection);
       } else {
+        this.callbacks?.onHideQuickBar?.();
         if (!e.shiftKey && !this.state.touchMultiSelect) {
           if (this.callbacks.onSelectionChanged) {
             this.callbacks.onSelectionChanged([]);
@@ -1793,7 +1797,7 @@ export class Stage {
       if (this.bgGrid) {
         this.bgGrid.style.opacity = this.state.gridSnapEnabled !== false ? '1' : '0.32';
       }
-      this.bgRect.setAttribute('fill', stage.backgroundColor || '#16171d');
+      this.bgRect.setAttribute('fill', stage.backgroundColor || '#ffffff');
       if (stage.backgroundImage) {
         this.bgImage.setAttribute('href', stage.backgroundImage);
         this.bgImage.setAttribute('width', sw);

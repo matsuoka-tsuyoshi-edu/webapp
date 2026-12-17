@@ -1015,7 +1015,7 @@ class VideoExporter {
 
     ctx.save();
     ctx.clearRect(0, 0, canvasW, canvasH);
-    ctx.fillStyle = stage.backgroundColor || '#000000';
+    ctx.fillStyle = stage.backgroundColor || '#ffffff';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
     // ステージ解像度が異なるシーンでもキャンバスへフィットさせる
@@ -1327,8 +1327,8 @@ class StageManager {
       card.setAttribute('data-stage-id', stage.id);
 
       const bgStyle = stage.backgroundImage
-        ? `background-color: ${stage.backgroundColor || '#000000'}; background-image: url(${stage.backgroundImage}); background-size: cover; background-position: center;`
-        : `background-color: ${stage.backgroundColor || '#000000'};`;
+        ? `background-color: ${stage.backgroundColor || '#ffffff'}; background-image: url(${stage.backgroundImage}); background-size: cover; background-position: center;`
+        : `background-color: ${stage.backgroundColor || '#ffffff'};`;
 
       const miniSvg = this.buildMiniPreviewSvg(stage);
 
@@ -2486,7 +2486,7 @@ class Stage {
 
           <!-- 0. 背景レイヤー（色または画像） -->
           <g id="layer-background">
-            <rect id="stage-bg-rect" width="${this.width}" height="${this.height}" fill="#16171d"/>
+            <rect id="stage-bg-rect" width="${this.width}" height="${this.height}" fill="#ffffff"/>
             <image id="stage-bg-image" width="${this.width}" height="${this.height}" preserveAspectRatio="xMidYMid slice" style="display:none;"/>
             <rect id="stage-bg-grid" width="${this.width}" height="${this.height}" fill="url(#mainGrid)"/>
           </g>
@@ -2983,20 +2983,24 @@ class Stage {
           }
         }
 
-        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-          this.longPressStartPos = { x: e.clientX, y: e.clientY };
-          this.longPressTimer = setTimeout(() => {
-            this.didLongPress = true;
-            this.mode = 'none';
-            this.currentDelta = null;
-            this.activeGhosts = [];
-            this.render();
-            this.showCanvasMenu(e.clientX, e.clientY);
-          }, 550);
-        }
+        // オブジェクト上の長押し（480ms）でサブメニューを真下に表示（タッチ・ペン・マウス対応）
+        this.callbacks?.onHideQuickBar?.();
+        this.longPressStartPos = { x: e.clientX, y: e.clientY };
+        this.longPressTimer = setTimeout(() => {
+          this.didLongPress = true;
+          this.mode = 'none';
+          this.currentDelta = null;
+          this.dragStartGroupBox = null;
+          this.activeSnapGuides = null;
+          this.activeGhosts = [];
+          document.getElementById('stage-quick-bar')?.classList.remove('is-dragging');
+          this.render();
+          this.callbacks?.onShowQuickBar?.();
+        }, 480);
 
         this.startMove(e, newSelection);
       } else {
+        this.callbacks?.onHideQuickBar?.();
         if (!e.shiftKey && !this.state.touchMultiSelect) {
           if (this.callbacks.onSelectionChanged) {
             this.callbacks.onSelectionChanged([]);
@@ -4207,7 +4211,7 @@ class Stage {
       if (this.bgGrid) {
         this.bgGrid.style.opacity = this.state.gridSnapEnabled !== false ? '1' : '0.32';
       }
-      this.bgRect.setAttribute('fill', stage.backgroundColor || '#16171d');
+      this.bgRect.setAttribute('fill', stage.backgroundColor || '#ffffff');
       if (stage.backgroundImage) {
         this.bgImage.setAttribute('href', stage.backgroundImage);
         this.bgImage.setAttribute('width', sw);
@@ -5175,7 +5179,7 @@ class WebAnimationKit {
           id: 'stage_1',
           name: 'シーン 1',
           duration: 5.0,
-          backgroundColor: '#000000', // 基本8色の黒をデフォルトに
+          backgroundColor: '#ffffff', // 初期背景は白
           backgroundImage: null,
           objects: []
         }
@@ -5197,6 +5201,7 @@ class WebAnimationKit {
 
     this.deferredInstallPrompt = null;
     this.isFullscreenPlaying = false;
+    this.quickBarOpen = false;
     this.videoExportMode = 'all';
     this.exportedStageVideos = [];
 
@@ -5243,7 +5248,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.3.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.3.1', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -5288,7 +5293,8 @@ class WebAnimationKit {
       if (this.stage && this.stage.updateStageLayout) {
         this.stage.updateStageLayout();
       }
-      if (this.timeline && this.timeline.render) {
+      if (this.timeline && this.timeline.resizeCanvas && this.timeline.render) {
+        this.timeline.resizeCanvas();
         this.timeline.render();
       }
     };
@@ -5671,13 +5677,15 @@ class WebAnimationKit {
       });
     }
 
-    // 選択中クイック操作バー
+    // 選択中クイック操作バー（長押しで出現）
     document.getElementById('btn-quick-add-kf')?.addEventListener('click', () => {
       if (this.state.selectedObjectIds.length === 0) return;
       this.state.selectedObjectIds.forEach((id) => this.addKeyframeAtCurrentTime(id));
+      this.hideQuickBar();
     });
     document.getElementById('btn-quick-style-tab')?.addEventListener('click', () => {
       this.switchRibbonTab?.('style');
+      this.hideQuickBar();
     });
     document.getElementById('btn-quick-edit-text')?.addEventListener('click', () => {
       const obj = this.getPrimarySelectedObject();
@@ -5685,14 +5693,28 @@ class WebAnimationKit {
         const el = this.stage.layerObjects.querySelector(`[data-obj-id="${obj.id}"]`);
         this.stage.startInlineTextEdit(obj, el);
       }
+      this.hideQuickBar();
     });
-    document.getElementById('btn-quick-duplicate')?.addEventListener('click', () => this.duplicateSelected(24, 24));
-    document.getElementById('btn-quick-group')?.addEventListener('click', () => this.groupSelected());
-    document.getElementById('btn-quick-ungroup')?.addEventListener('click', () => this.ungroupSelected());
-    document.getElementById('btn-quick-delete')?.addEventListener('click', () => this.deleteSelected());
+    document.getElementById('btn-quick-duplicate')?.addEventListener('click', () => {
+      this.duplicateSelected(24, 24);
+      this.hideQuickBar();
+    });
+    document.getElementById('btn-quick-group')?.addEventListener('click', () => {
+      this.groupSelected();
+      this.hideQuickBar();
+    });
+    document.getElementById('btn-quick-ungroup')?.addEventListener('click', () => {
+      this.ungroupSelected();
+      this.hideQuickBar();
+    });
+    document.getElementById('btn-quick-delete')?.addEventListener('click', () => {
+      this.deleteSelected();
+      this.hideQuickBar();
+    });
     document.getElementById('btn-quick-more')?.addEventListener('click', (e) => {
       e.stopPropagation();
       const rect = e.currentTarget.getBoundingClientRect();
+      this.hideQuickBar();
       this.stage?.showCanvasMenu(rect.left, rect.bottom + 6);
     });
 
@@ -5790,7 +5812,7 @@ class WebAnimationKit {
         id: `stage_${Date.now()}`,
         name: 'シーン 1',
         duration: 5.0,
-        backgroundColor: '#000000',
+        backgroundColor: '#ffffff',
         backgroundImage: null,
         objects: []
       }
@@ -5842,8 +5864,22 @@ class WebAnimationKit {
         this.showToast(`✨ 軌跡上にキーフレーム (${time.toFixed(2)}秒) を追加しました`);
       },
       onKeyframePositionChanged: (objId, kfId, x, y) => this.handleKeyframePositionChanged(objId, kfId, x, y),
-      onToggleStageFocusMode: () => this.toggleStageFocusMode()
+      onToggleStageFocusMode: () => this.toggleStageFocusMode(),
+      onShowQuickBar: () => this.showQuickBar(),
+      onHideQuickBar: () => this.hideQuickBar()
     });
+  }
+
+  showQuickBar() {
+    if (this.state.selectedObjectIds.length === 0 || this.state.isPlaying) return;
+    this.quickBarOpen = true;
+    this.updateInspector();
+  }
+
+  hideQuickBar() {
+    this.quickBarOpen = false;
+    const qb = document.getElementById('stage-quick-bar');
+    if (qb) qb.style.display = 'none';
   }
 
   toggleStageFocusMode(forceState = null) {
@@ -6145,7 +6181,7 @@ class WebAnimationKit {
   }
 
   updateBgSwatchesActive(colorVal) {
-    const norm = normalizeColor(colorVal || '#000000');
+    const norm = normalizeColor(colorVal || '#ffffff');
     if (this.bgSwatchesContainer) {
       Array.from(this.bgSwatchesContainer.children).forEach(btn => {
         btn.classList.toggle('selected', btn.dataset.color === norm);
@@ -6310,7 +6346,7 @@ class WebAnimationKit {
 
     const stage = this.getCurrentStage();
     if (this.durationInput && stage) this.durationInput.value = stage.duration;
-    if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#000000';
+    if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#ffffff';
 
     if (stage) {
       const sw = stage.width || 800;
@@ -7550,8 +7586,8 @@ class WebAnimationKit {
 
     const stage = this.getCurrentStage();
     if (this.durationInput && stage) this.durationInput.value = stage.duration;
-    if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#000000';
-    if (this.sidebarBgColorInput && stage) this.sidebarBgColorInput.value = stage.backgroundColor || '#000000';
+    if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#ffffff';
+    if (this.sidebarBgColorInput && stage) this.sidebarBgColorInput.value = stage.backgroundColor || '#ffffff';
 
     if (stage) {
       const sw = stage.width || 800;
@@ -7909,7 +7945,7 @@ class WebAnimationKit {
 
     const stage = this.getCurrentStage();
     if (this.durationInput) this.durationInput.value = stage.duration;
-    if (this.stageBgColorInput) this.stageBgColorInput.value = stage.backgroundColor || '#000000';
+    if (this.stageBgColorInput) this.stageBgColorInput.value = stage.backgroundColor || '#ffffff';
 
     this.render();
   }
@@ -7921,7 +7957,7 @@ class WebAnimationKit {
       id: `stage_${Date.now()}`,
       name: `シーン ${newIdx}`,
       duration: 4.0,
-      backgroundColor: '#000000',
+      backgroundColor: '#ffffff',
       backgroundImage: null,
       objects: []
     };
@@ -7982,6 +8018,7 @@ class WebAnimationKit {
   }
 
   setSelection(ids) {
+    this.quickBarOpen = false;
     this.state.selectedObjectIds = ids;
     this.state.selectedKeyframeId = null;
     this.render();
@@ -8612,8 +8649,9 @@ class WebAnimationKit {
     const textAlign = data.textAlign || 'center';
     const verticalAlign = data.verticalAlign || 'middle';
     const type = data.type || SHAPE_TYPES.RECT;
-    const fill = normalizeColor(data.fillColor || data.color || '#2563eb');
-    const stroke = normalizeColor(data.strokeColor || '#ffffff');
+    const defaultFill = type === SHAPE_TYPES.TEXT ? '#000000' : '#2563eb';
+    const fill = normalizeColor(data.fillColor || data.color || defaultFill);
+    const stroke = normalizeColor(data.strokeColor || (fill === '#ffffff' ? '#475569' : '#ffffff'));
     const strokeW = data.strokeWidth ?? 2;
 
     const baseName = data.name || 'オブジェクト';
@@ -9895,10 +9933,10 @@ class WebAnimationKit {
     const countBadge = document.getElementById('selected-count-badge');
     const kfBadge = document.getElementById('selected-kf-badge');
 
-    // ステージ上部フローティング操作バーの更新
+    // 長押し時のみ表示されるフローティング操作バーの更新
     const quickBar = document.getElementById('stage-quick-bar');
     if (quickBar) {
-      if (count > 0 && !this.state.isPlaying) {
+      if (count > 0 && !this.state.isPlaying && this.quickBarOpen) {
         quickBar.style.display = 'flex';
         const btnEditTxt = document.getElementById('btn-quick-edit-text');
         const btnQGroup = document.getElementById('btn-quick-group');
@@ -9975,10 +10013,10 @@ class WebAnimationKit {
 
       if (this.propSceneName && stage) this.propSceneName.value = stage.name;
       if (this.propSceneDuration && stage) this.propSceneDuration.value = stage.duration;
-      if (this.sidebarBgColorInput && stage) this.sidebarBgColorInput.value = stage.backgroundColor || '#000000';
-      if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#000000';
+      if (this.sidebarBgColorInput && stage) this.sidebarBgColorInput.value = stage.backgroundColor || '#ffffff';
+      if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#ffffff';
 
-      this.updateBgSwatchesActive(stage ? stage.backgroundColor : '#000000');
+      this.updateBgSwatchesActive(stage ? stage.backgroundColor : '#ffffff');
       return;
     }
 
@@ -10122,7 +10160,7 @@ class WebAnimationKit {
 
     // 背景スウォッチのハイライト
     const stage = this.getCurrentStage();
-    this.updateBgSwatchesActive(stage ? stage.backgroundColor : '#000000');
+    this.updateBgSwatchesActive(stage ? stage.backgroundColor : '#ffffff');
   }
 
   updateTimeDisplay() {
