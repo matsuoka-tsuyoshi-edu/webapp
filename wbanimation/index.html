@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebAnimationKit - マルチステージ＆マーチングアニメーション</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app-container">
+    <!-- 1. トップヘッダー -->
+    <header id="app-header">
+      <div class="header-left">
+        <div class="logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2.5">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+          <span class="logo-text">WebAnimationKit</span>
+          <span class="version-tag">Pro</span>
+        </div>
+
+        <!-- アプリクレジットのすぐ横にサンプル読み込みボタン（確認ダイアログ付き） -->
+        <div class="header-samples-group">
+          <button class="btn btn-secondary btn-sm" id="btn-sample-marching" title="マーチング隊形サンプルを読み込む（確認あり）">
+            🎺 サンプル：マーチング移動
+          </button>
+          <button class="btn btn-secondary btn-sm" id="btn-sample-morph" title="形状モーフィングサンプルを読み込む（確認あり）">
+            ✨ サンプル：形状モーフィング
+          </button>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <!-- プロジェクト保存 ＆ 開く -->
+        <input type="file" id="project-file-input" accept=".zip,.json" style="display:none;">
+        <button class="btn btn-secondary btn-sm" id="btn-load-project" title="保存したプロジェクト(ZIPまたはJSON)を開く">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          開く
+        </button>
+        <button class="btn btn-secondary btn-sm" id="btn-save-project" title="プロジェクトをZIPファイル(画像含む)としてダウンロード保存">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
+          </svg>
+          保存 (ZIP)
+        </button>
+
+        <div class="header-divider"></div>
+
+        <!-- 履歴 Undo / Redo ボタン -->
+        <div class="history-btn-group">
+          <button class="btn btn-secondary btn-sm" id="btn-undo" title="元に戻す (Ctrl+Z)" disabled>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+            </svg>
+            元に戻す
+          </button>
+          <button class="btn btn-secondary btn-sm" id="btn-redo" title="やり直し (Ctrl+Y)" disabled>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>
+            </svg>
+            やり直し
+          </button>
+        </div>
+
+        <div class="header-divider"></div>
+
+        <!-- 通し再生 -->
+        <button class="btn btn-primary btn-sm" id="btn-play-all" title="すべてのシーンを最初から通し再生">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+          全シーン通し再生
+        </button>
+
+        <!-- 全クリア（全ステージ削除して初期状態へ） -->
+        <button class="btn btn-ghost btn-sm" id="btn-clear-all" title="すべてのシーンとオブジェクトを完全に削除して初期化">
+          全クリア
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. メインワークスペース（左: シーン一覧 / 中央: ステージ＆タイムライン / 右: パレット＆設定） -->
+    <div id="workspace">
+      <!-- 左ペイン: PowerPoint風縦型シーン一覧 -->
+      <aside id="stage-strip-container" style="width: 190px;">
+        <!-- stage-manager.js によりマウント -->
+      </aside>
+
+      <!-- 左スプリッター（ドラッグで幅リサイズ） -->
+      <div class="splitter-vertical" id="splitter-left" title="ドラッグして幅を変更"></div>
+
+      <!-- 中央ペイン: 上にステージ、下に横長タイムライン -->
+      <main id="center-main-area">
+        <!-- 上部: ステージパネル -->
+        <section id="stage-panel">
+          <!-- 1. 上部リボンツールバー (機能別リボンUI) -->
+          <div id="ribbon-bar" class="ribbon-bar">
+            <!-- 背景リボン (ラベルが上、色が下) -->
+            <div class="ribbon-group" id="ribbon-group-bg">
+              <div class="ribbon-group-header">
+                <span>🎨 背景</span>
+              </div>
+              <div class="ribbon-group-content">
+                <div class="bg-color-swatches" id="bg-swatches"></div>
+                <div class="custom-color-picker-wrap" title="自由色 (カスタムカラー)">
+                  <input type="color" id="stage-bg-color" class="input-color-micro" value="#000000" title="自由色ピッカー">
+                  <span class="custom-color-label">自由色</span>
+                </div>
+                <div class="ribbon-divider-v"></div>
+                <input type="file" id="stage-bg-file-input" accept="image/*" style="display:none;">
+                <button class="btn-tool-icon" id="btn-upload-stage-bg" title="背景画像を設定 (コート・グラウンドなど)">
+                  🖼️ <span class="btn-tool-text">画像</span>
+                </button>
+                <button class="btn-tool-icon danger" id="btn-clear-stage-bg" title="背景画像を解除">
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <!-- 移動・軌跡リボン -->
+            <div class="ribbon-group" id="ribbon-group-motion">
+              <div class="ribbon-group-header">
+                <span>🚀 移動</span>
+              </div>
+              <div class="ribbon-group-content">
+                <button class="toggle-btn active" id="toggle-path-type" title="ベジェ曲線カーブか直線移動かの切り替え">
+                  <span class="icon">〰</span>
+                  <span>ベジェ曲線</span>
+                </button>
+                <button class="toggle-btn active" id="toggle-onion-skin" title="移動元ゴースト（オニオンスキン）の切り替え">
+                  <span class="icon">🧅</span>
+                  <span>ゴースト</span>
+                </button>
+                <button class="toggle-btn active" id="toggle-motion-path" title="軌跡ラインの切り替え">
+                  <span class="icon">⤳</span>
+                  <span>軌跡</span>
+                </button>
+                <div class="ribbon-divider-v"></div>
+                <div class="motion-effect-control" title="移動時の効果 (回転しながら進むなど)">
+                  <span class="motion-effect-label" style="font-size: 11px; color: var(--text-secondary);">🌀 効果:</span>
+                  <select id="motion-spin-select" class="select-transport" title="移動時の効果 (クルクル回りながら進むなど)">
+                    <option value="none">そのまま進む</option>
+                    <option value="cw">↷ 右回りスピン (時計回り)</option>
+                    <option value="ccw">↶ 左回りスピン (反時計回り)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- シーン設定リボン -->
+            <div class="ribbon-group" id="ribbon-group-scene">
+              <div class="ribbon-group-header">
+                <span>🎬 シーン設定</span>
+              </div>
+              <div class="ribbon-group-content">
+                <div class="duration-control" title="シーンの再生秒数">
+                  <span class="duration-label">長さ:</span>
+                  <input type="number" id="duration-input" value="5.0" step="0.5" min="1" max="60">
+                  <span>秒</span>
+                </div>
+                <div class="ribbon-divider-v"></div>
+                <div class="stage-aspect-control" title="ステージサイズ (アスペクト比テンプレート)">
+                  <select id="stage-aspect-select" class="select-transport">
+                    <option value="16:9">📺 16:9 (横長 800×450)</option>
+                    <option value="9:16">📱 9:16 (縦長 450×800)</option>
+                    <option value="1:1">🔲 1:1 (正方形 600×600)</option>
+                    <option value="4:3">💻 4:3 (標準 800×600)</option>
+                    <option value="custom">⚙️ カスタムサイズ</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. ステージSVG本体 -->
+          <div id="stage-container">
+            <!-- stage.js により SVG マウント -->
+          </div>
+
+          <!-- ステージ右下フローティング表示倍率コントロール -->
+          <div class="stage-zoom-bar" id="stage-zoom-bar">
+            <button type="button" class="zoom-btn" id="btn-zoom-out" title="ズームアウト (Ctrl + ホイール下)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </button>
+            <button type="button" class="zoom-level-btn" id="btn-zoom-preset-menu" title="クリックで倍率選択 / フィット">
+              <span id="zoom-level-text">フィット</span>
+            </button>
+            <button type="button" class="zoom-btn" id="btn-zoom-in" title="ズームイン (Ctrl + ホイール上)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </button>
+            <button type="button" class="zoom-btn" id="btn-zoom-fit" title="画面に合わせる (Fit)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+              </svg>
+            </button>
+
+            <!-- ズーム選択ポップアップメニュー -->
+            <div class="zoom-popup-menu" id="zoom-popup-menu" style="display: none;">
+              <div class="zoom-popup-item" data-zoom="fit">画面に合わせる (Fit)</div>
+              <div class="zoom-popup-divider"></div>
+              <div class="zoom-popup-item" data-zoom="0.5">50%</div>
+              <div class="zoom-popup-item" data-zoom="0.75">75%</div>
+              <div class="zoom-popup-item" data-zoom="1.0">100% (等倍)</div>
+              <div class="zoom-popup-item" data-zoom="1.25">125%</div>
+              <div class="zoom-popup-item" data-zoom="1.5">150%</div>
+              <div class="zoom-popup-item" data-zoom="2.0">200%</div>
+            </div>
+          </div>
+
+          <!-- 3. ステージ直下: 再生トランスポートコントロールバー ＆ 操作ヒント -->
+          <div id="transport-bar" class="stage-transport-bar">
+            <div class="transport-left">
+              <button class="btn-transport" id="btn-rewind" title="最初に戻る (Home)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                  <line x1="4" y1="5" x2="4" y2="19" stroke="currentColor" stroke-width="2.5"/>
+                  <polygon points="20 5 8 12 20 19 20 5"/>
+                </svg>
+              </button>
+              <button class="btn-transport" id="btn-prev-kf" title="前のキーフレームへ">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="19 5 7 12 19 19 19 5"/>
+                </svg>
+              </button>
+              <button class="btn-transport btn-transport-primary" id="btn-play" title="現在のシーンを再生 (Space)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="5 3 19 12 5 21 5 3"/>
+                </svg>
+              </button>
+              <button class="btn-transport" id="btn-stop" title="停止して最初へ">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="5" y="5" width="14" height="14" rx="1"/>
+                </svg>
+              </button>
+              <button class="btn-transport" id="btn-next-kf" title="次のキーフレームへ">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="5 5 17 12 5 19 5 5"/>
+                </svg>
+              </button>
+              <button class="btn-transport active" id="btn-loop" title="ループ再生">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="17 1 21 5 17 9"/>
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                  <polyline points="7 23 3 19 7 15"/>
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                </svg>
+              </button>
+
+              <div class="time-display-box" id="time-display">00:00.00 / 00:05.00</div>
+            </div>
+
+            <div class="stage-footer-hints">
+              <span>💡 <b>アンテナ●</b>: 回転 | <b>ハンドル</b>: 拡縮 (Alt自由) | <b>Ctrl+ドラッグ</b>: 複製 | <b>Shift</b>: 水平垂直固定</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 水平スプリッター（ドラッグでタイムラインの高さを自由変更） -->
+        <div class="splitter-horizontal" id="splitter-horizontal" title="ドラッグしてタイムラインの高さを変更">
+          <div class="splitter-handle-bar"></div>
+        </div>
+
+        <!-- 下部: 横長高解像度タイムラインパネル -->
+        <section id="timeline-panel" style="height: 180px;">
+          <div id="timeline-container">
+            <!-- timeline.js によりマウント -->
+          </div>
+        </section>
+      </main>
+
+      <!-- 右スプリッター（ドラッグで幅リサイズ） -->
+      <div class="splitter-vertical" id="splitter-right" title="ドラッグして幅を変更"></div>
+
+      <!-- 右ペイン: オブジェクトパレット ＆ プロパティインスペクター -->
+      <aside id="sidebar-panel" style="width: 300px;">
+        <!-- 1. パレット -->
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">
+            <span>オブジェクトパレット</span>
+            <span class="sub-hint">DnDまたはクリックで追加</span>
+          </div>
+          <div class="palette-grid">
+            <!-- 円 -->
+            <div class="palette-item" draggable="true" data-shape="circle" data-name="丸" data-color="#2563eb" title="円形オブジェクト">
+              <div class="item-preview">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="#2563eb"><circle cx="12" cy="12" r="10"/></svg>
+              </div>
+              <span class="item-label">◯ 円</span>
+            </div>
+
+            <!-- 四角形 -->
+            <div class="palette-item" draggable="true" data-shape="rect" data-name="四角" data-color="#ef4444" title="四角形">
+              <div class="item-preview">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="#ef4444"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+              </div>
+              <span class="item-label">□ 四角形</span>
+            </div>
+
+            <!-- 三角形 -->
+            <div class="palette-item" draggable="true" data-shape="triangle" data-name="三角" data-color="#eab308" title="三角形">
+              <div class="item-preview">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="#eab308"><polygon points="12,2 22,20 2,20"/></svg>
+              </div>
+              <span class="item-label">△ 三角形</span>
+            </div>
+
+            <!-- 星型 -->
+            <div class="palette-item" draggable="true" data-shape="star" data-name="星" data-color="#9333ea" title="星型">
+              <div class="item-preview">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="#9333ea"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9"/></svg>
+              </div>
+              <span class="item-label">⭐ 星型</span>
+            </div>
+
+            <!-- 矢印 (Arrow) -->
+            <div class="palette-item" draggable="true" data-shape="arrow" data-name="矢印" data-color="#06b6d4" title="進行方向や隊形移動を示す矢印">
+              <div class="item-preview">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="#06b6d4">
+                  <path d="M5 12h14M13 5l7 7-7 7" stroke="#06b6d4" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <span class="item-label">➡ 矢印</span>
+            </div>
+
+            <!-- 爆発 (Burst) -->
+            <div class="palette-item" draggable="true" data-shape="burst" data-name="爆発" data-color="#eab308" title="アクセント・強調の爆発マーク">
+              <div class="item-preview">
+                <span style="font-size:20px;">💥</span>
+              </div>
+              <span class="item-label">💥 爆発</span>
+            </div>
+
+            <!-- バツ印 (Cross) -->
+            <div class="palette-item" draggable="true" data-shape="cross" data-name="バツ" data-color="#ef4444" title="立ち位置マーカーやバツ印">
+              <div class="item-preview">
+                <span style="font-size:20px; font-weight:bold; color:#ef4444;">✕</span>
+              </div>
+              <span class="item-label">❌ バツ印</span>
+            </div>
+
+            <!-- テキスト -->
+            <div class="palette-item" draggable="true" data-shape="text" data-name="テキスト" data-color="#ffffff" title="テキスト">
+              <div class="item-preview">
+                <span style="font-size:20px; font-weight:bold; color:#60a5fa;">T</span>
+              </div>
+              <span class="item-label">🔤 テキスト</span>
+            </div>
+
+            <!-- 画像追加 -->
+            <div class="palette-item image-upload-btn-item" id="btn-upload-image" title="画像を配置">
+              <input type="file" id="image-upload-input" accept="image/*" style="display:none;">
+              <div class="item-preview">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+                </svg>
+              </div>
+              <span class="item-label">🖼️ 画像</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. プロパティインスペクター -->
+        <div class="sidebar-section flex-1" id="inspector-panel">
+          <div class="sidebar-section-title">
+            <span id="selected-count-badge">オブジェクト設定</span>
+            <span class="badge" id="selected-kf-badge">未選択</span>
+          </div>
+
+          <!-- シーン設定フォーム（未選択・背景選択時に表示） -->
+          <div class="inspector-form" id="scene-inspector-form">
+            <div class="form-row">
+              <label>シーン名</label>
+              <input type="text" id="prop-scene-name" class="input-text" placeholder="シーン名">
+            </div>
+
+            <div class="form-row">
+              <div class="stroke-width-row">
+                <label>再生時間</label>
+                <input type="number" id="prop-scene-duration" class="input-text" style="width:65px;" min="0.5" max="60" step="0.5" value="5.0">
+                <span class="unit-label">秒</span>
+              </div>
+            </div>
+
+            <!-- ステージサイズ / アスペクト比テンプレート -->
+            <div class="form-row">
+              <label>ステージサイズ (テンプレート)</label>
+              <div class="aspect-template-btn-grid">
+                <button type="button" class="btn btn-secondary btn-xs active" data-aspect-preset="16:9" title="横長動画 (800×450)">📺 16:9 横長</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-aspect-preset="9:16" title="縦長動画・Shorts・リール (450×800)">📱 9:16 縦長</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-aspect-preset="1:1" title="正方形・SNS (600×600)">🔲 1:1 正方形</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-aspect-preset="4:3" title="標準スライド (800×600)">💻 4:3 標準</button>
+              </div>
+              <div class="custom-dim-controls" id="custom-dim-controls" style="margin-top: 6px; display: flex; gap: 6px; align-items: center;">
+                <div style="flex:1; display:flex; align-items:center; gap:4px;">
+                  <span style="font-size:11px; color:var(--text-muted);">幅</span>
+                  <input type="number" id="prop-stage-width" class="input-text" value="800" min="200" max="3840" style="width:100%; padding:2px 4px; font-size:11px;">
+                </div>
+                <span style="color:var(--text-muted); font-size:11px;">×</span>
+                <div style="flex:1; display:flex; align-items:center; gap:4px;">
+                  <span style="font-size:11px; color:var(--text-muted);">高</span>
+                  <input type="number" id="prop-stage-height" class="input-text" value="450" min="200" max="2160" style="width:100%; padding:2px 4px; font-size:11px;">
+                </div>
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-apply-stage-dim" style="padding:2px 8px;" title="幅と高さをステージに適用">適用</button>
+              </div>
+              <label style="margin-top: 6px; display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); cursor: pointer;">
+                <input type="checkbox" id="chk-apply-all-stages" checked>
+                全シーン共通でこのサイズを使用
+              </label>
+            </div>
+
+            <!-- 背景色 (基本8色 + 自由色) -->
+            <div class="form-row">
+              <div class="color-section-header">
+                <label>背景色 (基本8色)</label>
+                <div class="custom-color-picker-wrap" title="カスタム色 (自由色)">
+                  <input type="color" id="prop-custom-scene-bg" class="input-color-micro" value="#000000">
+                  <span class="custom-color-label">自由色</span>
+                </div>
+              </div>
+              <div class="color-swatches-grid" id="sidebar-bg-swatches">
+                <!-- 8色ボタン動的生成 -->
+              </div>
+            </div>
+
+            <!-- 背景画像 -->
+            <div class="form-row">
+              <label>背景画像 (コート・下絵)</label>
+              <div class="scene-bg-image-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-sidebar-upload-bg">
+                  🖼️ 画像を設定
+                </button>
+                <button class="btn btn-ghost btn-sm text-danger" id="btn-sidebar-clear-bg" title="背景画像を解除">
+                  ✕ 解除
+                </button>
+              </div>
+            </div>
+
+            <div class="sidebar-guide-box">
+              <p class="guide-title">💡 操作ヒント</p>
+              <ul class="guide-list">
+                <li>ステージ上のオブジェクトをクリックすると、位置・サイズ・回転・色を設定できます。</li>
+                <li>上のパレットから図形をステージにドラッグ＆ドロップして追加できます。</li>
+                <li>Shiftキーを押しながらクリックで複数選択、Ctrl+Gでグループ化できます。</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- オブジェクト設定フォーム（オブジェクト選択時に表示） -->
+          <div class="inspector-form" id="object-inspector-form" style="display:none;">
+            <!-- グループ操作バー -->
+            <div class="group-control-bar">
+              <button class="btn btn-secondary btn-sm" id="btn-group-action" title="複数オブジェクトをグループ化 (Ctrl+G)">
+                ⧉ グループ化
+              </button>
+              <button class="btn btn-secondary btn-sm" id="btn-ungroup-action" title="グループ解除 (Ctrl+Shift+G)">
+                ⧈ 解除
+              </button>
+            </div>
+
+            <!-- 重なり順（配置）バー -->
+            <div class="form-row">
+              <label>重なり順 (前面 / 背面)</label>
+              <div class="layer-order-btn-group">
+                <button class="btn btn-secondary btn-xs" id="btn-bring-front" title="最前面へ移動 (Ctrl+Shift+])">⤊ 最前面</button>
+                <button class="btn btn-secondary btn-xs" id="btn-bring-forward" title="前面へ移動 (Ctrl+])">↑ 前面</button>
+                <button class="btn btn-secondary btn-xs" id="btn-send-backward" title="背面へ移動 (Ctrl+[)">↓ 背面</button>
+                <button class="btn btn-secondary btn-xs" id="btn-send-back" title="最背面へ移動 (Ctrl+Shift+[)">⤋ 最背面</button>
+              </div>
+            </div>
+
+            <!-- 整列バー（複数選択時に有効） -->
+            <div class="form-row" id="align-tools-row">
+              <label>整列 (水平 / 垂直)</label>
+              <div class="align-btn-grid">
+                <button class="btn-align" id="btn-align-left" title="左揃え">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="2" x2="4" y2="22"/><rect x="8" y="5" width="12" height="5" rx="1"/><rect x="8" y="14" width="8" height="5" rx="1"/></svg>
+                  <span>左揃え</span>
+                </button>
+                <button class="btn-align" id="btn-align-center-h" title="水平中央揃え">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="22"/><rect x="4" y="5" width="16" height="5" rx="1"/><rect x="6" y="14" width="12" height="5" rx="1"/></svg>
+                  <span>水平中央</span>
+                </button>
+                <button class="btn-align" id="btn-align-right" title="右揃え">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="20" y1="2" x2="20" y2="22"/><rect x="4" y="5" width="12" height="5" rx="1"/><rect x="8" y="14" width="8" height="5" rx="1"/></svg>
+                  <span>右揃え</span>
+                </button>
+                <button class="btn-align" id="btn-distribute-h" title="水平等間隔に配置 (3個以上)">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="4" height="12" rx="1"/><rect x="10" y="6" width="4" height="12" rx="1"/><rect x="17" y="6" width="4" height="12" rx="1"/><line x1="2" y1="2" x2="2" y2="22"/><line x1="22" y1="2" x2="22" y2="22"/></svg>
+                  <span>水平均等</span>
+                </button>
+                <button class="btn-align" id="btn-align-top" title="上揃え">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="2" y1="4" x2="22" y2="4"/><rect x="5" y="8" width="5" height="12" rx="1"/><rect x="14" y="8" width="5" height="8" rx="1"/></svg>
+                  <span>上揃え</span>
+                </button>
+                <button class="btn-align" id="btn-align-center-v" title="垂直中央揃え">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="2" y1="12" x2="22" y2="12"/><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="6" width="5" height="12" rx="1"/></svg>
+                  <span>垂直中央</span>
+                </button>
+                <button class="btn-align" id="btn-align-bottom" title="下揃え">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="2" y1="20" x2="22" y2="20"/><rect x="5" y="4" width="5" height="12" rx="1"/><rect x="14" y="8" width="5" height="8" rx="1"/></svg>
+                  <span>下揃え</span>
+                </button>
+                <button class="btn-align" id="btn-distribute-v" title="垂直等間隔に配置 (3個以上)">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="4" rx="1"/><rect x="6" y="10" width="12" height="4" rx="1"/><rect x="6" y="17" width="12" height="4" rx="1"/><line x1="2" y1="2" x2="22" y2="2"/><line x1="2" y1="22" x2="22" y2="22"/></svg>
+                  <span>垂直均等</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>名前</label>
+              <input type="text" id="prop-name" class="input-text" placeholder="名前">
+            </div>
+
+            <!-- テキスト固有プロパティ（複数行・配置アイコン・変化方法） -->
+            <div id="text-props-group" style="display:none; flex-direction:column; gap:10px;">
+              <div class="form-row">
+                <label>テキスト内容 (複数行対応)</label>
+                <textarea id="prop-text" class="input-textarea" rows="2" placeholder="文字を入力 (Enterで改行)"></textarea>
+              </div>
+
+              <div class="form-row">
+                <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <label style="margin:0;">サイズ</label>
+                    <input type="number" id="prop-font-size" class="input-text" style="width:58px;" min="8" max="120" value="24">
+                    <span class="unit-label">px</span>
+                  </div>
+
+                  <!-- テキスト配置アイコン (横3種 ＋ 縦3種) -->
+                  <div class="text-align-toolbar" title="文字の配置（横揃え / 縦揃え）">
+                    <div class="text-align-group" id="btn-group-text-align-h" title="横方向の揃え">
+                      <button type="button" class="btn-align-icon" data-align-h="left" title="左寄せ">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="14" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+                      </button>
+                      <button type="button" class="btn-align-icon active" data-align-h="center" title="中央揃え">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+                      </button>
+                      <button type="button" class="btn-align-icon" data-align-h="right" title="右寄せ">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>
+                      </button>
+                    </div>
+                    <div class="align-divider-v"></div>
+                    <div class="text-align-group" id="btn-group-text-align-v" title="縦方向の揃え">
+                      <button type="button" class="btn-align-icon" data-align-v="top" title="上揃え">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="3" x2="21" y2="3"/><rect x="6" y="7" width="12" height="13" rx="1.5"/></svg>
+                      </button>
+                      <button type="button" class="btn-align-icon active" data-align-v="middle" title="上下中央揃え">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="2" y1="12" x2="22" y2="12"/><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+                      </button>
+                      <button type="button" class="btn-align-icon" data-align-v="bottom" title="下揃え">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"/><rect x="6" y="4" width="12" height="13" rx="1.5"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row" id="text-transition-group" style="display:none;">
+              <label>文字の変化方法</label>
+              <select id="prop-text-transition" class="input-select">
+                <option value="fade">✨ フェードで変わる (徐々に変化)</option>
+                <option value="step">⚡ パッと変わる (途中で切り替え)</option>
+              </select>
+            </div>
+
+            <!-- 8色クイックパレット（塗り色） -->
+            <div class="form-row">
+              <div class="color-section-header">
+                <label>塗りつぶし色 (基本8色)</label>
+                <div class="custom-color-picker-wrap" title="カスタム色">
+                  <input type="color" id="prop-custom-fill" class="input-color-micro" value="#2563eb">
+                  <span class="custom-color-label">自由色</span>
+                </div>
+              </div>
+              <div class="color-swatches-grid" id="fill-swatches">
+                <!-- 8色ボタン動的生成 -->
+              </div>
+            </div>
+
+            <!-- 8色クイックパレット（縁色） ＆ 線の太さ -->
+            <div class="form-row">
+              <div class="color-section-header">
+                <label>縁の線の色 (基本8色)</label>
+                <div class="custom-color-picker-wrap" title="カスタム色">
+                  <input type="color" id="prop-custom-stroke" class="input-color-micro" value="#ffffff">
+                  <span class="custom-color-label">自由色</span>
+                </div>
+              </div>
+              <div class="color-swatches-grid" id="stroke-swatches">
+                <!-- 8色ボタン動的生成 -->
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="stroke-width-row">
+                <label>線の太さ</label>
+                <input type="number" id="prop-stroke-width" class="input-text" style="width:55px;" min="0" max="30" value="2">
+                <span class="unit-label">px</span>
+              </div>
+            </div>
+
+            <div class="form-row dual">
+              <div>
+                <label>X座標</label>
+                <input type="number" id="prop-pos-x" class="input-text">
+              </div>
+              <div>
+                <label>Y座標</label>
+                <input type="number" id="prop-pos-y" class="input-text">
+              </div>
+            </div>
+
+            <div class="form-row dual">
+              <div>
+                <label>幅 (W)</label>
+                <input type="number" id="prop-width" class="input-text">
+              </div>
+              <div>
+                <label>高さ (H)</label>
+                <input type="number" id="prop-height" class="input-text">
+              </div>
+            </div>
+
+            <div class="form-row dual">
+              <div>
+                <label>回転角 (°)</label>
+                <input type="number" id="prop-rotation" class="input-text">
+              </div>
+              <div>
+                <label>不透明度</label>
+                <input type="number" id="prop-opacity" class="input-text" step="0.1" min="0" max="1">
+              </div>
+            </div>
+
+            <!-- 傾斜 / シアー変形 -->
+            <div class="form-row dual">
+              <div>
+                <label>傾斜 X (°)</label>
+                <input type="number" id="prop-skew-x" class="input-text" step="1" min="-180" max="180" value="0">
+              </div>
+              <div>
+                <label>傾斜 Y (°)</label>
+                <input type="number" id="prop-skew-y" class="input-text" step="1" min="-180" max="180" value="0">
+              </div>
+            </div>
+
+            <!-- モーフィング -->
+            <div class="form-row">
+              <label class="highlight-label">✨ 形状モーフィング</label>
+              <select id="prop-shape" class="input-select">
+                <option value="circle">◯ 円 (Circle)</option>
+                <option value="rect">□ 四角形 (Rect)</option>
+                <option value="triangle">△ 三角形 (Triangle)</option>
+                <option value="star">⭐ 星型 (Star)</option>
+                <option value="arrow">➡ 矢印 (Arrow)</option>
+                <option value="burst">💥 爆発 (Burst)</option>
+                <option value="cross">❌ バツ印 (Cross)</option>
+              </select>
+            </div>
+
+            <!-- イージング -->
+            <div class="form-row">
+              <label>イージング</label>
+              <select id="prop-easing" class="input-select">
+                <option value="linear">Linear (等速・止まらずスムーズ)</option>
+                <option value="easeInOut">Ease In Out (加減速)</option>
+                <option value="easeIn">Ease In (加速)</option>
+                <option value="easeOut">Ease Out (減速)</option>
+                <option value="bounceOut">Bounce Out (バウンド)</option>
+              </select>
+            </div>
+
+            <!-- 移動効果 (クルクル回りながら進む) -->
+            <div class="form-row">
+              <label class="highlight-label">🌀 移動効果 (スピン)</label>
+              <select id="prop-spin-effect" class="input-select">
+                <option value="none">そのまま進む (通常)</option>
+                <option value="cw">↷ 右回りスピン (時計回り)</option>
+                <option value="ccw">↶ 左回りスピン (反時計回り)</option>
+              </select>
+            </div>
+
+            <!-- 登場・消去演出 (フェードイン・フェードアウト) -->
+            <div class="form-row" style="margin-top: 10px;">
+              <label class="highlight-label">✨ 登場・消去演出</label>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fade-in" title="開始位置から0.5秒のフェードインを追加">
+                  ✨ フェードイン
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fade-out" title="終了位置手前0.5秒のフェードアウトを追加">
+                  💨 フェードアウト
+                </button>
+              </div>
+            </div>
+
+            <div class="inspector-actions">
+              <button class="btn btn-outline btn-sm" id="btn-inspect-add-kf">
+                ♦ キーフレーム追加
+              </button>
+              <button class="btn btn-danger-outline btn-sm" id="btn-delete-keyframe">
+                削除
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 操作フィードバック用トースト通知 -->
+  <div id="toast-message" class="toast-message" style="display:none;"></div>
+
+  <!-- bundle.js により、Webサーバー経由でも、フォルダから直接ダブルクリック(file://)でも完全に動作します -->
+  <script src="js/bundle.js"></script>
+
+  <!-- モーダルダイアログ: 自由に回転 -->
+  <div id="modal-rotate-overlay" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.83 6.72 2.24L21 8"/>
+            <polygon points="21 3 21 8 16 8"/>
+          </svg>
+          <span>自由に回転</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-rotate-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">選択したオブジェクト・グループの回転角度を指定します（-360° 〜 +360°）</p>
+        
+        <div class="modal-control-row">
+          <label>回転角度 (°)</label>
+          <div class="modal-input-group">
+            <input type="range" id="input-rotate-slider" min="-360" max="360" step="1" value="0" class="input-range">
+            <input type="number" id="input-rotate-number" min="-360" max="360" step="1" value="0" class="input-text modal-num-input">
+            <span class="unit-label">°</span>
+          </div>
+        </div>
+
+        <div class="modal-presets">
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="-90">-90°</button>
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="-45">-45°</button>
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="-15">-15°</button>
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="0">0° (リセット)</button>
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="15">+15°</button>
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="45">+45°</button>
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="90">+90°</button>
+          <button class="btn btn-xs btn-outline preset-rotate-btn" data-angle="180">+180°</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" id="btn-cancel-rotate-modal">キャンセル</button>
+        <button class="btn btn-primary btn-sm" id="btn-apply-rotate-modal">回転を適用</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダルダイアログ: 自由に変形 (傾斜/シアー) -->
+  <div id="modal-skew-overlay" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" stroke-width="2">
+            <polygon points="5 4 21 4 19 20 3 20" stroke="currentColor" stroke-width="2" fill="none"/>
+          </svg>
+          <span>自由に変形（傾斜 / シアー）</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-skew-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">オブジェクトを平行四辺形のように傾斜（シアー）変形します（-180° 〜 +180°）</p>
+
+        <div class="modal-control-row">
+          <label>水平方向の傾斜 (Skew X)</label>
+          <div class="modal-input-group">
+            <input type="range" id="input-skew-x-slider" min="-180" max="180" step="1" value="0" class="input-range">
+            <input type="number" id="input-skew-x-number" min="-180" max="180" step="1" value="0" class="input-text modal-num-input">
+            <span class="unit-label">°</span>
+          </div>
+        </div>
+
+        <div class="modal-control-row" style="margin-top:12px;">
+          <label>垂直方向の傾斜 (Skew Y)</label>
+          <div class="modal-input-group">
+            <input type="range" id="input-skew-y-slider" min="-180" max="180" step="1" value="0" class="input-range">
+            <input type="number" id="input-skew-y-number" min="-180" max="180" step="1" value="0" class="input-text modal-num-input">
+            <span class="unit-label">°</span>
+          </div>
+        </div>
+
+        <div class="modal-presets">
+          <button class="btn btn-xs btn-outline preset-skew-btn" data-sx="0" data-sy="0">リセット (0°)</button>
+          <button class="btn btn-xs btn-outline preset-skew-btn" data-sx="20" data-sy="0">水平 +20° (右傾斜)</button>
+          <button class="btn btn-xs btn-outline preset-skew-btn" data-sx="-20" data-sy="0">水平 -20° (左傾斜)</button>
+          <button class="btn btn-xs btn-outline preset-skew-btn" data-sx="0" data-sy="20">垂直 +20°</button>
+          <button class="btn btn-xs btn-outline preset-skew-btn" data-sx="0" data-sy="-20">垂直 -20°</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" id="btn-cancel-skew-modal">キャンセル</button>
+        <button class="btn btn-primary btn-sm" id="btn-apply-skew-modal">変形を適用</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
