@@ -3,7 +3,7 @@
  * 再帰下降構文解析によりAST（抽象構文木）を生成します。
  */
 
-import { DnclError } from './errors.js?v=20261216-05';
+import { DnclError } from './errors.js?v=20261217-01';
 
 const COMPARE_OPS = new Set(['==', '!=', '<', '<=', '>', '>=']);
 

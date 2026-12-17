@@ -6,13 +6,13 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261216-05';
-import { parse } from './engine/parser.js?v=20261216-05';
-import { createInterpreter } from './engine/interpreter.js?v=20261216-05';
-import { DnclError } from './engine/errors.js?v=20261216-05';
-import { getSamples } from './samples.js?v=20261216-05';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261216-05';
-import { evaluateChapter } from './evaluator.js?v=20261216-05';
+import { tokenize } from './engine/lexer.js?v=20261217-01';
+import { parse } from './engine/parser.js?v=20261217-01';
+import { createInterpreter } from './engine/interpreter.js?v=20261217-01';
+import { DnclError } from './engine/errors.js?v=20261217-01';
+import { getSamples } from './samples.js?v=20261217-01';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261217-01';
+import { evaluateChapter } from './evaluator.js?v=20261217-01';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
@@ -38,6 +38,7 @@ const missionCard = document.getElementById('mission-card');
 const missionTitle = document.getElementById('mission-title');
 const missionClearedPill = document.getElementById('mission-cleared-pill');
 const missionSummary = document.getElementById('mission-summary');
+const missionExpectedChip = document.getElementById('mission-expected-chip');
 const missionBody = document.getElementById('mission-body');
 const btnMissionGuide = document.getElementById('btn-mission-guide');
 const btnMissionHints = document.getElementById('btn-mission-hints');
@@ -601,14 +602,217 @@ function normalizeEditorOutsideStrings(text) {
 
 let isImeComposing = false;
 
-function normalizeEditorInPlace() {
-  const raw = codeEditor.value;
-  const normalized = normalizeEditorOutsideStrings(raw);
-  if (normalized === raw) return;
+function isWordOrDigitChar(ch) {
+  if (!ch) return false;
+  return /[0-9A-Za-z_\u3041-\u309F\u30A0-\u30FF\u4E00-\u9FFFー々ヶヵ]/.test(ch);
+}
 
-  const selStart = codeEditor.selectionStart;
-  const selEnd = codeEditor.selectionEnd;
-  codeEditor.value = normalized;
+function isValueEndChar(ch) {
+  return isWordOrDigitChar(ch) || ch === ')' || ch === ']' || ch === '"' || ch === "'" || ch === '」';
+}
+
+function isExprStartChar(ch) {
+  return isWordOrDigitChar(ch) || ch === '(' || ch === '[' || ch === '"' || ch === "'" || ch === '「';
+}
+
+function prevNonSpaceInLine(str) {
+  for (let k = str.length - 1; k >= 0; k--) {
+    const c = str[k];
+    if (c === '\n' || c === '\r') return null;
+    if (c !== ' ' && c !== '\t') return c;
+  }
+  return null;
+}
+
+function nextNonSpaceInLine(str, startIdx) {
+  for (let k = startIdx; k < str.length; k++) {
+    const c = str[k];
+    if (c === '\n' || c === '\r') return null;
+    if (c !== ' ' && c !== '\t') return c;
+  }
+  return null;
+}
+
+const TWO_CHAR_OPS = new Set(['==', '!=', '<=', '>=', '**']);
+const ONE_CHAR_OPS = new Set(['+', '-', '*', '/', '÷', '%', '=', '<', '>', '≠', '≦', '≧', '←']);
+
+/**
+ * 文字列リテラル・コメントの外側で、二項演算子の前後およびカンマの後ろに
+ * 読みやすい半角スペースを自動補完する（カーソル位置を正確に追従）
+ */
+function formatOperatorSpacingOutsideStrings(text, selStart, selEnd) {
+  const n = text.length;
+  const posMap = new Array(n + 1);
+  let out = '';
+  let quoteMode = null;
+  let inComment = false;
+  let i = 0;
+
+  while (i < n) {
+    const ch = text[i];
+
+    if (ch === '\n' || ch === '\r') {
+      quoteMode = null;
+      inComment = false;
+      posMap[i] = out.length;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (inComment) {
+      posMap[i] = out.length;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (quoteMode !== null) {
+      if (ch === '\\' && i + 1 < n) {
+        posMap[i] = out.length;
+        out += ch;
+        posMap[i + 1] = out.length;
+        out += text[i + 1];
+        i += 2;
+        continue;
+      }
+      if (
+        (quoteMode === 'double' && ch === '"') ||
+        (quoteMode === 'single' && ch === "'") ||
+        (quoteMode === 'kagi' && ch === '」')
+      ) {
+        quoteMode = null;
+      }
+      posMap[i] = out.length;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '"') {
+      quoteMode = 'double';
+      posMap[i] = out.length;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "'") {
+      quoteMode = 'single';
+      posMap[i] = out.length;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '「') {
+      quoteMode = 'kagi';
+      posMap[i] = out.length;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '#') {
+      inComment = true;
+      posMap[i] = out.length;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    // カンマの直後にスペースを補完（末尾や閉じカッコ直前は除く）
+    if (ch === ',') {
+      posMap[i] = out.length;
+      out += ',';
+      const nextCh = i + 1 < n ? text[i + 1] : '\n';
+      if (
+        nextCh !== ' ' &&
+        nextCh !== '\t' &&
+        nextCh !== '\n' &&
+        nextCh !== '\r' &&
+        nextCh !== ')' &&
+        nextCh !== ']'
+      ) {
+        out += ' ';
+      }
+      i += 1;
+      continue;
+    }
+
+    // 2文字演算子
+    const two = i + 1 < n ? text.slice(i, i + 2) : '';
+    if (TWO_CHAR_OPS.has(two)) {
+      const prevNon = prevNonSpaceInLine(out);
+      const nextNon = nextNonSpaceInLine(text, i + 2);
+      const validRight =
+        nextNon && (isExprStartChar(nextNon) || ((nextNon === '-' || nextNon === '+') && two !== '**'));
+      if (prevNon && isValueEndChar(prevNon) && validRight) {
+        const immLeft = out.length > 0 ? out[out.length - 1] : '\n';
+        if (immLeft !== ' ' && immLeft !== '\t' && immLeft !== '\n' && immLeft !== '\r') {
+          out += ' ';
+        }
+        posMap[i] = out.length;
+        out += two[0];
+        posMap[i + 1] = out.length;
+        out += two[1];
+        const immRight = i + 2 < n ? text[i + 2] : '\n';
+        if (immRight !== ' ' && immRight !== '\t' && immRight !== '\n' && immRight !== '\r') {
+          out += ' ';
+        }
+        i += 2;
+        continue;
+      }
+    }
+
+    // 1文字二項演算子（単項の - / + は除外）
+    if (ONE_CHAR_OPS.has(ch)) {
+      const prevNon = prevNonSpaceInLine(out);
+      const nextNon = nextNonSpaceInLine(text, i + 1);
+      const allowUnaryOnRight = ch !== '*' && ch !== '/' && ch !== '÷' && ch !== '%';
+      const validRight =
+        nextNon && (isExprStartChar(nextNon) || ((nextNon === '-' || nextNon === '+') && allowUnaryOnRight));
+      if (prevNon && isValueEndChar(prevNon) && validRight) {
+        const immLeft = out.length > 0 ? out[out.length - 1] : '\n';
+        if (immLeft !== ' ' && immLeft !== '\t' && immLeft !== '\n' && immLeft !== '\r') {
+          out += ' ';
+        }
+        posMap[i] = out.length;
+        out += ch;
+        const immRight = i + 1 < n ? text[i + 1] : '\n';
+        if (immRight !== ' ' && immRight !== '\t' && immRight !== '\n' && immRight !== '\r') {
+          out += ' ';
+        }
+        i += 1;
+        continue;
+      }
+    }
+
+    posMap[i] = out.length;
+    out += ch;
+    i += 1;
+  }
+
+  posMap[n] = out.length;
+  return {
+    text: out,
+    selStart: posMap[Math.min(selStart, n)] ?? out.length,
+    selEnd: posMap[Math.min(selEnd, n)] ?? out.length,
+  };
+}
+
+function normalizeEditorInPlace(allowSpacing = true) {
+  const raw = codeEditor.value;
+  let selStart = codeEditor.selectionStart;
+  let selEnd = codeEditor.selectionEnd;
+
+  let nextText = normalizeEditorOutsideStrings(raw);
+  if (allowSpacing) {
+    const spaced = formatOperatorSpacingOutsideStrings(nextText, selStart, selEnd);
+    nextText = spaced.text;
+    selStart = spaced.selStart;
+    selEnd = spaced.selEnd;
+  }
+
+  if (nextText === raw) return;
+  codeEditor.value = nextText;
   codeEditor.setSelectionRange(selStart, selEnd);
 }
 
@@ -1245,7 +1449,8 @@ function updateModeChrome() {
 
   if (ch) {
     missionTitle.textContent = ch.title;
-    missionSummary.textContent = ch.mission.summary;
+    missionSummary.textContent = ch.mission.prompt;
+    missionExpectedChip.textContent = ch.mission.expectedOutput.replace(/\n/g, ' / ');
   }
   refreshTutorialStatusBadges();
 }
@@ -1384,18 +1589,19 @@ function init() {
 
   activateMode(isValidLast ? lastMode : 'ch01');
 
-  // エディタイベント（日本語IME確定後に全角記号・引用符・空白を自動半角化）
+  // エディタイベント（日本語IME確定後に全角記号・引用符・空白・演算子スペースを自動変換）
   codeEditor.addEventListener('compositionstart', () => {
     isImeComposing = true;
   });
   codeEditor.addEventListener('compositionend', () => {
     isImeComposing = false;
-    normalizeEditorInPlace();
+    normalizeEditorInPlace(true);
     onCodeModified();
   });
   codeEditor.addEventListener('input', (e) => {
     if (!isImeComposing && !e.isComposing) {
-      normalizeEditorInPlace();
+      const isDelete = Boolean(e.inputType && e.inputType.startsWith('delete'));
+      normalizeEditorInPlace(!isDelete);
     }
     onCodeModified();
   });

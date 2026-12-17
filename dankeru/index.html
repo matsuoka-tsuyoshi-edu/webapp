@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261216-05">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261216-05">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261216-05">
-  <link rel="stylesheet" href="./css/style.css?v=20261216-05">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261217-01">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261217-01">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261217-01">
+  <link rel="stylesheet" href="./css/style.css?v=20261217-01">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261216-05" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261216-05" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261217-01" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261217-01" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -98,7 +98,7 @@
         <span class="tab-badge hidden" id="badge-output">!</span>
       </button>
       <button type="button" class="mobile-tab" data-tab="watch">
-        <span>📦 変数ウォッチ</span>
+        <span>📦 ウォッチ</span>
         <span class="tab-badge-count hidden" id="badge-watch">0</span>
       </button>
     </nav>
@@ -116,7 +116,7 @@
           <span class="step-indicator hidden" id="step-indicator">1行目</span>
         </div>
 
-        <!-- チュートリアル用 ミッションカード（コンパクト＆折りたたみ可） -->
+        <!-- チュートリアル用 ミッションカード（見やすく目立つ上部配置） -->
         <div class="mission-card" id="mission-card">
           <div class="mission-top">
             <div class="mission-title-wrap">
@@ -133,10 +133,31 @@
           </div>
           <div class="mission-body" id="mission-body">
             <p class="mission-summary" id="mission-summary"></p>
+            <div class="mission-expected-row" id="mission-expected-row">
+              <span class="mission-expected-label">めざす出力例：</span>
+              <code class="mission-expected-code" id="mission-expected-chip"></code>
+            </div>
           </div>
         </div>
 
-        <!-- タブレット・初心者用 入力補助バー -->
+        <!-- エディタ本体（行番号 + バックドロップ + 透明textarea） -->
+        <div class="editor-container" id="editor-container">
+          <div class="line-numbers" id="line-numbers" aria-hidden="true"></div>
+          <div class="editor-stage">
+            <div class="editor-backdrop" id="editor-backdrop" aria-hidden="true"></div>
+            <textarea
+              id="code-editor"
+              class="code-editor allow-touch-scroll"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              aria-label="プログラム入力エリア"
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- タブレット・初心者用 入力補助バー（エディタ下部にコンパクト配置） -->
         <div class="helper-bar allow-touch-scroll" id="helper-bar" role="toolbar" aria-label="入力補助ボタン">
           <button type="button" class="helper-btn helper-btn-accent" data-insert="表示する()" data-cursor="-1">表示する()</button>
           <button type="button" class="helper-btn helper-btn-kw" data-insert="もし  ならば:&#10;    " data-cursor="-9">もし 〜 ならば:</button>
@@ -160,23 +181,6 @@
           <button type="button" class="helper-btn" data-insert="乱数()">乱数()</button>
         </div>
 
-        <!-- エディタ本体（行番号 + バックドロップ + 透明textarea） -->
-        <div class="editor-container" id="editor-container">
-          <div class="line-numbers" id="line-numbers" aria-hidden="true"></div>
-          <div class="editor-stage">
-            <div class="editor-backdrop" id="editor-backdrop" aria-hidden="true"></div>
-            <textarea
-              id="code-editor"
-              class="code-editor allow-touch-scroll"
-              spellcheck="false"
-              autocomplete="off"
-              autocorrect="off"
-              autocapitalize="off"
-              aria-label="プログラム入力エリア"
-            ></textarea>
-          </div>
-        </div>
-
         <!-- スマホ縦向き用のミニエラー/結果通知バナー -->
         <button type="button" class="mobile-status-bar hidden" id="mobile-status-bar">
           <span id="mobile-status-text"></span>
@@ -186,8 +190,8 @@
 
       <!-- 右ペイン群 -->
       <div class="right-column">
-        <!-- 右上ペイン：実行結果・だんけるのガイド -->
-        <section class="pane pane-output" aria-label="実行結果とガイド">
+        <!-- 右上ペイン：実行結果 -->
+        <section class="pane pane-output" aria-label="実行結果">
           <div class="pane-head">
             <span class="pane-title">🖥 実行結果（コンソール）</span>
             <button type="button" id="btn-clear-output" class="mini-btn" title="コンソール出力を消去する">出力クリア</button>
@@ -196,32 +200,12 @@
           <div class="console-area allow-touch-scroll" id="console-output" aria-live="polite">
             <div class="console-empty">「▶ 実行」を押すと、ここに実行結果が表示されます。</div>
           </div>
-
-          <!-- だんけるのメッセージカード -->
-          <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
-            <picture>
-              <source srcset="./assets/dunkel-icon.webp?v=20261216-05" type="image/webp">
-              <img src="./assets/dunkel-icon.png?v=20261216-05" alt="だんける" class="dunkel-avatar">
-            </picture>
-            <div class="dunkel-bubble">
-              <div class="dunkel-name-row">
-                <span class="dunkel-name">🦉 だんけるのガイド</span>
-                <span class="dunkel-jump-hint hidden" id="dunkel-jump-hint">タップで該当行へジャンプ</span>
-              </div>
-              <p class="dunkel-msg" id="dunkel-msg">ミッションを読んでプログラムを書いてみよう！困ったときはいつでも「📖 解説」が見られるよ。</p>
-              <p class="dunkel-hint hidden" id="dunkel-hint"></p>
-              <div class="dunkel-actions hidden" id="dunkel-actions">
-                <button type="button" id="btn-dunkel-guide" class="dunkel-action-btn hidden">📖 この章の解説を見る</button>
-                <button type="button" id="btn-next-chapter" class="dunkel-action-btn dunkel-action-next hidden">次の章へ進む ➡</button>
-              </div>
-            </div>
-          </div>
         </section>
 
-        <!-- 右下ペイン：変数のウォッチ -->
-        <section class="pane pane-watch" aria-label="変数のウォッチ">
+        <!-- 右中ペイン：ウォッチ（変数の値） -->
+        <section class="pane pane-watch" aria-label="ウォッチ（変数の値）">
           <div class="pane-head">
-            <span class="pane-title">📦 変数のウォッチ</span>
+            <span class="pane-title">📦 ウォッチ（変数の値）</span>
             <span class="watch-count" id="watch-count">0件</span>
           </div>
 
@@ -242,6 +226,26 @@
             </table>
           </div>
         </section>
+
+        <!-- 右下ペイン：だんけるのガイド（一番下に配置） -->
+        <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
+          <picture>
+            <source srcset="./assets/dunkel-icon.webp?v=20261217-01" type="image/webp">
+            <img src="./assets/dunkel-icon.png?v=20261217-01" alt="だんける" class="dunkel-avatar">
+          </picture>
+          <div class="dunkel-bubble">
+            <div class="dunkel-name-row">
+              <span class="dunkel-name">🦉 だんけるのガイド</span>
+              <span class="dunkel-jump-hint hidden" id="dunkel-jump-hint">タップで該当行へジャンプ</span>
+            </div>
+            <p class="dunkel-msg" id="dunkel-msg">ミッションを読んでプログラムを書いてみよう！困ったときはいつでも「📖 解説」が見られるよ。</p>
+            <p class="dunkel-hint hidden" id="dunkel-hint"></p>
+            <div class="dunkel-actions hidden" id="dunkel-actions">
+              <button type="button" id="btn-dunkel-guide" class="dunkel-action-btn hidden">📖 この章の解説を見る</button>
+              <button type="button" id="btn-next-chapter" class="dunkel-action-btn dunkel-action-next hidden">次の章へ進む ➡</button>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   </div>
@@ -415,6 +419,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261216-05"></script>
+  <script type="module" src="./js/main.js?v=20261217-01"></script>
 </body>
 </html>

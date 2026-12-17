@@ -324,7 +324,7 @@ body {
 
 .right-column {
   display: grid;
-  grid-template-rows: 1.15fr 0.85fr;
+  grid-template-rows: 1fr 0.95fr auto;
   gap: 8px;
   min-height: 0;
   overflow: hidden;
@@ -400,17 +400,17 @@ body {
 }
 
 /* ==========================================================================
-   左ペイン：おたすけバー & コードエディタ
+   左ペイン：コードエディタ & 下部コンパクト入力補助バー
    ========================================================================== */
 
 .helper-bar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  background: #f1f5f9;
-  border-bottom: 1px solid #e2e8f0;
+  gap: 4px;
+  padding: 4px 8px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
   overflow-x: auto;
   overflow-y: hidden;
   touch-action: pan-x;
@@ -420,18 +420,18 @@ body {
 
 .helper-btn {
   flex: 0 0 auto;
-  min-height: 36px;
-  padding: 5px 10px;
-  border: 1.5px solid #cbd5e1;
-  border-radius: 9px;
+  min-height: 28px;
+  padding: 3px 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
   background: #ffffff;
-  color: #1e293b;
+  color: #334155;
   font-family: var(--ui-font);
-  font-size: 0.82rem;
-  font-weight: 800;
+  font-size: 0.72rem;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 1px 0 #cbd5e1;
+  box-shadow: 0 1px 0 #e2e8f0;
 }
 
 .helper-btn:active {
@@ -455,7 +455,7 @@ body {
   background: #fffbeb;
   border-color: #fcd34d;
   color: #92400e;
-  min-width: 38px;
+  min-width: 30px;
 }
 
 .editor-container {
@@ -664,30 +664,32 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-top: 2px solid #e2e8f0;
+  padding: 9px 12px;
+  border: 1.5px solid #bae6fd;
+  border-radius: 14px;
   background: #f0f9ff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .dunkel-card.is-idle {
   background: #f0f9ff;
-  border-top-color: #bae6fd;
+  border-color: #bae6fd;
 }
 
 .dunkel-card.is-running {
   background: #fffbeb;
-  border-top-color: #fde68a;
+  border-color: #fcd34d;
 }
 
 .dunkel-card.is-success {
   background: #ecfdf5;
-  border-top-color: #a7f3d0;
+  border-color: #6ee7b7;
 }
 
 .dunkel-card.is-error {
   background: #fef2f2;
-  border-top-color: #fca5a5;
+  border-color: #fca5a5;
   cursor: pointer;
 }
 
@@ -1010,7 +1012,10 @@ body {
   }
   .right-column {
     grid-template-columns: 1.1fr 0.9fr;
-    grid-template-rows: 1fr;
+    grid-template-rows: 1fr auto;
+  }
+  .right-column .dunkel-card {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1098,7 +1103,7 @@ body {
     display: flex;
     flex-direction: column;
     padding: 6px;
-    gap: 0;
+    gap: 6px;
   }
   .right-column {
     display: contents;
@@ -1109,13 +1114,16 @@ body {
     display: none;
     flex: 1 1 auto;
   }
+  .right-column .dunkel-card {
+    display: none;
+  }
   .workspace[data-active-tab="editor"] .pane-editor {
     display: flex;
   }
-  .workspace[data-active-tab="output"] .pane-output {
-    display: flex;
-  }
-  .workspace[data-active-tab="watch"] .pane-watch {
+  .workspace[data-active-tab="output"] .pane-output,
+  .workspace[data-active-tab="output"] .dunkel-card,
+  .workspace[data-active-tab="watch"] .pane-watch,
+  .workspace[data-active-tab="watch"] .dunkel-card {
     display: flex;
   }
   .mission-top {
@@ -1155,12 +1163,13 @@ body {
   white-space: nowrap;
 }
 
-/* ミッションカード（コンパクト表示） */
+/* ミッションカード（見やすく課題を意識しやすい強調デザイン） */
 .mission-card {
   flex: 0 0 auto;
-  background: linear-gradient(180deg, #f8faff 0%, #eef4ff 100%);
-  border-bottom: 1.5px solid #c7d2fe;
-  padding: 6px 10px;
+  background: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%);
+  border-bottom: 2px solid #818cf8;
+  border-left: 5px solid #4f46e5;
+  padding: 9px 12px;
 }
 
 .mission-top {
@@ -1173,15 +1182,15 @@ body {
 .mission-title-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
   flex-wrap: wrap;
 }
 
 .mission-pill {
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 800;
-  padding: 2px 7px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: #4f46e5;
   color: #ffffff;
@@ -1189,15 +1198,15 @@ body {
 }
 
 .mission-title {
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: #1e293b;
+  font-size: 0.96rem;
+  font-weight: 900;
+  color: #1e1b4b;
 }
 
 .mission-cleared-pill {
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 800;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: #10b981;
   color: #ffffff;
@@ -1236,21 +1245,45 @@ body {
 }
 
 .mission-body {
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .mission-summary {
   margin: 0;
-  font-size: 0.81rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.48;
+}
+
+.mission-expected-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.mission-expected-label {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #4338ca;
+}
+
+.mission-expected-code {
+  font-family: var(--editor-font);
+  font-size: 0.8rem;
   font-weight: 700;
-  color: #334155;
-  line-height: 1.4;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #1e293b;
+  color: #f8fafc;
 }
 
 /* だんける祝福状態 & アクションボタン */
 .dunkel-card.is-cleared {
   background: linear-gradient(135deg, #ecfdf5 0%, #fef3c7 100%);
-  border-top-color: #34d399;
+  border-color: #34d399;
 }
 
 .dunkel-actions {

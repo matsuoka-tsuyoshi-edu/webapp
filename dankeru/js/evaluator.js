@@ -6,9 +6,9 @@
  * - 全角/半角・空白ゆらぎを吸収した柔軟な出力判定
  */
 
-import { tokenize } from './engine/lexer.js?v=20261216-05';
-import { parse } from './engine/parser.js?v=20261216-05';
-import { createInterpreter } from './engine/interpreter.js?v=20261216-05';
+import { tokenize } from './engine/lexer.js?v=20261217-01';
+import { parse } from './engine/parser.js?v=20261217-01';
+import { createInterpreter } from './engine/interpreter.js?v=20261217-01';
 
 /**
  * 比較用に文字列の空白や全角記号をゆるやかに正規化する
