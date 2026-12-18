@@ -2359,8 +2359,8 @@ body.ui-simple-mode .simple-timeline-wrap {
 }
 .simple-tl-target-pill {
   flex-shrink: 0;
-  max-width: 175px;
-  min-width: 130px;
+  max-width: 240px;
+  min-width: 135px;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--bg-surface-elevated);

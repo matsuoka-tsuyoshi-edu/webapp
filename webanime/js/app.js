@@ -137,7 +137,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.0.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.0.1', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -1637,18 +1637,17 @@ class WebAnimationKit {
 
     this.saveHistory(`${spec.name} ${rows}×${cols} 一括配置`);
 
-    const availW = sw * 0.80;
-    const availH = sh * 0.80;
-    const cellW = availW / cols;
-    const cellH = availH / rows;
+    const availW = sw * 0.85;
+    const availH = sh * 0.85;
     const isText = spec.type === SHAPE_TYPES.TEXT;
-    const baseSize = Math.max(16, Math.min(72, Math.floor(Math.min(cellW, cellH) * 0.72)));
-    const objW = isText ? Math.max(28, Math.min(110, Math.floor(cellW * 0.82))) : baseSize;
-    const objH = isText ? Math.max(20, Math.min(64, Math.floor(cellH * 0.72))) : baseSize;
-    const fontSize = isText ? Math.max(11, Math.min(26, Math.floor(objH * 0.55))) : 24;
+    const baseSize = Math.max(16, Math.min(40, Math.floor(Math.min(availW / cols, availH / rows))));
+    const objW = isText ? Math.max(28, Math.min(80, Math.floor(availW / cols))) : baseSize;
+    const objH = isText ? Math.max(20, Math.min(40, Math.floor(availH / rows))) : baseSize;
+    const fontSize = isText ? Math.max(11, Math.min(22, Math.floor(objH * 0.52))) : 24;
 
-    const stepX = cols > 1 ? Math.min(cellW, objW * 1.8 + 18) : 0;
-    const stepY = rows > 1 ? Math.min(cellH, objH * 1.8 + 18) : 0;
+    // グループ挿入時のデフォルト間隔は隙間なくぴったりくっつく配置（色・形メニューで広げられる）
+    const stepX = cols > 1 ? objW : 0;
+    const stepY = rows > 1 ? objH : 0;
     const startX = sw / 2 - ((cols - 1) * stepX) / 2;
     const startY = sh / 2 - ((rows - 1) * stepY) / 2;
 
@@ -4062,8 +4061,8 @@ class WebAnimationKit {
     const id = `obj_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const x = data.x ?? Math.round(stageW / 2);
     const y = data.y ?? Math.round(stageH / 2);
-    const width = data.width ?? (data.type === SHAPE_TYPES.TEXT ? 180 : 64);
-    const height = data.height ?? (data.type === SHAPE_TYPES.TEXT ? 60 : 64);
+    const width = data.width ?? (data.type === SHAPE_TYPES.TEXT ? 160 : 40);
+    const height = data.height ?? (data.type === SHAPE_TYPES.TEXT ? 48 : 40);
     const textAlign = data.textAlign || 'center';
     const verticalAlign = data.verticalAlign || 'middle';
     const type = data.type || SHAPE_TYPES.RECT;
@@ -6287,7 +6286,7 @@ class WebAnimationKit {
     kfsEl.innerHTML = '';
     const targetObj = this.getSimpleTimelineTargetObj();
     if (!targetObj || !targetObj.keyframes || targetObj.keyframes.length === 0) {
-      if (targetPill) targetPill.textContent = '👆 パーツをえらぶと目印(◆)が出るよ';
+      if (targetPill) targetPill.textContent = '👆 パーツを選ぶと目印表示';
       spanEl.style.display = 'none';
       return;
     }
