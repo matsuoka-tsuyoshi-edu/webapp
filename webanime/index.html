@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.4.0">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.4.0">
-  <link rel="manifest" href="manifest.webmanifest?v=2.4.0">
-  <link rel="stylesheet" href="css/style.css?v=2.4.0">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.4.1">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.4.1">
+  <link rel="manifest" href="manifest.webmanifest?v=2.4.1">
+  <link rel="stylesheet" href="css/style.css?v=2.4.1">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '2.4.0-20261217';
+      var APP_VER = '2.4.1-20261218';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -273,6 +273,14 @@
               <button type="button" class="btn btn-secondary btn-xs" id="ribbon-btn-fade-out" title="じわっと消える (0.5秒)">💨 消去</button>
               <button type="button" class="btn btn-secondary btn-xs" id="ribbon-btn-front" title="最前面へ">⤊ 最前面</button>
               <button type="button" class="btn btn-secondary btn-xs" id="ribbon-btn-back" title="最背面へ">⤋ 最背面</button>
+            </div>
+            <div class="ribbon-inline-group" id="ribbon-group-spacing-wrap" style="display:none;">
+              <div class="ribbon-divider-v"></div>
+              <span class="ribbon-mini-label">間隔</span>
+              <button type="button" class="btn btn-secondary btn-xs" id="ribbon-btn-gap-x-minus" title="横方向の間隔を狭くする">↔狭</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="ribbon-btn-gap-x-plus" title="横方向の間隔を広くする">↔広</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="ribbon-btn-gap-y-minus" title="縦方向の間隔を狭くする">↕狭</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="ribbon-btn-gap-y-plus" title="縦方向の間隔を広くする">↕広</button>
             </div>
           </div>
         </div>
@@ -1240,6 +1248,6 @@
   </div>
 
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=2.4.0"></script>
+  <script src="js/bundle.js?v=2.4.1"></script>
 </body>
 </html>

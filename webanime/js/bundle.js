@@ -5467,7 +5467,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.4.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=2.4.1', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -6779,7 +6779,7 @@ class WebAnimationKit {
   }
 
   /**
-   * 運動場の陸上トラック（両端半円・中央長方形・白背景黒ライン）PNG DataURLを生成
+   * 運動場（両端半円・中央長方形・白背景黒ライン・外側/内側＋境界の垂直線）PNG DataURLを生成
    */
   generateBwTrackDataUrl(sw = 800, sh = 450) {
     const scale = 2;
@@ -6802,10 +6802,7 @@ class WebAnimationKit {
     const leftCx = (w - straightW) / 2;
     const rightCx = (w + straightW) / 2;
     const cy = h / 2;
-
-    const laneCount = 4;
-    const maxTrackBand = outerR * 0.44;
-    const laneStep = maxTrackBand / laneCount;
+    const innerR = outerR * 0.56;
 
     const strokeStadium = (r, lineWidth) => {
       if (r <= 4) return;
@@ -6821,35 +6818,17 @@ class WebAnimationKit {
     };
 
     ctx.strokeStyle = '#111111';
-    for (let i = 0; i <= laneCount; i++) {
-      const r = outerR - i * laneStep;
-      const isEdge = (i === 0 || i === laneCount);
-      strokeStadium(r, isEdge ? 2.8 : 1.4);
-    }
+    strokeStadium(outerR, 2.6);
+    strokeStadium(innerR, 2.2);
 
-    const innerR = outerR - laneCount * laneStep;
-
-    // ゴール/スタートライン（下側直線の中央）
-    ctx.beginPath();
-    ctx.lineWidth = 2.6;
-    ctx.moveTo(w / 2, cy + innerR);
-    ctx.lineTo(w / 2, cy + outerR);
-    ctx.stroke();
-
-    // 直線・曲線の境界目印（薄い点線）
-    ctx.save();
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
+    // 半円と中央長方形が合わさる境界の垂直線（上下の外枠を結ぶ）
     [leftCx, rightCx].forEach(cx => {
       ctx.beginPath();
+      ctx.lineWidth = 1.8;
       ctx.moveTo(cx, cy - outerR);
-      ctx.lineTo(cx, cy - innerR);
-      ctx.moveTo(cx, cy + innerR);
       ctx.lineTo(cx, cy + outerR);
       ctx.stroke();
     });
-    ctx.restore();
 
     return canvas.toDataURL('image/png');
   }
@@ -7520,6 +7499,10 @@ class WebAnimationKit {
     });
     document.getElementById('ribbon-btn-front')?.addEventListener('click', () => this.bringToFront());
     document.getElementById('ribbon-btn-back')?.addEventListener('click', () => this.sendToBack());
+    document.getElementById('ribbon-btn-gap-x-minus')?.addEventListener('click', () => this.adjustGroupSpacing('x', -12));
+    document.getElementById('ribbon-btn-gap-x-plus')?.addEventListener('click', () => this.adjustGroupSpacing('x', 12));
+    document.getElementById('ribbon-btn-gap-y-minus')?.addEventListener('click', () => this.adjustGroupSpacing('y', -12));
+    document.getElementById('ribbon-btn-gap-y-plus')?.addEventListener('click', () => this.adjustGroupSpacing('y', 12));
 
     document.getElementById('ribbon-prop-easing')?.addEventListener('change', (e) => {
       const obj = this.getPrimarySelectedObject();
@@ -9754,6 +9737,144 @@ class WebAnimationKit {
     this.render();
   }
 
+  /**
+   * 複数選択／グループ化されたパーツ同士の横または縦の間隔を広げる・狭める
+   */
+  adjustGroupSpacing(axis, deltaPx) {
+    const stage = this.getCurrentStage();
+    if (!stage) return;
+    const ids = new Set(this.state.selectedObjectIds || []);
+    const objects = (stage.objects || []).filter(o => ids.has(o.id));
+    if (objects.length < 2) {
+      this.showToast('⚠️ 2個以上のグループまたは複数パーツを選んでください');
+      return;
+    }
+
+    const currentTime = this.state.currentTime;
+    const items = objects.map(obj => ({
+      obj,
+      st: evaluateObjectAtTime(obj, currentTime, this.state.pathType)
+    }));
+
+    const coordKey = axis === 'x' ? 'x' : 'y';
+    const sizeKey = axis === 'x' ? 'width' : 'height';
+    const avgExtent = items.reduce((sum, it) => sum + (it.st[sizeKey] || 40), 0) / items.length;
+    const clusterTol = Math.max(8, avgExtent * 0.3);
+
+    const sorted = [...items].sort((a, b) => a.st[coordKey] - b.st[coordKey]);
+    const clusters = [];
+    sorted.forEach(it => {
+      const v = it.st[coordKey];
+      const last = clusters[clusters.length - 1];
+      if (!last || Math.abs(v - last.pos) > clusterTol) {
+        clusters.push({ pos: v, items: [it] });
+      } else {
+        last.items.push(it);
+        last.pos = last.items.reduce((s, m) => s + m.st[coordKey], 0) / last.items.length;
+      }
+    });
+
+    if (clusters.length < 2) {
+      this.showToast(`⚠️ ${axis === 'x' ? '横' : '縦'}方向に並んだ列が1列だけのため調整できません`);
+      return;
+    }
+
+    // 縮小時に隣接列が逆転・重なりすぎないよう最小列間隔を確保
+    const minColGap = 14;
+    let effectiveDelta = deltaPx;
+    if (deltaPx < 0) {
+      for (let i = 1; i < clusters.length; i++) {
+        const curGap = clusters[i].pos - clusters[i - 1].pos;
+        const maxShrink = Math.min(0, -(curGap - minColGap));
+        if (effectiveDelta < maxShrink) effectiveDelta = maxShrink;
+      }
+      if (Math.abs(effectiveDelta) < 0.5) {
+        this.showToast('⚠️ これ以上間隔を狭くできません');
+        return;
+      }
+    }
+
+    this.saveHistory(`${axis === 'x' ? '横' : '縦'}の間隔調整`);
+    const centerIdx = (clusters.length - 1) / 2;
+    const newPosMap = new Map();
+    clusters.forEach((col, idx) => {
+      const shift = (idx - centerIdx) * effectiveDelta;
+      col.items.forEach(it => {
+        newPosMap.set(it.obj.id, Math.round((it.st[coordKey] + shift) * 10) / 10);
+      });
+    });
+
+    const unifiedGroups = new Set();
+    items.forEach(it => {
+      if (it.obj.groupId && it.obj.groupLeaderId) unifiedGroups.add(it.obj.groupId);
+    });
+
+    if (unifiedGroups.size > 0) {
+      unifiedGroups.forEach(gid => {
+        const members = (stage.objects || []).filter(o => o.groupId === gid);
+        const leader = members.find(m => m.id === m.groupLeaderId);
+        if (!leader) return;
+        const lState = evaluateObjectAtTime(leader, currentTime, this.state.pathType);
+        const leaderOld = lState[coordKey];
+        const leaderNew = newPosMap.get(leader.id) ?? leaderOld;
+        const leaderDelta = Math.round((leaderNew - leaderOld) * 10) / 10;
+
+        if (leaderDelta !== 0 && leader.keyframes) {
+          leader.keyframes.forEach(kf => {
+            kf[coordKey] = Math.round(((kf[coordKey] ?? 0) + leaderDelta) * 10) / 10;
+          });
+        }
+
+        members.forEach(m => {
+          if (m.id === leader.id) return;
+          const mState = evaluateObjectAtTime(m, currentTime, this.state.pathType);
+          const mNew = newPosMap.get(m.id) ?? mState[coordKey];
+          if (axis === 'x') {
+            m.groupOffsetX = Math.round((mNew - leaderNew) * 10) / 10;
+          } else {
+            m.groupOffsetY = Math.round((mNew - leaderNew) * 10) / 10;
+          }
+        });
+        this.syncGroupFromLeader(gid);
+      });
+    } else {
+      items.forEach(({ obj, st }) => {
+        const newVal = newPosMap.get(obj.id);
+        if (newVal === undefined) return;
+        const existingKf = obj.keyframes.find(k => Math.abs(k.time - currentTime) <= 0.05);
+        if (existingKf) {
+          existingKf[coordKey] = Math.round(newVal);
+        } else {
+          const prevKf = [...obj.keyframes].filter(k => k.time <= currentTime).pop() || obj.keyframes[0];
+          obj.keyframes.push({
+            id: `kf_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            time: currentTime,
+            x: axis === 'x' ? Math.round(newVal) : st.x,
+            y: axis === 'y' ? Math.round(newVal) : st.y,
+            width: st.width,
+            height: st.height,
+            rotation: st.rotation,
+            skewX: st.skewX || 0,
+            skewY: st.skewY || 0,
+            opacity: st.opacity,
+            fillColor: normalizeColor(prevKf?.fillColor || obj.fillColor || st.fillColor),
+            strokeColor: normalizeColor(prevKf?.strokeColor || obj.strokeColor || st.strokeColor),
+            strokeWidth: prevKf?.strokeWidth ?? obj.strokeWidth ?? st.strokeWidth,
+            shape: prevKf?.shape || obj.type || st.shape,
+            text: prevKf?.text || obj.text || st.text,
+            fontSize: prevKf?.fontSize || obj.fontSize || st.fontSize,
+            spinEffect: prevKf?.spinEffect || obj.spinEffect || 'none',
+            easing: 'linear'
+          });
+        }
+        obj.keyframes.sort((a, b) => a.time - b.time);
+        this.syncAutoEndKeyframe(obj, currentTime);
+      });
+    }
+
+    this.render();
+  }
+
   seekTo(time) {
     const stage = this.getCurrentStage();
     const clampedTime = Math.max(0, Math.min(stage.duration, time));
@@ -10854,6 +10975,8 @@ class WebAnimationKit {
     if (ribCustomStroke) ribCustomStroke.value = normStroke.startsWith('#') && normStroke.length === 7 ? normStroke : '#ffffff';
     if (ribStrokeWidth) ribStrokeWidth.value = Math.round(state.strokeWidth);
     if (ribEditText) ribEditText.style.display = (count === 1 && obj.type === SHAPE_TYPES.TEXT) ? 'inline-flex' : 'none';
+    const ribSpacingWrap = document.getElementById('ribbon-group-spacing-wrap');
+    if (ribSpacingWrap) ribSpacingWrap.style.display = count >= 2 ? 'inline-flex' : 'none';
 
     this.updateSwatchHighlights(normFill, normStroke);
 
