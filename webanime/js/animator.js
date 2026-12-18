@@ -322,8 +322,10 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
   const t = easingFn(rawRatio);
 
   // 座標補間（ベジェ/スプライン曲線または直線）
+  // 静止区間や登場/退場エフェクトの直前直後はスプラインによる余計な膨らみを防ぐ
   let posX, posY;
-  if (pathType === 'bezier' && kfs.length >= 3) {
+  const isStationarySegment = Math.abs(prev.x - next.x) < 0.5 && Math.abs(prev.y - next.y) < 0.5;
+  if (pathType === 'bezier' && kfs.length >= 3 && !isStationarySegment && !prev._linearOut && !next._linearIn) {
     // Catmull-Rom スプライン制御点
     const p0 = idx > 0 ? kfs[idx - 1] : { x: 2 * prev.x - next.x, y: 2 * prev.y - next.y };
     const p1 = prev;
@@ -338,12 +340,16 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
     posY = lerp(prev.y, next.y, t);
   }
 
-  // 移動効果（クルクル回転しながら進む: 右回り / 左回り）
+  // 移動効果（クルクル回転しながら進む: 右回り / 左回り・1回転/2回転対応）
   const spin = next.spinEffect || prev.spinEffect || obj.spinEffect || 'none';
   let spinAngle = 0;
-  if (spin === 'cw' || spin === 'right') {
+  if (spin === 'cw2') {
+    spinAngle = 720 * rawRatio;
+  } else if (spin === 'ccw2') {
+    spinAngle = -720 * rawRatio;
+  } else if (spin === 'cw' || spin === 'cw1' || spin === 'right') {
     spinAngle = 360 * rawRatio;
-  } else if (spin === 'ccw' || spin === 'left') {
+  } else if (spin === 'ccw' || spin === 'ccw1' || spin === 'left') {
     spinAngle = -360 * rawRatio;
   }
   const baseRotation = lerp(prev.rotation || 0, next.rotation || 0, t);

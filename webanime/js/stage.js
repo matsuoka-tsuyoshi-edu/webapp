@@ -698,10 +698,7 @@ export class Stage {
             this.render();
             return;
           }
-          const drawnPts = [p0, pt];
-          const targetId = this.pathDrawTargetId;
-          this.cancelPathDrawMode();
-          this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, 'line');
+          this._finishPathDraw('line', [p0, pt]);
           return;
         }
 
@@ -719,10 +716,7 @@ export class Stage {
         if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
           this.pathDrawPoints.push(pt);
         }
-        const drawnPts = [...this.pathDrawPoints];
-        const targetId = this.pathDrawTargetId;
-        this.cancelPathDrawMode();
-        this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, 'freehand');
+        this._finishPathDraw('freehand', [...this.pathDrawPoints]);
         return;
       }
 
@@ -2389,13 +2383,25 @@ export class Stage {
     this.render();
   }
 
+  getPathDrawTiming() {
+    const startSel = document.getElementById('path-draw-start-select');
+    const durSel = document.getElementById('path-draw-dur-select');
+    return {
+      startMode: startSel?.value === 'current' ? 'current' : 'zero',
+      durMode: durSel?.value || 'end'
+    };
+  }
+
+  _finishPathDraw(mode, drawnPts) {
+    const targetId = this.pathDrawTargetId;
+    const timing = this.getPathDrawTiming();
+    this.cancelPathDrawMode();
+    this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, mode, timing);
+  }
+
   commitPathDraw() {
     if (!this.isDrawingMotionPath || this.pathDrawPoints.length < 2) return;
-    const drawnPts = [...this.pathDrawPoints];
-    const targetId = this.pathDrawTargetId;
-    const mode = this.pathDrawMode;
-    this.cancelPathDrawMode();
-    this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, mode);
+    this._finishPathDraw(this.pathDrawMode, [...this.pathDrawPoints]);
   }
 
   startPathDrawMode(objId) {
@@ -2407,6 +2413,21 @@ export class Stage {
     this.pathDrawPoints = [];
     this.mode = 'none';
     this.container?.classList.add('stage-drawing-path');
+
+    const startSel = document.getElementById('path-draw-start-select');
+    if (startSel) {
+      const stageObj = (this.state.stages || []).find(s => s.id === this.state.currentStageId);
+      const dur = Math.max(0.5, stageObj?.duration || 5.0);
+      const curT = Math.max(0, Math.round((this.state.currentTime || 0) * 20) / 20);
+      const curOpt = startSel.querySelector('option[value="current"]');
+      const canStartCurrent = curT >= 0.05 && curT < dur - 0.15;
+      if (curOpt) {
+        curOpt.textContent = `今の時間 (${curT.toFixed(1)}秒) から`;
+        curOpt.disabled = curT >= dur - 0.15;
+      }
+      startSel.value = canStartCurrent ? 'current' : 'zero';
+    }
+
     const banner = document.getElementById('stage-path-draw-banner');
     if (banner) banner.style.display = 'flex';
     this.updatePathDrawBannerUI();

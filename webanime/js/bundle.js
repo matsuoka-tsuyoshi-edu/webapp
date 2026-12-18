@@ -591,8 +591,10 @@ function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
   const t = easingFn(rawRatio);
 
   // 座標補間（ベジェ/スプライン曲線または直線）
+  // 静止区間や登場/退場エフェクトの直前直後はスプラインによる余計な膨らみを防ぐ
   let posX, posY;
-  if (pathType === 'bezier' && kfs.length >= 3) {
+  const isStationarySegment = Math.abs(prev.x - next.x) < 0.5 && Math.abs(prev.y - next.y) < 0.5;
+  if (pathType === 'bezier' && kfs.length >= 3 && !isStationarySegment && !prev._linearOut && !next._linearIn) {
     // Catmull-Rom スプライン制御点
     const p0 = idx > 0 ? kfs[idx - 1] : { x: 2 * prev.x - next.x, y: 2 * prev.y - next.y };
     const p1 = prev;
@@ -607,12 +609,16 @@ function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
     posY = lerp(prev.y, next.y, t);
   }
 
-  // 移動効果（クルクル回転しながら進む: 右回り / 左回り）
+  // 移動効果（クルクル回転しながら進む: 右回り / 左回り・1回転/2回転対応）
   const spin = next.spinEffect || prev.spinEffect || obj.spinEffect || 'none';
   let spinAngle = 0;
-  if (spin === 'cw' || spin === 'right') {
+  if (spin === 'cw2') {
+    spinAngle = 720 * rawRatio;
+  } else if (spin === 'ccw2') {
+    spinAngle = -720 * rawRatio;
+  } else if (spin === 'cw' || spin === 'cw1' || spin === 'right') {
     spinAngle = 360 * rawRatio;
-  } else if (spin === 'ccw' || spin === 'left') {
+  } else if (spin === 'ccw' || spin === 'ccw1' || spin === 'left') {
     spinAngle = -360 * rawRatio;
   }
   const baseRotation = lerp(prev.rotation || 0, next.rotation || 0, t);
@@ -3238,10 +3244,7 @@ class Stage {
             this.render();
             return;
           }
-          const drawnPts = [p0, pt];
-          const targetId = this.pathDrawTargetId;
-          this.cancelPathDrawMode();
-          this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, 'line');
+          this._finishPathDraw('line', [p0, pt]);
           return;
         }
 
@@ -3259,10 +3262,7 @@ class Stage {
         if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
           this.pathDrawPoints.push(pt);
         }
-        const drawnPts = [...this.pathDrawPoints];
-        const targetId = this.pathDrawTargetId;
-        this.cancelPathDrawMode();
-        this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, 'freehand');
+        this._finishPathDraw('freehand', [...this.pathDrawPoints]);
         return;
       }
 
@@ -4929,13 +4929,25 @@ class Stage {
     this.render();
   }
 
+  getPathDrawTiming() {
+    const startSel = document.getElementById('path-draw-start-select');
+    const durSel = document.getElementById('path-draw-dur-select');
+    return {
+      startMode: startSel?.value === 'current' ? 'current' : 'zero',
+      durMode: durSel?.value || 'end'
+    };
+  }
+
+  _finishPathDraw(mode, drawnPts) {
+    const targetId = this.pathDrawTargetId;
+    const timing = this.getPathDrawTiming();
+    this.cancelPathDrawMode();
+    this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, mode, timing);
+  }
+
   commitPathDraw() {
     if (!this.isDrawingMotionPath || this.pathDrawPoints.length < 2) return;
-    const drawnPts = [...this.pathDrawPoints];
-    const targetId = this.pathDrawTargetId;
-    const mode = this.pathDrawMode;
-    this.cancelPathDrawMode();
-    this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, mode);
+    this._finishPathDraw(this.pathDrawMode, [...this.pathDrawPoints]);
   }
 
   startPathDrawMode(objId) {
@@ -4947,6 +4959,21 @@ class Stage {
     this.pathDrawPoints = [];
     this.mode = 'none';
     this.container?.classList.add('stage-drawing-path');
+
+    const startSel = document.getElementById('path-draw-start-select');
+    if (startSel) {
+      const stageObj = (this.state.stages || []).find(s => s.id === this.state.currentStageId);
+      const dur = Math.max(0.5, stageObj?.duration || 5.0);
+      const curT = Math.max(0, Math.round((this.state.currentTime || 0) * 20) / 20);
+      const curOpt = startSel.querySelector('option[value="current"]');
+      const canStartCurrent = curT >= 0.05 && curT < dur - 0.15;
+      if (curOpt) {
+        curOpt.textContent = `今の時間 (${curT.toFixed(1)}秒) から`;
+        curOpt.disabled = curT >= dur - 0.15;
+      }
+      startSel.value = canStartCurrent ? 'current' : 'zero';
+    }
+
     const banner = document.getElementById('stage-path-draw-banner');
     if (banner) banner.style.display = 'flex';
     this.updatePathDrawBannerUI();
@@ -5744,6 +5771,7 @@ class WebAnimationKit {
     this.setupKeyboardShortcuts();
     this.setupResponsiveAndModals();
     this.setupTextStyleBindings();
+    this.setupEffectPresetControls();
     this.setupSimpleUI();
     this.setUiMode(this.state.uiMode, true);
 
@@ -5761,7 +5789,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.3.1', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.4.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -6450,7 +6478,7 @@ class WebAnimationKit {
       onToggleStageFocusMode: () => this.toggleStageFocusMode(),
       onShowQuickBar: () => this.showQuickBar(),
       onHideQuickBar: () => this.hideQuickBar(),
-      onMotionPathDrawn: (objId, points, drawMode) => this.handleMotionPathDrawn(objId, points, drawMode)
+      onMotionPathDrawn: (objId, points, drawMode, timingOpts) => this.handleMotionPathDrawn(objId, points, drawMode, timingOpts)
     });
   }
 
@@ -7414,7 +7442,38 @@ class WebAnimationKit {
   /**
    * ステージ上で描かれたパスライン（直線 / ベジェ曲線 / 補正フリーハンド）からキーフレーム群を自動生成
    */
-  handleMotionPathDrawn(objId, rawPoints, drawMode = 'freehand') {
+  _makeKeyframe(base, obj, time, overrides = {}) {
+    return {
+      id: `kf_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
+      time: Math.max(0, Math.round(time * 20) / 20),
+      x: base.x,
+      y: base.y,
+      width: base.width ?? 40,
+      height: base.height ?? 40,
+      rotation: base.rotation || 0,
+      skewX: base.skewX || 0,
+      skewY: base.skewY || 0,
+      opacity: base.opacity ?? 1,
+      fillColor: normalizeColor(base.fillColor || obj.fillColor || '#2563eb'),
+      strokeColor: normalizeColor(base.strokeColor || obj.strokeColor || '#ffffff'),
+      strokeWidth: base.strokeWidth ?? obj.strokeWidth ?? 2,
+      textBgColor: normalizeColor(base.textBgColor ?? obj.textBgColor ?? 'transparent'),
+      textBorderColor: normalizeColor(base.textBorderColor ?? obj.textBorderColor ?? 'transparent'),
+      textBorderWidth: base.textBorderWidth ?? obj.textBorderWidth ?? 0,
+      shape: base.shape || obj.type || SHAPE_TYPES.CIRCLE,
+      text: base.text ?? obj.text ?? 'テキスト',
+      fontSize: base.fontSize ?? obj.fontSize ?? 24,
+      fontFamily: base.fontFamily ?? obj.fontFamily,
+      textAlign: base.textAlign || obj.textAlign || 'center',
+      verticalAlign: base.verticalAlign || obj.verticalAlign || 'middle',
+      textTransition: base.textTransition || obj.textTransition || 'fade',
+      spinEffect: base.spinEffect || obj.spinEffect || 'none',
+      easing: base.easing || 'linear',
+      ...overrides
+    };
+  }
+
+  handleMotionPathDrawn(objId, rawPoints, drawMode = 'freehand', timingOpts = null) {
     const stage = this.getCurrentStage();
     if (!stage || !rawPoints || rawPoints.length < 2) {
       this.showToast('⚠️ もう少し長い線を描いてください');
@@ -7456,66 +7515,101 @@ class WebAnimationKit {
 
     this.saveHistory('パスライン設定');
 
-    const baseKf = (targetObj.keyframes && targetObj.keyframes[0]) || evaluateObjectAtTime(targetObj, 0, this.state.pathType);
     const duration = Math.max(0.5, stage.duration || 5.0);
+    const startMode = timingOpts?.startMode === 'current' ? 'current' : 'zero';
+    const rawDurMode = timingOpts?.durMode || 'end';
+
+    let startTime = startMode === 'current'
+      ? Math.max(0, Math.min(duration - 0.15, Math.round((this.state.currentTime || 0) * 20) / 20))
+      : 0;
+    if (startTime < 0.05) startTime = 0;
+
+    let moveDur = (rawDurMode === 'end')
+      ? (duration - startTime)
+      : Math.min(duration - startTime, Math.max(0.15, parseFloat(rawDurMode) || (duration - startTime)));
+    const endTime = Math.min(duration, Math.round((startTime + moveDur) * 20) / 20);
+    const span = Math.max(0.1, endTime - startTime);
+
+    const existingKfs = (targetObj.keyframes || []).slice().sort((a, b) => a.time - b.time);
+    const evalStart = evaluateObjectAtTime(targetObj, startTime, this.state.pathType);
+    const baseKf = {
+      ...evalStart,
+      opacity: (evalStart.opacity && evalStart.opacity > 0.05) ? evalStart.opacity : 1
+    };
 
     // 直線描画なら「まっすぐ移動」、ベジェ/フリーハンドなら「なめらかカーブ」へ自動切替
     this.state.pathType = drawMode === 'line' ? 'linear' : 'bezier';
     this.syncPathTypeButtons();
 
-    let prevT = 0;
+    let prevT = startTime;
     const lastIdx = waypoints.length - 1;
-    targetObj.keyframes = waypoints.map((pt, idx) => {
+    const isEndingAtDuration = endTime >= duration - 0.02;
+    const pathKfs = waypoints.map((pt, idx) => {
       const isFirst = idx === 0;
       const isLast = idx === lastIdx;
-      let t = 0;
+      let t = startTime;
       if (isLast) {
-        t = duration;
+        t = endTime;
       } else if (!isFirst) {
-        const rawT = Math.round(((cumDist[idx] / totalLen) * duration) * 20) / 20;
-        t = Math.max(prevT + 0.05, Math.min(duration - 0.05 * (lastIdx - idx), rawT));
+        const rawT = startTime + Math.round(((cumDist[idx] / totalLen) * span) * 20) / 20;
+        t = Math.max(prevT + 0.05, Math.min(endTime - 0.05 * (lastIdx - idx), rawT));
         prevT = t;
       }
-      return {
-        id: `kf_${Date.now()}_path_${idx}_${Math.floor(Math.random() * 1000)}`,
-        time: t,
-        autoEnd: isLast,
+      return this._makeKeyframe(baseKf, targetObj, t, {
+        autoEnd: isLast && isEndingAtDuration,
         x: pt.x,
         y: pt.y,
-        width: baseKf.width ?? 40,
-        height: baseKf.height ?? 40,
-        rotation: baseKf.rotation || 0,
-        skewX: baseKf.skewX || 0,
-        skewY: baseKf.skewY || 0,
-        opacity: baseKf.opacity ?? 1,
-        fillColor: normalizeColor(baseKf.fillColor || targetObj.fillColor || '#2563eb'),
-        strokeColor: normalizeColor(baseKf.strokeColor || targetObj.strokeColor || '#ffffff'),
-        strokeWidth: baseKf.strokeWidth ?? targetObj.strokeWidth ?? 2,
-        textBgColor: normalizeColor(baseKf.textBgColor ?? targetObj.textBgColor ?? 'transparent'),
-        textBorderColor: normalizeColor(baseKf.textBorderColor ?? targetObj.textBorderColor ?? 'transparent'),
-        textBorderWidth: baseKf.textBorderWidth ?? targetObj.textBorderWidth ?? 0,
-        shape: baseKf.shape || targetObj.type || SHAPE_TYPES.CIRCLE,
-        text: baseKf.text ?? targetObj.text ?? 'テキスト',
-        fontSize: baseKf.fontSize ?? targetObj.fontSize ?? 24,
-        fontFamily: baseKf.fontFamily ?? targetObj.fontFamily,
-        textAlign: targetObj.textAlign || 'center',
-        verticalAlign: targetObj.verticalAlign || 'middle',
-        textTransition: targetObj.textTransition || 'fade',
-        spinEffect: baseKf.spinEffect || targetObj.spinEffect || 'none',
+        _linearIn: isFirst,
+        _linearOut: isLast,
         easing: 'linear'
-      };
+      });
     });
+
+    // 開始時刻より前の既存キーフレーム（登場アニメや前半の動き）を維持
+    const beforeKfs = startTime > 0.02
+      ? existingKfs.filter(k => k.time < startTime - 0.02)
+      : [];
+
+    // 前半に待機期間がある場合は移動開始直前まで元位置を保持
+    if (beforeKfs.length > 0) {
+      const prevAnchor = beforeKfs[beforeKfs.length - 1];
+      const holdTime = Math.max(prevAnchor.time + 0.02, Math.round((startTime - 0.05) * 20) / 20);
+      if (startTime - prevAnchor.time > 0.08 && Math.hypot(prevAnchor.x - waypoints[0].x, prevAnchor.y - waypoints[0].y) > 2) {
+        beforeKfs.push(this._makeKeyframe(prevAnchor, targetObj, holdTime, {
+          autoEnd: false,
+          _linearOut: true,
+          easing: 'linear'
+        }));
+      }
+    }
+
+    // 終了時刻より後の既存キーフレーム（退場アニメ等）を維持。無ければ末尾まで目的地で静止保持
+    let afterKfs = !isEndingAtDuration
+      ? existingKfs.filter(k => k.time > endTime + 0.02 && !k.autoEnd)
+      : [];
+    if (!isEndingAtDuration && afterKfs.length === 0) {
+      const destPt = waypoints[lastIdx];
+      afterKfs = [this._makeKeyframe(baseKf, targetObj, duration, {
+        autoEnd: true,
+        x: destPt.x,
+        y: destPt.y,
+        _linearIn: true,
+        easing: 'linear'
+      })];
+    }
+
+    targetObj.keyframes = [...beforeKfs, ...pathKfs, ...afterKfs].sort((a, b) => a.time - b.time);
 
     if (targetObj.groupId && targetObj.groupLeaderId) {
       this.syncGroupFromLeader(targetObj.groupId);
     }
 
-    this.state.currentTime = 0;
+    this.state.currentTime = startTime > 0.02 ? startTime : 0;
     this.render();
     const modeLabel = drawMode === 'line'
-      ? '直線（揺らぎなし）'
-      : (drawMode === 'bezier' ? `${waypoints.length}点・ベジェ曲線` : `${waypoints.length}点・手ブレ補正カーブ`);
-    this.showToast(`✨ ${targetObj.name}: ${modeLabel} を設定しました`);
+      ? '直線'
+      : (drawMode === 'bezier' ? `${waypoints.length}点・ベジェ` : `${waypoints.length}点・フリーハンド`);
+    this.showToast(`✨ ${targetObj.name}: ${startTime.toFixed(1)}秒〜${endTime.toFixed(1)}秒（${modeLabel}）を設定しました`);
   }
 
   setupTransport() {
@@ -7661,6 +7755,13 @@ class WebAnimationKit {
     });
     document.getElementById('btn-cancel-path-draw')?.addEventListener('click', () => {
       this.stage?.cancelPathDrawMode();
+    });
+    ['path-draw-start-select', 'path-draw-dur-select'].forEach(selId => {
+      const sel = document.getElementById(selId);
+      if (sel) {
+        sel.addEventListener('pointerdown', (e) => e.stopPropagation());
+        sel.addEventListener('mousedown', (e) => e.stopPropagation());
+      }
     });
 
     if (this.propCustomFill) {
@@ -10830,123 +10931,359 @@ class WebAnimationKit {
     this.render();
   }
 
-  addFadeIn(objId) {
-    const obj = this.getCurrentStage().objects.find(o => o.id === objId);
-    if (!obj || !obj.keyframes || obj.keyframes.length === 0) return;
+  _getEffectPresetSpec(effectType, basePose, isEnter) {
+    const w = basePose.width ?? 40;
+    const h = basePose.height ?? 40;
+    const fs = basePose.fontSize ?? 24;
+    const rot = basePose.rotation || 0;
+    const specs = {
+      fade: { label: 'じわっと', patch: { opacity: 0 }, easing: 'easeInOut' },
+      zoom: {
+        label: 'ズーム',
+        patch: {
+          width: Math.max(6, Math.round(w * 0.12)),
+          height: Math.max(6, Math.round(h * 0.12)),
+          fontSize: Math.max(4, Math.round(fs * 0.15)),
+          opacity: 0
+        },
+        easing: isEnter ? 'easeOut' : 'easeIn'
+      },
+      bounce: {
+        label: 'ポンッと弾む',
+        patch: {
+          width: Math.max(6, Math.round(w * 0.15)),
+          height: Math.max(6, Math.round(h * 0.15)),
+          fontSize: Math.max(4, Math.round(fs * 0.2)),
+          opacity: 0
+        },
+        easing: isEnter ? 'bounceOut' : 'easeIn'
+      },
+      'slide-left': { label: '左スライド', patch: { x: Math.round(basePose.x - 160), opacity: 0 }, easing: isEnter ? 'easeOut' : 'easeIn' },
+      'slide-right': { label: '右スライド', patch: { x: Math.round(basePose.x + 160), opacity: 0 }, easing: isEnter ? 'easeOut' : 'easeIn' },
+      'slide-up': { label: '上スライド', patch: { y: Math.round(basePose.y - 140), opacity: 0 }, easing: isEnter ? 'easeOut' : 'easeIn' },
+      'slide-down': { label: '下スライド', patch: { y: Math.round(basePose.y + 140), opacity: 0 }, easing: isEnter ? 'easeOut' : 'easeIn' },
+      spin: {
+        label: '回転',
+        patch: {
+          rotation: rot + (isEnter ? -360 : 360),
+          width: Math.max(6, Math.round(w * 0.25)),
+          height: Math.max(6, Math.round(h * 0.25)),
+          fontSize: Math.max(4, Math.round(fs * 0.28)),
+          opacity: 0
+        },
+        easing: isEnter ? 'easeOut' : 'easeIn'
+      }
+    };
+    return specs[effectType] || specs.fade;
+  }
 
-    this.saveHistory('フェードイン設定');
+  _stripEffectRole(obj, kind, stageDur) {
+    if (!obj || !obj.keyframes) return {};
     obj.keyframes.sort((a, b) => a.time - b.time);
-    const firstKf = obj.keyframes[0];
 
-    // 開始キーフレームの不透明度を 0% に設定
-    firstKf.opacity = 0;
-
-    // 開始から0.5秒後の位置に不透明度 100% のキーフレームを作成（既存があれば更新）
-    const duration = this.getCurrentStage().duration || 5.0;
-    const fadeEndTime = Math.min(duration, Math.round((firstKf.time + 0.5) * 20) / 20);
-
-    const existingKf = obj.keyframes.find(k => Math.abs(k.time - fadeEndTime) <= 0.04);
-    if (existingKf) {
-      existingKf.opacity = 1.0;
-    } else {
-      obj.keyframes.push({
-        id: `kf_${Date.now()}_fadein`,
-        time: fadeEndTime,
-        x: firstKf.x,
-        y: firstKf.y,
-        width: firstKf.width,
-        height: firstKf.height,
-        rotation: firstKf.rotation || 0,
-        skewX: firstKf.skewX || 0,
-        skewY: firstKf.skewY || 0,
-        opacity: 1.0,
-        fillColor: firstKf.fillColor,
-        strokeColor: firstKf.strokeColor,
-        strokeWidth: firstKf.strokeWidth,
-        shape: firstKf.shape,
-        text: firstKf.text,
-        fontSize: firstKf.fontSize,
-        easing: 'easeInOut'
-      });
+    if (kind === 'enter') {
+      const kStart = obj.keyframes.find(k => k._effectRole === 'enter-start');
+      const kEnd = obj.keyframes.find(k => k._effectRole === 'enter-end');
+      const prevTime = kStart ? kStart.time : null;
+      const wasDelayed = !!kStart?._effectDelayedStart;
+      if (kStart && kEnd) {
+        Object.assign(kStart, {
+          x: kEnd.x, y: kEnd.y, width: kEnd.width, height: kEnd.height,
+          rotation: kEnd.rotation || 0, fontSize: kEnd.fontSize, opacity: 1
+        });
+        delete kStart._effectRole;
+        delete kStart._linearOut;
+        delete kStart._effectDelayedStart;
+        if (kEnd._effectCreated) {
+          obj.keyframes = obj.keyframes.filter(k => k !== kEnd);
+        } else {
+          delete kEnd._effectRole;
+          delete kEnd._linearIn;
+        }
+      } else if (kStart) {
+        kStart.opacity = 1;
+        delete kStart._effectRole;
+        delete kStart._linearOut;
+        delete kStart._effectDelayedStart;
+      }
       obj.keyframes.sort((a, b) => a.time - b.time);
+      return { prevTime, wasDelayed };
     }
-    if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
+
+    const kStart = obj.keyframes.find(k => k._effectRole === 'exit-start');
+    const kEnd = obj.keyframes.find(k => k._effectRole === 'exit-end');
+    const prevEndTime = kEnd ? kEnd.time : null;
+    const wasEarly = !!kEnd?._effectEarlyEnd;
+    if (kEnd && kStart) {
+      Object.assign(kEnd, {
+        x: kStart.x, y: kStart.y, width: kStart.width, height: kStart.height,
+        rotation: kStart.rotation || 0, fontSize: kStart.fontSize, opacity: 1
+      });
+      delete kEnd._effectRole;
+      delete kEnd._linearIn;
+      delete kEnd._effectEarlyEnd;
+      if (kStart._effectCreated) {
+        obj.keyframes = obj.keyframes.filter(k => k !== kStart);
+      } else {
+        delete kStart._effectRole;
+        delete kStart._linearOut;
+      }
+    } else if (kEnd) {
+      kEnd.opacity = 1;
+      delete kEnd._effectRole;
+      delete kEnd._linearIn;
+      delete kEnd._effectEarlyEnd;
+    }
+    obj.keyframes.sort((a, b) => a.time - b.time);
+    return { prevEndTime, wasEarly, stageDur };
+  }
+
+  _resolveTargetObjectIds(rawIds) {
+    const stage = this.getCurrentStage();
+    if (!stage) return [];
+    const seen = new Set();
+    const out = [];
+    rawIds.forEach(id => {
+      const o = stage.objects.find(x => x.id === id);
+      if (!o) return;
+      const leaderId = (o.groupId && o.groupLeaderId) ? o.groupLeaderId : o.id;
+      if (!seen.has(leaderId)) {
+        seen.add(leaderId);
+        out.push(leaderId);
+      }
+    });
+    return out;
+  }
+
+  applyEnterEffect(rawIds, effectType = 'fade', durSec = 0.5, fromCurrentTime = false) {
+    const stage = this.getCurrentStage();
+    const ids = this._resolveTargetObjectIds(Array.isArray(rawIds) ? rawIds : [rawIds]);
+    if (!stage || ids.length === 0) return;
+
+    const stageDur = Math.max(0.5, stage.duration || 5.0);
+    const dur = Math.max(0.2, Math.min(stageDur * 0.75, parseFloat(durSec) || 0.5));
+    const historyLabel = effectType === 'none' ? '登場効果の解除' : '登場効果の設定';
+    this.saveHistory(historyLabel);
+
+    let lastLabel = '効果なし';
+    ids.forEach(id => {
+      const obj = stage.objects.find(o => o.id === id);
+      if (!obj || !obj.keyframes || obj.keyframes.length === 0) return;
+
+      const { prevTime, wasDelayed } = this._stripEffectRole(obj, 'enter', stageDur);
+      obj.keyframes.sort((a, b) => a.time - b.time);
+
+      if (effectType === 'none') {
+        obj.enterEffect = 'none';
+        if (wasDelayed && obj.keyframes[0]) {
+          obj.keyframes[0].time = 0;
+        }
+        this.syncAutoEndKeyframe(obj, 0);
+        if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
+        return;
+      }
+
+      const firstKf = obj.keyframes[0];
+      let startTime = fromCurrentTime
+        ? Math.round(Math.max(0, Math.min(stageDur - 0.25, this.state.currentTime || 0)) * 20) / 20
+        : (prevTime !== null ? prevTime : firstKf.time);
+      if (startTime < 0.04) startTime = 0;
+
+      const isDelayed = startTime > 0.04;
+      if (fromCurrentTime && firstKf.time < startTime - 0.04) {
+        // 開始前が静止状態のみなら最初のキーフレームごと開始時刻へ寄せて登場前を非表示にする
+        const hasEarlyCustom = obj.keyframes.some((k, i) => i > 0 && k.time < startTime - 0.04 && !k.autoEnd);
+        if (!hasEarlyCustom) {
+          firstKf.time = startTime;
+        }
+      }
+
+      const endTime = Math.min(stageDur, Math.round((startTime + dur) * 20) / 20);
+      if (endTime <= startTime + 0.05) return;
+
+      // 登場完了時点の本来の姿（位置・大きさ・角度）を取得
+      const rawPose = evaluateObjectAtTime(obj, endTime, this.state.pathType);
+      const basePose = {
+        ...rawPose,
+        opacity: 1,
+        fontSize: rawPose.fontSize || obj.fontSize || 24
+      };
+      const spec = this._getEffectPresetSpec(effectType, basePose, true);
+      lastLabel = spec.label;
+
+      obj.enterEffect = effectType;
+      obj.effectDuration = dur;
+
+      // enter-start キーフレーム設定
+      let startKf = obj.keyframes.find(k => Math.abs(k.time - startTime) <= 0.04);
+      if (startKf) {
+        Object.assign(startKf, spec.patch, {
+          _effectRole: 'enter-start',
+          _linearOut: true,
+          _effectDelayedStart: isDelayed
+        });
+      } else {
+        startKf = this._makeKeyframe(basePose, obj, startTime, {
+          ...spec.patch,
+          _effectRole: 'enter-start',
+          _effectCreated: true,
+          _linearOut: true,
+          _effectDelayedStart: isDelayed
+        });
+        obj.keyframes.push(startKf);
+      }
+
+      // enter-end キーフレーム設定
+      let endKf = obj.keyframes.find(k => Math.abs(k.time - endTime) <= 0.04);
+      if (endKf) {
+        endKf.opacity = 1;
+        endKf.easing = spec.easing;
+        endKf._effectRole = 'enter-end';
+        endKf._linearIn = true;
+      } else {
+        endKf = this._makeKeyframe(basePose, obj, endTime, {
+          opacity: 1,
+          easing: spec.easing,
+          _effectRole: 'enter-end',
+          _effectCreated: true,
+          _linearIn: true
+        });
+        obj.keyframes.push(endKf);
+      }
+
+      obj.keyframes.sort((a, b) => a.time - b.time);
+      this.syncAutoEndKeyframe(obj, startTime);
+      if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
+    });
 
     this.render();
-    this.showToast(`✨ ${obj.name}: 登場フェードイン (0.5秒) を設定しました`);
+    if (effectType === 'none') {
+      this.showToast('✨ 登場効果を解除しました');
+    } else {
+      this.showToast(`✨ 登場効果「${lastLabel} (${dur}秒)」を設定しました`);
+    }
+  }
+
+  applyExitEffect(rawIds, effectType = 'fade', durSec = 0.5, atCurrentTime = false) {
+    const stage = this.getCurrentStage();
+    const ids = this._resolveTargetObjectIds(Array.isArray(rawIds) ? rawIds : [rawIds]);
+    if (!stage || ids.length === 0) return;
+
+    const stageDur = Math.max(0.5, stage.duration || 5.0);
+    const dur = Math.max(0.2, Math.min(stageDur * 0.75, parseFloat(durSec) || 0.5));
+    const historyLabel = effectType === 'none' ? '退場効果の解除' : '退場効果の設定';
+    this.saveHistory(historyLabel);
+
+    let lastLabel = '効果なし';
+    ids.forEach(id => {
+      const obj = stage.objects.find(o => o.id === id);
+      if (!obj || !obj.keyframes || obj.keyframes.length === 0) return;
+
+      const { prevEndTime, wasEarly } = this._stripEffectRole(obj, 'exit', stageDur);
+      obj.keyframes.sort((a, b) => a.time - b.time);
+
+      if (effectType === 'none') {
+        obj.exitEffect = 'none';
+        const lastKf = obj.keyframes[obj.keyframes.length - 1];
+        if (lastKf) {
+          if (wasEarly) lastKf.time = stageDur;
+          lastKf.opacity = 1;
+          lastKf.autoEnd = Math.abs(lastKf.time - stageDur) < 0.05;
+        }
+        if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
+        return;
+      }
+
+      const firstKf = obj.keyframes[0];
+      const minEnd = Math.min(stageDur, Math.max(0.25, firstKf.time + 0.25));
+      let exitEndTime = atCurrentTime
+        ? Math.round(Math.max(minEnd, Math.min(stageDur, this.state.currentTime || stageDur)) * 20) / 20
+        : (prevEndTime !== null ? prevEndTime : Math.max(minEnd, obj.keyframes[obj.keyframes.length - 1].time));
+      if (exitEndTime > stageDur - 0.04) exitEndTime = stageDur;
+      const isEarly = exitEndTime < stageDur - 0.04;
+
+      if (atCurrentTime) {
+        obj.keyframes = obj.keyframes.filter(k => k.time <= exitEndTime + 0.04);
+      }
+
+      if (obj.keyframes.length === 1) {
+        const k0 = obj.keyframes[0];
+        obj.keyframes.push(this._makeKeyframe(k0, obj, exitEndTime, { autoEnd: false }));
+      }
+      obj.keyframes.sort((a, b) => a.time - b.time);
+
+      const exitStartTime = Math.max(firstKf.time, Math.round((exitEndTime - dur) * 20) / 20);
+      const rawPose = evaluateObjectAtTime(obj, exitStartTime, this.state.pathType);
+      const basePose = {
+        ...rawPose,
+        opacity: 1,
+        fontSize: rawPose.fontSize || obj.fontSize || 24
+      };
+      const spec = this._getEffectPresetSpec(effectType, basePose, false);
+      lastLabel = spec.label;
+
+      obj.exitEffect = effectType;
+      obj.effectDuration = dur;
+
+      // exit-start キーフレーム設定
+      let startKf = obj.keyframes.find(k => Math.abs(k.time - exitStartTime) <= 0.04);
+      if (startKf) {
+        startKf.opacity = 1;
+        startKf._effectRole = 'exit-start';
+        startKf._linearOut = true;
+      } else {
+        startKf = this._makeKeyframe(basePose, obj, exitStartTime, {
+          opacity: 1,
+          _effectRole: 'exit-start',
+          _effectCreated: true,
+          _linearOut: true
+        });
+        obj.keyframes.push(startKf);
+      }
+
+      // exit-end キーフレーム設定
+      obj.keyframes.sort((a, b) => a.time - b.time);
+      let endKf = obj.keyframes.find(k => Math.abs(k.time - exitEndTime) <= 0.04);
+      if (endKf) {
+        Object.assign(endKf, spec.patch, {
+          time: exitEndTime,
+          autoEnd: false,
+          easing: spec.easing,
+          _effectRole: 'exit-end',
+          _linearIn: true,
+          _effectEarlyEnd: isEarly
+        });
+      } else {
+        endKf = this._makeKeyframe(basePose, obj, exitEndTime, {
+          ...spec.patch,
+          autoEnd: false,
+          easing: spec.easing,
+          _effectRole: 'exit-end',
+          _effectCreated: true,
+          _linearIn: true,
+          _effectEarlyEnd: isEarly
+        });
+        obj.keyframes.push(endKf);
+      }
+
+      obj.keyframes.sort((a, b) => a.time - b.time);
+      if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
+    });
+
+    this.render();
+    if (effectType === 'none') {
+      this.showToast('💨 退場効果を解除しました');
+    } else {
+      this.showToast(`💨 退場効果「${lastLabel} (${dur}秒)」を設定しました`);
+    }
+  }
+
+  addFadeIn(objId) {
+    this.applyEnterEffect([objId], 'fade', 0.5, false);
   }
 
   addFadeOut(objId) {
-    const obj = this.getCurrentStage().objects.find(o => o.id === objId);
-    if (!obj || !obj.keyframes || obj.keyframes.length === 0) return;
-
-    this.saveHistory('フェードアウト設定');
-    obj.keyframes.sort((a, b) => a.time - b.time);
-    const duration = this.getCurrentStage().duration || 5.0;
-
-    // 単一キーフレームしかない場合は、シーン末尾に終了キーフレームを作成
-    if (obj.keyframes.length === 1) {
-      const k0 = obj.keyframes[0];
-      obj.keyframes.push({
-        id: `kf_${Date.now()}_end`,
-        time: duration,
-        x: k0.x,
-        y: k0.y,
-        width: k0.width,
-        height: k0.height,
-        rotation: k0.rotation || 0,
-        skewX: k0.skewX || 0,
-        skewY: k0.skewY || 0,
-        opacity: 0,
-        fillColor: k0.fillColor,
-        strokeColor: k0.strokeColor,
-        strokeWidth: k0.strokeWidth,
-        shape: k0.shape,
-        text: k0.text,
-        fontSize: k0.fontSize,
-        easing: 'easeInOut'
-      });
-    }
-
-    obj.keyframes.sort((a, b) => a.time - b.time);
-    const lastKf = obj.keyframes[obj.keyframes.length - 1];
-
-    // 終了キーフレームの不透明度を 0% に設定（明示的なフェードアウト指定）
-    lastKf.autoEnd = false;
-    lastKf.opacity = 0;
-
-    // 終了の手前0.5秒の位置に不透明度 100% のキーフレームを作成（既存があれば更新）
-    const fadeStartTime = Math.max(0, Math.round((lastKf.time - 0.5) * 20) / 20);
-
-    const existingKf = obj.keyframes.find(k => Math.abs(k.time - fadeStartTime) <= 0.04);
-    if (existingKf) {
-      existingKf.opacity = 1.0;
-    } else {
-      obj.keyframes.push({
-        id: `kf_${Date.now()}_fadeout`,
-        time: fadeStartTime,
-        x: lastKf.x,
-        y: lastKf.y,
-        width: lastKf.width,
-        height: lastKf.height,
-        rotation: lastKf.rotation || 0,
-        skewX: lastKf.skewX || 0,
-        skewY: lastKf.skewY || 0,
-        opacity: 1.0,
-        fillColor: lastKf.fillColor,
-        strokeColor: lastKf.strokeColor,
-        strokeWidth: lastKf.strokeWidth,
-        shape: lastKf.shape,
-        text: lastKf.text,
-        fontSize: lastKf.fontSize,
-        easing: 'easeInOut'
-      });
-      obj.keyframes.sort((a, b) => a.time - b.time);
-    }
-    if (obj.groupId && obj.groupLeaderId) this.syncGroupFromLeader(obj.groupId);
-
-    this.render();
-    this.showToast(`💨 ${obj.name}: 消去フェードアウト (0.5秒) を設定しました`);
+    this.applyExitEffect([objId], 'fade', 0.5, false);
   }
 
   toggleObjectVisible(id) {
@@ -11523,6 +11860,7 @@ class WebAnimationKit {
     if (this.motionSpinSelect) {
       this.motionSpinSelect.value = currentSpin;
     }
+    this.syncEffectPresetUI(obj);
 
     const ribDelKf = document.getElementById('ribbon-btn-del-kf');
     if (kfBadge) {
@@ -11954,6 +12292,7 @@ class WebAnimationKit {
       const sDelKf = document.getElementById('simple-btn-del-kf');
       if (sDelKf) sDelKf.disabled = !(kf && Math.abs(kf.time - this.state.currentTime) < 0.05 && obj.keyframes.length > 1);
     }
+    this.syncEffectPresetUI(obj);
 
     // 動きトグル同期
     const sbPath = document.getElementById('simple-btn-path-type');
@@ -12214,6 +12553,79 @@ class WebAnimationKit {
   closeKfPointPopover() {
     if (this._kfPointPopover) this._kfPointPopover.style.display = 'none';
     this._activeKfPopTarget = null;
+  }
+
+  _getEffectDurationSeconds() {
+    const sel = document.querySelector('.effect-duration-select');
+    return Math.max(0.2, parseFloat(sel?.value || '0.5') || 0.5);
+  }
+
+  syncEffectPresetUI(obj) {
+    const enterVal = obj?.enterEffect || 'none';
+    const exitVal = obj?.exitEffect || 'none';
+    const durVal = String(obj?.effectDuration || 0.5);
+    document.querySelectorAll('.enter-effect-select').forEach(s => { s.value = enterVal; });
+    document.querySelectorAll('.exit-effect-select').forEach(s => { s.value = exitVal; });
+    document.querySelectorAll('.effect-duration-select').forEach(s => {
+      if (Array.from(s.options).some(o => o.value === durVal)) s.value = durVal;
+    });
+  }
+
+  setupEffectPresetControls() {
+    const requireSelection = () => {
+      if (this.state.selectedObjectIds.length === 0) {
+        this.showToast('先にステージ上のパーツを1つタップしてえらんでね！');
+        this.syncEffectPresetUI(null);
+        return false;
+      }
+      return true;
+    };
+
+    document.querySelectorAll('.enter-effect-select').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        if (!requireSelection()) return;
+        this.applyEnterEffect(this.state.selectedObjectIds, e.target.value, this._getEffectDurationSeconds(), false);
+      });
+    });
+
+    document.querySelectorAll('.exit-effect-select').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        if (!requireSelection()) return;
+        this.applyExitEffect(this.state.selectedObjectIds, e.target.value, this._getEffectDurationSeconds(), false);
+      });
+    });
+
+    document.querySelectorAll('.effect-duration-select').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        const val = e.target.value;
+        document.querySelectorAll('.effect-duration-select').forEach(s => { s.value = val; });
+        const obj = this.getPrimarySelectedObject();
+        if (!obj) return;
+        const dur = Math.max(0.2, parseFloat(val) || 0.5);
+        if (obj.enterEffect && obj.enterEffect !== 'none') {
+          this.applyEnterEffect(this.state.selectedObjectIds, obj.enterEffect, dur, false);
+        }
+        if (obj.exitEffect && obj.exitEffect !== 'none') {
+          this.applyExitEffect(this.state.selectedObjectIds, obj.exitEffect, dur, false);
+        }
+      });
+    });
+
+    document.getElementById('simple-btn-enter-now')?.addEventListener('click', () => {
+      if (!requireSelection()) return;
+      const obj = this.getPrimarySelectedObject();
+      const sel = document.getElementById('simple-enter-effect');
+      const eff = (sel?.value && sel.value !== 'none') ? sel.value : (obj?.enterEffect && obj.enterEffect !== 'none' ? obj.enterEffect : 'fade');
+      this.applyEnterEffect(this.state.selectedObjectIds, eff, this._getEffectDurationSeconds(), true);
+    });
+
+    document.getElementById('simple-btn-exit-now')?.addEventListener('click', () => {
+      if (!requireSelection()) return;
+      const obj = this.getPrimarySelectedObject();
+      const sel = document.getElementById('simple-exit-effect');
+      const eff = (sel?.value && sel.value !== 'none') ? sel.value : (obj?.exitEffect && obj.exitEffect !== 'none' ? obj.exitEffect : 'fade');
+      this.applyExitEffect(this.state.selectedObjectIds, eff, this._getEffectDurationSeconds(), true);
+    });
   }
 
   setupTextStyleBindings() {

@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.3.1">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.3.1">
-  <link rel="manifest" href="manifest.webmanifest?v=3.3.1">
-  <link rel="stylesheet" href="css/style.css?v=3.3.1">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.4.0">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.4.0">
+  <link rel="manifest" href="manifest.webmanifest?v=3.4.0">
+  <link rel="stylesheet" href="css/style.css?v=3.4.0">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '3.3.1-20261218';
+      var APP_VER = '3.4.0-20261218';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -338,7 +338,7 @@
           </div>
           <div class="ribbon-divider-v"></div>
           <div class="ribbon-inline-group">
-            <span class="ribbon-mini-label">🌀 進みながら回転</span>
+            <span class="ribbon-mini-label">🌀 回転</span>
             <select id="motion-spin-select" class="select-transport" title="移動中の回転効果">
               <option value="none">そのまま進む</option>
               <option value="cw">↷ 右回りスピン</option>
@@ -347,7 +347,7 @@
           </div>
           <div class="ribbon-divider-v"></div>
           <div class="ribbon-inline-group">
-            <span class="ribbon-mini-label">⚡ 速度変化</span>
+            <span class="ribbon-mini-label">⚡ 速度</span>
             <select id="ribbon-prop-easing" class="select-transport" title="動きのスピード変化（イージング）">
               <option value="linear">ずっと同じ速さ</option>
               <option value="easeInOut">ゆっくり→速く→ゆっくり</option>
@@ -358,7 +358,40 @@
           </div>
           <div class="ribbon-divider-v"></div>
           <div class="ribbon-inline-group">
-            <button type="button" class="btn btn-present btn-xs" id="btn-draw-motion-path" title="ステージにフリーハンドで線を描いて動きのコースを設定">✏️ パスライン設定</button>
+            <span class="ribbon-mini-label">✨ 登場</span>
+            <select id="ribbon-enter-effect" class="select-transport enter-effect-select" title="登場のしかたを選ぶ">
+              <option value="none">そのまま</option>
+              <option value="fade">✨ じわっと</option>
+              <option value="zoom">🔍 ズームイン</option>
+              <option value="bounce">🎈 ポンッと弾む</option>
+              <option value="slide-left">➡️ 左から</option>
+              <option value="slide-right">⬅️ 右から</option>
+              <option value="slide-up">⬇️ 上から</option>
+              <option value="slide-down">⬆️ 下から</option>
+              <option value="spin">🌀 回転</option>
+            </select>
+            <span class="ribbon-mini-label">💨 退場</span>
+            <select id="ribbon-exit-effect" class="select-transport exit-effect-select" title="退場のしかたを選ぶ">
+              <option value="none">残る</option>
+              <option value="fade">💨 じわっと</option>
+              <option value="zoom">🔍 小さく消える</option>
+              <option value="slide-left">⬅️ 左へ</option>
+              <option value="slide-right">➡️ 右へ</option>
+              <option value="slide-up">⬆️ 上へ</option>
+              <option value="slide-down">⬇️ 下へ</option>
+              <option value="spin">🌀 回転</option>
+            </select>
+            <select id="ribbon-effect-duration" class="select-transport effect-duration-select" title="登場・退場の速さ（秒）">
+              <option value="0.3">0.3秒</option>
+              <option value="0.5" selected>0.5秒</option>
+              <option value="0.8">0.8秒</option>
+              <option value="1.0">1.0秒</option>
+              <option value="1.5">1.5秒</option>
+            </select>
+          </div>
+          <div class="ribbon-divider-v"></div>
+          <div class="ribbon-inline-group">
+            <button type="button" class="btn btn-present btn-xs" id="btn-draw-motion-path" title="ステージに線を描いて動きのコースを設定">✏️ パスライン設定</button>
             <button type="button" class="btn btn-kf-quick btn-xs" id="ribbon-btn-add-kf">◆ 目印を追加</button>
             <button type="button" class="btn btn-danger-outline btn-xs" id="ribbon-btn-del-kf">目印を削除</button>
           </div>
@@ -690,6 +723,48 @@
                   <option value="bounce">ポンポン弾む</option>
                 </select>
               </div>
+              <div class="simple-drawer-section" style="border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: 4px;">
+                <div class="simple-drawer-title">✨ 登場・💨 退場のしかた</div>
+                <div class="simple-field-row">
+                  <span class="simple-field-label">登場</span>
+                  <select id="simple-enter-effect" class="select-transport enter-effect-select" style="flex:1;">
+                    <option value="none">そのまま（効果なし）</option>
+                    <option value="fade">✨ じわっと</option>
+                    <option value="zoom">🔍 ズームイン</option>
+                    <option value="bounce">🎈 ポンッと弾む</option>
+                    <option value="slide-left">➡️ 左からスライド</option>
+                    <option value="slide-right">⬅️ 右からスライド</option>
+                    <option value="slide-up">⬇️ 上からスライド</option>
+                    <option value="slide-down">⬆️ 下からスライド</option>
+                    <option value="spin">🌀 回りながら</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-xs" id="simple-btn-enter-now" title="今の再生バーの時間から登場させる">今の時間から</button>
+                </div>
+                <div class="simple-field-row">
+                  <span class="simple-field-label">退場</span>
+                  <select id="simple-exit-effect" class="select-transport exit-effect-select" style="flex:1;">
+                    <option value="none">そのまま（消えない）</option>
+                    <option value="fade">💨 じわっと消える</option>
+                    <option value="zoom">🔍 小さくなって消える</option>
+                    <option value="slide-left">⬅️ 左へスライド</option>
+                    <option value="slide-right">➡️ 右へスライド</option>
+                    <option value="slide-up">⬆️ 上へスライド</option>
+                    <option value="slide-down">⬇️ 下へスライド</option>
+                    <option value="spin">🌀 回りながら消える</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-xs" id="simple-btn-exit-now" title="今の再生バーの時間までに退場して消える">今の時間で</button>
+                </div>
+                <div class="simple-field-row">
+                  <span class="simple-field-label">時間</span>
+                  <select id="simple-effect-duration" class="select-transport effect-duration-select" style="flex:1;">
+                    <option value="0.3">0.3秒（速め）</option>
+                    <option value="0.5" selected>0.5秒（標準）</option>
+                    <option value="0.8">0.8秒（少し長め）</option>
+                    <option value="1.0">1.0秒（ゆっくり）</option>
+                    <option value="1.5">1.5秒（とてもゆっくり）</option>
+                  </select>
+                </div>
+              </div>
               <div class="simple-btn-grid">
                 <button type="button" class="btn btn-kf-quick btn-xs" data-proxy-click="btn-transport-add-kf">◆ 目印を追加</button>
                 <button type="button" class="btn btn-danger-outline btn-xs" id="simple-btn-del-kf" data-proxy-click="ribbon-btn-del-kf">🗑 目印を削除</button>
@@ -775,12 +850,26 @@
               <!-- stage.js により SVG マウント -->
             </div>
 
-            <!-- パスライン描画中の案内バナー（直線 / ベジェ曲線 / フリーハンド切替） -->
+            <!-- パスライン描画中の案内バナー（直線 / ベジェ曲線 / フリーハンド ＋ 開始・移動時間設定） -->
             <div class="stage-path-draw-banner" id="stage-path-draw-banner" style="display:none;">
               <div class="path-draw-mode-group" role="group" aria-label="パスラインの描き方">
                 <button type="button" class="path-mode-btn active" id="btn-path-mode-line" data-path-draw-mode="line">📏 直線</button>
                 <button type="button" class="path-mode-btn" id="btn-path-mode-bezier" data-path-draw-mode="bezier">〰 ベジェ曲線</button>
                 <button type="button" class="path-mode-btn" id="btn-path-mode-freehand" data-path-draw-mode="freehand">✏️ フリーハンド</button>
+              </div>
+              <div class="path-draw-timing-group" title="いつから・何秒かけて動くかを設定できます">
+                <select id="path-draw-start-select" class="path-banner-select" aria-label="開始タイミング">
+                  <option value="zero">0.0秒から</option>
+                  <option value="current">今の時間から</option>
+                </select>
+                <select id="path-draw-dur-select" class="path-banner-select" aria-label="動く時間">
+                  <option value="end">最後まで</option>
+                  <option value="0.5">0.5秒間</option>
+                  <option value="1.0">1.0秒間</option>
+                  <option value="1.5">1.5秒間</option>
+                  <option value="2.0">2.0秒間</option>
+                  <option value="3.0">3.0秒間</option>
+                </select>
               </div>
               <span class="path-draw-hint" id="path-draw-hint">始点から終点までドラッグして真っ直ぐ引いてね</span>
               <button type="button" class="btn-path-action" id="btn-path-undo-pt" style="display:none;">↩ 1点戻す</button>
@@ -1329,10 +1418,40 @@
             </div>
 
             <div class="form-row" style="margin-top: 4px;">
-              <label class="highlight-label">✨ 登場・消去演出</label>
+              <label class="highlight-label">✨ 登場・退場演出</label>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 3px;">
+                <select id="detail-enter-effect" class="input-select enter-effect-select" title="登場のしかた">
+                  <option value="none">登場：なし</option>
+                  <option value="fade">登場：じわっと</option>
+                  <option value="zoom">登場：ズーム</option>
+                  <option value="bounce">登場：弾む</option>
+                  <option value="slide-left">登場：左から</option>
+                  <option value="slide-right">登場：右から</option>
+                  <option value="slide-up">登場：上から</option>
+                  <option value="slide-down">登場：下から</option>
+                  <option value="spin">登場：回転</option>
+                </select>
+                <select id="detail-exit-effect" class="input-select exit-effect-select" title="退場のしかた">
+                  <option value="none">退場：なし</option>
+                  <option value="fade">退場：じわっと</option>
+                  <option value="zoom">退場：小さく</option>
+                  <option value="slide-left">退場：左へ</option>
+                  <option value="slide-right">退場：右へ</option>
+                  <option value="slide-up">退場：上へ</option>
+                  <option value="slide-down">退場：下へ</option>
+                  <option value="spin">退場：回転</option>
+                </select>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr 84px; gap: 6px; margin-top: 5px;">
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fade-in">✨ じわっと登場</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-add-fade-out">💨 じわっと消去</button>
+                <select id="detail-effect-duration" class="input-select effect-duration-select" title="効果の時間(秒)">
+                  <option value="0.3">0.3秒</option>
+                  <option value="0.5" selected>0.5秒</option>
+                  <option value="0.8">0.8秒</option>
+                  <option value="1.0">1.0秒</option>
+                  <option value="1.5">1.5秒</option>
+                </select>
               </div>
             </div>
 
@@ -1631,6 +1750,6 @@
   </div>
 
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=3.3.1"></script>
+  <script src="js/bundle.js?v=3.4.0"></script>
 </body>
 </html>
