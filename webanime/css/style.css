@@ -1387,26 +1387,68 @@ html[data-theme="light"] .guide-title { color: #2563eb; }
 .aspect-template-btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-top: 4px; }
 .aspect-template-btn-grid .btn.active { background: var(--accent-blue); color: #ffffff; border-color: var(--accent-blue); }
 
-/* コンテキストメニュー */
+/* コンテキストメニュー（画面内自動収まり・▲▼スクロール・タップ式プルダウン対応） */
 .context-menu {
-  position: fixed; background: var(--bg-surface); border: 1px solid var(--border-light);
-  border-radius: 8px; padding: 5px 0; min-width: 185px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); z-index: 10000;
+  position: fixed;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-light);
+  border-radius: 10px;
+  padding: 0;
+  width: 224px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+  z-index: 10000;
 }
-.context-menu-item { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 12px; color: var(--text-primary); cursor: pointer; }
+.context-menu-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 5px 0;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+.context-scroll-btn {
+  flex-shrink: 0;
+  width: 100%;
+  height: 26px;
+  background: var(--bg-surface-elevated);
+  border: none;
+  color: var(--accent-blue-light);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#ctx-scroll-up { border-bottom: 1px solid var(--border-color); }
+#ctx-scroll-down { border-top: 1px solid var(--border-color); }
+.context-scroll-btn:hover { background: var(--accent-blue); color: #ffffff; }
+.context-menu-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; color: var(--text-primary); cursor: pointer; }
 .context-menu-item:hover { background: var(--accent-blue); color: #ffffff; }
 .context-menu-item.danger:hover { background: var(--accent-danger); color: #ffffff; }
 .context-menu-item.disabled { opacity: 0.35; pointer-events: none; }
 .context-menu-divider { height: 1px; background: var(--border-color); margin: 4px 0; }
-.context-menu-has-submenu { position: relative; }
-.context-menu-has-submenu .context-submenu {
-  display: none; position: absolute; left: 100%; top: -4px;
-  background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 8px;
-  padding: 4px 0; min-width: 170px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); z-index: 1002;
+.context-menu-has-submenu { flex-wrap: wrap; }
+.context-menu-has-submenu > .context-submenu {
+  display: none;
+  position: static;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 0 4px 8px;
+  background: var(--bg-surface-elevated);
+  border-left: 2.5px solid var(--accent-blue);
+  border-radius: 6px;
+  box-shadow: none;
 }
-.context-menu-has-submenu:not(.disabled):hover .context-submenu,
-.context-menu-has-submenu:not(.disabled).submenu-open .context-submenu { display: block; }
-.context-menu-has-submenu.submenu-left .context-submenu { left: auto; right: 100%; }
+.context-menu-has-submenu.submenu-open:not(.disabled) > .context-submenu { display: block; }
+.context-menu-has-submenu .context-menu-item { padding: 7px 10px; font-size: 11.5px; border-radius: 5px; }
+.btn-size-preset.active { background: #2563eb !important; color: #ffffff !important; border-color: #2563eb !important; }
 
 /* グループトラック */
 .track-header-row.group-header { background: rgba(168, 85, 247, 0.12); border-left: 3px solid #a855f7; font-weight: 700; }
@@ -1459,7 +1501,7 @@ html[data-theme="light"] .group-name { color: #7e22ce; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 16px 84px 16px;
+  padding: 8px 8px 72px 8px;
   position: relative;
   z-index: 1;
 }
@@ -1578,8 +1620,8 @@ html[data-theme="light"] .guide-tips-box h5 { color: #2563eb; }
 .stage-inline-text-editor {
   position: absolute; box-sizing: border-box; font-family: sans-serif; font-weight: bold;
   background: transparent; border: 2px dashed #38bdf8; border-radius: 8px; outline: none;
-  text-align: center; padding: 8px 10px; box-shadow: none;
-  z-index: 100; resize: both; overflow: auto; white-space: pre-wrap; word-break: break-word; line-height: 1.28;
+  text-align: center; padding: 6px 8px; margin: 0; box-shadow: none;
+  z-index: 100; resize: none; overflow: auto; white-space: pre-wrap; word-break: break-word; line-height: 1.28;
 }
 .input-textarea {
   width: 100%; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 5px;

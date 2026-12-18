@@ -138,7 +138,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.2.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.3.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -232,7 +232,7 @@ class WebAnimationKit {
         e.preventDefault();
         // UIボタン連打が効かなくなるのを防ぐためボタン類はクリックのみ通す
         const clickable = e.target && e.target.closest
-          ? e.target.closest('button, .btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .stage-card, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond, .path-mode-btn, .btn-path-commit, .btn-path-action')
+          ? e.target.closest('button, .btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .stage-card, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond, .path-mode-btn, .btn-path-commit, .btn-path-action, .context-scroll-btn, .btn-size-preset, .context-menu-item')
           : null;
         if (clickable && !clickable.disabled) {
           clickable.click();
@@ -272,7 +272,7 @@ class WebAnimationKit {
 
       // ボタンタップ時のわずかな指ブレ(12px未満)ではpreventDefaultせずclickイベントを確実に通す
       const tapTarget = e.target && e.target.closest
-        ? e.target.closest('button, .btn, .fs-ctrl-btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .btn-exit-stage-focus, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond, .path-mode-btn, .btn-path-commit, .btn-path-action')
+        ? e.target.closest('button, .btn, .fs-ctrl-btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .btn-exit-stage-focus, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond, .path-mode-btn, .btn-path-commit, .btn-path-action, .context-scroll-btn, .btn-size-preset, .context-menu-item')
         : null;
       if (tapTarget && e.touches && e.touches.length === 1) {
         const moveDist = Math.hypot(e.touches[0].clientX - touchStartPt.x, e.touches[0].clientY - touchStartPt.y);
@@ -491,6 +491,15 @@ class WebAnimationKit {
       document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
     });
     bindTapSafe(document.getElementById('fs-btn-exit'), () => this.closeFullscreenPlay());
+
+    const onFullscreenExitSync = () => {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsEl && this.isFullscreenPlaying) {
+        this.closeFullscreenPlay();
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenExitSync);
+    document.addEventListener('webkitfullscreenchange', onFullscreenExitSync);
 
     // 全画面ボタン（もし存在する場合）
     const btnFullscreen = document.getElementById('btn-fullscreen');
@@ -2100,18 +2109,7 @@ class WebAnimationKit {
       });
     }
 
-    if (this.propFontSize) {
-      this.propFontSize.addEventListener('input', (e) => {
-        const val = parseFloat(e.target.value) || 24;
-        const obj = this.getPrimarySelectedObject();
-        if (obj && obj.type === SHAPE_TYPES.TEXT) {
-          obj.fontSize = val;
-          const kf = this.getSelectedOrActiveKeyframe(obj);
-          if (kf) kf.fontSize = val;
-          this.render();
-        }
-      });
-    }
+    // 文字サイズは setupTextStyleBindings() 内の .text-font-size-input で一括連動
 
     const propTextTransition = document.getElementById('prop-text-transition');
     if (propTextTransition) {
@@ -2387,15 +2385,11 @@ class WebAnimationKit {
 
     document.getElementById('fs-btn-loop')?.classList.toggle('active', this.state.isLooping);
 
-    // iPad Safariではオーバーレイ全画面の誤干渉を防ぐためネイティブrequestFullscreenはPC系のみで試行
-    const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (!isAppleTouch) {
-      const docEl = document.documentElement;
-      const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-      if (reqFs) {
-        try { Promise.resolve(reqFs.call(docEl)).catch(() => {}); } catch (e) {}
-      }
+    // タブバー・アドレスバーを隠せる端末（PC Chrome・Android・対応iPadOS Safari）ではネイティブ全画面も同期リクエスト
+    const docEl = document.documentElement;
+    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (reqFs) {
+      try { Promise.resolve(reqFs.call(docEl)).catch(() => {}); } catch (e) {}
     }
 
     if (this.state.stages.length > 0) {
@@ -4105,6 +4099,27 @@ class WebAnimationKit {
           easing: 'easeInOut'
         });
         obj.keyframes.sort((a, b) => a.time - b.time);
+      }
+      this.syncAutoEndKeyframe(obj, currentTime);
+    });
+
+    const alignedGroups = new Set();
+    newPositions.forEach(({ id }) => {
+      const o = objects.find(x => x.id === id);
+      if (o && o.groupId && o.groupLeaderId) alignedGroups.add(o.groupId);
+    });
+    alignedGroups.forEach(gid => {
+      const members = objects.filter(o => o.groupId === gid);
+      const leader = members.find(m => m.id === m.groupLeaderId);
+      if (leader) {
+        const lState = evaluateObjectAtTime(leader, currentTime, pathType);
+        members.forEach(m => {
+          if (m.id === leader.id) return;
+          const mState = evaluateObjectAtTime(m, currentTime, pathType);
+          m.groupOffsetX = Math.round((mState.x - lState.x) * 10) / 10;
+          m.groupOffsetY = Math.round((mState.y - lState.y) * 10) / 10;
+        });
+        this.syncGroupFromLeader(gid);
       }
     });
 
@@ -6610,12 +6625,30 @@ class WebAnimationKit {
         this.applyTextStyleProp('textBorderWidth', val);
       });
     });
+    document.querySelectorAll('.btn-size-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sz = Math.max(8, Math.min(120, parseInt(btn.getAttribute('data-font-size'), 10) || 24));
+        this.applyTextStyleProp('fontSize', sz);
+      });
+    });
+    document.querySelectorAll('.text-font-size-input').forEach(inp => {
+      inp.addEventListener('input', (e) => {
+        const raw = parseFloat(e.target.value);
+        if (isNaN(raw)) return;
+        const sz = Math.max(8, Math.min(120, raw));
+        this.applyTextStyleProp('fontSize', sz, { skipHistory: true });
+      });
+      inp.addEventListener('change', (e) => {
+        const sz = Math.max(8, Math.min(120, parseFloat(e.target.value) || 24));
+        this.applyTextStyleProp('fontSize', sz);
+      });
+    });
   }
 
-  applyTextStyleProp(propName, value) {
+  applyTextStyleProp(propName, value, options = {}) {
     if (this.state.selectedObjectIds.length === 0) return;
     const objects = this.getCurrentStage()?.objects || [];
-    this.saveHistory('文字スタイル変更');
+    if (!options.skipHistory) this.saveHistory('文字スタイル変更');
 
     this.state.selectedObjectIds.forEach(id => {
       const obj = objects.find(o => o.id === id);
@@ -6649,12 +6682,20 @@ class WebAnimationKit {
   syncTextStyleControls(obj, state) {
     if (!obj || obj.type !== SHAPE_TYPES.TEXT || !state) return;
     const fontVal = state.fontFamily || obj.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
+    const fontSz = Math.round(state.fontSize || obj.fontSize || 24);
     const bgVal = normalizeColor(state.textBgColor || obj.textBgColor || 'transparent');
     const borderVal = normalizeColor(state.textBorderColor || obj.textBorderColor || 'transparent');
     const borderW = Math.round(state.textBorderWidth ?? obj.textBorderWidth ?? 0);
 
     document.querySelectorAll('.text-font-select').forEach(sel => {
       if (sel.value !== fontVal) sel.value = fontVal;
+    });
+    document.querySelectorAll('.text-font-size-input').forEach(inp => {
+      if (document.activeElement !== inp) inp.value = fontSz;
+    });
+    document.querySelectorAll('.btn-size-preset').forEach(btn => {
+      const targetSz = parseInt(btn.getAttribute('data-font-size'), 10);
+      btn.classList.toggle('active', Math.abs(fontSz - targetSz) <= 1);
     });
     document.querySelectorAll('.text-bg-picker').forEach(inp => {
       if (bgVal.startsWith('#') && bgVal.length === 7) inp.value = bgVal;

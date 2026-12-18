@@ -114,198 +114,130 @@ export class Stage {
           <p>「🧩 パーツ」リボンから図形や文字をタップ・ドラッグして置いてみよう！</p>
         </div>
 
-        <!-- ステージ上メニュー（右クリック / 長押し / ⋯もっと） -->
+        <!-- ステージ上メニュー（右クリック / 長押し / ⋯詳細：スクロール＆階層整列対応） -->
         <div class="context-menu" id="canvas-context-menu" style="display:none;">
-          <div class="context-menu-item" data-action="edit-text" id="menu-item-edit-text">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-            </svg>
-            <span>✏️ 文字を書き直す</span>
-          </div>
-          <div class="context-menu-item context-menu-has-submenu" data-action="text-transition-menu" id="menu-item-text-transition">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 7V4h16v3M9 20h6M12 4v16"/>
-            </svg>
-            <span>文字の変わり方</span>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-            <div class="context-submenu" id="text-transition-submenu">
-              <div class="context-menu-item" data-action="set-text-transition" data-transition="fade">
-                <span>✨ じわっと変わる（フェード）</span>
-              </div>
-              <div class="context-menu-item" data-action="set-text-transition" data-transition="step">
-                <span>⚡ パッと切り替わる</span>
+          <button type="button" class="context-scroll-btn" id="ctx-scroll-up" style="display:none;" aria-label="上へスクロール">▲ 上へ</button>
+          <div class="context-menu-scroll allow-scroll-y" id="canvas-context-menu-scroll">
+            <div class="context-menu-item" data-action="edit-text" id="menu-item-edit-text">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+              </svg>
+              <span>✏️ 文字を書き直す</span>
+            </div>
+            <div class="context-menu-item context-menu-has-submenu" data-action="text-transition-menu" id="menu-item-text-transition">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 7V4h16v3M9 20h6M12 4v16"/>
+              </svg>
+              <span>文字の変わり方</span>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+              <div class="context-submenu" id="text-transition-submenu">
+                <div class="context-menu-item" data-action="set-text-transition" data-transition="fade">
+                  <span>✨ じわっと変わる（フェード）</span>
+                </div>
+                <div class="context-menu-item" data-action="set-text-transition" data-transition="step">
+                  <span>⚡ パッと切り替わる</span>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item" data-action="rotate-90">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-            </svg>
-            <span>右に90°まわす</span>
-          </div>
-          <div class="context-menu-item" data-action="rotate-free">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.83 6.72 2.24L21 8"/>
-              <polygon points="21 3 21 8 16 8"/>
-            </svg>
-            <span>自由に回転させる...</span>
-          </div>
-          <div class="context-menu-item" data-action="rotate-reset">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            <span>回転をもどす (0°)</span>
-          </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item" data-action="skew-free">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="5 4 21 4 19 20 3 20"/>
-            </svg>
-            <span>ななめ変形（かたむける）...</span>
-          </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item context-menu-has-submenu" data-action="change-shape-menu" id="menu-item-change-shape">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-            </svg>
-            <span>形のへんしん (モーフィング)</span>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-            <div class="context-submenu" id="change-shape-submenu">
-              <div class="context-menu-item" data-action="set-shape" data-shape="rect">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
-                <span>□ しかく</span>
-              </div>
-              <div class="context-menu-item" data-action="set-shape" data-shape="circle">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>
-                <span>◯ まる</span>
-              </div>
-              <div class="context-menu-item" data-action="set-shape" data-shape="triangle">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 3 21 20 3 20"/></svg>
-                <span>△ さんかく</span>
-              </div>
-              <div class="context-menu-item" data-action="set-shape" data-shape="star">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/></svg>
-                <span>⭐ 星</span>
-              </div>
-              <div class="context-menu-item" data-action="set-shape" data-shape="arrow">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                <span>➡ やじるし</span>
-              </div>
-              <div class="context-menu-item" data-action="set-shape" data-shape="burst">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 7 21 6 18 11 22 15 16 16 16 22 11 18 7 21 8 15 2 13 7 10 5 4 11 6"/></svg>
-                <span>💥 爆発</span>
-              </div>
-              <div class="context-menu-item" data-action="set-shape" data-shape="cross">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                <span>❌ バツ印</span>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="rotate-90">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+              </svg>
+              <span>右に90°まわす</span>
+            </div>
+            <div class="context-menu-item" data-action="rotate-free">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.85.83 6.72 2.24L21 8"/>
+                <polygon points="21 3 21 8 16 8"/>
+              </svg>
+              <span>自由に回転させる...</span>
+            </div>
+            <div class="context-menu-item" data-action="rotate-reset">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span>回転をもどす (0°)</span>
+            </div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="skew-free">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="5 4 21 4 19 20 3 20"/>
+              </svg>
+              <span>ななめ変形（かたむける）...</span>
+            </div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item context-menu-has-submenu" data-action="change-shape-menu" id="menu-item-change-shape">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+              </svg>
+              <span>形のへんしん (モーフィング)</span>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+              <div class="context-submenu" id="change-shape-submenu">
+                <div class="context-menu-item" data-action="set-shape" data-shape="rect"><span>□ しかく</span></div>
+                <div class="context-menu-item" data-action="set-shape" data-shape="circle"><span>◯ まる</span></div>
+                <div class="context-menu-item" data-action="set-shape" data-shape="triangle"><span>△ さんかく</span></div>
+                <div class="context-menu-item" data-action="set-shape" data-shape="star"><span>⭐ 星</span></div>
+                <div class="context-menu-item" data-action="set-shape" data-shape="arrow"><span>➡ やじるし</span></div>
+                <div class="context-menu-item" data-action="set-shape" data-shape="burst"><span>💥 爆発</span></div>
+                <div class="context-menu-item" data-action="set-shape" data-shape="cross"><span>❌ バツ印</span></div>
               </div>
             </div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="bring-front"><span>⤊ いちばん前へ</span></div>
+            <div class="context-menu-item" data-action="bring-forward"><span>↑ 1つ前へ</span></div>
+            <div class="context-menu-item" data-action="send-backward"><span>↓ 1つ後ろへ</span></div>
+            <div class="context-menu-item" data-action="send-back"><span>⤋ いちばん後ろへ</span></div>
+            <div class="context-menu-divider"></div>
+            <!-- 整列プルダウン（整列 → 横方向 / 縦方向 → 左・右・中央・均等） -->
+            <div class="context-menu-item context-menu-has-submenu" data-action="align-menu" id="menu-item-align">
+              <span>📐 整列（そろえる）</span>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+              <div class="context-submenu" id="align-main-submenu">
+                <div class="context-menu-item context-menu-has-submenu" data-action="align-h-menu" id="menu-item-align-h">
+                  <span>↔ 横方向</span>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                  <div class="context-submenu" id="align-h-submenu">
+                    <div class="context-menu-item" data-action="align-left"><span>⇤ 左にそろえる</span></div>
+                    <div class="context-menu-item" data-action="align-center-h"><span>↔ 中央（左右）にそろえる</span></div>
+                    <div class="context-menu-item" data-action="align-right"><span>⇥ 右にそろえる</span></div>
+                    <div class="context-menu-item" data-action="distribute-h"><span>⫼ 横を均等にならべる</span></div>
+                  </div>
+                </div>
+                <div class="context-menu-item context-menu-has-submenu" data-action="align-v-menu" id="menu-item-align-v">
+                  <span>↕ 縦方向</span>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left:auto;">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                  <div class="context-submenu" id="align-v-submenu">
+                    <div class="context-menu-item" data-action="align-top"><span>⤒ 上（左端側）にそろえる</span></div>
+                    <div class="context-menu-item" data-action="align-center-v"><span>↕ 中央（上下）にそろえる</span></div>
+                    <div class="context-menu-item" data-action="align-bottom"><span>⤓ 下（右端側）にそろえる</span></div>
+                    <div class="context-menu-item" data-action="distribute-v"><span>☰ 縦を均等にならべる</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="group"><span>⧉ グループにまとめる (Ctrl+G)</span></div>
+            <div class="context-menu-item" data-action="ungroup"><span>⧈ グループをわける</span></div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="cut"><span>✂ 切り取り (Ctrl+X)</span></div>
+            <div class="context-menu-item" data-action="copy"><span>📋 コピー (Ctrl+C)</span></div>
+            <div class="context-menu-item" data-action="paste"><span>📥 貼り付け (Ctrl+V)</span></div>
+            <div class="context-menu-divider"></div>
+            <div class="context-menu-item" data-action="duplicate"><span>❏ ふやす (複製)</span></div>
+            <div class="context-menu-item danger" data-action="delete"><span>🗑 けす (削除)</span></div>
           </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item" data-action="bring-front">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
-            </svg>
-            <span>いちばん前へ</span>
-          </div>
-          <div class="context-menu-item" data-action="bring-forward">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>
-            </svg>
-            <span>1つ前へ</span>
-          </div>
-          <div class="context-menu-item" data-action="send-backward">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>
-            </svg>
-            <span>1つ後ろへ</span>
-          </div>
-          <div class="context-menu-item" data-action="send-back">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="2 7 12 2 22 7"/><polyline points="2 12 12 7 22 12"/><polyline points="2 17 12 12 22 17"/>
-            </svg>
-            <span>いちばん後ろへ</span>
-          </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item" data-action="align-center-h">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="2" x2="12" y2="22"/><rect x="4" y="5" width="16" height="5" rx="1"/><rect x="6" y="14" width="12" height="5" rx="1"/>
-            </svg>
-            <span>左右のまんなかにそろえる</span>
-          </div>
-          <div class="context-menu-item" data-action="align-center-v">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="2" y1="12" x2="22" y2="12"/><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="6" width="5" height="12" rx="1"/>
-            </svg>
-            <span>上下のまんなかにそろえる</span>
-          </div>
-          <div class="context-menu-item" data-action="distribute-h">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="6" width="4" height="12" rx="1"/><rect x="10" y="6" width="4" height="12" rx="1"/><rect x="17" y="6" width="4" height="12" rx="1"/><line x1="2" y1="2" x2="2" y2="22"/><line x1="22" y1="2" x2="22" y2="22"/>
-            </svg>
-            <span>↔ 横を等間隔にならべる</span>
-          </div>
-          <div class="context-menu-item" data-action="distribute-v">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="6" y="3" width="12" height="4" rx="1"/><rect x="6" y="10" width="12" height="4" rx="1"/><rect x="6" y="17" width="12" height="4" rx="1"/><line x1="2" y1="2" x2="22" y2="2"/><line x1="2" y1="22" x2="22" y2="22"/>
-            </svg>
-            <span>↕ 縦を等間隔にならべる</span>
-          </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item" data-action="group">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
-            </svg>
-            <span>グループにまとめる (Ctrl+G)</span>
-          </div>
-          <div class="context-menu-item" data-action="ungroup">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 14l-7-7m0 0l-7 7m7-7v18"/>
-            </svg>
-            <span>グループをわける</span>
-          </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item" data-action="cut">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
-              <line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/>
-              <line x1="8.12" y1="8.12" x2="12" y2="12"/>
-            </svg>
-            <span>切り取り (Ctrl+X)</span>
-          </div>
-          <div class="context-menu-item" data-action="copy">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-            </svg>
-            <span>コピー (Ctrl+C)</span>
-          </div>
-          <div class="context-menu-item" data-action="paste">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
-              <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
-            </svg>
-            <span>貼り付け (Ctrl+V)</span>
-          </div>
-          <div class="context-menu-divider"></div>
-          <div class="context-menu-item" data-action="duplicate">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-            </svg>
-            <span>ふやす (複製)</span>
-          </div>
-          <div class="context-menu-item danger" data-action="delete">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-            </svg>
-            <span>けす (削除)</span>
-          </div>
+          <button type="button" class="context-scroll-btn" id="ctx-scroll-down" style="display:none;" aria-label="下へスクロール">▼ 下へ</button>
         </div>
       </div>
     `;
@@ -322,6 +254,9 @@ export class Stage {
     this.rubberBandRect = this.svg.querySelector('#rubber-band-rect');
     this.emptyHint = this.container.querySelector('#empty-stage-hint');
     this.canvasMenu = this.container.querySelector('#canvas-context-menu');
+    this.canvasMenuScroll = this.container.querySelector('#canvas-context-menu-scroll');
+    this.ctxScrollUp = this.container.querySelector('#ctx-scroll-up');
+    this.ctxScrollDown = this.container.querySelector('#ctx-scroll-down');
   }
 
   getSVGPoint(clientX, clientY) {
@@ -404,13 +339,27 @@ export class Stage {
       }
     });
 
+    if (this.canvasMenuScroll) {
+      this.canvasMenuScroll.addEventListener('scroll', () => this.updateCanvasMenuScrollButtons());
+    }
+    this.ctxScrollUp?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.canvasMenuScroll?.scrollBy({ top: -140, behavior: 'smooth' });
+    });
+    this.ctxScrollDown?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.canvasMenuScroll?.scrollBy({ top: 140, behavior: 'smooth' });
+    });
+
     this.canvasMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
       const item = e.target.closest('[data-action]');
       if (!item) return;
       const action = item.getAttribute('data-action');
 
-      if (action === 'change-shape-menu' || action === 'text-transition-menu') {
+      if (action === 'change-shape-menu' || action === 'text-transition-menu' || action === 'align-menu' || action === 'align-h-menu' || action === 'align-v-menu') {
         item.classList.toggle('submenu-open');
+        requestAnimationFrame(() => this.updateCanvasMenuScrollButtons());
         return; // サブメニュー親のクリックは閉じない
       }
 
@@ -461,10 +410,18 @@ export class Stage {
         this.callbacks.onSendBackward();
       } else if (action === 'send-back' && this.callbacks.onSendToBack) {
         this.callbacks.onSendToBack();
+      } else if (action === 'align-left' && this.callbacks.onAlign) {
+        this.callbacks.onAlign('left');
       } else if (action === 'align-center-h' && this.callbacks.onAlign) {
         this.callbacks.onAlign('center-h');
+      } else if (action === 'align-right' && this.callbacks.onAlign) {
+        this.callbacks.onAlign('right');
+      } else if (action === 'align-top' && this.callbacks.onAlign) {
+        this.callbacks.onAlign('top');
       } else if (action === 'align-center-v' && this.callbacks.onAlign) {
         this.callbacks.onAlign('center-v');
+      } else if (action === 'align-bottom' && this.callbacks.onAlign) {
+        this.callbacks.onAlign('bottom');
       } else if (action === 'distribute-h' && this.callbacks.onAlign) {
         this.callbacks.onAlign('distribute-h');
       } else if (action === 'distribute-v' && this.callbacks.onAlign) {
@@ -1015,8 +972,15 @@ export class Stage {
       'text-transition-menu': count >= 1 && hasText,
       'group': count >= 2,
       'ungroup': hasGroup,
+      'align-menu': count >= 2,
+      'align-h-menu': count >= 2,
+      'align-v-menu': count >= 2,
+      'align-left': count >= 2,
       'align-center-h': count >= 2,
+      'align-right': count >= 2,
+      'align-top': count >= 2,
       'align-center-v': count >= 2,
+      'align-bottom': count >= 2,
       'distribute-h': count >= 3,
       'distribute-v': count >= 3,
       'rotate-90': count >= 1,
@@ -1049,25 +1013,34 @@ export class Stage {
     });
 
     this.canvasMenu.querySelectorAll('.submenu-open').forEach(el => el.classList.remove('submenu-open'));
-    this.canvasMenu.style.display = 'block';
-    const menuW = 190;
-    const menuH = 430;
-    const posX = Math.max(10, Math.min(window.innerWidth - menuW - 10, x));
-    const posY = Math.max(10, Math.min(window.innerHeight - menuH - 10, y));
-    this.canvasMenu.style.left = `${posX}px`;
-    this.canvasMenu.style.top = `${posY}px`;
+    this.canvasMenu.style.display = 'flex';
+    if (this.canvasMenuScroll) this.canvasMenuScroll.scrollTop = 0;
 
-    const shapeMenuEl = this.canvasMenu.querySelector('#menu-item-change-shape');
-    if (shapeMenuEl) {
-      if (posX + menuW + 175 > window.innerWidth) {
-        shapeMenuEl.classList.add('submenu-left');
-      } else {
-        shapeMenuEl.classList.remove('submenu-left');
-      }
+    // 実寸を測って画面内に必ず収まる位置へ配置（下端で切れる場合は上へ逃がす）
+    const rect = this.canvasMenu.getBoundingClientRect();
+    const menuW = rect.width || 224;
+    const menuH = rect.height || Math.min(460, window.innerHeight - 16);
+    const posX = Math.max(8, Math.min(window.innerWidth - menuW - 8, x));
+    const posY = Math.max(8, Math.min(window.innerHeight - menuH - 8, y));
+    this.canvasMenu.style.left = `${Math.round(posX)}px`;
+    this.canvasMenu.style.top = `${Math.round(posY)}px`;
+
+    this.updateCanvasMenuScrollButtons();
+  }
+
+  updateCanvasMenuScrollButtons() {
+    const s = this.canvasMenuScroll;
+    if (!s) return;
+    const canScroll = s.scrollHeight > s.clientHeight + 2;
+    if (this.ctxScrollUp) {
+      this.ctxScrollUp.style.display = (canScroll && s.scrollTop > 2) ? 'flex' : 'none';
+    }
+    if (this.ctxScrollDown) {
+      this.ctxScrollDown.style.display = (canScroll && s.scrollTop + s.clientHeight < s.scrollHeight - 2) ? 'flex' : 'none';
     }
   }
 
-  // テキストオブジェクトのインライン直接編集
+  // テキストオブジェクトのインライン直接編集（テキストボックス位置にぴったり配置・外側タップで確定）
   startInlineTextEdit(obj, targetObjEl) {
     const stageWrapper = this.container.querySelector('.stage-wrapper') || this.container;
     let editor = stageWrapper.querySelector('#stage-inline-text-editor');
@@ -1080,33 +1053,27 @@ export class Stage {
 
     const state = evaluateObjectAtTime(obj, this.state.currentTime, this.state.pathType);
     const wrapperRect = stageWrapper.getBoundingClientRect();
+    const svgRect = this.svg.getBoundingClientRect();
+    const scaleX = svgRect.width / (this.width || 800);
+    const scaleY = svgRect.height / (this.height || 450);
 
-    // SVG中心座標から画面スクリーン座標を正確に計算
-    const pt = this.svg.createSVGPoint();
-    pt.x = state.x;
-    pt.y = state.y;
-    const ctm = this.svg.getScreenCTM();
-    let screenX = 0, screenY = 0;
-    if (ctm) {
-      const screenPt = pt.matrixTransform(ctm);
-      screenX = screenPt.x;
-      screenY = screenPt.y;
-    } else {
-      const svgRect = this.svg.getBoundingClientRect();
-      screenX = svgRect.left + (state.x / this.width) * svgRect.width;
-      screenY = svgRect.top + (state.y / this.height) * svgRect.height;
-    }
-
-    const left = screenX - wrapperRect.left;
-    const top = screenY - wrapperRect.top;
+    const cx = (svgRect.left - wrapperRect.left) + state.x * scaleX;
+    const cy = (svgRect.top - wrapperRect.top) + state.y * scaleY;
+    const boxW = Math.max(state.width || 160, 40) * scaleX;
+    const boxH = Math.max(state.height || 48, 30) * scaleY;
 
     const currentText = (state.text !== undefined && state.text !== null) ? state.text : 'テキスト';
     editor.value = currentText;
     editor.style.display = 'block';
-    editor.style.left = `${left}px`;
-    editor.style.top = `${top}px`;
-    editor.style.transform = `translate(-50%, -50%) rotate(${state.rotation || 0}deg)`;
-    const effectiveFontSize = Math.max(14, (state.fontSize || 24) * (this.zoomScale || 1.0));
+    editor.style.left = `${Math.round(cx - boxW / 2)}px`;
+    editor.style.top = `${Math.round(cy - boxH / 2)}px`;
+    editor.style.width = `${Math.round(boxW)}px`;
+    editor.style.height = `${Math.round(boxH)}px`;
+    editor.style.minWidth = '0px';
+    editor.style.minHeight = '0px';
+    editor.style.transformOrigin = 'center center';
+    editor.style.transform = state.rotation ? `rotate(${state.rotation}deg)` : 'none';
+    const effectiveFontSize = Math.max(12, (state.fontSize || 24) * scaleY);
     editor.style.fontSize = `${effectiveFontSize}px`;
     editor.style.fontFamily = state.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
     const isDarkTheme = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -1117,15 +1084,9 @@ export class Stage {
     editor.style.borderColor = (state.textBorderColor && state.textBorderColor !== 'transparent' && state.textBorderColor !== 'none')
       ? state.textBorderColor
       : '#38bdf8';
-    const boxW = Math.max(state.width || 180, 40) * (this.zoomScale || 1.0);
-    const boxH = Math.max(state.height || 60, 30) * (this.zoomScale || 1.0);
-    editor.style.width = `${boxW}px`;
-    editor.style.height = `${boxH}px`;
-    editor.style.minWidth = `${boxW}px`;
-    editor.style.minHeight = `${boxH}px`;
     editor.style.textAlign = state.textAlign || 'center';
-    editor.placeholder = '文字を入力 (Enter: 改行 / Ctrl+Enter: 確定)';
-    editor.title = 'Enter: 改行 | Ctrl+Enter: 確定 | Esc: 取消';
+    editor.placeholder = '文字を入力 (Enter: 改行 / 外側タップ or Ctrl+Enter: 確定)';
+    editor.title = 'Enter: 改行 | 他の場所をタップ / Ctrl+Enter: 確定 | Esc: 取消';
 
     const textEl = targetObjEl ? (targetObjEl.querySelector('text') || targetObjEl) : null;
     if (textEl) textEl.style.opacity = '0';
@@ -1144,6 +1105,7 @@ export class Stage {
       editor.removeEventListener('input', onInput);
       editor.removeEventListener('pointerdown', onEditorPointerDown);
       editor.removeEventListener('mousedown', onEditorPointerDown);
+      window.removeEventListener('pointerdown', onOutsidePointerDown, true);
 
       if (commit) {
         let val = editor.value;
@@ -1153,6 +1115,13 @@ export class Stage {
         if (this.callbacks.onTextChange) {
           this.callbacks.onTextChange(obj.id, val);
         }
+      }
+    };
+
+    const onOutsidePointerDown = (ev) => {
+      if (Date.now() - openTime < 140) return;
+      if (ev.target !== editor && !editor.contains(ev.target)) {
+        finishEdit(true);
       }
     };
 
@@ -1192,6 +1161,7 @@ export class Stage {
     editor.addEventListener('input', onInput);
     editor.addEventListener('pointerdown', onEditorPointerDown);
     editor.addEventListener('mousedown', onEditorPointerDown);
+    window.addEventListener('pointerdown', onOutsidePointerDown, true);
 
     setTimeout(() => {
       editor.focus();
@@ -1498,6 +1468,28 @@ export class Stage {
           this.callbacks.onSelectionChanged(newSelection);
         }
       } else {
+        // テキストオブジェクト専用のダブルタップ（ダブルクリック）文字編集起動
+        if (this.state.selectedObjectIds.length === 1 && e) {
+          const selObj = this.getCurrentStageObjects().find(o => o.id === this.state.selectedObjectIds[0]);
+          if (selObj && selObj.type === SHAPE_TYPES.TEXT) {
+            const nowTap = Date.now();
+            const isDoubleTap = this.lastTextTap &&
+              this.lastTextTap.objId === selObj.id &&
+              (nowTap - this.lastTextTap.time) < 420 &&
+              Math.hypot((e.clientX || 0) - this.lastTextTap.x, (e.clientY || 0) - this.lastTextTap.y) < 32;
+            if (isDoubleTap) {
+              this.lastTextTap = null;
+              const targetEl = this.layerObjects?.querySelector(`[data-obj-id="${selObj.id}"]`);
+              this.startInlineTextEdit(selObj, targetEl);
+              return;
+            }
+            this.lastTextTap = { objId: selObj.id, time: nowTap, x: e.clientX || 0, y: e.clientY || 0 };
+          } else {
+            this.lastTextTap = null;
+          }
+        } else {
+          this.lastTextTap = null;
+        }
         this.render();
       }
     }

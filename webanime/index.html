@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.2.0">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.2.0">
-  <link rel="manifest" href="manifest.webmanifest?v=3.2.0">
-  <link rel="stylesheet" href="css/style.css?v=3.2.0">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.3.0">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.3.0">
+  <link rel="manifest" href="manifest.webmanifest?v=3.3.0">
+  <link rel="stylesheet" href="css/style.css?v=3.3.0">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '3.2.0-20261218';
+      var APP_VER = '3.3.0-20261218';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -283,6 +283,11 @@
                 <option value="'Arial Black', 'Hiragino Kaku Gothic StdN', 'Yu Gothic', Impact, sans-serif">太字インパクト</option>
                 <option value="'Menlo', 'Consolas', 'Courier New', monospace">デジタル等幅</option>
               </select>
+              <span class="ribbon-mini-label">大きさ</span>
+              <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="16" title="小 (16px)">小</button>
+              <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="24" title="中 (24px)">中</button>
+              <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="40" title="大 (40px)">大</button>
+              <input type="number" class="input-text ribbon-num-xs text-font-size-input" min="8" max="120" value="24" title="文字サイズ(px)">
               <span class="ribbon-mini-label">背景</span>
               <button type="button" class="btn btn-secondary btn-xs btn-text-bg-clear" title="テキスト背景を透過にする">透過</button>
               <input type="color" class="input-color-micro text-bg-picker" value="#ffffff" title="テキストボックスの中身の色">
@@ -589,6 +594,13 @@
               </div>
               <div id="simple-text-style-wrap" class="simple-text-style-box" style="display:none;">
                 <div class="simple-field-row">
+                  <span class="simple-field-label">大きさ</span>
+                  <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="16">小</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="24">中</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="40">大</button>
+                  <input type="number" class="input-text ribbon-num-xs text-font-size-input" min="8" max="120" value="24" title="文字の大きさ(px)" style="margin-left:auto;">
+                </div>
+                <div class="simple-field-row">
                   <span class="simple-field-label">フォント</span>
                   <select class="select-transport text-font-select" style="flex:1;" title="文字のフォント">
                     <option value="'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif">ゴシック体</option>
@@ -620,7 +632,7 @@
                 <button type="button" class="btn btn-danger-outline btn-xs" id="simple-btn-delete-obj">🗑 削除</button>
               </div>
               <div id="simple-group-actions-wrap" class="simple-group-box" style="display:none;">
-                <span class="simple-field-label">グループ・間隔・整列</span>
+                <span class="simple-field-label">グループ・間隔</span>
                 <div class="simple-btn-grid">
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-group-action">⧉ まとめる</button>
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-ungroup-action">⧈ 解除</button>
@@ -631,11 +643,19 @@
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-gap-y-minus">↕狭</button>
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-gap-y-plus">↕広</button>
                 </div>
+                <span class="simple-field-label">横方向整列</span>
                 <div class="simple-btn-grid cols-4">
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="left">左</button>
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="center-h">中央</button>
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="right">右</button>
                   <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="distribute-h">均等</button>
+                </div>
+                <span class="simple-field-label">縦方向整列</span>
+                <div class="simple-btn-grid cols-4">
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="top">上</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="center-v">中央</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="bottom">下</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="distribute-v">均等</button>
                 </div>
               </div>
             </div>
@@ -1134,9 +1154,12 @@
 
               <div class="form-row">
                 <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:6px; flex-wrap:wrap;">
-                  <div style="display:flex; align-items:center; gap:5px;">
-                    <label style="margin:0;">文字サイズ</label>
-                    <input type="number" id="prop-font-size" class="input-text" style="width:54px;" min="8" max="120" value="24">
+                  <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                    <label style="margin:0;">大きさ</label>
+                    <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="16">小</button>
+                    <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="24">中</button>
+                    <button type="button" class="btn btn-secondary btn-xs btn-size-preset" data-font-size="40">大</button>
+                    <input type="number" id="prop-font-size" class="input-text text-font-size-input" style="width:50px;" min="8" max="120" value="24">
                     <span class="unit-label">px</span>
                   </div>
 
@@ -1608,6 +1631,6 @@
   </div>
 
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=3.2.0"></script>
+  <script src="js/bundle.js?v=3.3.0"></script>
 </body>
 </html>
