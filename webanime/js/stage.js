@@ -871,6 +871,17 @@ export class Stage {
     wrapper.style.width = `${displayW}px`;
     wrapper.style.height = `${displayH}px`;
     wrapper.style.aspectRatio = `${baseW} / ${baseH}`;
+    wrapper.scrollLeft = 0;
+    wrapper.scrollTop = 0;
+
+    // 文字入力エディタが開いている最中にiPadキーボード等でリサイズされた場合もフォント・位置を同期
+    if (this._activeInlineEdit) {
+      const { editor, state } = this._activeInlineEdit;
+      if (editor && editor.style.display !== 'none' && state) {
+        const scaleY = displayH / baseH;
+        editor.style.fontSize = `${Math.max(12, (state.fontSize || 24) * scaleY)}px`;
+      }
+    }
 
     this.updateZoomUI();
     requestAnimationFrame(() => this.updateQuickBarPosition());
@@ -1040,8 +1051,12 @@ export class Stage {
     }
   }
 
-  // テキストオブジェクトのインライン直接編集（テキストボックス位置にぴったり配置・外側タップで確定）
+  // テキストオブジェクトのインライン直接編集（SVG座標の%配置でiPadキーボード・ズーム時も完全一致）
   startInlineTextEdit(obj, targetObjEl) {
+    if (this._finishInlineTextEdit) {
+      this._finishInlineTextEdit(true);
+    }
+
     const stageWrapper = this.container.querySelector('.stage-wrapper') || this.container;
     let editor = stageWrapper.querySelector('#stage-inline-text-editor');
     if (!editor) {
@@ -1052,23 +1067,29 @@ export class Stage {
     }
 
     const state = evaluateObjectAtTime(obj, this.state.currentTime, this.state.pathType);
-    const wrapperRect = stageWrapper.getBoundingClientRect();
-    const svgRect = this.svg.getBoundingClientRect();
-    const scaleX = svgRect.width / (this.width || 800);
-    const scaleY = svgRect.height / (this.height || 450);
+    const baseW = this.width || 800;
+    const baseH = this.height || 450;
+    const rawW = Math.max(state.width || 160, 40);
+    const rawH = Math.max(state.height || 48, 30);
 
-    const cx = (svgRect.left - wrapperRect.left) + state.x * scaleX;
-    const cy = (svgRect.top - wrapperRect.top) + state.y * scaleY;
-    const boxW = Math.max(state.width || 160, 40) * scaleX;
-    const boxH = Math.max(state.height || 48, 30) * scaleY;
+    // .stage-wrapper は SVG と同一アスペクト比で100%一致するため、%指定により画面リサイズやiPadキー表示中も絶対にズレない
+    const leftPct = ((state.x - rawW / 2) / baseW) * 100;
+    const topPct = ((state.y - rawH / 2) / baseH) * 100;
+    const widthPct = (rawW / baseW) * 100;
+    const heightPct = (rawH / baseH) * 100;
+
+    const svgRect = this.svg.getBoundingClientRect();
+    const scaleY = (svgRect.height > 0 ? svgRect.height / baseH : (this.zoomScale || 1));
 
     const currentText = (state.text !== undefined && state.text !== null) ? state.text : 'テキスト';
     editor.value = currentText;
     editor.style.display = 'block';
-    editor.style.left = `${Math.round(cx - boxW / 2)}px`;
-    editor.style.top = `${Math.round(cy - boxH / 2)}px`;
-    editor.style.width = `${Math.round(boxW)}px`;
-    editor.style.height = `${Math.round(boxH)}px`;
+    editor.style.left = `${leftPct}%`;
+    editor.style.top = `${topPct}%`;
+    editor.style.right = 'auto';
+    editor.style.bottom = 'auto';
+    editor.style.width = `${widthPct}%`;
+    editor.style.height = `${heightPct}%`;
     editor.style.minWidth = '0px';
     editor.style.minHeight = '0px';
     editor.style.transformOrigin = 'center center';
@@ -1088,6 +1109,20 @@ export class Stage {
     editor.placeholder = '文字を入力 (Enter: 改行 / 外側タップ or Ctrl+Enter: 確定)';
     editor.title = 'Enter: 改行 | 他の場所をタップ / Ctrl+Enter: 確定 | Esc: 取消';
 
+    this._activeInlineEdit = { objId: obj.id, editor, state };
+
+    const resetWrapperScroll = () => {
+      stageWrapper.scrollLeft = 0;
+      stageWrapper.scrollTop = 0;
+      if (this.zoomMode === 'fit') {
+        this.container.scrollLeft = 0;
+        this.container.scrollTop = 0;
+      }
+      if (window.scrollX || window.scrollY) {
+        window.scrollTo(0, 0);
+      }
+    };
+
     const textEl = targetObjEl ? (targetObjEl.querySelector('text') || targetObjEl) : null;
     if (textEl) textEl.style.opacity = '0';
 
@@ -1099,6 +1134,8 @@ export class Stage {
       isFinished = true;
       editor.style.display = 'none';
       if (textEl) textEl.style.opacity = '1';
+      this._activeInlineEdit = null;
+      this._finishInlineTextEdit = null;
 
       editor.removeEventListener('keydown', onKeyDown);
       editor.removeEventListener('blur', onBlur);
@@ -1117,6 +1154,7 @@ export class Stage {
         }
       }
     };
+    this._finishInlineTextEdit = finishEdit;
 
     const onOutsidePointerDown = (ev) => {
       if (Date.now() - openTime < 140) return;
@@ -1140,16 +1178,19 @@ export class Stage {
     const onBlur = () => {
       // 起動直後350ms以内のblurはマウスアップ等による誤判定とみなし無視してフォーカス維持
       if (Date.now() - openTime < 350) {
-        editor.focus();
+        try { editor.focus({ preventScroll: true }); } catch (_) { editor.focus(); }
+        resetWrapperScroll();
         return;
       }
       finishEdit(true);
     };
 
     const onInput = () => {
-      if (editor.scrollHeight > editor.clientHeight) {
-        editor.style.height = `${editor.scrollHeight + 8}px`;
+      if (editor.scrollHeight > editor.clientHeight + 2) {
+        const wrapH = stageWrapper.clientHeight || baseH;
+        editor.style.height = `${((editor.scrollHeight + 8) / wrapH) * 100}%`;
       }
+      resetWrapperScroll();
     };
 
     const onEditorPointerDown = (e) => {
@@ -1163,10 +1204,16 @@ export class Stage {
     editor.addEventListener('mousedown', onEditorPointerDown);
     window.addEventListener('pointerdown', onOutsidePointerDown, true);
 
+    resetWrapperScroll();
+    try { editor.focus({ preventScroll: true }); } catch (_) { editor.focus(); }
     setTimeout(() => {
-      editor.focus();
-      editor.select();
-    }, 40);
+      if (isFinished) return;
+      try {
+        editor.focus({ preventScroll: true });
+        editor.select();
+      } catch (_) {}
+      resetWrapperScroll();
+    }, 30);
   }
 
   hideCanvasMenu() {

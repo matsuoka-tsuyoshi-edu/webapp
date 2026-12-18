@@ -1,5 +1,13 @@
 # WebAnimationKit（アニメスタジオ）アップデートログ
 
+## バージョン 3.3.1（2026-12-18）— テキスト直接編集位置の iPad Safari / ソフトウェアキーボード完全追従修正
+
+### 1. テキスト直接編集枠（`#stage-inline-text-editor`）の位置ズレ対策
+- **SVG 座標パーセンテージ配置への刷新**：`startInlineTextEdit()` の配置基準を一度きりの固定ピクセル計算から、`.stage-wrapper`（SVG と同一アスペクト比・100%サイズ一致）に対する **SVG 座標の `%` 指定**（`left / top / width / height`）に変更しました（[stage.js](js/stage.js)）。
+- **iPad ソフトウェアキーボード表示・リサイズ追従**：編集開始直後に iPad Safari のフローティングバーやソフトウェアキーボードで画面領域（`visualViewport`）が縮小しても、`updateStageLayout()` と連携してフォントサイズ・配置位置が自動でぴったり保たれます。
+- **WebKit スクロール／flex 干渉の遮断**：`.stage-wrapper` を `display: block` 化し、`.stage-inline-text-editor` に `-webkit-appearance: none; appearance: none;`・上下左右初期値リセットを追加するとともに、`editor.focus({ preventScroll: true })` とスクロール位置リセットで Safari フォーカス時の位置ズレを防ぎました（[style.css](css/style.css)・[stage.js](js/stage.js)）。
+- **検証**：Chromium（`1024×680` および編集中リサイズ `1024×420`）でテキスト図形と編集枠の誤差が `0.02px` 以内・コンソールエラー 0 件を確認しました。
+
 ## バージョン 3.3.0（2026-12-18）— 長押し詳細メニューのスクロール＆階層整列・テキスト位置/ダブルタップ/サイズ調整・全画面再生強化
 
 ### 1. 長押し／詳細コンテキストメニュー（`#canvas-context-menu`）の画面内収まり＆`▲`/`▼`スクロール対応

@@ -138,7 +138,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.3.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.3.1', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
