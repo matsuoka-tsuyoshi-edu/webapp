@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=2.4.1">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=2.4.1">
-  <link rel="manifest" href="manifest.webmanifest?v=2.4.1">
-  <link rel="stylesheet" href="css/style.css?v=2.4.1">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.0.0">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.0.0">
+  <link rel="manifest" href="manifest.webmanifest?v=3.0.0">
+  <link rel="stylesheet" href="css/style.css?v=3.0.0">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '2.4.1-20261218';
+      var APP_VER = '3.0.0-20261218';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -53,13 +53,13 @@
     })();
   </script>
 </head>
-<body class="collapse-sidebar">
+<body class="collapse-sidebar ui-simple-mode" data-ui-mode="simple">
   <div id="app-container">
     <!-- 1. 最上部統合シェル：アプリ名 ＋ 立体リボン見出し ＋ クイック操作 -->
     <header id="ribbon-shell" class="ribbon-shell">
       <div id="app-top-bar" class="app-top-bar">
         <div class="top-brand-group">
-          <button type="button" class="btn btn-secondary btn-icon-only landscape-toggle-btn" id="btn-toggle-scenes" title="シーン一覧を表示 / 非表示" aria-label="シーン一覧を表示 / 非表示">
+          <button type="button" class="btn btn-secondary btn-icon-only landscape-toggle-btn detail-mode-only" id="btn-toggle-scenes" title="シーン一覧を表示 / 非表示" aria-label="シーン一覧を表示 / 非表示">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="4" width="6" height="16" rx="1"/><rect x="12" y="4" width="9" height="16" rx="1"/>
             </svg>
@@ -71,6 +71,15 @@
               </svg>
             </div>
             <span class="logo-text">アニメスタジオ</span>
+          </div>
+          <!-- かんたんモード用コンパクトシーン切替 -->
+          <div class="simple-scene-pill simple-mode-only" id="simple-scene-pill">
+            <button type="button" class="simple-pill-step" id="btn-simple-prev-scene" title="前のシーンへ">◀</button>
+            <button type="button" class="simple-pill-label" id="btn-simple-scene-list" title="シーン一覧を開く">
+              <span id="simple-scene-label">シーン 1 / 1 (5.0秒)</span>
+            </button>
+            <button type="button" class="simple-pill-step" id="btn-simple-next-scene" title="次のシーンへ">▶</button>
+            <button type="button" class="simple-pill-add" id="btn-simple-add-scene" title="新しいシーンを追加">＋</button>
           </div>
         </div>
 
@@ -134,11 +143,15 @@
             <span id="theme-toggle-icon">🌙</span>
           </button>
 
-          <button type="button" class="btn btn-secondary btn-sm landscape-toggle-btn" id="btn-toggle-sidebar" title="数値・整列などの詳細設定を開く/閉じる">
+          <button type="button" class="btn btn-ui-mode btn-sm hide-on-narrow" id="btn-toggle-ui-mode" title="かんたん表示（大きいステージ）と詳細編集（複数タイムライン）を切り替えます">
+            🎛 くわしく編集
+          </button>
+
+          <button type="button" class="btn btn-secondary btn-sm landscape-toggle-btn detail-mode-only" id="btn-toggle-sidebar" title="数値・整列などの詳細設定を開く/閉じる">
             <span>⚙ 詳細</span>
           </button>
 
-          <button type="button" class="ribbon-collapse-btn hide-on-narrow" id="btn-toggle-ribbon" title="リボンをたたむ / ひらく">
+          <button type="button" class="ribbon-collapse-btn hide-on-narrow detail-mode-only" id="btn-toggle-ribbon" title="リボンをたたむ / ひらく">
             ▲
           </button>
 
@@ -443,6 +456,251 @@
 
     <!-- 2. メインワークスペース -->
     <div id="workspace">
+      <!-- かんたんモード用：左サイド縦ツールバー -->
+      <nav id="simple-side-toolbar" class="simple-side-toolbar allow-scroll-y" aria-label="かんたんツールバー">
+        <button type="button" class="simple-tool-btn" data-simple-drawer="parts" id="simple-nav-parts" title="パーツを追加する">
+          <span class="st-icon">🧩</span>
+          <span class="st-label">パーツ</span>
+        </button>
+        <button type="button" class="simple-tool-btn" data-simple-drawer="style" id="simple-nav-style" title="色・形・向き・間隔を変える">
+          <span class="st-icon">🎨</span>
+          <span class="st-label">色・形</span>
+        </button>
+        <button type="button" class="simple-tool-btn" data-simple-drawer="motion" id="simple-nav-motion" title="動き方・パスラインを設定する">
+          <span class="st-icon">🚀</span>
+          <span class="st-label">動き方</span>
+        </button>
+        <button type="button" class="simple-tool-btn" data-simple-drawer="scenes" id="simple-nav-scenes" title="シーン切り替え・時間・画面比率">
+          <span class="st-icon">🎬</span>
+          <span class="st-label">シーン</span>
+        </button>
+        <button type="button" class="simple-tool-btn" data-simple-drawer="bg" id="simple-nav-bg" title="背景色・運動場・画像">
+          <span class="st-icon">🖼</span>
+          <span class="st-label">背景</span>
+        </button>
+        <button type="button" class="simple-tool-btn" data-simple-drawer="file" id="simple-nav-file" title="動画書き出し・ロイロ共有・保存">
+          <span class="st-icon">📁</span>
+          <span class="st-label">保存</span>
+        </button>
+        <button type="button" class="simple-tool-btn" data-simple-drawer="help" id="simple-nav-help" title="つかいかた・見本・更新">
+          <span class="st-icon">❓</span>
+          <span class="st-label">ヘルプ</span>
+        </button>
+      </nav>
+
+      <!-- かんたんモード用：フローティング展開ドロワー（ステージを狭めずに重ねて表示） -->
+      <aside id="simple-tool-drawer" class="simple-tool-drawer" style="display:none;" aria-label="ツール設定パネル">
+        <div class="simple-drawer-header">
+          <span id="simple-drawer-title">🧩 パーツ</span>
+          <button type="button" class="simple-drawer-close" id="btn-close-simple-drawer" aria-label="閉じる">&times;</button>
+        </div>
+        <div class="simple-drawer-body allow-scroll-y">
+          <!-- パーツ追加 -->
+          <div class="simple-drawer-pane" data-simple-pane="parts" style="display:none;">
+            <p class="simple-drawer-hint">タップで縦×横まとめて配置／ドラッグで1個おけます</p>
+            <div class="simple-palette-grid">
+              <div class="palette-item" draggable="true" data-shape="circle" data-name="円" data-color="#2563eb">
+                <div class="item-preview"><svg width="24" height="24" viewBox="0 0 24 24" fill="#2563eb"><circle cx="12" cy="12" r="10"/></svg></div>
+                <span class="item-label">円</span>
+              </div>
+              <div class="palette-item" draggable="true" data-shape="rect" data-name="四角形" data-color="#ef4444">
+                <div class="item-preview"><svg width="24" height="24" viewBox="0 0 24 24" fill="#ef4444"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></div>
+                <span class="item-label">四角形</span>
+              </div>
+              <div class="palette-item" draggable="true" data-shape="triangle" data-name="三角形" data-color="#eab308">
+                <div class="item-preview"><svg width="24" height="24" viewBox="0 0 24 24" fill="#eab308"><polygon points="12,2 22,20 2,20"/></svg></div>
+                <span class="item-label">三角形</span>
+              </div>
+              <div class="palette-item" draggable="true" data-shape="star" data-name="星" data-color="#9333ea">
+                <div class="item-preview"><svg width="24" height="24" viewBox="0 0 24 24" fill="#9333ea"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9"/></svg></div>
+                <span class="item-label">星</span>
+              </div>
+              <div class="palette-item" draggable="true" data-shape="arrow" data-name="矢印" data-color="#06b6d4">
+                <div class="item-preview"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg></div>
+                <span class="item-label">矢印</span>
+              </div>
+              <div class="palette-item" draggable="true" data-shape="burst" data-name="爆発" data-color="#eab308">
+                <div class="item-preview"><span style="font-size:20px;">💥</span></div>
+                <span class="item-label">爆発</span>
+              </div>
+              <div class="palette-item" draggable="true" data-shape="cross" data-name="バツ印" data-color="#ef4444">
+                <div class="item-preview"><span style="font-size:20px; font-weight:bold; color:#ef4444;">✕</span></div>
+                <span class="item-label">バツ印</span>
+              </div>
+              <div class="palette-item" draggable="true" data-shape="text" data-name="文字" data-color="#000000">
+                <div class="item-preview"><span style="font-size:20px; font-weight:800; color:#2563eb;">T</span></div>
+                <span class="item-label">文字</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-upload-image">🖼️ 写真・画像を追加</button>
+          </div>
+
+          <!-- 色・形・間隔 -->
+          <div class="simple-drawer-pane" data-simple-pane="style" style="display:none;">
+            <div id="simple-style-empty" class="simple-drawer-empty">
+              👆 ステージ上のパーツをタップして選んでから使ってね。
+            </div>
+            <div id="simple-style-controls" style="display:none;">
+              <div class="simple-target-badge" id="simple-style-badge">円 1</div>
+              <div class="simple-field-block">
+                <span class="simple-field-label">中の色</span>
+                <div class="simple-swatch-row">
+                  <div class="bg-color-swatches" id="simple-fill-swatches"></div>
+                  <input type="color" id="simple-custom-fill" class="input-color-micro" value="#2563eb" title="中の自由色">
+                </div>
+              </div>
+              <div class="simple-field-block">
+                <span class="simple-field-label">縁の色と太さ</span>
+                <div class="simple-swatch-row">
+                  <div class="bg-color-swatches" id="simple-stroke-swatches"></div>
+                  <input type="color" id="simple-custom-stroke" class="input-color-micro" value="#ffffff" title="縁の自由色">
+                  <input type="number" id="simple-stroke-width" class="input-text ribbon-num-xs" min="0" max="30" value="2" title="線の太さ">
+                </div>
+              </div>
+              <div class="simple-field-row">
+                <span class="simple-field-label">形</span>
+                <select id="simple-prop-shape" class="select-transport" style="flex:1;">
+                  <option value="circle">◯ 円</option>
+                  <option value="rect">□ 四角形</option>
+                  <option value="triangle">△ 三角形</option>
+                  <option value="star">⭐ 星</option>
+                  <option value="arrow">➡ 矢印</option>
+                  <option value="burst">💥 爆発</option>
+                  <option value="cross">❌ バツ印</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-xs" id="simple-btn-edit-text" data-proxy-click="ribbon-btn-edit-text" style="display:none;">✏️ 文字</button>
+              </div>
+              <div class="simple-btn-grid">
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-rot-90">↻ 90°回転</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-rot-free">⟳ 自由回転</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-skew">▱ 傾き</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-fade-in">✨ 登場</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-fade-out">💨 消去</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-front">⤊ 最前面</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-back">⤋ 最背面</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="simple-btn-duplicate">📋 複製</button>
+                <button type="button" class="btn btn-danger-outline btn-xs" id="simple-btn-delete-obj">🗑 削除</button>
+              </div>
+              <div id="simple-group-actions-wrap" class="simple-group-box" style="display:none;">
+                <span class="simple-field-label">グループ・間隔・整列</span>
+                <div class="simple-btn-grid">
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-group-action">⧉ まとめる</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-ungroup-action">⧈ 解除</button>
+                </div>
+                <div class="simple-btn-grid cols-4">
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-gap-x-minus">↔狭</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-gap-x-plus">↔広</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-gap-y-minus">↕狭</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="ribbon-btn-gap-y-plus">↕広</button>
+                </div>
+                <div class="simple-btn-grid cols-4">
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="left">左</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="center-h">中央</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="right">右</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-proxy-align="distribute-h">均等</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 動き方 -->
+          <div class="simple-drawer-pane" data-simple-pane="motion" style="display:none;">
+            <div class="simple-btn-stack">
+              <button type="button" class="btn btn-present btn-sm btn-block" id="simple-btn-draw-motion-path">✏️ パスライン設定（なぞって描く）</button>
+              <div class="simple-btn-grid">
+                <button type="button" class="toggle-btn active" id="simple-btn-path-type" data-proxy-click="toggle-path-type">〰 なめらかカーブ</button>
+                <button type="button" class="toggle-btn active" id="simple-btn-onion" data-proxy-click="toggle-onion-skin">👻 残像</button>
+              </div>
+              <button type="button" class="toggle-btn active btn-block" id="simple-btn-motion-paths" data-proxy-click="toggle-motion-paths">⤳ 動きの線を表示</button>
+              <div class="simple-field-row">
+                <span class="simple-field-label">回転</span>
+                <select id="simple-spin-effect" class="select-transport" style="flex:1;">
+                  <option value="none">そのまま進む</option>
+                  <option value="cw1">右回り 1回転</option>
+                  <option value="cw2">右回り 2回転</option>
+                  <option value="ccw1">左回り 1回転</option>
+                  <option value="ccw2">左回り 2回転</option>
+                </select>
+              </div>
+              <div class="simple-field-row">
+                <span class="simple-field-label">速度</span>
+                <select id="simple-prop-easing" class="select-transport" style="flex:1;">
+                  <option value="linear">ずっと同じ速さ</option>
+                  <option value="easeInOut">ゆっくり→速く→ゆっくり</option>
+                  <option value="easeIn">だんだん速く</option>
+                  <option value="easeOut">だんだんゆっくり</option>
+                  <option value="bounce">ポンポン弾む</option>
+                </select>
+              </div>
+              <div class="simple-btn-grid">
+                <button type="button" class="btn btn-kf-quick btn-xs" data-proxy-click="btn-transport-add-kf">◆ 目印を追加</button>
+                <button type="button" class="btn btn-danger-outline btn-xs" id="simple-btn-del-kf" data-proxy-click="ribbon-btn-del-kf">🗑 目印を削除</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- シーン管理 -->
+          <div class="simple-drawer-pane" data-simple-pane="scenes" style="display:none;">
+            <div class="simple-btn-stack">
+              <button type="button" class="btn btn-primary btn-sm btn-block" id="simple-btn-add-scene-panel">＋ 新しいシーンを追加</button>
+              <div class="simple-field-row">
+                <span class="simple-field-label">長さ(秒)</span>
+                <input type="number" id="simple-scene-duration" class="input-text ribbon-num-xs" min="0.5" max="60" step="0.5" value="5" style="width:74px;">
+                <span class="simple-field-label" style="margin-left:auto;">比率</span>
+                <select id="simple-aspect-ratio" class="select-transport">
+                  <option value="16:9">16:9 横長</option>
+                  <option value="4:3">4:3 標準</option>
+                  <option value="1:1">1:1 正方形</option>
+                  <option value="9:16">9:16 縦長</option>
+                </select>
+              </div>
+              <div id="simple-scenes-list" class="simple-scenes-list"></div>
+            </div>
+          </div>
+
+          <!-- 背景 -->
+          <div class="simple-drawer-pane" data-simple-pane="bg" style="display:none;">
+            <div class="simple-btn-stack">
+              <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-bg-sample-track">🏟 運動場（白黒）を背景にする</button>
+              <div class="simple-btn-grid">
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-bg-white">⬜ 白</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-bg-black">⬛ 黒</button>
+              </div>
+              <div class="simple-swatch-row">
+                <div class="bg-color-swatches" id="simple-bg-swatches"></div>
+                <input type="color" id="simple-bg-color" class="input-color-micro" value="#ffffff" title="背景の自由色">
+              </div>
+              <div class="simple-btn-grid">
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-ribbon-bg-image">📷 背景画像</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-ribbon-bg-clear">🖼 画像消す</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 保存・共有 -->
+          <div class="simple-drawer-pane" data-simple-pane="file" style="display:none;">
+            <div class="simple-btn-stack">
+              <button type="button" class="btn btn-present btn-sm btn-block" data-proxy-click="btn-export-video">🎬 動画で保存・ロイロノート共有</button>
+              <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-save-project">💾 作品を保存 (ZIP)</button>
+              <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-load-project">📂 作品を開く (ZIP/JSON)</button>
+              <button type="button" class="btn btn-accent-outline btn-sm btn-block" id="simple-btn-install-pwa" style="display:none;" data-proxy-click="btn-install-pwa">📲 アプリ追加</button>
+              <hr class="simple-hr">
+              <button type="button" class="btn btn-danger-outline btn-sm btn-block" data-proxy-click="btn-clear-all">🗑 初期化（最初から）</button>
+            </div>
+          </div>
+
+          <!-- ヘルプ -->
+          <div class="simple-drawer-pane" data-simple-pane="help" style="display:none;">
+            <div class="simple-btn-stack">
+              <button type="button" class="btn btn-guide btn-sm btn-block" data-proxy-click="btn-open-guide">📖 使い方ガイド</button>
+              <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-sample-marching">🎺 見本：マーチング移動</button>
+              <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-sample-morph">✨ 見本：形の変形</button>
+              <button type="button" class="btn btn-outline btn-sm btn-block" data-proxy-click="btn-ribbon-refresh">🔄 最新版に更新（キャッシュ削除）</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
       <!-- 左ペイン: シーン一覧 -->
       <aside id="stage-strip-container" class="workspace-pane pane-scenes">
         <!-- stage-manager.js によりマウント -->
@@ -588,15 +846,37 @@
                 <span class="kf-btn-full">◆ 目印を追加</span>
                 <span class="kf-btn-short">◆ 目印</span>
               </button>
+
+              <button type="button" class="btn btn-secondary btn-xs simple-mode-only" id="btn-simple-play-all" title="シーン1から全部通して再生する">
+                ▶ 全シーン
+              </button>
+              <button type="button" class="btn btn-present btn-xs simple-mode-only" id="btn-simple-fullscreen" title="全画面で発表・再生する">
+                📺 全画面
+              </button>
             </div>
 
             <div class="transport-right">
-              <div class="stage-footer-hints">
+              <div class="stage-footer-hints detail-mode-only">
                 <span>💡 <b>タイムラインで時間を選んで</b>パーツを動かすと自動でアニメーションになります</span>
               </div>
-              <button type="button" class="timeline-collapse-btn hide-on-narrow" id="btn-toggle-timeline" title="タイムラインをたたむ / ひらく">
+              <button type="button" class="timeline-collapse-btn hide-on-narrow detail-mode-only" id="btn-toggle-timeline" title="タイムラインをたたむ / ひらく">
                 ▼ タイムライン
               </button>
+            </div>
+          </div>
+
+          <!-- かんたんモード用：大きく操作しやすい1本タイムラインバー -->
+          <div id="simple-timeline-wrap" class="simple-timeline-wrap">
+            <div class="simple-tl-target-pill" id="simple-tl-target-pill" title="現在タイムラインに表示しているパーツ">
+              👆 パーツをえらぶと目印(◆)が出るよ
+            </div>
+            <div class="simple-tl-track" id="simple-tl-track">
+              <div class="simple-tl-ruler" id="simple-tl-ruler"></div>
+              <div class="simple-tl-span" id="simple-tl-span" style="display:none;"></div>
+              <div class="simple-tl-keyframes" id="simple-tl-keyframes"></div>
+              <div class="simple-tl-playhead" id="simple-tl-playhead" style="left: 0%;">
+                <div class="simple-tl-playhead-thumb"></div>
+              </div>
             </div>
           </div>
         </section>
@@ -1247,7 +1527,21 @@
     <div class="pm-hint" id="pm-hint">1×1はそのまま配置／2個以上は最適サイズでグループ化して並びます</div>
   </div>
 
+  <!-- 軌跡／タイムライン上の目印タップ時のクイック編集ポップオーバー -->
+  <div id="kf-point-popover" class="kf-point-popover" style="display:none;">
+    <div class="kf-pop-header">
+      <span id="kf-pop-title">🎯 0.00秒 の目印</span>
+      <button type="button" class="pm-close-btn" id="btn-kf-pop-close" aria-label="閉じる">&times;</button>
+    </div>
+    <div class="kf-pop-actions">
+      <button type="button" class="btn btn-secondary btn-xs" id="btn-kf-pop-style">🎨 色・形を変える</button>
+      <button type="button" class="btn btn-secondary btn-xs" id="btn-kf-pop-fadein">✨ 登場フェード</button>
+      <button type="button" class="btn btn-secondary btn-xs" id="btn-kf-pop-fadeout">💨 消去フェード</button>
+      <button type="button" class="btn btn-danger-outline btn-xs" id="btn-kf-pop-delete">🗑 この目印を消す</button>
+    </div>
+  </div>
+
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=2.4.1"></script>
+  <script src="js/bundle.js?v=3.0.0"></script>
 </body>
 </html>

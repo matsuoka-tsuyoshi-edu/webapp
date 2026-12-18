@@ -74,7 +74,13 @@ class WebAnimationKit {
       motionPathEnabled: true,
       pathType: 'bezier',
       touchMultiSelect: false,
-      gridSnapEnabled: true
+      gridSnapEnabled: true,
+      uiMode: (() => {
+        try {
+          const saved = localStorage.getItem('wak_ui_mode');
+          return saved === 'detail' ? 'detail' : 'simple';
+        } catch (e) { return 'simple'; }
+      })()
     };
 
     this.deferredInstallPrompt = null;
@@ -114,11 +120,16 @@ class WebAnimationKit {
     this.setupExportImport();
     this.setupKeyboardShortcuts();
     this.setupResponsiveAndModals();
+    this.setupSimpleUI();
+    this.setUiMode(this.state.uiMode, true);
 
     this.render();
     requestAnimationFrame(() => {
       if (this.stage && this.stage.updateStageLayout) {
         this.stage.updateStageLayout();
+      }
+      if (this.state.uiMode === 'simple') {
+        this.renderSimpleTimeline();
       }
     });
   }
@@ -126,7 +137,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=2.4.1', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.0.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -220,7 +231,7 @@ class WebAnimationKit {
         e.preventDefault();
         // UIボタン連打が効かなくなるのを防ぐためボタン類はクリックのみ通す
         const clickable = e.target && e.target.closest
-          ? e.target.closest('button, .btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .stage-card, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item')
+          ? e.target.closest('button, .btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .stage-card, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond')
           : null;
         if (clickable && !clickable.disabled) {
           clickable.click();
@@ -255,12 +266,12 @@ class WebAnimationKit {
         return;
       }
       const scrollable = e.target && e.target.closest ? e.target.closest('.allow-scroll-y') : null;
-      const horizScroll = e.target && e.target.closest ? e.target.closest('.ribbon-bar, .ribbon-tabs, .stage-quick-bar, .fs-controls-inner') : null;
+      const horizScroll = e.target && e.target.closest ? e.target.closest('.ribbon-bar, .ribbon-tabs, .stage-quick-bar, .fs-controls-inner, .simple-tl-track') : null;
       if (horizScroll) return;
 
       // ボタンタップ時のわずかな指ブレ(12px未満)ではpreventDefaultせずclickイベントを確実に通す
       const tapTarget = e.target && e.target.closest
-        ? e.target.closest('button, .btn, .fs-ctrl-btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .btn-exit-stage-focus')
+        ? e.target.closest('button, .btn, .fs-ctrl-btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .btn-exit-stage-focus, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond')
         : null;
       if (tapTarget && e.touches && e.touches.length === 1) {
         const moveDist = Math.hypot(e.touches[0].clientX - touchStartPt.x, e.touches[0].clientY - touchStartPt.y);
@@ -608,7 +619,11 @@ class WebAnimationKit {
       this.hideQuickBar();
     });
     document.getElementById('btn-quick-style-tab')?.addEventListener('click', () => {
-      this.switchRibbonTab?.('style');
+      if (this.state.uiMode === 'simple') {
+        this.openSimpleDrawer('style');
+      } else {
+        this.switchRibbonTab?.('style');
+      }
       this.hideQuickBar();
     });
     document.getElementById('btn-quick-edit-text')?.addEventListener('click', () => {
@@ -778,10 +793,21 @@ class WebAnimationKit {
       onTextChange: (objId, text) => this.handleTextChange(objId, text),
       onChangeTextTransition: (transition) => this.handleTextTransitionChange(transition),
       onSelectKeyframePoint: (objId, kfId, time) => {
-        this.state.selectedObjectIds = [objId];
+        const stObj = this.getCurrentStage()?.objects.find(o => o.id === objId);
+        if (stObj && stObj.groupId && stObj.groupLeaderId) {
+          const members = this.getCurrentStage().objects.filter(o => o.groupId === stObj.groupId);
+          const leader = members.find(m => m.id === m.groupLeaderId);
+          this.state.selectedObjectIds = leader
+            ? [leader.id, ...members.filter(m => m.id !== leader.id).map(m => m.id)]
+            : members.map(m => m.id);
+        } else {
+          this.state.selectedObjectIds = [objId];
+        }
         this.state.selectedKeyframeId = kfId;
         this.seekTo(time);
-        this.showToast(`🎯 ${time.toFixed(2)}秒のキーフレームを選択しました`);
+      },
+      onKeyframePointTapped: (objId, kfId, clientX, clientY) => {
+        this.openKfPointPopover(objId, kfId, clientX, clientY);
       },
       onAddKeyframeOnPath: (objId, time, x, y) => {
         this.addKeyframeAtTime(objId, time, x, y);
@@ -988,9 +1014,12 @@ class WebAnimationKit {
       stage.backgroundColor = colorVal;
       if (this.stageBgColorInput) this.stageBgColorInput.value = colorVal;
       if (this.sidebarBgColorInput) this.sidebarBgColorInput.value = colorVal;
+      const simpleBgColor = document.getElementById('simple-bg-color');
+      if (simpleBgColor) simpleBgColor.value = colorVal;
       this.updateBgSwatchesActive(colorVal);
       this.render();
     };
+    this._setStageBackgroundColor = setBackgroundColor;
 
     // 1. トランスポートバーの背景用8色スウォッチ
     if (this.bgSwatchesContainer) {
@@ -1134,6 +1163,12 @@ class WebAnimationKit {
     }
     if (this.sidebarBgSwatchesContainer) {
       Array.from(this.sidebarBgSwatchesContainer.children).forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.color === norm);
+      });
+    }
+    const simpleBgSwatches = document.getElementById('simple-bg-swatches');
+    if (simpleBgSwatches) {
+      Array.from(simpleBgSwatches.children).forEach(btn => {
         btn.classList.toggle('selected', btn.dataset.color === norm);
       });
     }
@@ -1587,6 +1622,8 @@ class WebAnimationKit {
     const sw = stage.width || 800;
     const sh = stage.height || 450;
     const total = rows * cols;
+
+    this.closeSimpleDrawer?.();
 
     if (total === 1) {
       this.addObject({
@@ -3034,6 +3071,10 @@ class WebAnimationKit {
         e.preventDefault();
         if (this.stage?.isDrawingMotionPath) {
           this.stage.cancelPathDrawMode();
+        } else if (this._kfPointPopover && this._kfPointPopover.style.display !== 'none') {
+          this.closeKfPointPopover();
+        } else if (this._simpleDrawer && this._simpleDrawer.style.display !== 'none') {
+          this.closeSimpleDrawer();
         } else if (this.isFullscreenPlaying) {
           this.closeFullscreenPlay();
         } else if (document.body.classList.contains('stage-edit-fullscreen')) {
@@ -4089,7 +4130,12 @@ class WebAnimationKit {
     };
 
     stage.objects.push(newObj);
-    if (!options.skipSelect) this.setSelection([id]);
+    if (!options.skipSelect) {
+      this.setSelection([id]);
+      if (this.state.uiMode === 'simple' && this._activeSimpleDrawer === 'parts') {
+        this.closeSimpleDrawer?.();
+      }
+    }
     return newObj;
   }
 
@@ -4576,6 +4622,11 @@ class WebAnimationKit {
     if (stopBanner && !this.isFullscreenPlaying) {
       stopBanner.style.display = 'flex';
     }
+    const simplePlayAll = document.getElementById('btn-simple-play-all');
+    if (simplePlayAll) {
+      simplePlayAll.textContent = allStages ? '⏸ 停止' : '▶ 全シーン';
+      simplePlayAll.classList.toggle('playing-active', allStages);
+    }
     const fsBtnPP = document.getElementById('fs-btn-play-pause');
     if (fsBtnPP) fsBtnPP.textContent = '⏸ 一時停止';
 
@@ -4603,6 +4654,11 @@ class WebAnimationKit {
 
     const stopBanner = document.getElementById('stage-play-stop-banner');
     if (stopBanner) stopBanner.style.display = 'none';
+    const simplePlayAll = document.getElementById('btn-simple-play-all');
+    if (simplePlayAll) {
+      simplePlayAll.textContent = '▶ 全シーン';
+      simplePlayAll.classList.remove('playing-active');
+    }
     const fsBtnPP = document.getElementById('fs-btn-play-pause');
     if (fsBtnPP) fsBtnPP.textContent = '▶ 再生する';
 
@@ -5706,6 +5762,7 @@ class WebAnimationKit {
         if (ribDelKf) ribDelKf.disabled = true;
       }
     }
+    this.syncSimpleUI?.();
   }
 
   updateSwatchHighlights(fillColor, strokeColor) {
@@ -5763,6 +5820,12 @@ class WebAnimationKit {
     if (fsStatus) {
       fsStatus.textContent = `シーン ${stageIdx}/${totalStages} ・ ${cur.toFixed(2)}s / ${dur.toFixed(1)}s`;
     }
+
+    const simplePlayhead = document.getElementById('simple-tl-playhead');
+    if (simplePlayhead && dur > 0) {
+      const pct = Math.max(0, Math.min(100, (cur / dur) * 100));
+      simplePlayhead.style.left = `${pct}%`;
+    }
   }
 
   render() {
@@ -5770,9 +5833,606 @@ class WebAnimationKit {
     this.updateInspector();
     this.stage.render();
     this.timeline.render();
+    this.renderSimpleTimeline();
     this.stageManager.render();
     this.updateHistoryButtons();
     this.updateStageDimensionUI();
+  }
+
+  // =========================================================================
+  // v3.0.0 かんたん表示モード（大きいステージ＋左ツールバー＋1本タイムライン＋軌跡タップ編集）
+  // =========================================================================
+  setUiMode(mode, silent = false) {
+    const next = mode === 'detail' ? 'detail' : 'simple';
+    this.state.uiMode = next;
+    try { localStorage.setItem('wak_ui_mode', next); } catch (e) {}
+
+    document.body.classList.toggle('ui-simple-mode', next === 'simple');
+    document.body.dataset.uiMode = next;
+
+    const btnMode = document.getElementById('btn-toggle-ui-mode');
+    if (btnMode) {
+      btnMode.textContent = next === 'simple' ? '🎛 くわしく編集' : '✨ かんたん表示';
+      btnMode.classList.toggle('in-detail', next === 'detail');
+    }
+
+    this.closeSimpleDrawer();
+    this.closeKfPointPopover();
+
+    requestAnimationFrame(() => {
+      this.stage?.updateStageLayout();
+      if (next === 'detail') {
+        this.timeline?.resizeCanvas();
+        this.timeline?.render();
+      } else {
+        this.renderSimpleTimeline();
+      }
+      this.syncSimpleUI();
+    });
+
+    if (!silent) {
+      this.showToast(next === 'simple'
+        ? '✨ かんたん表示（大きいステージ＋1本タイムライン）にしました'
+        : '🎛 くわしく編集（複数タイムライン）に切り替えました');
+    }
+  }
+
+  setupSimpleUI() {
+    this._simpleDrawer = document.getElementById('simple-tool-drawer');
+    this._simpleDrawerTitle = document.getElementById('simple-drawer-title');
+    this._activeSimpleDrawer = null;
+    this._kfPointPopover = document.getElementById('kf-point-popover');
+    this._activeKfPopTarget = null;
+
+    document.getElementById('btn-toggle-ui-mode')?.addEventListener('click', () => {
+      this.setUiMode(this.state.uiMode === 'simple' ? 'detail' : 'simple');
+    });
+
+    // シーン移動・一覧・追加ピル
+    document.getElementById('btn-simple-prev-scene')?.addEventListener('click', () => {
+      const idx = this.state.stages.findIndex(s => s.id === this.state.currentStageId);
+      if (idx > 0) this.switchStage(this.state.stages[idx - 1].id);
+    });
+    document.getElementById('btn-simple-next-scene')?.addEventListener('click', () => {
+      const idx = this.state.stages.findIndex(s => s.id === this.state.currentStageId);
+      if (idx >= 0 && idx < this.state.stages.length - 1) this.switchStage(this.state.stages[idx + 1].id);
+    });
+    document.getElementById('btn-simple-scene-list')?.addEventListener('click', () => {
+      this.openSimpleDrawer('scenes');
+    });
+    document.getElementById('btn-simple-add-scene')?.addEventListener('click', () => {
+      this.addNewStage();
+    });
+    document.getElementById('simple-btn-add-scene-panel')?.addEventListener('click', () => {
+      this.addNewStage();
+      this.renderSimpleScenesList();
+    });
+
+    // 再生・全画面ボタン（かんたんモード用）
+    document.getElementById('btn-simple-play-all')?.addEventListener('click', () => {
+      this.togglePlay(true);
+    });
+    document.getElementById('btn-simple-fullscreen')?.addEventListener('click', () => {
+      this.openFullscreenPlay();
+    });
+
+    // 左縦ツールバーボタン
+    document.querySelectorAll('.simple-tool-btn[data-simple-drawer]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const name = btn.getAttribute('data-simple-drawer');
+        if (this._activeSimpleDrawer === name && this._simpleDrawer?.style.display !== 'none') {
+          this.closeSimpleDrawer();
+        } else {
+          this.openSimpleDrawer(name);
+        }
+      });
+    });
+
+    document.getElementById('btn-close-simple-drawer')?.addEventListener('click', () => {
+      this.closeSimpleDrawer();
+    });
+
+    // 1クリック系ボタンの共通委譲（既存リボン・サイドバー処理を再利用）
+    document.querySelectorAll('#simple-tool-drawer [data-proxy-click]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-proxy-click');
+        document.getElementById(targetId)?.click();
+        if (targetId === 'btn-export-video' || targetId === 'btn-open-guide' || targetId === 'btn-sample-marching' || targetId === 'btn-sample-morph' || targetId === 'btn-load-project') {
+          this.closeSimpleDrawer();
+        }
+      });
+    });
+
+    // パスライン設定ボタンは即ドロワーを閉じて描きやすくする
+    document.getElementById('simple-btn-draw-motion-path')?.addEventListener('click', () => {
+      this.closeSimpleDrawer();
+      document.getElementById('btn-draw-motion-path')?.click();
+    });
+
+    // 整列・複製・削除
+    document.querySelectorAll('#simple-tool-drawer [data-proxy-align]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.alignSelectedObjects(btn.getAttribute('data-proxy-align'));
+      });
+    });
+    document.getElementById('simple-btn-duplicate')?.addEventListener('click', () => this.duplicateSelected(24, 24));
+    document.getElementById('simple-btn-delete-obj')?.addEventListener('click', () => {
+      this.deleteSelected();
+      this.closeSimpleDrawer();
+    });
+
+    // カラースウォッチ生成（中の色・縁の色・背景色）
+    const sFill = document.getElementById('simple-fill-swatches');
+    const sStroke = document.getElementById('simple-stroke-swatches');
+    const sBg = document.getElementById('simple-bg-swatches');
+    CLASSIC_8_COLORS.forEach(c => {
+      if (sFill) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bg-swatch-btn';
+        b.style.backgroundColor = c.value;
+        b.style.borderColor = c.border;
+        b.dataset.color = c.value.toLowerCase();
+        b.title = `中の色: ${c.name}`;
+        b.addEventListener('click', () => this.applyColorToSelected('fillColor', c.value));
+        sFill.appendChild(b);
+      }
+      if (sStroke) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bg-swatch-btn';
+        b.style.backgroundColor = c.value;
+        b.style.borderColor = c.border;
+        b.dataset.color = c.value.toLowerCase();
+        b.title = `縁の色: ${c.name}`;
+        b.addEventListener('click', () => this.applyColorToSelected('strokeColor', c.value));
+        sStroke.appendChild(b);
+      }
+      if (sBg) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bg-swatch-btn';
+        b.style.backgroundColor = c.value;
+        b.style.borderColor = c.border;
+        b.dataset.color = c.value.toLowerCase();
+        b.title = `背景色: ${c.name}`;
+        b.addEventListener('click', () => this._setStageBackgroundColor?.(c.value));
+        sBg.appendChild(b);
+      }
+    });
+
+    // スタイル・動き・シーン入力連動
+    document.getElementById('simple-custom-fill')?.addEventListener('input', (e) => this.applyColorToSelected('fillColor', e.target.value));
+    document.getElementById('simple-custom-stroke')?.addEventListener('input', (e) => this.applyColorToSelected('strokeColor', e.target.value));
+    document.getElementById('simple-bg-color')?.addEventListener('input', (e) => this._setStageBackgroundColor?.(e.target.value));
+    document.getElementById('simple-stroke-width')?.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value) || 0;
+      this.state.selectedObjectIds.forEach(id => {
+        const o = this.getCurrentStage()?.objects.find(x => x.id === id);
+        if (o) {
+          o.strokeWidth = val;
+          const kf = this.getSelectedOrActiveKeyframe(o);
+          if (kf) kf.strokeWidth = val;
+        }
+      });
+      this.render();
+    });
+    document.getElementById('simple-prop-shape')?.addEventListener('change', (e) => this.changeShape(e.target.value));
+    document.getElementById('simple-prop-easing')?.addEventListener('change', (e) => {
+      const obj = this.getPrimarySelectedObject();
+      const kf = obj && this.getSelectedOrActiveKeyframe(obj);
+      if (kf) { kf.easing = e.target.value; this.render(); }
+    });
+    document.getElementById('simple-spin-effect')?.addEventListener('change', (e) => {
+      if (this.motionSpinSelect) {
+        this.motionSpinSelect.value = e.target.value;
+        this.motionSpinSelect.dispatchEvent(new Event('change'));
+      }
+    });
+    document.getElementById('simple-scene-duration')?.addEventListener('change', (e) => {
+      if (this.durationInput) {
+        this.durationInput.value = e.target.value;
+        this.durationInput.dispatchEvent(new Event('change'));
+      }
+    });
+    document.getElementById('simple-aspect-ratio')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === '16:9') this.setStageDimensions(800, 450, '16:9', true);
+      else if (val === '9:16') this.setStageDimensions(450, 800, '9:16', true);
+      else if (val === '1:1') this.setStageDimensions(600, 600, '1:1', true);
+      else if (val === '4:3') this.setStageDimensions(800, 600, '4:3', true);
+    });
+
+    // パレット外の通常タップ・ポインタダウンでドロワーや目印ポップオーバーを閉じる
+    document.addEventListener('pointerdown', (e) => {
+      if (this._simpleDrawer && this._simpleDrawer.style.display !== 'none') {
+        const inDrawer = this._simpleDrawer.contains(e.target);
+        const inToolbar = e.target.closest && e.target.closest('#simple-side-toolbar, #simple-scene-pill, #palette-matrix-popover');
+        if (!inDrawer && !inToolbar) this.closeSimpleDrawer();
+      }
+      if (this._kfPointPopover && this._kfPointPopover.style.display !== 'none') {
+        const inKfPop = this._kfPointPopover.contains(e.target);
+        const onKfTarget = e.target.closest && e.target.closest('.motion-path-kf-point, .simple-tl-kf-diamond');
+        if (!inKfPop && !onKfTarget) this.closeKfPointPopover();
+      }
+    });
+
+    // 軌跡・1本タイムラインの目印タップポップオーバー
+    document.getElementById('btn-kf-pop-close')?.addEventListener('click', () => this.closeKfPointPopover());
+    document.getElementById('btn-kf-pop-style')?.addEventListener('click', () => {
+      this.closeKfPointPopover();
+      if (this.state.uiMode === 'simple') this.openSimpleDrawer('style');
+      else this.switchRibbonTab?.('style');
+    });
+    document.getElementById('btn-kf-pop-fadein')?.addEventListener('click', () => {
+      const target = this._activeKfPopTarget;
+      this.closeKfPointPopover();
+      if (target) this.addFadeIn(target.objId);
+    });
+    document.getElementById('btn-kf-pop-fadeout')?.addEventListener('click', () => {
+      const target = this._activeKfPopTarget;
+      this.closeKfPointPopover();
+      if (target) this.addFadeOut(target.objId);
+    });
+    document.getElementById('btn-kf-pop-delete')?.addEventListener('click', () => {
+      const target = this._activeKfPopTarget;
+      this.closeKfPointPopover();
+      if (target) this.deleteKeyframe(target.objId, target.kfId);
+    });
+
+    this.setupSimpleTimelineEvents();
+  }
+
+  openSimpleDrawer(name) {
+    if (!this._simpleDrawer) return;
+    const titles = {
+      parts: '🧩 パーツを追加',
+      style: '🎨 色・形・向き・間隔',
+      motion: '🚀 動き方・パスライン',
+      scenes: '🎬 シーンの切り替え・設定',
+      bg: '🖼 ステージの背景',
+      file: '📁 動画保存・ロイロ共有・ZIP',
+      help: '❓ 使い方・見本・更新'
+    };
+    this._activeSimpleDrawer = name;
+    if (this._simpleDrawerTitle) this._simpleDrawerTitle.textContent = titles[name] || 'メニュー';
+    document.querySelectorAll('#simple-tool-drawer .simple-drawer-pane').forEach(p => {
+      p.style.display = p.getAttribute('data-simple-pane') === name ? 'block' : 'none';
+    });
+    document.querySelectorAll('#simple-side-toolbar .simple-tool-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-simple-drawer') === name);
+    });
+    this._simpleDrawer.style.display = 'flex';
+    this.syncSimpleUI();
+  }
+
+  closeSimpleDrawer() {
+    if (this._simpleDrawer) this._simpleDrawer.style.display = 'none';
+    this._activeSimpleDrawer = null;
+    document.querySelectorAll('#simple-side-toolbar .simple-tool-btn').forEach(b => {
+      b.classList.remove('active');
+    });
+  }
+
+  syncSimpleUI() {
+    const stage = this.getCurrentStage();
+    const stages = this.state.stages || [];
+    const curIdx = Math.max(0, stages.findIndex(s => s.id === stage?.id)) + 1;
+    const sceneLbl = document.getElementById('simple-scene-label');
+    if (sceneLbl && stage) {
+      sceneLbl.textContent = `シーン ${curIdx}/${stages.length} (${Number(stage.duration || 5).toFixed(1)}秒)`;
+    }
+
+    const count = this.state.selectedObjectIds.length;
+    document.getElementById('simple-nav-style')?.classList.toggle('has-selection', count > 0);
+
+    const obj = this.getPrimarySelectedObject();
+    const sEmpty = document.getElementById('simple-style-empty');
+    const sCtrls = document.getElementById('simple-style-controls');
+    if (sEmpty) sEmpty.style.display = obj ? 'none' : 'block';
+    if (sCtrls) sCtrls.style.display = obj ? 'flex' : 'none';
+    if (sCtrls) sCtrls.style.flexDirection = 'column';
+
+    if (obj) {
+      const state = evaluateObjectAtTime(obj, this.state.currentTime, this.state.pathType);
+      const kf = this.getSelectedOrActiveKeyframe(obj);
+      const badge = document.getElementById('simple-style-badge');
+      if (badge) {
+        badge.textContent = (obj.groupId && obj.groupLeaderId)
+          ? `🔗 ${obj.groupName || obj.name} (${count}個)`
+          : (count > 1 ? `複数選択 (${count}個)` : obj.name);
+      }
+      const normFill = normalizeColor(state.fillColor);
+      const normStroke = normalizeColor(state.strokeColor);
+      const sFill = document.getElementById('simple-fill-swatches');
+      const sStroke = document.getElementById('simple-stroke-swatches');
+      if (sFill) Array.from(sFill.children).forEach(b => b.classList.toggle('selected', b.dataset.color === normFill));
+      if (sStroke) Array.from(sStroke.children).forEach(b => b.classList.toggle('selected', b.dataset.color === normStroke));
+
+      const cf = document.getElementById('simple-custom-fill');
+      const cs = document.getElementById('simple-custom-stroke');
+      const sw = document.getElementById('simple-stroke-width');
+      const sh = document.getElementById('simple-prop-shape');
+      const et = document.getElementById('simple-btn-edit-text');
+      const gw = document.getElementById('simple-group-actions-wrap');
+      if (cf && normFill.startsWith('#') && normFill.length === 7) cf.value = normFill;
+      if (cs && normStroke.startsWith('#') && normStroke.length === 7) cs.value = normStroke;
+      if (sw) sw.value = Math.round(state.strokeWidth);
+      if (sh) {
+        sh.value = kf?.shape || obj.type || 'rect';
+        sh.disabled = obj.type === SHAPE_TYPES.IMAGE || obj.type === SHAPE_TYPES.TEXT;
+      }
+      if (et) et.style.display = (count === 1 && obj.type === SHAPE_TYPES.TEXT) ? 'inline-flex' : 'none';
+      if (gw) gw.style.display = count >= 2 ? 'flex' : 'none';
+
+      const sEasing = document.getElementById('simple-prop-easing');
+      const sSpin = document.getElementById('simple-spin-effect');
+      if (sEasing) sEasing.value = kf?.easing || 'linear';
+      if (sSpin) sSpin.value = kf?.spinEffect || obj.spinEffect || 'none';
+      const sDelKf = document.getElementById('simple-btn-del-kf');
+      if (sDelKf) sDelKf.disabled = !(kf && Math.abs(kf.time - this.state.currentTime) < 0.05 && obj.keyframes.length > 1);
+    }
+
+    // 動きトグル同期
+    const sbPath = document.getElementById('simple-btn-path-type');
+    if (sbPath) {
+      const isBezier = this.state.pathType === 'bezier';
+      sbPath.classList.toggle('active', isBezier);
+      sbPath.textContent = isBezier ? '〰 なめらかカーブ' : '📏 まっすぐ移動';
+    }
+    document.getElementById('simple-btn-onion')?.classList.toggle('active', !!this.state.onionSkinEnabled);
+    document.getElementById('simple-btn-motion-paths')?.classList.toggle('active', !!this.state.motionPathEnabled);
+
+    // 背景・シーン入力同期
+    if (stage) {
+      const sBgCol = document.getElementById('simple-bg-color');
+      if (sBgCol) sBgCol.value = normalizeColor(stage.backgroundColor || '#ffffff').slice(0, 7);
+      const sDur = document.getElementById('simple-scene-duration');
+      if (sDur && document.activeElement !== sDur) sDur.value = stage.duration || 5;
+      const sRatio = document.getElementById('simple-aspect-ratio');
+      if (sRatio) sRatio.value = stage.aspectPreset || '16:9';
+    }
+    const pwaSimple = document.getElementById('simple-btn-install-pwa');
+    const pwaOrig = document.getElementById('btn-install-pwa');
+    if (pwaSimple && pwaOrig) pwaSimple.style.display = pwaOrig.style.display;
+
+    if (this._activeSimpleDrawer === 'scenes') {
+      this.renderSimpleScenesList();
+    }
+  }
+
+  renderSimpleScenesList() {
+    const listEl = document.getElementById('simple-scenes-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    (this.state.stages || []).forEach((st, idx) => {
+      const row = document.createElement('div');
+      row.className = `simple-scene-row ${st.id === this.state.currentStageId ? 'active' : ''}`;
+      const title = document.createElement('span');
+      title.className = 'simple-scene-row-title';
+      title.textContent = `${idx + 1}. ${st.name}`;
+      const meta = document.createElement('span');
+      meta.className = 'simple-scene-row-meta';
+      meta.textContent = `${st.duration}秒 (${(st.objects || []).length}個)`;
+      const acts = document.createElement('div');
+      acts.className = 'simple-scene-row-actions';
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'btn btn-secondary btn-xs';
+      dupBtn.textContent = '複製';
+      dupBtn.addEventListener('click', (e) => { e.stopPropagation(); this.duplicateStage(st.id); });
+      acts.appendChild(dupBtn);
+      if (this.state.stages.length > 1) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger-outline btn-xs';
+        delBtn.textContent = '削除';
+        delBtn.addEventListener('click', (e) => { e.stopPropagation(); this.deleteStage(st.id); });
+        acts.appendChild(delBtn);
+      }
+      row.addEventListener('click', () => {
+        this.switchStage(st.id);
+        this.renderSimpleScenesList();
+      });
+      row.append(title, meta, acts);
+      listEl.appendChild(row);
+    });
+  }
+
+  getSimpleTimelineTargetObj() {
+    const stage = this.getCurrentStage();
+    const obj = this.getPrimarySelectedObject();
+    if (!stage || !obj) return null;
+    if (obj.groupId && obj.groupLeaderId) {
+      return stage.objects.find(o => o.id === obj.groupLeaderId) || obj;
+    }
+    return obj;
+  }
+
+  renderSimpleTimeline() {
+    const wrap = document.getElementById('simple-timeline-wrap');
+    const rulerEl = document.getElementById('simple-tl-ruler');
+    const spanEl = document.getElementById('simple-tl-span');
+    const kfsEl = document.getElementById('simple-tl-keyframes');
+    const targetPill = document.getElementById('simple-tl-target-pill');
+    const playhead = document.getElementById('simple-tl-playhead');
+    if (!wrap || !rulerEl || !spanEl || !kfsEl) return;
+
+    const stage = this.getCurrentStage();
+    const dur = Math.max(0.5, stage?.duration || 5.0);
+    const cur = this.state.currentTime || 0;
+    if (playhead) {
+      playhead.style.left = `${Math.max(0, Math.min(100, (cur / dur) * 100))}%`;
+    }
+
+    // ルーラー目盛り生成
+    rulerEl.innerHTML = '';
+    const tickStep = dur <= 4 ? 0.5 : (dur <= 12 ? 1 : (dur <= 30 ? 2 : 5));
+    for (let t = 0; t <= dur + 0.001; t += tickStep) {
+      const pct = (Math.min(dur, t) / dur) * 100;
+      const tick = document.createElement('div');
+      tick.className = 'simple-tl-tick';
+      tick.style.left = `${pct}%`;
+      if (t < dur - 0.15 || Math.abs(t - dur) < 0.05) {
+        const lbl = document.createElement('span');
+        lbl.className = 'simple-tl-tick-label';
+        lbl.textContent = `${Number.isInteger(t) ? t : t.toFixed(1)}秒`;
+        if (pct > 92) lbl.style.left = '-22px';
+        tick.appendChild(lbl);
+      }
+      rulerEl.appendChild(tick);
+    }
+
+    kfsEl.innerHTML = '';
+    const targetObj = this.getSimpleTimelineTargetObj();
+    if (!targetObj || !targetObj.keyframes || targetObj.keyframes.length === 0) {
+      if (targetPill) targetPill.textContent = '👆 パーツをえらぶと目印(◆)が出るよ';
+      spanEl.style.display = 'none';
+      return;
+    }
+
+    const kfs = targetObj.keyframes.slice().sort((a, b) => a.time - b.time);
+    if (targetPill) {
+      const isGrp = !!(targetObj.groupId && targetObj.groupLeaderId);
+      const label = isGrp ? `🔗 ${targetObj.groupName || targetObj.name}` : targetObj.name;
+      targetPill.textContent = `${label} (目印 ${kfs.length}個)`;
+    }
+
+    const minT = kfs[0].time;
+    const maxT = kfs[kfs.length - 1].time;
+    spanEl.style.display = 'block';
+    spanEl.style.left = `${(minT / dur) * 100}%`;
+    spanEl.style.width = `${Math.max(0.5, ((maxT - minT) / dur) * 100)}%`;
+
+    kfs.forEach(kf => {
+      const d = document.createElement('div');
+      d.className = 'simple-tl-kf-diamond';
+      if (this.state.selectedKeyframeId === kf.id) d.classList.add('active');
+      if (kf.autoEnd) d.classList.add('auto-end');
+      d.style.left = `${Math.max(0, Math.min(100, (kf.time / dur) * 100))}%`;
+      d.dataset.objId = targetObj.id;
+      d.dataset.kfId = kf.id;
+      d.dataset.time = String(kf.time);
+      d.title = `${kf.time.toFixed(2)}秒 の目印（ドラッグで時間変更／タップで編集）`;
+      kfsEl.appendChild(d);
+    });
+  }
+
+  setupSimpleTimelineEvents() {
+    const track = document.getElementById('simple-tl-track');
+    if (!track) return;
+
+    const getTimeAtClientX = (clientX) => {
+      const rect = track.getBoundingClientRect();
+      const dur = Math.max(0.5, this.getCurrentStage()?.duration || 5.0);
+      const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
+      return Math.round(ratio * dur * 20) / 20;
+    };
+
+    track.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      const diamond = e.target.closest ? e.target.closest('.simple-tl-kf-diamond') : null;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let hasMoved = false;
+
+      if (diamond) {
+        const objId = diamond.dataset.objId;
+        const kfId = diamond.dataset.kfId;
+        const targetObj = this.getCurrentStage()?.objects.find(o => o.id === objId);
+        const kf = targetObj?.keyframes?.find(k => k.id === kfId);
+        if (!targetObj || !kf) return;
+        this.state.selectedKeyframeId = kfId;
+        this.seekTo(kf.time);
+
+        const onMove = (ev) => {
+          if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) hasMoved = true;
+          if (!hasMoved) return;
+          const nextT = getTimeAtClientX(ev.clientX);
+          kf.time = nextT;
+          kf.autoEnd = false;
+          targetObj.keyframes.sort((a, b) => a.time - b.time);
+          this.state.currentTime = nextT;
+          this.stage.render();
+          this.updateTimeDisplay();
+          this.renderSimpleTimeline();
+        };
+        const onUp = (ev) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          if (hasMoved) {
+            this.saveHistory('目印の時間移動');
+            if (targetObj.groupId) this.syncGroupFromLeader(targetObj.groupId);
+            this.render();
+          } else {
+            this.openKfPointPopover(objId, kfId, ev.clientX || startX, ev.clientY || startY);
+          }
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+        return;
+      }
+
+      // トラック背景ドラッグで時間シーク
+      const liveSeek = (clientX) => {
+        const t = getTimeAtClientX(clientX);
+        this.state.currentTime = t;
+        this.stage.render();
+        this.updateTimeDisplay();
+        this.updateInspector();
+      };
+      liveSeek(e.clientX);
+
+      const onMove = (ev) => liveSeek(ev.clientX);
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        this.render();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+  }
+
+  openKfPointPopover(objId, kfId, clientX, clientY) {
+    if (!this._kfPointPopover) return;
+    const stage = this.getCurrentStage();
+    const rawObj = stage?.objects.find(o => o.id === objId);
+    const obj = (rawObj?.groupId && rawObj?.groupLeaderId)
+      ? (stage.objects.find(o => o.id === rawObj.groupLeaderId) || rawObj)
+      : rawObj;
+    const kf = obj?.keyframes?.find(k => k.id === kfId);
+    if (!obj || !kf) return;
+
+    this._activeKfPopTarget = { objId: obj.id, kfId: kf.id };
+    const titleEl = document.getElementById('kf-pop-title');
+    if (titleEl) {
+      const tag = kf.autoEnd ? '（終了位置）' : (kf.time <= 0.01 ? '（スタート）' : '');
+      titleEl.textContent = `🎯 ${kf.time.toFixed(2)}秒 の目印 ${tag}`;
+    }
+    const delBtn = document.getElementById('btn-kf-pop-delete');
+    if (delBtn) delBtn.disabled = obj.keyframes.length <= 1;
+
+    this._kfPointPopover.style.display = 'flex';
+    const popW = this._kfPointPopover.offsetWidth || 225;
+    const popH = this._kfPointPopover.offsetHeight || 130;
+    const left = Math.max(8, Math.min((clientX || window.innerWidth / 2) - popW / 2, window.innerWidth - popW - 8));
+    const top = (clientY + 14 + popH > window.innerHeight - 10)
+      ? Math.max(8, clientY - popH - 14)
+      : Math.max(8, clientY + 14);
+    this._kfPointPopover.style.left = `${Math.round(left)}px`;
+    this._kfPointPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  closeKfPointPopover() {
+    if (this._kfPointPopover) this._kfPointPopover.style.display = 'none';
+    this._activeKfPopTarget = null;
   }
 
   loadMarchingBandDemo() {

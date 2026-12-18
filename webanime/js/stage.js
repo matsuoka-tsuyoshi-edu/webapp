@@ -1198,9 +1198,10 @@ export class Stage {
 
     const currentPoint = this.getSVGPoint(e.clientX, e.clientY);
     const dist = Math.hypot(e.clientX - this.kfDragData.startClientX, e.clientY - this.kfDragData.startClientY);
-    if (dist > 2) {
+    if (dist > 5) {
       this.kfDragData.hasMoved = true;
     }
+    if (!this.kfDragData.hasMoved) return;
 
     let newX = Math.round(currentPoint.x);
     let newY = Math.round(currentPoint.y);
@@ -1237,7 +1238,7 @@ export class Stage {
       return;
     }
 
-    const { objId, kfId, startX, startY, currentX, currentY, hasMoved } = this.kfDragData;
+    const { objId, kfId, startX, startY, currentX, currentY, hasMoved, startClientX, startClientY } = this.kfDragData;
     this.mode = 'none';
     this.kfDragData = null;
     this.activeGhosts = [];
@@ -1247,6 +1248,10 @@ export class Stage {
       if (this.callbacks?.onKeyframePositionChanged) {
         this.callbacks.onKeyframePositionChanged(objId, kfId, currentX, currentY);
       }
+    } else if (!hasMoved) {
+      const cx = (e && Number.isFinite(e.clientX)) ? e.clientX : startClientX;
+      const cy = (e && Number.isFinite(e.clientY)) ? e.clientY : startClientY;
+      this.callbacks?.onKeyframePointTapped?.(objId, kfId, cx, cy);
     }
     this.render();
   }
@@ -2528,11 +2533,12 @@ export class Stage {
       hitCircle.setAttribute('data-kf-id', kf.id);
       hitCircle.setAttribute('data-time', kf.time);
 
+      const isSelectedKf = this.state.selectedKeyframeId === kf.id;
       const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       circle.setAttribute('cx', kf.x);
       circle.setAttribute('cy', kf.y);
-      circle.setAttribute('r', '7.5');
-      circle.setAttribute('fill', '#a78bfa');
+      circle.setAttribute('r', isSelectedKf ? '9.5' : '7.5');
+      circle.setAttribute('fill', isSelectedKf ? '#f59e0b' : '#a78bfa');
       circle.setAttribute('stroke', '#ffffff');
       circle.setAttribute('stroke-width', '2');
       circle.style.pointerEvents = 'none';
@@ -2547,11 +2553,6 @@ export class Stage {
       hitCircle.addEventListener('dblclick', (e) => {
         e.stopPropagation();
         e.preventDefault();
-      });
-
-      hitCircle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        (this.callbacks?.onSelectKeyframePoint || this.onSelectKeyframePoint)?.(obj.id, kf.id, kf.time);
       });
 
       g.appendChild(circle);
