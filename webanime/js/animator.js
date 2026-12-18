@@ -144,8 +144,12 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
     return 'テキスト';
   };
   const defaultFontSize = obj.fontSize || 24;
+  const defaultFontFamily = obj.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
   const defaultTextAlign = obj.textAlign || 'center';
   const defaultVerticalAlign = obj.verticalAlign || 'middle';
+  const defaultTextBg = colorToHex(obj.textBgColor || 'transparent');
+  const defaultTextBorder = colorToHex(obj.textBorderColor || 'transparent');
+  const defaultTextBorderWidth = obj.textBorderWidth ?? 0;
 
   // キーフレームが0個の場合
   if (kfs.length === 0) {
@@ -161,9 +165,13 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
       fillColor: defaultFill,
       strokeColor: defaultStroke,
       strokeWidth: defaultStrokeWidth,
+      textBgColor: defaultTextBg,
+      textBorderColor: defaultTextBorder,
+      textBorderWidth: defaultTextBorderWidth,
       shape: obj.type || SHAPE_TYPES.RECT,
       text: defaultText,
       fontSize: defaultFontSize,
+      fontFamily: defaultFontFamily,
       textAlign: defaultTextAlign,
       verticalAlign: defaultVerticalAlign,
       points: SHAPE_POINTS[obj.type] || SHAPE_POINTS[SHAPE_TYPES.RECT]
@@ -186,9 +194,13 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
       fillColor: colorToHex(k.fillColor || k.color || defaultFill),
       strokeColor: colorToHex(k.strokeColor || defaultStroke),
       strokeWidth: k.strokeWidth ?? defaultStrokeWidth,
+      textBgColor: colorToHex(k.textBgColor ?? defaultTextBg),
+      textBorderColor: colorToHex(k.textBorderColor ?? defaultTextBorder),
+      textBorderWidth: k.textBorderWidth ?? defaultTextBorderWidth,
       shape: k.shape || obj.type,
       text: resolveText(k.text, obj.text, defaultText),
       fontSize: k.fontSize || obj.fontSize || defaultFontSize,
+      fontFamily: k.fontFamily || defaultFontFamily,
       textAlign: k.textAlign || defaultTextAlign,
       verticalAlign: k.verticalAlign || defaultVerticalAlign,
       points: SHAPE_POINTS[k.shape || obj.type] || SHAPE_POINTS[SHAPE_TYPES.RECT]
@@ -211,9 +223,13 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
       fillColor: colorToHex(k.fillColor || k.color || defaultFill),
       strokeColor: colorToHex(k.strokeColor || defaultStroke),
       strokeWidth: k.strokeWidth ?? defaultStrokeWidth,
+      textBgColor: colorToHex(k.textBgColor ?? defaultTextBg),
+      textBorderColor: colorToHex(k.textBorderColor ?? defaultTextBorder),
+      textBorderWidth: k.textBorderWidth ?? defaultTextBorderWidth,
       shape: k.shape || obj.type,
       text: resolveText(k.text, obj.text, defaultText),
       fontSize: k.fontSize || obj.fontSize || defaultFontSize,
+      fontFamily: k.fontFamily || defaultFontFamily,
       textAlign: k.textAlign || defaultTextAlign,
       verticalAlign: k.verticalAlign || defaultVerticalAlign,
       points: SHAPE_POINTS[k.shape || obj.type] || SHAPE_POINTS[SHAPE_TYPES.RECT]
@@ -236,9 +252,13 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
       fillColor: colorToHex(k.fillColor || k.color || defaultFill),
       strokeColor: colorToHex(k.strokeColor || defaultStroke),
       strokeWidth: k.strokeWidth ?? defaultStrokeWidth,
+      textBgColor: colorToHex(k.textBgColor ?? defaultTextBg),
+      textBorderColor: colorToHex(k.textBorderColor ?? defaultTextBorder),
+      textBorderWidth: k.textBorderWidth ?? defaultTextBorderWidth,
       shape: k.shape || obj.type,
       text: resolveText(k.text, obj.text, defaultText),
       fontSize: k.fontSize || obj.fontSize || defaultFontSize,
+      fontFamily: k.fontFamily || defaultFontFamily,
       textAlign: k.textAlign || defaultTextAlign,
       verticalAlign: k.verticalAlign || defaultVerticalAlign,
       points: SHAPE_POINTS[k.shape || obj.type] || SHAPE_POINTS[SHAPE_TYPES.RECT]
@@ -262,9 +282,13 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
       fillColor: colorToHex(exactKf.fillColor || exactKf.color || defaultFill),
       strokeColor: colorToHex(exactKf.strokeColor || defaultStroke),
       strokeWidth: exactKf.strokeWidth ?? defaultStrokeWidth,
+      textBgColor: colorToHex(exactKf.textBgColor ?? defaultTextBg),
+      textBorderColor: colorToHex(exactKf.textBorderColor ?? defaultTextBorder),
+      textBorderWidth: exactKf.textBorderWidth ?? defaultTextBorderWidth,
       shape: exactKf.shape || obj.type,
       text: resolveText(exactKf.text, obj.text, defaultText),
       fontSize: exactKf.fontSize || obj.fontSize || defaultFontSize,
+      fontFamily: exactKf.fontFamily || defaultFontFamily,
       textAlign: exactKf.textAlign || defaultTextAlign,
       verticalAlign: exactKf.verticalAlign || defaultVerticalAlign,
       points: SHAPE_POINTS[exactKf.shape || obj.type] || SHAPE_POINTS[SHAPE_TYPES.RECT]
@@ -375,11 +399,15 @@ export function evaluateObjectAtTime(obj, time, pathType = 'bezier') {
     fillColor: interpolateColor(prev.fillColor || prev.color || defaultFill, next.fillColor || next.color || defaultFill, t),
     strokeColor: interpolateColor(prev.strokeColor || defaultStroke, next.strokeColor || defaultStroke, t),
     strokeWidth: lerp(prev.strokeWidth ?? defaultStrokeWidth, next.strokeWidth ?? defaultStrokeWidth, t),
+    textBgColor: interpolateColor(prev.textBgColor ?? defaultTextBg, next.textBgColor ?? defaultTextBg, t),
+    textBorderColor: interpolateColor(prev.textBorderColor ?? defaultTextBorder, next.textBorderColor ?? defaultTextBorder, t),
+    textBorderWidth: lerp(prev.textBorderWidth ?? defaultTextBorderWidth, next.textBorderWidth ?? defaultTextBorderWidth, t),
     shape: t < 0.5 ? shapeA : shapeB,
     text: currentText,
     textCrossfade: textCrossfade,
     textTransition: textTransition,
     fontSize: lerp(prev.fontSize || defaultFontSize, next.fontSize || defaultFontSize, t),
+    fontFamily: t < 0.5 ? (prev.fontFamily || defaultFontFamily) : (next.fontFamily || defaultFontFamily),
     textAlign: t < 0.5 ? (prev.textAlign || defaultTextAlign) : (next.textAlign || defaultTextAlign),
     verticalAlign: t < 0.5 ? (prev.verticalAlign || defaultVerticalAlign) : (next.verticalAlign || defaultVerticalAlign),
     points: points,

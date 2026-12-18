@@ -1138,7 +1138,7 @@ body.collapse-timeline #splitter-horizontal {
   display: none !important;
 }
 
-/* ステージだけ全画面編集集中モード */
+/* ステージだけ全画面編集集中モード（再生・巻き戻しバーは下部で操作可能） */
 body.stage-edit-fullscreen #ribbon-shell,
 body.stage-edit-fullscreen #stage-strip-container,
 body.stage-edit-fullscreen #splitter-left,
@@ -1146,9 +1146,14 @@ body.stage-edit-fullscreen #timeline-panel,
 body.stage-edit-fullscreen #splitter-horizontal,
 body.stage-edit-fullscreen #sidebar-panel,
 body.stage-edit-fullscreen #splitter-right,
-body.stage-edit-fullscreen #transport-bar,
-body.stage-edit-fullscreen #mobile-bottom-dock {
+body.stage-edit-fullscreen #mobile-bottom-dock,
+body.stage-edit-fullscreen .timeline-collapse-btn,
+body.stage-edit-fullscreen .stage-footer-hints {
   display: none !important;
+}
+body.stage-edit-fullscreen #btn-simple-play-all,
+body.stage-edit-fullscreen #btn-simple-fullscreen {
+  display: inline-flex !important;
 }
 body.stage-edit-fullscreen #stage-panel {
   flex: 1 1 100% !important;
@@ -1572,8 +1577,8 @@ html[data-theme="light"] .guide-tips-box h5 { color: #2563eb; }
 
 .stage-inline-text-editor {
   position: absolute; box-sizing: border-box; font-family: sans-serif; font-weight: bold;
-  background: rgba(15, 23, 42, 0.96); border: 2px solid #38bdf8; border-radius: 8px; outline: none;
-  text-align: center; padding: 8px 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+  background: transparent; border: 2px dashed #38bdf8; border-radius: 8px; outline: none;
+  text-align: center; padding: 8px 10px; box-shadow: none;
   z-index: 100; resize: both; overflow: auto; white-space: pre-wrap; word-break: break-word; line-height: 1.28;
 }
 .input-textarea {
@@ -2289,13 +2294,14 @@ html[data-theme="dark"] .simple-target-badge {
   gap: 4px;
   flex-wrap: wrap;
 }
-.simple-group-box {
-  margin-top: 10px;
+.simple-group-box,
+.simple-text-style-box {
+  margin-top: 8px;
   padding-top: 8px;
   border-top: 1px dashed var(--border-color);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .simple-hr {
   border: none;

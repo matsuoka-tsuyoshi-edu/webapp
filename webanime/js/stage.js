@@ -1054,7 +1054,15 @@ export class Stage {
     editor.style.transform = `translate(-50%, -50%) rotate(${state.rotation || 0}deg)`;
     const effectiveFontSize = Math.max(14, (state.fontSize || 24) * (this.zoomScale || 1.0));
     editor.style.fontSize = `${effectiveFontSize}px`;
-    editor.style.color = state.fillColor || '#ffffff';
+    editor.style.fontFamily = state.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
+    const isDarkTheme = document.documentElement.getAttribute('data-theme') === 'dark';
+    editor.style.color = state.fillColor || (isDarkTheme ? '#ffffff' : '#000000');
+    editor.style.background = (state.textBgColor && state.textBgColor !== 'transparent' && state.textBgColor !== 'none')
+      ? state.textBgColor
+      : 'transparent';
+    editor.style.borderColor = (state.textBorderColor && state.textBorderColor !== 'transparent' && state.textBorderColor !== 'none')
+      ? state.textBorderColor
+      : '#38bdf8';
     const boxW = Math.max(state.width || 180, 40) * (this.zoomScale || 1.0);
     const boxH = Math.max(state.height || 60, 30) * (this.zoomScale || 1.0);
     editor.style.width = `${boxW}px`;
@@ -2759,7 +2767,8 @@ export class Stage {
     const textAlign = state.textAlign || 'center'; // 'left' | 'center' | 'right'
     const verticalAlign = state.verticalAlign || 'middle'; // 'top' | 'middle' | 'bottom'
 
-    const lines = wrapTextLines(rawText, fontSize, maxWidth, 'sans-serif', 'bold');
+    const fontFamily = state.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
+    const lines = wrapTextLines(rawText, fontSize, maxWidth, fontFamily, 'bold');
     const lineHeight = Math.round(fontSize * 1.28);
     const lineCount = Math.max(1, lines.length);
 
@@ -2795,7 +2804,7 @@ export class Stage {
     textEl.setAttribute('stroke-width', state.strokeWidth > 0 ? (state.strokeWidth * 0.5) : 0);
     textEl.setAttribute('font-size', fontSize);
     textEl.setAttribute('font-weight', 'bold');
-    textEl.setAttribute('font-family', 'sans-serif');
+    textEl.setAttribute('font-family', fontFamily);
     textEl.setAttribute('opacity', opacity);
 
     lines.forEach((lineText, idx) => {
@@ -2829,13 +2838,21 @@ export class Stage {
     group.style.cursor = obj.locked ? 'not-allowed' : 'move';
 
     if (obj.type === SHAPE_TYPES.TEXT) {
-      // 1. 透明な当たり判定矩形（枠全体で確実に検知）
+      // 1. 当たり判定 ＆ テキストボックス背景・枠矩形
+      const boxW = Math.max(state.width || 160, 40);
+      const boxH = Math.max(state.height || 48, 30);
+      const hasBoxBg = state.textBgColor && state.textBgColor !== 'transparent' && state.textBgColor !== 'none';
+      const hasBoxBorder = (state.textBorderWidth || 0) > 0 && state.textBorderColor && state.textBorderColor !== 'transparent' && state.textBorderColor !== 'none';
       const hitRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      hitRect.setAttribute('x', -state.width / 2);
-      hitRect.setAttribute('y', -state.height / 2);
-      hitRect.setAttribute('width', Math.max(state.width || 180, 40));
-      hitRect.setAttribute('height', Math.max(state.height || 60, 30));
-      hitRect.setAttribute('fill', 'rgba(0, 0, 0, 0.001)');
+      hitRect.setAttribute('x', -boxW / 2);
+      hitRect.setAttribute('y', -boxH / 2);
+      hitRect.setAttribute('width', boxW);
+      hitRect.setAttribute('height', boxH);
+      hitRect.setAttribute('rx', '8');
+      hitRect.setAttribute('ry', '8');
+      hitRect.setAttribute('fill', hasBoxBg ? state.textBgColor : 'rgba(0, 0, 0, 0.001)');
+      hitRect.setAttribute('stroke', hasBoxBorder ? state.textBorderColor : 'none');
+      hitRect.setAttribute('stroke-width', hasBoxBorder ? state.textBorderWidth : 0);
       hitRect.setAttribute('pointer-events', 'all');
       hitRect.style.cursor = obj.locked ? 'not-allowed' : 'move';
       group.appendChild(hitRect);

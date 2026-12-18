@@ -120,6 +120,7 @@ class WebAnimationKit {
     this.setupExportImport();
     this.setupKeyboardShortcuts();
     this.setupResponsiveAndModals();
+    this.setupTextStyleBindings();
     this.setupSimpleUI();
     this.setUiMode(this.state.uiMode, true);
 
@@ -137,7 +138,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.0.1', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.1.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -1404,13 +1405,19 @@ class WebAnimationKit {
             if (ev.clientX >= svgRect.left && ev.clientX <= svgRect.right &&
                 ev.clientY >= svgRect.top && ev.clientY <= svgRect.bottom) {
               const pt = this.stage.getSVGPoint(ev.clientX, ev.clientY);
-              const defaultColor = item.getAttribute('data-color') || '#2563eb';
+              const isText = shapeType === SHAPE_TYPES.TEXT;
+              const defaultColor = isText
+                ? this.getThemeDefaultTextColor()
+                : (item.getAttribute('data-color') || '#2563eb');
               this.addObject({
                 type: shapeType,
                 name: item.getAttribute('data-name') || 'パーツ',
                 fillColor: defaultColor,
                 strokeColor: '#ffffff',
-                strokeWidth: 2,
+                strokeWidth: isText ? 0 : 2,
+                textBgColor: 'transparent',
+                textBorderColor: 'transparent',
+                textBorderWidth: 0,
                 x: Math.max(40, Math.min(this.stage.width - 40, pt.x)),
                 y: Math.max(40, Math.min(this.stage.height - 40, pt.y))
               });
@@ -1426,14 +1433,20 @@ class WebAnimationKit {
 
       item.addEventListener('click', (e) => {
         e.stopPropagation();
-        const defaultColor = item.getAttribute('data-color') || (shapeType === SHAPE_TYPES.TEXT ? '#000000' : '#2563eb');
+        const isText = shapeType === SHAPE_TYPES.TEXT;
+        const defaultColor = isText
+          ? this.getThemeDefaultTextColor()
+          : (item.getAttribute('data-color') || '#2563eb');
         const labelName = item.getAttribute('data-name') || 'パーツ';
         this.openPaletteMatrixPopover(item, {
           type: shapeType,
           name: labelName,
           fillColor: defaultColor,
           strokeColor: '#ffffff',
-          strokeWidth: 2
+          strokeWidth: isText ? 0 : 2,
+          textBgColor: 'transparent',
+          textBorderColor: 'transparent',
+          textBorderWidth: 0
         });
       });
     });
@@ -1443,27 +1456,34 @@ class WebAnimationKit {
     const imgUploadInput = document.getElementById('image-upload-input');
     const btnUpload = document.getElementById('btn-upload-image');
     const btnUploadMobile = document.getElementById('btn-upload-image-mobile');
+    this._lastUploadAnchorBtn = null;
     if (btnUploadMobile && imgUploadInput) {
-      btnUploadMobile.addEventListener('click', () => imgUploadInput.click());
+      btnUploadMobile.addEventListener('click', () => {
+        this._lastUploadAnchorBtn = btnUploadMobile;
+        imgUploadInput.click();
+      });
     }
     if (btnUpload && imgUploadInput) {
-      btnUpload.addEventListener('click', () => imgUploadInput.click());
+      btnUpload.addEventListener('click', () => {
+        if (!this._lastUploadAnchorBtn || !this._lastUploadAnchorBtn.isConnected) {
+          this._lastUploadAnchorBtn = btnUpload;
+        }
+        imgUploadInput.click();
+      });
       imgUploadInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (file) {
           const reader = new FileReader();
           reader.onload = (event) => {
-            const stage = this.getCurrentStage();
-            this.addObject({
+            const imgSpec = {
               type: SHAPE_TYPES.IMAGE,
-              name: file.name.substring(0, 10),
+              name: (file.name ? file.name.replace(/\.[^.]+$/, '').substring(0, 10) : '') || '画像',
               imageUrl: event.target.result,
-              x: Math.round((stage?.width || 800) / 2),
-              y: Math.round((stage?.height || 450) / 2),
               width: 120,
-              height: 120
-            });
-            this.showToast('🖼️ 画像を追加しました');
+              height: 120,
+              strokeWidth: 0
+            };
+            this.openPaletteMatrixPopover(this._lastUploadAnchorBtn, imgSpec);
           };
           reader.readAsDataURL(file);
           e.target.value = '';
@@ -1587,16 +1607,19 @@ class WebAnimationKit {
     }
 
     this._paletteMatrixPopover.style.display = 'flex';
-    if (anchorEl) {
-      const rect = anchorEl.getBoundingClientRect();
-      const popW = Math.min(280, window.innerWidth - 16);
-      const popH = this._paletteMatrixPopover.offsetHeight || 160;
+    const popW = this._paletteMatrixPopover.offsetWidth || Math.min(280, window.innerWidth - 16);
+    const popH = this._paletteMatrixPopover.offsetHeight || 160;
+    const rect = anchorEl ? anchorEl.getBoundingClientRect() : null;
+    if (rect && (rect.width > 0 || rect.height > 0)) {
       const left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
       const top = (rect.bottom + 8 + popH > window.innerHeight - 8)
         ? Math.max(8, rect.top - popH - 8)
         : rect.bottom + 8;
       this._paletteMatrixPopover.style.left = `${Math.round(left)}px`;
       this._paletteMatrixPopover.style.top = `${Math.round(top)}px`;
+    } else {
+      this._paletteMatrixPopover.style.left = `${Math.round((window.innerWidth - popW) / 2)}px`;
+      this._paletteMatrixPopover.style.top = `${Math.round((window.innerHeight - popH) / 2)}px`;
     }
   }
 
@@ -3582,6 +3605,10 @@ class WebAnimationKit {
         fillColor: m.keyframes?.[idx]?.fillColor || baseFill,
         strokeColor: m.keyframes?.[idx]?.strokeColor || baseStroke,
         strokeWidth: m.keyframes?.[idx]?.strokeWidth ?? baseStrokeW,
+        textBgColor: m.keyframes?.[idx]?.textBgColor ?? m.textBgColor ?? 'transparent',
+        textBorderColor: m.keyframes?.[idx]?.textBorderColor ?? m.textBorderColor ?? 'transparent',
+        textBorderWidth: m.keyframes?.[idx]?.textBorderWidth ?? m.textBorderWidth ?? 0,
+        fontFamily: m.keyframes?.[idx]?.fontFamily ?? m.fontFamily,
         shape: m.keyframes?.[idx]?.shape || baseShape,
         text: m.keyframes?.[idx]?.text ?? baseText,
         fontSize: m.keyframes?.[idx]?.fontSize ?? baseFontSize,
@@ -4053,6 +4080,10 @@ class WebAnimationKit {
     this.render();
   }
 
+  getThemeDefaultTextColor() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? '#ffffff' : '#000000';
+  }
+
   addObject(data, options = {}) {
     if (!options.skipHistory) this.saveHistory('図形追加');
     const stage = this.getCurrentStage();
@@ -4066,10 +4097,14 @@ class WebAnimationKit {
     const textAlign = data.textAlign || 'center';
     const verticalAlign = data.verticalAlign || 'middle';
     const type = data.type || SHAPE_TYPES.RECT;
-    const defaultFill = type === SHAPE_TYPES.TEXT ? '#000000' : '#2563eb';
+    const defaultFill = type === SHAPE_TYPES.TEXT ? this.getThemeDefaultTextColor() : '#2563eb';
     const fill = normalizeColor(data.fillColor || data.color || defaultFill);
     const stroke = normalizeColor(data.strokeColor || (fill === '#ffffff' ? '#475569' : '#ffffff'));
-    const strokeW = data.strokeWidth ?? 2;
+    const strokeW = data.strokeWidth ?? (type === SHAPE_TYPES.TEXT ? 0 : 2);
+    const textBgColor = normalizeColor(data.textBgColor || 'transparent');
+    const textBorderColor = normalizeColor(data.textBorderColor || 'transparent');
+    const textBorderWidth = data.textBorderWidth ?? 0;
+    const fontFamily = data.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
 
     const baseName = data.name || 'オブジェクト';
     const sameTypeCount = stage.objects.filter(o => o.name && o.name.startsWith(baseName)).length;
@@ -4091,9 +4126,13 @@ class WebAnimationKit {
       fillColor: fill,
       strokeColor: stroke,
       strokeWidth: strokeW,
+      textBgColor: textBgColor,
+      textBorderColor: textBorderColor,
+      textBorderWidth: textBorderWidth,
       shape: type,
       text: data.text || 'テキスト',
       fontSize: data.fontSize || 24,
+      fontFamily: fontFamily,
       textAlign: textAlign,
       verticalAlign: verticalAlign,
       textTransition: data.textTransition || 'fade',
@@ -4116,9 +4155,13 @@ class WebAnimationKit {
       imageUrl: data.imageUrl || null,
       text: data.text || 'テキスト',
       fontSize: data.fontSize || 24,
+      fontFamily: fontFamily,
       textAlign: textAlign,
       verticalAlign: verticalAlign,
       textTransition: data.textTransition || 'fade',
+      textBgColor: textBgColor,
+      textBorderColor: textBorderColor,
+      textBorderWidth: textBorderWidth,
       visible: true,
       locked: false,
       spinEffect: 'none',
@@ -4163,9 +4206,13 @@ class WebAnimationKit {
     lastKf.fillColor = srcKf.fillColor;
     lastKf.strokeColor = srcKf.strokeColor;
     lastKf.strokeWidth = srcKf.strokeWidth;
+    lastKf.textBgColor = srcKf.textBgColor;
+    lastKf.textBorderColor = srcKf.textBorderColor;
+    lastKf.textBorderWidth = srcKf.textBorderWidth;
     lastKf.shape = srcKf.shape;
     lastKf.text = srcKf.text;
     lastKf.fontSize = srcKf.fontSize;
+    lastKf.fontFamily = srcKf.fontFamily;
     lastKf.textAlign = srcKf.textAlign;
     lastKf.verticalAlign = srcKf.verticalAlign;
   }
@@ -5691,6 +5738,9 @@ class WebAnimationKit {
     if (ribEditText) ribEditText.style.display = (count === 1 && obj.type === SHAPE_TYPES.TEXT) ? 'inline-flex' : 'none';
     const ribSpacingWrap = document.getElementById('ribbon-group-spacing-wrap');
     if (ribSpacingWrap) ribSpacingWrap.style.display = count >= 2 ? 'inline-flex' : 'none';
+    const ribTextStyleWrap = document.getElementById('ribbon-text-style-wrap');
+    if (ribTextStyleWrap) ribTextStyleWrap.style.display = obj.type === SHAPE_TYPES.TEXT ? 'inline-flex' : 'none';
+    this.syncTextStyleControls(obj, state);
 
     this.updateSwatchHighlights(normFill, normStroke);
 
@@ -5936,6 +5986,9 @@ class WebAnimationKit {
     document.querySelectorAll('#simple-tool-drawer [data-proxy-click]').forEach(btn => {
       btn.addEventListener('click', () => {
         const targetId = btn.getAttribute('data-proxy-click');
+        if (targetId === 'btn-upload-image') {
+          this._lastUploadAnchorBtn = btn;
+        }
         document.getElementById(targetId)?.click();
         if (targetId === 'btn-export-video' || targetId === 'btn-open-guide' || targetId === 'btn-sample-marching' || targetId === 'btn-sample-morph' || targetId === 'btn-load-project') {
           this.closeSimpleDrawer();
@@ -6163,6 +6216,8 @@ class WebAnimationKit {
         sh.disabled = obj.type === SHAPE_TYPES.IMAGE || obj.type === SHAPE_TYPES.TEXT;
       }
       if (et) et.style.display = (count === 1 && obj.type === SHAPE_TYPES.TEXT) ? 'inline-flex' : 'none';
+      const sTextWrap = document.getElementById('simple-text-style-wrap');
+      if (sTextWrap) sTextWrap.style.display = obj.type === SHAPE_TYPES.TEXT ? 'flex' : 'none';
       if (gw) gw.style.display = count >= 2 ? 'flex' : 'none';
 
       const sEasing = document.getElementById('simple-prop-easing');
@@ -6432,6 +6487,101 @@ class WebAnimationKit {
   closeKfPointPopover() {
     if (this._kfPointPopover) this._kfPointPopover.style.display = 'none';
     this._activeKfPopTarget = null;
+  }
+
+  setupTextStyleBindings() {
+    document.querySelectorAll('.text-font-select').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        this.applyTextStyleProp('fontFamily', e.target.value);
+      });
+    });
+    document.querySelectorAll('.text-bg-picker').forEach(inp => {
+      inp.addEventListener('input', (e) => {
+        this.applyTextStyleProp('textBgColor', e.target.value);
+      });
+    });
+    document.querySelectorAll('.btn-text-bg-clear').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.applyTextStyleProp('textBgColor', 'transparent');
+      });
+    });
+    document.querySelectorAll('.text-border-picker').forEach(inp => {
+      inp.addEventListener('input', (e) => {
+        this.applyTextStyleProp('textBorderColor', e.target.value);
+      });
+    });
+    document.querySelectorAll('.btn-text-border-clear').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.applyTextStyleProp('textBorderColor', 'transparent');
+      });
+    });
+    document.querySelectorAll('.text-border-width-input').forEach(inp => {
+      inp.addEventListener('input', (e) => {
+        const val = Math.max(0, Math.min(20, parseFloat(e.target.value) || 0));
+        this.applyTextStyleProp('textBorderWidth', val);
+      });
+    });
+  }
+
+  applyTextStyleProp(propName, value) {
+    if (this.state.selectedObjectIds.length === 0) return;
+    const objects = this.getCurrentStage()?.objects || [];
+    this.saveHistory('文字スタイル変更');
+
+    this.state.selectedObjectIds.forEach(id => {
+      const obj = objects.find(o => o.id === id);
+      if (!obj || obj.type !== SHAPE_TYPES.TEXT) return;
+
+      if (propName === 'fontFamily') {
+        obj.fontFamily = value;
+        (obj.keyframes || []).forEach(k => { k.fontFamily = value; });
+        return;
+      }
+
+      obj[propName] = value;
+      const kf = this.getSelectedOrActiveKeyframe(obj);
+      if (kf) {
+        kf[propName] = value;
+      }
+
+      if (propName === 'textBorderColor' && value !== 'transparent' && (obj.textBorderWidth || 0) === 0) {
+        obj.textBorderWidth = 2;
+        if (kf) kf.textBorderWidth = 2;
+      } else if (propName === 'textBorderColor' && value === 'transparent') {
+        obj.textBorderWidth = 0;
+        if (kf) kf.textBorderWidth = 0;
+      }
+      if (kf) this.syncAutoEndKeyframe(obj, kf.time);
+    });
+
+    this.render();
+  }
+
+  syncTextStyleControls(obj, state) {
+    if (!obj || obj.type !== SHAPE_TYPES.TEXT || !state) return;
+    const fontVal = state.fontFamily || obj.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
+    const bgVal = normalizeColor(state.textBgColor || obj.textBgColor || 'transparent');
+    const borderVal = normalizeColor(state.textBorderColor || obj.textBorderColor || 'transparent');
+    const borderW = Math.round(state.textBorderWidth ?? obj.textBorderWidth ?? 0);
+
+    document.querySelectorAll('.text-font-select').forEach(sel => {
+      if (sel.value !== fontVal) sel.value = fontVal;
+    });
+    document.querySelectorAll('.text-bg-picker').forEach(inp => {
+      if (bgVal.startsWith('#') && bgVal.length === 7) inp.value = bgVal;
+    });
+    document.querySelectorAll('.btn-text-bg-clear').forEach(btn => {
+      btn.classList.toggle('active', bgVal === 'transparent');
+    });
+    document.querySelectorAll('.text-border-picker').forEach(inp => {
+      if (borderVal.startsWith('#') && borderVal.length === 7) inp.value = borderVal;
+    });
+    document.querySelectorAll('.btn-text-border-clear').forEach(btn => {
+      btn.classList.toggle('active', borderVal === 'transparent' || borderW === 0);
+    });
+    document.querySelectorAll('.text-border-width-input').forEach(inp => {
+      if (document.activeElement !== inp) inp.value = borderW;
+    });
   }
 
   loadMarchingBandDemo() {

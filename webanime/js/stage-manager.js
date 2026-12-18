@@ -137,7 +137,14 @@ export class StageManager {
       const transform = `translate(${st.x}, ${st.y}) rotate(${st.rotation || 0})`;
       if (obj.type === SHAPE_TYPES.TEXT) {
         const fs = Math.max(18, st.fontSize || 24);
-        inner += `<g transform="${transform}"><text x="0" y="0" fill="${st.fillColor || '#ffffff'}" font-size="${fs}" font-weight="bold" text-anchor="middle" dominant-baseline="central">${String(st.text || 'T').slice(0, 10).replace(/[<>&]/g, '')}</text></g>`;
+        const bw = Math.max(st.width || 160, 40);
+        const bh = Math.max(st.height || 48, 30);
+        const bg = (st.textBgColor && st.textBgColor !== 'transparent' && st.textBgColor !== 'none') ? st.textBgColor : 'none';
+        const bd = ((st.textBorderWidth || 0) > 0 && st.textBorderColor && st.textBorderColor !== 'transparent' && st.textBorderColor !== 'none') ? st.textBorderColor : 'none';
+        const boxSvg = (bg !== 'none' || bd !== 'none')
+          ? `<rect x="${-bw / 2}" y="${-bh / 2}" width="${bw}" height="${bh}" rx="8" fill="${bg}" stroke="${bd}" stroke-width="${st.textBorderWidth || 0}"/>`
+          : '';
+        inner += `<g transform="${transform}">${boxSvg}<text x="0" y="0" fill="${st.fillColor || '#000000'}" font-size="${fs}" font-family="${(st.fontFamily || 'sans-serif').replace(/"/g, '&quot;')}" font-weight="bold" text-anchor="middle" dominant-baseline="central">${String(st.text || 'T').slice(0, 10).replace(/[<>&]/g, '')}</text></g>`;
       } else if (obj.type === SHAPE_TYPES.IMAGE && obj.imageUrl) {
         inner += `<g transform="${transform}"><rect x="${-st.width / 2}" y="${-st.height / 2}" width="${st.width}" height="${st.height}" rx="6" fill="rgba(167,139,250,0.35)" stroke="#a78bfa" stroke-width="3"/></g>`;
       } else {

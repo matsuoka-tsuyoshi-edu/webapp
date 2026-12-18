@@ -256,13 +256,13 @@ export class VideoExporter {
       if (obj.type === SHAPE_TYPES.TEXT) {
         if (st.textCrossfade && st.textCrossfade.textA !== st.textCrossfade.textB) {
           if (st.textCrossfade.opacityA > 0.005) {
-            VideoExporter.drawText(ctx, st, st.textCrossfade.textA, st.textCrossfade.opacityA);
+            VideoExporter.drawText(ctx, st, st.textCrossfade.textA, st.textCrossfade.opacityA, true);
           }
           if (st.textCrossfade.opacityB > 0.005) {
-            VideoExporter.drawText(ctx, st, st.textCrossfade.textB, st.textCrossfade.opacityB);
+            VideoExporter.drawText(ctx, st, st.textCrossfade.textB, st.textCrossfade.opacityB, false);
           }
         } else {
-          VideoExporter.drawText(ctx, st, st.text, 1);
+          VideoExporter.drawText(ctx, st, st.text, 1, true);
         }
       } else if (obj.type === SHAPE_TYPES.IMAGE && obj.imageUrl && imageCache.has(obj.imageUrl)) {
         const img = imageCache.get(obj.imageUrl);
@@ -304,18 +304,52 @@ export class VideoExporter {
     ctx.restore();
   }
 
-  static drawText(ctx, st, textStr, extraOpacity = 1) {
+  static drawText(ctx, st, textStr, extraOpacity = 1, drawBox = true) {
     const fontSize = st.fontSize || 24;
+    const fontFamily = st.fontFamily || "'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif";
     const rawText = (textStr !== undefined && textStr !== null) ? textStr : (st.text || '文字');
-    const boxWidth = Math.max(st.width || 180, 40);
-    const boxHeight = Math.max(st.height || 60, 30);
+    const boxWidth = Math.max(st.width || 160, 40);
+    const boxHeight = Math.max(st.height || 48, 30);
     const padX = 8;
     const padY = 6;
     const maxWidth = Math.max(20, boxWidth - padX * 2);
     const textAlign = st.textAlign || 'center';
     const verticalAlign = st.verticalAlign || 'middle';
 
-    const lines = wrapTextLines(rawText, fontSize, maxWidth, 'sans-serif', 'bold');
+    if (drawBox) {
+      const hasBoxBg = st.textBgColor && st.textBgColor !== 'transparent' && st.textBgColor !== 'none';
+      const hasBoxBorder = (st.textBorderWidth || 0) > 0 && st.textBorderColor && st.textBorderColor !== 'transparent' && st.textBorderColor !== 'none';
+      if (hasBoxBg || hasBoxBorder) {
+        const bx = -boxWidth / 2;
+        const by = -boxHeight / 2;
+        const r = Math.min(8, boxWidth / 2, boxHeight / 2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(bx + r, by);
+        ctx.lineTo(bx + boxWidth - r, by);
+        ctx.quadraticCurveTo(bx + boxWidth, by, bx + boxWidth, by + r);
+        ctx.lineTo(bx + boxWidth, by + boxHeight - r);
+        ctx.quadraticCurveTo(bx + boxWidth, by + boxHeight, bx + boxWidth - r, by + boxHeight);
+        ctx.lineTo(bx + r, by + boxHeight);
+        ctx.quadraticCurveTo(bx, by + boxHeight, bx, by + boxHeight - r);
+        ctx.lineTo(bx, by + r);
+        ctx.quadraticCurveTo(bx, by, bx + r, by);
+        ctx.closePath();
+        if (hasBoxBg) {
+          ctx.fillStyle = st.textBgColor;
+          ctx.fill();
+        }
+        if (hasBoxBorder) {
+          ctx.lineWidth = st.textBorderWidth;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = st.textBorderColor;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    const lines = wrapTextLines(rawText, fontSize, maxWidth, fontFamily, 'bold');
     const lineHeight = Math.round(fontSize * 1.28);
     const lineCount = Math.max(1, lines.length);
 
@@ -340,7 +374,7 @@ export class VideoExporter {
 
     ctx.save();
     ctx.globalAlpha *= extraOpacity;
-    ctx.font = `bold ${fontSize}px sans-serif`;
+    ctx.font = `bold ${fontSize}px ${fontFamily}`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
 
