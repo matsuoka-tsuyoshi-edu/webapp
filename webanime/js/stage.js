@@ -51,6 +51,8 @@ export class Stage {
     this.isPathPointerDown = false;
     this.pathDrawTargetId = null;
     this.pathDrawPoints = [];
+    this.pathDrawMode = 'line';
+    this.pathDragPointIdx = -1;
 
     this.initDOM();
     this.setupEventListeners();
@@ -517,13 +519,28 @@ export class Stage {
     this.svg.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
 
-      // フリーハンド・パスライン描画モード中
+      // パスライン描画モード中（直線ドラッグ / ベジェ点タップ / フリーハンド）
       if (this.isDrawingMotionPath) {
         if (e.isPrimary === false) return;
         e.preventDefault();
         e.stopPropagation();
+        const pt = this.getSVGPoint(e.clientX, e.clientY);
         this.isPathPointerDown = true;
-        this.pathDrawPoints = [this.getSVGPoint(e.clientX, e.clientY)];
+
+        if (this.pathDrawMode === 'line') {
+          this.pathDrawPoints = [pt, { ...pt }];
+        } else if (this.pathDrawMode === 'bezier') {
+          const hitIdx = this.pathDrawPoints.findIndex(p => Math.hypot(p.x - pt.x, p.y - pt.y) <= 16);
+          if (hitIdx >= 0) {
+            this.pathDragPointIdx = hitIdx;
+          } else {
+            this.pathDrawPoints.push(pt);
+            this.pathDragPointIdx = this.pathDrawPoints.length - 1;
+          }
+          this.updatePathDrawBannerUI();
+        } else {
+          this.pathDrawPoints = [pt];
+        }
         this.render();
         return;
       }
@@ -669,11 +686,22 @@ export class Stage {
     window.addEventListener('pointermove', (e) => {
       if (this.isDrawingMotionPath && this.isPathPointerDown && e.isPrimary !== false) {
         e.preventDefault();
-        const pt = this.getSVGPoint(e.clientX, e.clientY);
-        const last = this.pathDrawPoints[this.pathDrawPoints.length - 1];
-        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
-          this.pathDrawPoints.push(pt);
+        let pt = this.getSVGPoint(e.clientX, e.clientY);
+        if (this.pathDrawMode === 'line' && this.pathDrawPoints.length >= 1) {
+          if (e.shiftKey) pt = this._snapLineEndpoint(this.pathDrawPoints[0], pt);
+          this.pathDrawPoints[1] = pt;
           this.render();
+        } else if (this.pathDrawMode === 'bezier') {
+          if (this.pathDragPointIdx >= 0 && this.pathDrawPoints[this.pathDragPointIdx]) {
+            this.pathDrawPoints[this.pathDragPointIdx] = pt;
+            this.render();
+          }
+        } else {
+          const last = this.pathDrawPoints[this.pathDrawPoints.length - 1];
+          if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 6) {
+            this.pathDrawPoints.push(pt);
+            this.render();
+          }
         }
         return;
       }
@@ -703,7 +731,33 @@ export class Stage {
     const finishPointerInteraction = (e) => {
       if (this.isDrawingMotionPath && this.isPathPointerDown && e.isPrimary !== false) {
         this.isPathPointerDown = false;
-        const pt = this.getSVGPoint(e.clientX, e.clientY);
+        let pt = this.getSVGPoint(e.clientX, e.clientY);
+
+        if (this.pathDrawMode === 'line') {
+          const p0 = this.pathDrawPoints[0];
+          if (p0 && e.shiftKey) pt = this._snapLineEndpoint(p0, pt);
+          if (!p0 || Math.hypot(pt.x - p0.x, pt.y - p0.y) < 12) {
+            this.pathDrawPoints = [];
+            this.render();
+            return;
+          }
+          const drawnPts = [p0, pt];
+          const targetId = this.pathDrawTargetId;
+          this.cancelPathDrawMode();
+          this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, 'line');
+          return;
+        }
+
+        if (this.pathDrawMode === 'bezier') {
+          if (this.pathDragPointIdx >= 0 && this.pathDrawPoints[this.pathDragPointIdx]) {
+            this.pathDrawPoints[this.pathDragPointIdx] = pt;
+          }
+          this.pathDragPointIdx = -1;
+          this.updatePathDrawBannerUI();
+          this.render();
+          return;
+        }
+
         const last = this.pathDrawPoints[this.pathDrawPoints.length - 1];
         if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
           this.pathDrawPoints.push(pt);
@@ -711,7 +765,7 @@ export class Stage {
         const drawnPts = [...this.pathDrawPoints];
         const targetId = this.pathDrawTargetId;
         this.cancelPathDrawMode();
-        this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts);
+        this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, 'freehand');
         return;
       }
 
@@ -2178,27 +2232,59 @@ export class Stage {
 
     this.updateQuickBarPosition();
 
-    // 7. フリーハンド・パスライン描画プレビュー
-    if (this.isDrawingMotionPath && this.pathDrawPoints && this.pathDrawPoints.length >= 2) {
-      const ptsAttr = this.pathDrawPoints.map(p => `${p.x},${p.y}`).join(' ');
-      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-      poly.setAttribute('points', ptsAttr);
-      poly.setAttribute('fill', 'none');
-      poly.setAttribute('stroke', '#2563eb');
-      poly.setAttribute('stroke-width', '3.5');
-      poly.setAttribute('stroke-linecap', 'round');
-      poly.setAttribute('stroke-linejoin', 'round');
-      poly.setAttribute('stroke-dasharray', '6,4');
-      this.layerDrag.appendChild(poly);
+    // 7. パスライン描画プレビュー（直線 / ベジェ曲線 / フリーハンド）
+    if (this.isDrawingMotionPath && this.pathDrawPoints && this.pathDrawPoints.length >= 1) {
+      const pts = this.pathDrawPoints;
+      if (this.pathDrawMode === 'bezier' && pts.length >= 2) {
+        let pathD = `M ${pts[0].x} ${pts[0].y}`;
+        if (pts.length === 2) {
+          pathD += ` L ${pts[1].x} ${pts[1].y}`;
+        } else {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = i > 0 ? pts[i - 1] : { x: 2 * pts[i].x - pts[i + 1].x, y: 2 * pts[i].y - pts[i + 1].y };
+            const p1 = pts[i];
+            const p2 = pts[i + 1];
+            const p3 = i + 2 < pts.length ? pts[i + 2] : { x: 2 * p2.x - p1.x, y: 2 * p2.y - p1.y };
+            const steps = 16;
+            for (let s = 1; s <= steps; s++) {
+              const t = s / steps;
+              const cx = catmullRom(p0.x, p1.x, p2.x, p3.x, t);
+              const cy = catmullRom(p0.y, p1.y, p2.y, p3.y, t);
+              pathD += ` L ${cx} ${cy}`;
+            }
+          }
+        }
+        const curveEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        curveEl.setAttribute('d', pathD);
+        curveEl.setAttribute('fill', 'none');
+        curveEl.setAttribute('stroke', '#8b5cf6');
+        curveEl.setAttribute('stroke-width', '3.5');
+        curveEl.setAttribute('stroke-linecap', 'round');
+        curveEl.setAttribute('stroke-dasharray', '6,4');
+        this.layerDrag.appendChild(curveEl);
+      } else if (pts.length >= 2) {
+        const ptsAttr = pts.map(p => `${p.x},${p.y}`).join(' ');
+        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        poly.setAttribute('points', ptsAttr);
+        poly.setAttribute('fill', 'none');
+        poly.setAttribute('stroke', '#2563eb');
+        poly.setAttribute('stroke-width', '3.5');
+        poly.setAttribute('stroke-linecap', 'round');
+        poly.setAttribute('stroke-linejoin', 'round');
+        if (this.pathDrawMode !== 'line') poly.setAttribute('stroke-dasharray', '6,4');
+        this.layerDrag.appendChild(poly);
+      }
 
-      const firstP = this.pathDrawPoints[0];
-      const lastP = this.pathDrawPoints[this.pathDrawPoints.length - 1];
-      [firstP, lastP].forEach((p, idx) => {
+      const drawDots = (this.pathDrawMode === 'bezier') ? pts : [pts[0], pts[pts.length - 1]];
+      drawDots.forEach((p, idx) => {
+        if (!p) return;
+        const isFirst = idx === 0;
+        const isLast = idx === drawDots.length - 1 && drawDots.length > 1;
         const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         dot.setAttribute('cx', p.x);
         dot.setAttribute('cy', p.y);
-        dot.setAttribute('r', '6');
-        dot.setAttribute('fill', idx === 0 ? '#16a34a' : '#ef4444');
+        dot.setAttribute('r', this.pathDrawMode === 'bezier' ? '8' : '6');
+        dot.setAttribute('fill', isFirst ? '#16a34a' : (isLast ? '#ef4444' : '#f59e0b'));
         dot.setAttribute('stroke', '#ffffff');
         dot.setAttribute('stroke-width', '2');
         this.layerDrag.appendChild(dot);
@@ -2206,22 +2292,92 @@ export class Stage {
     }
   }
 
+  _snapLineEndpoint(p0, p1) {
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return p1;
+    const angle = Math.atan2(dy, dx);
+    const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+    return {
+      x: Math.round(p0.x + Math.cos(snapped) * dist),
+      y: Math.round(p0.y + Math.sin(snapped) * dist)
+    };
+  }
+
+  setPathDrawMode(mode) {
+    if (mode !== 'line' && mode !== 'bezier' && mode !== 'freehand') return;
+    this.pathDrawMode = mode;
+    this.isPathPointerDown = false;
+    this.pathDragPointIdx = -1;
+    this.pathDrawPoints = [];
+    this.updatePathDrawBannerUI();
+    this.render();
+  }
+
+  updatePathDrawBannerUI() {
+    const hintEl = document.getElementById('path-draw-hint');
+    const undoBtn = document.getElementById('btn-path-undo-pt');
+    const commitBtn = document.getElementById('btn-path-commit');
+    document.querySelectorAll('#stage-path-draw-banner [data-path-draw-mode]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-path-draw-mode') === this.pathDrawMode);
+    });
+    if (hintEl) {
+      if (this.pathDrawMode === 'line') {
+        hintEl.textContent = '始点から終点までドラッグして真っ直ぐ引いてね';
+      } else if (this.pathDrawMode === 'bezier') {
+        const cnt = this.pathDrawPoints.length;
+        hintEl.textContent = cnt < 2
+          ? `通る点をタップ (${cnt}点) → 2点以上で「✅ 決定」`
+          : `${cnt}点をなめらか曲線でつなぎます（ドラッグで調整可）`;
+      } else {
+        hintEl.textContent = '始点から終点まで指やマウスでなぞってね（手ブレ自動補正）';
+      }
+    }
+    if (undoBtn) {
+      undoBtn.style.display = (this.pathDrawMode === 'bezier' && this.pathDrawPoints.length > 0) ? 'inline-flex' : 'none';
+    }
+    if (commitBtn) {
+      commitBtn.style.display = (this.pathDrawMode === 'bezier') ? 'inline-flex' : 'none';
+      commitBtn.disabled = this.pathDrawPoints.length < 2;
+    }
+  }
+
+  undoLastPathPoint() {
+    if (!this.isDrawingMotionPath || this.pathDrawMode !== 'bezier' || this.pathDrawPoints.length === 0) return;
+    this.pathDrawPoints.pop();
+    this.updatePathDrawBannerUI();
+    this.render();
+  }
+
+  commitPathDraw() {
+    if (!this.isDrawingMotionPath || this.pathDrawPoints.length < 2) return;
+    const drawnPts = [...this.pathDrawPoints];
+    const targetId = this.pathDrawTargetId;
+    const mode = this.pathDrawMode;
+    this.cancelPathDrawMode();
+    this.callbacks?.onMotionPathDrawn?.(targetId, drawnPts, mode);
+  }
+
   startPathDrawMode(objId) {
     if (!objId) return;
     this.isDrawingMotionPath = true;
     this.isPathPointerDown = false;
+    this.pathDragPointIdx = -1;
     this.pathDrawTargetId = objId;
     this.pathDrawPoints = [];
     this.mode = 'none';
     this.container?.classList.add('stage-drawing-path');
     const banner = document.getElementById('stage-path-draw-banner');
     if (banner) banner.style.display = 'flex';
+    this.updatePathDrawBannerUI();
     this.render();
   }
 
   cancelPathDrawMode() {
     this.isDrawingMotionPath = false;
     this.isPathPointerDown = false;
+    this.pathDragPointIdx = -1;
     this.pathDrawTargetId = null;
     this.pathDrawPoints = [];
     this.container?.classList.remove('stage-drawing-path');

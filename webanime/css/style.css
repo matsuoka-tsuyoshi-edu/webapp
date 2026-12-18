@@ -1824,7 +1824,7 @@ html[data-theme="dark"] .video-mode-btn.active {
   line-height: 1.35;
 }
 
-/* フリーハンド・パスライン描画案内バナー */
+/* パスライン描画案内バナー（直線 / ベジェ曲線 / フリーハンド切替） */
 .stage-path-draw-banner {
   position: absolute;
   top: 10px;
@@ -1833,27 +1833,68 @@ html[data-theme="dark"] .video-mode-btn.active {
   z-index: 66;
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   padding: 6px 12px;
-  background: rgba(37, 99, 235, 0.94);
-  border: 1.5px solid #93c5fd;
-  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.94);
+  border: 1.5px solid #60a5fa;
+  border-radius: 14px;
   color: #ffffff;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.38);
   max-width: calc(100% - 20px);
+}
+.path-draw-mode-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 2px;
+  border-radius: 9999px;
+}
+.path-mode-btn {
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 9999px;
+  cursor: pointer;
   white-space: nowrap;
 }
+.path-mode-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.path-draw-hint {
+  font-size: 11px;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+.btn-path-action,
+.btn-path-commit,
 .btn-cancel-path-draw {
-  background: rgba(255, 255, 255, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.4);
   color: #ffffff;
   font-size: 11px;
   font-weight: 800;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 9999px;
   cursor: pointer;
+  white-space: nowrap;
+}
+.btn-path-commit {
+  background: #10b981;
+  border-color: #6ee7b7;
+}
+.btn-path-commit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .stage-drawing-path #stage-svg {
   cursor: crosshair !important;

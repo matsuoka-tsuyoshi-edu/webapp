@@ -138,7 +138,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.1.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.2.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -232,7 +232,7 @@ class WebAnimationKit {
         e.preventDefault();
         // UIボタン連打が効かなくなるのを防ぐためボタン類はクリックのみ通す
         const clickable = e.target && e.target.closest
-          ? e.target.closest('button, .btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .stage-card, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond')
+          ? e.target.closest('button, .btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .stage-card, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond, .path-mode-btn, .btn-path-commit, .btn-path-action')
           : null;
         if (clickable && !clickable.disabled) {
           clickable.click();
@@ -272,7 +272,7 @@ class WebAnimationKit {
 
       // ボタンタップ時のわずかな指ブレ(12px未満)ではpreventDefaultせずclickイベントを確実に通す
       const tapTarget = e.target && e.target.closest
-        ? e.target.closest('button, .btn, .fs-ctrl-btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .btn-exit-stage-focus, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond')
+        ? e.target.closest('button, .btn, .fs-ctrl-btn, .ribbon-tab-btn, .palette-item, .quick-pill-btn, .touch-tool-pill, .zoom-btn, .zoom-level-btn, .btn-transport, .seg-pill, .toggle-btn, .timeline-collapse-btn, .btn-stop-banner, .video-mode-btn, .dock-tab-btn, .mobile-menu-item, .btn-exit-stage-focus, .simple-tool-btn, .simple-pill-step, .simple-pill-add, .simple-pill-label, .simple-drawer-close, .simple-scene-row, .simple-tl-kf-diamond, .path-mode-btn, .btn-path-commit, .btn-path-action')
         : null;
       if (tapTarget && e.touches && e.touches.length === 1) {
         const moveDist = Math.hypot(e.touches[0].clientX - touchStartPt.x, e.touches[0].clientY - touchStartPt.y);
@@ -818,7 +818,7 @@ class WebAnimationKit {
       onToggleStageFocusMode: () => this.toggleStageFocusMode(),
       onShowQuickBar: () => this.showQuickBar(),
       onHideQuickBar: () => this.hideQuickBar(),
-      onMotionPathDrawn: (objId, points) => this.handleMotionPathDrawn(objId, points)
+      onMotionPathDrawn: (objId, points, drawMode) => this.handleMotionPathDrawn(objId, points, drawMode)
     });
   }
 
@@ -1713,9 +1713,76 @@ class WebAnimationKit {
   }
 
   /**
-   * ステージ上でフリーハンド描画されたパスラインからキーフレーム群を自動生成
+   * 手描きの手ブレを抑え、重要点だけを残すスムージング＆間引き処理
    */
-  handleMotionPathDrawn(objId, rawPoints) {
+  _smoothAndSimplifyFreehandPoints(rawPoints) {
+    if (!rawPoints || rawPoints.length < 3) return rawPoints || [];
+
+    // 1. 重み付き移動平均で手ブレ・小刻みな揺らぎを3パス補正（始点・終点は固定）
+    let smoothed = rawPoints.map(p => ({ x: p.x, y: p.y }));
+    for (let pass = 0; pass < 3; pass++) {
+      const next = [smoothed[0]];
+      for (let i = 1; i < smoothed.length - 1; i++) {
+        next.push({
+          x: 0.25 * smoothed[i - 1].x + 0.5 * smoothed[i].x + 0.25 * smoothed[i + 1].x,
+          y: 0.25 * smoothed[i - 1].y + 0.5 * smoothed[i].y + 0.25 * smoothed[i + 1].y
+        });
+      }
+      next.push(smoothed[smoothed.length - 1]);
+      smoothed = next;
+    }
+
+    // 2. Ramer-Douglas-Peucker 間引き（揺らぎのない滑らかな制御点列を抽出）
+    const perpDist = (pt, a, b) => {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return Math.hypot(pt.x - a.x, pt.y - a.y);
+      const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lenSq));
+      return Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy));
+    };
+    const rdp = (pts, eps) => {
+      if (pts.length <= 2) return pts;
+      let maxD = 0, idx = 0;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const d = perpDist(pts[i], pts[0], pts[pts.length - 1]);
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (maxD > eps) {
+        const left = rdp(pts.slice(0, idx + 1), eps);
+        const right = rdp(pts.slice(idx), eps);
+        return [...left.slice(0, -1), ...right];
+      }
+      return [pts[0], pts[pts.length - 1]];
+    };
+
+    const simplified = rdp(smoothed, 8);
+    if (simplified.length <= 2) {
+      const a = simplified[0];
+      const b = simplified[simplified.length - 1];
+      return [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b];
+    }
+    return simplified.slice(0, 12);
+  }
+
+  syncPathTypeButtons() {
+    const isBezier = this.state.pathType === 'bezier';
+    if (this.togglePathType) {
+      this.togglePathType.classList.toggle('active', isBezier);
+      const labelSpan = this.togglePathType.querySelector('span:last-child');
+      if (labelSpan) labelSpan.textContent = isBezier ? 'なめらかカーブ' : 'まっすぐ移動';
+    }
+    const sbPath = document.getElementById('simple-btn-path-type');
+    if (sbPath) {
+      sbPath.classList.toggle('active', isBezier);
+      sbPath.textContent = isBezier ? '〰 なめらかカーブ' : '📏 まっすぐ移動';
+    }
+  }
+
+  /**
+   * ステージ上で描かれたパスライン（直線 / ベジェ曲線 / 補正フリーハンド）からキーフレーム群を自動生成
+   */
+  handleMotionPathDrawn(objId, rawPoints, drawMode = 'freehand') {
     const stage = this.getCurrentStage();
     if (!stage || !rawPoints || rawPoints.length < 2) {
       this.showToast('⚠️ もう少し長い線を描いてください');
@@ -1728,12 +1795,26 @@ class WebAnimationKit {
       ? (stage.objects.find(o => o.id === rawObj.groupLeaderId) || rawObj)
       : rawObj;
 
-    // 累積弧長で滑らかに均等リサンプリング
+    let waypoints = [];
+    if (drawMode === 'line') {
+      const p0 = rawPoints[0];
+      const p1 = rawPoints[rawPoints.length - 1];
+      if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 12) {
+        this.showToast('⚠️ もう少し長くドラッグして直線を引いてください');
+        return;
+      }
+      waypoints = [{ x: Math.round(p0.x), y: Math.round(p0.y) }, { x: Math.round(p1.x), y: Math.round(p1.y) }];
+    } else if (drawMode === 'bezier') {
+      waypoints = rawPoints.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+    } else {
+      const cleaned = this._smoothAndSimplifyFreehandPoints(rawPoints);
+      waypoints = cleaned.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+    }
+
+    // 累積弧長で自然な等速タイムスタンプを割り当て
     const cumDist = [0];
-    for (let i = 1; i < rawPoints.length; i++) {
-      const dx = rawPoints[i].x - rawPoints[i - 1].x;
-      const dy = rawPoints[i].y - rawPoints[i - 1].y;
-      cumDist.push(cumDist[i - 1] + Math.hypot(dx, dy));
+    for (let i = 1; i < waypoints.length; i++) {
+      cumDist.push(cumDist[i - 1] + Math.hypot(waypoints[i].x - waypoints[i - 1].x, waypoints[i].y - waypoints[i - 1].y));
     }
     const totalLen = cumDist[cumDist.length - 1];
     if (totalLen < 12) {
@@ -1741,48 +1822,36 @@ class WebAnimationKit {
       return;
     }
 
-    const sampleCount = Math.max(4, Math.min(12, Math.round(totalLen / 75) + 1));
-    const sampled = [];
-    let segIdx = 0;
-    for (let k = 0; k < sampleCount; k++) {
-      const targetDist = (k === sampleCount - 1) ? totalLen : (totalLen * k) / (sampleCount - 1);
-      while (segIdx < cumDist.length - 2 && cumDist[segIdx + 1] < targetDist) {
-        segIdx++;
-      }
-      const segLen = cumDist[segIdx + 1] - cumDist[segIdx];
-      const frac = segLen > 0 ? Math.max(0, Math.min(1, (targetDist - cumDist[segIdx]) / segLen)) : 0;
-      const p0 = rawPoints[segIdx];
-      const p1 = rawPoints[segIdx + 1] || p0;
-      sampled.push({
-        x: Math.round(p0.x + (p1.x - p0.x) * frac),
-        y: Math.round(p0.y + (p1.y - p0.y) * frac)
-      });
-    }
-
     this.saveHistory('パスライン設定');
 
     const baseKf = (targetObj.keyframes && targetObj.keyframes[0]) || evaluateObjectAtTime(targetObj, 0, this.state.pathType);
     const duration = Math.max(0.5, stage.duration || 5.0);
 
-    // なめらかなパスに沿うようカーブ移動を有効化
-    this.state.pathType = 'bezier';
-    if (this.togglePathType) {
-      this.togglePathType.classList.add('active');
-      const labelSpan = this.togglePathType.querySelector('span:last-child');
-      if (labelSpan) labelSpan.textContent = '曲線';
-    }
+    // 直線描画なら「まっすぐ移動」、ベジェ/フリーハンドなら「なめらかカーブ」へ自動切替
+    this.state.pathType = drawMode === 'line' ? 'linear' : 'bezier';
+    this.syncPathTypeButtons();
 
-    targetObj.keyframes = sampled.map((pt, idx) => {
-      const isLast = idx === sampled.length - 1;
-      const t = isLast ? duration : Math.round(((duration * idx) / (sampled.length - 1)) * 100) / 100;
+    let prevT = 0;
+    const lastIdx = waypoints.length - 1;
+    targetObj.keyframes = waypoints.map((pt, idx) => {
+      const isFirst = idx === 0;
+      const isLast = idx === lastIdx;
+      let t = 0;
+      if (isLast) {
+        t = duration;
+      } else if (!isFirst) {
+        const rawT = Math.round(((cumDist[idx] / totalLen) * duration) * 20) / 20;
+        t = Math.max(prevT + 0.05, Math.min(duration - 0.05 * (lastIdx - idx), rawT));
+        prevT = t;
+      }
       return {
         id: `kf_${Date.now()}_path_${idx}_${Math.floor(Math.random() * 1000)}`,
         time: t,
         autoEnd: isLast,
         x: pt.x,
         y: pt.y,
-        width: baseKf.width ?? 64,
-        height: baseKf.height ?? 64,
+        width: baseKf.width ?? 40,
+        height: baseKf.height ?? 40,
         rotation: baseKf.rotation || 0,
         skewX: baseKf.skewX || 0,
         skewY: baseKf.skewY || 0,
@@ -1790,9 +1859,13 @@ class WebAnimationKit {
         fillColor: normalizeColor(baseKf.fillColor || targetObj.fillColor || '#2563eb'),
         strokeColor: normalizeColor(baseKf.strokeColor || targetObj.strokeColor || '#ffffff'),
         strokeWidth: baseKf.strokeWidth ?? targetObj.strokeWidth ?? 2,
+        textBgColor: normalizeColor(baseKf.textBgColor ?? targetObj.textBgColor ?? 'transparent'),
+        textBorderColor: normalizeColor(baseKf.textBorderColor ?? targetObj.textBorderColor ?? 'transparent'),
+        textBorderWidth: baseKf.textBorderWidth ?? targetObj.textBorderWidth ?? 0,
         shape: baseKf.shape || targetObj.type || SHAPE_TYPES.CIRCLE,
         text: baseKf.text ?? targetObj.text ?? 'テキスト',
         fontSize: baseKf.fontSize ?? targetObj.fontSize ?? 24,
+        fontFamily: baseKf.fontFamily ?? targetObj.fontFamily,
         textAlign: targetObj.textAlign || 'center',
         verticalAlign: targetObj.verticalAlign || 'middle',
         textTransition: targetObj.textTransition || 'fade',
@@ -1807,7 +1880,10 @@ class WebAnimationKit {
 
     this.state.currentTime = 0;
     this.render();
-    this.showToast(`〰️ ${targetObj.name}: パスライン（${sampled.length}点・なめらかカーブ）を設定しました`);
+    const modeLabel = drawMode === 'line'
+      ? '直線（揺らぎなし）'
+      : (drawMode === 'bezier' ? `${waypoints.length}点・ベジェ曲線` : `${waypoints.length}点・手ブレ補正カーブ`);
+    this.showToast(`✨ ${targetObj.name}: ${modeLabel} を設定しました`);
   }
 
   setupTransport() {
@@ -1862,8 +1938,7 @@ class WebAnimationKit {
     if (this.togglePathType) {
       this.togglePathType.addEventListener('click', () => {
         this.state.pathType = this.state.pathType === 'bezier' ? 'linear' : 'bezier';
-        this.togglePathType.classList.toggle('active', this.state.pathType === 'bezier');
-        this.togglePathType.querySelector('span:last-child').textContent = this.state.pathType === 'bezier' ? 'なめらかカーブ' : 'まっすぐ移動';
+        this.syncPathTypeButtons();
         this.render();
       });
     }
@@ -1927,7 +2002,7 @@ class WebAnimationKit {
     if (propSkewY) propSkewY.addEventListener('input', (e) => updateCurrentKfProp('skewY', parseFloat(e.target.value) || 0));
     if (this.propOpacity) this.propOpacity.addEventListener('input', (e) => updateCurrentKfProp('opacity', parseFloat(e.target.value)));
 
-    // 動き方リボン：フリーハンド・パスライン設定 ＆ キャンセル
+    // 動き方リボン：パスライン設定（直線 / ベジェ曲線 / フリーハンド切替対応） ＆ 操作
     document.getElementById('btn-draw-motion-path')?.addEventListener('click', () => {
       if (this.state.selectedObjectIds.length === 0) {
         this.showToast('先に動かしたいパーツをステージでタップしてえらんでね！');
@@ -1936,7 +2011,21 @@ class WebAnimationKit {
       const targetId = this.state.selectedObjectIds[0];
       this.hideQuickBar();
       this.stage?.startPathDrawMode(targetId);
-      this.showToast('✏️ ステージに始点から終点まで指やマウスで線を引いてね');
+      this.showToast('📏 上のバーで「直線・ベジェ曲線・フリーハンド」を選んでね');
+    });
+    document.querySelectorAll('#stage-path-draw-banner [data-path-draw-mode]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.stage?.setPathDrawMode(btn.getAttribute('data-path-draw-mode'));
+      });
+    });
+    document.getElementById('btn-path-undo-pt')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.stage?.undoLastPathPoint();
+    });
+    document.getElementById('btn-path-commit')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.stage?.commitPathDraw();
     });
     document.getElementById('btn-cancel-path-draw')?.addEventListener('click', () => {
       this.stage?.cancelPathDrawMode();
