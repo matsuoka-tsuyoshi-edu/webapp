@@ -38,6 +38,12 @@ export class StageManager {
 
         <!-- コンテキストメニュー（右クリック・長押し・⋮ボタン） -->
         <div class="context-menu" id="stage-context-menu" style="display: none;">
+          <div class="context-menu-item" data-action="continue">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+            <span>➡️ つづきから次を作る</span>
+          </div>
           <div class="context-menu-item" data-action="duplicate">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
@@ -96,7 +102,9 @@ export class StageManager {
       const stageId = this.contextMenuTargetId;
       this.hideContextMenu();
 
-      if (action === 'duplicate' && this.callbacks.onDuplicateStage) {
+      if (action === 'continue' && this.callbacks.onContinueStage) {
+        this.callbacks.onContinueStage(stageId);
+      } else if (action === 'duplicate' && this.callbacks.onDuplicateStage) {
         this.callbacks.onDuplicateStage(stageId);
       } else if (action === 'rename' && this.callbacks.onRenameStage) {
         this.callbacks.onRenameStage(stageId);
@@ -244,5 +252,19 @@ export class StageManager {
       if (this.callbacks.onAddStage) this.callbacks.onAddStage();
     });
     this.cardsContainer.appendChild(addCard);
+
+    const contCard = document.createElement('div');
+    contCard.className = 'stage-card add-card vertical';
+    contCard.title = 'いまのシーンの最後の状態を引き継いで次のシーンを作る';
+    contCard.innerHTML = `
+      <div class="add-card-inner">
+        <span style="font-size:15px;">➡️</span>
+        <span>つづきから次へ</span>
+      </div>
+    `;
+    contCard.addEventListener('click', () => {
+      if (this.callbacks.onContinueStage) this.callbacks.onContinueStage(this.currentStageId);
+    });
+    this.cardsContainer.appendChild(contCard);
   }
 }

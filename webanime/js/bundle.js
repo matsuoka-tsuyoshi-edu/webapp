@@ -873,6 +873,323 @@ class SimpleZip {
 }
 
 
+// === js/audio-engine.js ===
+// js/audio-engine.js - ステージ横断オーディオ再生・録音・内蔵効果音エンジン（iPad Safari / Chrome 対応）
+
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.bufferCache = new Map();
+    this.activeSources = [];
+    this.micStream = null;
+    this.micRecorder = null;
+    this.micChunks = [];
+  }
+
+  ensureContext() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    return this.ctx;
+  }
+
+  unlock() {
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      try { ctx.resume(); } catch (_) {}
+    }
+    return ctx;
+  }
+
+  async decodeDataUrl(dataUrl) {
+    if (!dataUrl) return null;
+    if (this.bufferCache.has(dataUrl)) return this.bufferCache.get(dataUrl);
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+    try {
+      const res = await fetch(dataUrl);
+      const arr = await res.arrayBuffer();
+      const buf = await ctx.decodeAudioData(arr.slice(0));
+      this.bufferCache.set(dataUrl, buf);
+      return buf;
+    } catch (e) {
+      console.warn('Audio decode failed:', e);
+      return null;
+    }
+  }
+
+  async preloadTracks(tracks = []) {
+    await Promise.all((tracks || []).map(t => this.decodeDataUrl(t.dataUrl)));
+  }
+
+  // 全シーンの通算時間に対する各トラックの再生区間を算出
+  computeStageOffsets(stages = []) {
+    const map = new Map();
+    let acc = 0;
+    (stages || []).forEach(s => {
+      const dur = Math.max(0.5, s.duration || 5.0);
+      map.set(s.id, { start: acc, end: acc + dur, duration: dur });
+      acc += dur;
+    });
+    return { map, totalDuration: acc };
+  }
+
+  // 再生／動画書き出し対象区間 [rangeStart, rangeEnd] に重なる音声スケジュール一覧を返す
+  buildSchedule(stages, tracks, rangeStart, rangeEnd, playbackRate = 1.0) {
+    if (!tracks || tracks.length === 0 || !stages || stages.length === 0) return [];
+    const { map, totalDuration } = this.computeStageOffsets(stages);
+    const schedule = [];
+
+    tracks.forEach(tr => {
+      const stInfo = map.get(tr.startStageId);
+      if (!stInfo) return;
+      const clipDur = Math.max(0.1, tr.duration || 1.0);
+      const globalStart = stInfo.start + Math.max(0, Math.min(stInfo.duration - 0.05, tr.startTimeInStage || 0));
+      const mode = tr.spanMode || 'across-stages';
+
+      let globalEnd = totalDuration;
+      if (mode === 'stage-only') {
+        globalEnd = Math.min(stInfo.end, globalStart + clipDur);
+      } else if (mode === 'across-stages') {
+        globalEnd = Math.min(totalDuration, globalStart + clipDur);
+      }
+
+      if (globalEnd <= rangeStart + 0.01 || globalStart >= rangeEnd - 0.01) return;
+
+      const effectiveStart = Math.max(rangeStart, globalStart);
+      const effectiveEnd = Math.min(rangeEnd, globalEnd);
+      const relStart = Math.max(0, (effectiveStart - rangeStart) / playbackRate);
+      const relDuration = Math.max(0.02, (effectiveEnd - effectiveStart) / playbackRate);
+      const rawOffset = Math.max(0, effectiveStart - globalStart);
+      const loop = mode === 'loop-all';
+      const audioOffset = loop ? (rawOffset % clipDur) : rawOffset;
+
+      schedule.push({
+        track: tr,
+        buffer: this.bufferCache.get(tr.dataUrl) || null,
+        relStart,
+        relDuration,
+        audioOffset,
+        volume: Math.max(0, Math.min(1, tr.volume ?? 0.85)),
+        loop
+      });
+    });
+
+    return schedule;
+  }
+
+  async startPlayback(stages, tracks, currentStageId, currentTime, isAllStages, playbackRate = 1.0) {
+    this.stopPlayback();
+    if (!tracks || tracks.length === 0) return;
+
+    const ctx = this.unlock();
+    if (!ctx) return;
+
+    await this.preloadTracks(tracks);
+
+    const { map, totalDuration } = this.computeStageOffsets(stages);
+    const curInfo = map.get(currentStageId);
+    if (!curInfo) return;
+
+    const rangeStart = curInfo.start + Math.max(0, currentTime || 0);
+    const rangeEnd = isAllStages ? totalDuration : curInfo.end;
+    const schedule = this.buildSchedule(stages, tracks, rangeStart, rangeEnd, playbackRate);
+
+    const now = ctx.currentTime;
+    schedule.forEach(item => {
+      if (!item.buffer) return;
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = item.buffer;
+        src.loop = item.loop;
+        src.playbackRate.value = playbackRate;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(item.volume, now + item.relStart);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+
+        const startAt = now + item.relStart;
+        if (item.loop) {
+          src.start(startAt, item.audioOffset, item.relDuration);
+        } else {
+          const remaining = Math.max(0, item.buffer.duration - item.audioOffset);
+          const playDur = Math.min(item.relDuration * playbackRate, remaining);
+          if (playDur > 0.02) {
+            src.start(startAt, item.audioOffset, playDur);
+          } else {
+            return;
+          }
+        }
+        this.activeSources.push({ src, gain });
+      } catch (e) {
+        console.warn('Audio schedule error:', e);
+      }
+    });
+  }
+
+  async previewTrack(track) {
+    this.stopPlayback();
+    const ctx = this.unlock();
+    if (!ctx || !track?.dataUrl) return;
+    const buf = await this.decodeDataUrl(track.dataUrl);
+    if (!buf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.value = Math.max(0, Math.min(1, track.volume ?? 0.85));
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(0);
+    this.activeSources.push({ src, gain });
+  }
+
+  stopPlayback() {
+    this.activeSources.forEach(({ src, gain }) => {
+      try { src.stop(0); } catch (_) {}
+      try { src.disconnect(); } catch (_) {}
+      try { gain.disconnect(); } catch (_) {}
+    });
+    this.activeSources = [];
+  }
+
+  async startMicRecording() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      throw new Error('このブラウザではマイク録音に対応していません。音声ファイルの追加をご利用ください。');
+    }
+    this.stopPlayback();
+    this.micChunks = [];
+    this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mimeCandidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+    const mime = mimeCandidates.find(m => MediaRecorder.isTypeSupported?.(m)) || '';
+    this.micRecorder = mime ? new MediaRecorder(this.micStream, { mimeType: mime }) : new MediaRecorder(this.micStream);
+    this.micRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) this.micChunks.push(e.data);
+    };
+    this.micRecorder.start(200);
+  }
+
+  stopMicRecording() {
+    return new Promise((resolve, reject) => {
+      if (!this.micRecorder || this.micRecorder.state === 'inactive') {
+        this._releaseMicStream();
+        resolve(null);
+        return;
+      }
+      const mimeType = this.micRecorder.mimeType || 'audio/webm';
+      this.micRecorder.onstop = () => {
+        const blob = new Blob(this.micChunks, { type: mimeType });
+        this._releaseMicStream();
+        this.micRecorder = null;
+        this.micChunks = [];
+        const reader = new FileReader();
+        reader.onload = () => resolve({ dataUrl: reader.result, blob });
+        reader.onerror = () => reject(new Error('録音データの読み込みに失敗しました'));
+        reader.readAsDataURL(blob);
+      };
+      this.micRecorder.stop();
+    });
+  }
+
+  _releaseMicStream() {
+    if (this.micStream) {
+      this.micStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+      this.micStream = null;
+    }
+  }
+
+  // オフラインでもすぐ試せる内蔵効果音（WAV PCM 生成）
+  createBuiltInSampleDataUrl(presetKey) {
+    const sampleRate = 22050;
+    let duration = 1.2;
+    let renderSample;
+
+    if (presetKey === 'chime') {
+      duration = 1.6;
+      renderSample = (t) => {
+        const seg = t < 0.7 ? 0 : 1;
+        const lt = seg === 0 ? t : t - 0.7;
+        const freq = seg === 0 ? 659.25 : 523.25;
+        const env = Math.exp(-lt * 4.2);
+        return (Math.sin(2 * Math.PI * freq * lt) + 0.35 * Math.sin(4 * Math.PI * freq * lt)) * 0.4 * env;
+      };
+    } else if (presetKey === 'fanfare') {
+      duration = 1.8;
+      const notes = [
+        { s: 0.0, d: 0.18, f: 523.25 },
+        { s: 0.18, d: 0.18, f: 659.25 },
+        { s: 0.36, d: 0.18, f: 783.99 },
+        { s: 0.54, d: 1.2, f: 1046.5 }
+      ];
+      renderSample = (t) => {
+        let v = 0;
+        notes.forEach(n => {
+          if (t >= n.s && t < n.s + n.d) {
+            const lt = t - n.s;
+            const env = Math.min(1, lt / 0.02) * Math.exp(-lt * (n.d > 0.5 ? 2.2 : 6));
+            v += (Math.sin(2 * Math.PI * n.f * lt) * 0.65 + Math.sin(4 * Math.PI * n.f * lt) * 0.25) * env;
+          }
+        });
+        return Math.max(-0.9, Math.min(0.9, v * 0.45));
+      };
+    } else if (presetKey === 'drum') {
+      duration = 2.0;
+      renderSample = (t) => {
+        const beat = Math.floor(t * 2);
+        const lt = t - beat * 0.5;
+        const env = Math.exp(-lt * 11);
+        const freq = 130 - lt * 120;
+        return Math.sin(2 * Math.PI * Math.max(45, freq) * lt) * env * 0.75;
+      };
+    } else {
+      // 'sparkle'
+      duration = 1.0;
+      renderSample = (t) => {
+        const freqs = [880, 1174.66, 1396.91, 1760];
+        const idx = Math.min(freqs.length - 1, Math.floor(t * 8));
+        const lt = t - idx * 0.125;
+        const env = Math.exp(-Math.max(0, lt) * 7.5);
+        return Math.sin(2 * Math.PI * freqs[idx] * Math.max(0, lt)) * 0.45 * env;
+      };
+    }
+
+    const numSamples = Math.floor(sampleRate * duration);
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+
+    for (let i = 0; i < numSamples; i++) {
+      const sample = Math.max(-1, Math.min(1, renderSample(i / sampleRate)));
+      view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+    }
+
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return { dataUrl: `data:audio/wav;base64,${btoa(binary)}`, duration };
+  }
+}
+
+
 // === js/video-exporter.js ===
 // js/video-exporter.js - ブラウザ完結型 MP4 / WebM 動画書き出しエンジン（iPad Safari / Chrome 対応）
 class VideoExporter {
@@ -942,14 +1259,70 @@ class VideoExporter {
 
     const totalDuration = stages.reduce((sum, s) => sum + Math.max(0.5, s.duration || 5.0), 0);
 
-    // 3. MediaRecorder 準備
-    const stream = canvasEl.captureStream(30);
+    // 3. MediaRecorder 準備（音声スケジュールがある場合は WebAudio でミックス）
+    const canvasStream = canvasEl.captureStream(30);
+    let combinedStream = canvasStream;
+    let exportAudioCtx = null;
+    const audioSources = [];
+    const preparedAudioItems = [];
+
+    const audioSchedule = Array.isArray(options.audioSchedule) ? options.audioSchedule : [];
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (audioSchedule.length > 0 && AC) {
+      try {
+        exportAudioCtx = new AC();
+        if (exportAudioCtx.state === 'suspended') {
+          await exportAudioCtx.resume();
+        }
+        const dest = exportAudioCtx.createMediaStreamDestination();
+        for (const item of audioSchedule) {
+          const url = item?.track?.dataUrl;
+          if (!url) continue;
+          try {
+            const resp = await fetch(url);
+            const arr = await resp.arrayBuffer();
+            const buf = await exportAudioCtx.decodeAudioData(arr);
+            preparedAudioItems.push({ item, buf, dest });
+          } catch (_) {}
+        }
+        if (preparedAudioItems.length > 0 && dest.stream.getAudioTracks().length > 0) {
+          combinedStream = new MediaStream([
+            ...canvasStream.getVideoTracks(),
+            ...dest.stream.getAudioTracks()
+          ]);
+        } else {
+          try { await exportAudioCtx.close(); } catch (_) {}
+          exportAudioCtx = null;
+        }
+      } catch (_) {
+        exportAudioCtx = null;
+      }
+    }
+
+    const cleanupExportAudio = () => {
+      audioSources.forEach(({ src, gain }) => {
+        try { src.stop(0); } catch (_) {}
+        try { src.disconnect(); } catch (_) {}
+        try { gain.disconnect(); } catch (_) {}
+      });
+      audioSources.length = 0;
+      if (exportAudioCtx) {
+        try { exportAudioCtx.close(); } catch (_) {}
+        exportAudioCtx = null;
+      }
+    };
+
     const recorderOptions = mimeType ? { mimeType, videoBitsPerSecond: 3500000 } : { videoBitsPerSecond: 3500000 };
     let recorder;
     try {
-      recorder = new MediaRecorder(stream, recorderOptions);
+      recorder = new MediaRecorder(combinedStream, recorderOptions);
     } catch (e) {
-      recorder = new MediaRecorder(stream);
+      try {
+        recorder = new MediaRecorder(combinedStream);
+      } catch (e2) {
+        cleanupExportAudio();
+        recorder = new MediaRecorder(canvasStream);
+      }
     }
 
     const chunks = [];
@@ -966,6 +1339,7 @@ class VideoExporter {
       cancel: () => {
         cancelled = true;
         if (rafId) cancelAnimationFrame(rafId);
+        cleanupExportAudio();
         try {
           if (recorder && recorder.state !== 'inactive') recorder.stop();
         } catch (e) {}
@@ -973,8 +1347,12 @@ class VideoExporter {
     };
 
     const resultPromise = new Promise((resolve, reject) => {
-      recorder.onerror = (err) => reject(err?.error || new Error('動画エンコード中にエラーが発生しました。'));
+      recorder.onerror = (err) => {
+        cleanupExportAudio();
+        reject(err?.error || new Error('動画エンコード中にエラーが発生しました。'));
+      };
       recorder.onstop = () => {
+        cleanupExportAudio();
         if (cancelled) {
           reject(new Error('CANCELLED'));
           return;
@@ -989,8 +1367,30 @@ class VideoExporter {
         });
       };
 
-      // 最初のフレームを描画してから録画開始
+      // 最初のフレームを描画してから録画＋音声スケジュール開始
       VideoExporter.drawStageFrame(ctx, stages[0], 0, baseW, baseH, pathType, imageCache, options);
+      if (exportAudioCtx && preparedAudioItems.length > 0) {
+        const audioBaseNow = exportAudioCtx.currentTime + 0.03;
+        preparedAudioItems.forEach(({ item, buf, dest }) => {
+          try {
+            const src = exportAudioCtx.createBufferSource();
+            src.buffer = buf;
+            src.loop = !!item.loop;
+            const gain = exportAudioCtx.createGain();
+            gain.gain.setValueAtTime(item.volume ?? 0.85, audioBaseNow + item.relStart);
+            src.connect(gain);
+            gain.connect(dest);
+            if (item.loop) {
+              src.start(audioBaseNow + item.relStart, item.audioOffset, item.relDuration);
+            } else {
+              const rem = Math.max(0, buf.duration - item.audioOffset);
+              const dur = Math.min(item.relDuration, rem);
+              if (dur > 0.02) src.start(audioBaseNow + item.relStart, item.audioOffset, dur);
+            }
+            audioSources.push({ src, gain });
+          } catch (_) {}
+        });
+      }
       recorder.start(250);
 
       const startTime = performance.now();
@@ -1306,6 +1706,12 @@ class StageManager {
 
         <!-- コンテキストメニュー（右クリック・長押し・⋮ボタン） -->
         <div class="context-menu" id="stage-context-menu" style="display: none;">
+          <div class="context-menu-item" data-action="continue">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+            <span>➡️ つづきから次を作る</span>
+          </div>
           <div class="context-menu-item" data-action="duplicate">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
@@ -1364,7 +1770,9 @@ class StageManager {
       const stageId = this.contextMenuTargetId;
       this.hideContextMenu();
 
-      if (action === 'duplicate' && this.callbacks.onDuplicateStage) {
+      if (action === 'continue' && this.callbacks.onContinueStage) {
+        this.callbacks.onContinueStage(stageId);
+      } else if (action === 'duplicate' && this.callbacks.onDuplicateStage) {
         this.callbacks.onDuplicateStage(stageId);
       } else if (action === 'rename' && this.callbacks.onRenameStage) {
         this.callbacks.onRenameStage(stageId);
@@ -1512,6 +1920,20 @@ class StageManager {
       if (this.callbacks.onAddStage) this.callbacks.onAddStage();
     });
     this.cardsContainer.appendChild(addCard);
+
+    const contCard = document.createElement('div');
+    contCard.className = 'stage-card add-card vertical';
+    contCard.title = 'いまのシーンの最後の状態を引き継いで次のシーンを作る';
+    contCard.innerHTML = `
+      <div class="add-card-inner">
+        <span style="font-size:15px;">➡️</span>
+        <span>つづきから次へ</span>
+      </div>
+    `;
+    contCard.addEventListener('click', () => {
+      if (this.callbacks.onContinueStage) this.callbacks.onContinueStage(this.currentStageId);
+    });
+    this.cardsContainer.appendChild(contCard);
   }
 }
 
@@ -5725,6 +6147,7 @@ class WebAnimationKit {
       pathType: 'bezier',
       touchMultiSelect: false,
       gridSnapEnabled: true,
+      audioTracks: [],
       uiMode: (() => {
         try {
           const saved = localStorage.getItem('wak_ui_mode');
@@ -5741,6 +6164,8 @@ class WebAnimationKit {
 
     this.lastFrameTime = null;
     this.animationFrameId = null;
+    this.audioEngine = new AudioEngine();
+    this.isRecordingMic = false;
 
     // Undo / Redo 履歴スタック (Ctrl+Z / Ctrl+Y)
     this.undoStack = [];
@@ -5772,6 +6197,7 @@ class WebAnimationKit {
     this.setupResponsiveAndModals();
     this.setupTextStyleBindings();
     this.setupEffectPresetControls();
+    this.setupAudioControls();
     this.setupSimpleUI();
     this.setUiMode(this.state.uiMode, true);
 
@@ -5789,7 +6215,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.4.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.6.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -6417,6 +6843,7 @@ class WebAnimationKit {
         objects: []
       }
     ];
+    this.state.audioTracks = [];
     this.state.currentStageId = this.state.stages[0].id;
     this.state.currentTime = 0;
     this.state.selectedObjectIds = [];
@@ -6558,6 +6985,7 @@ class WebAnimationKit {
     this.stageManager = new StageManager(stripContainer, this.state, {
       onSelectStage: (id) => this.switchStage(id),
       onAddStage: () => this.addNewStage(),
+      onContinueStage: (id) => this.addContinuationStage(id),
       onDuplicateStage: (id) => this.duplicateStage(id),
       onDeleteStage: (id) => this.deleteStage(id),
       onRenameStage: (id) => this.renameStage(id)
@@ -6669,10 +7097,14 @@ class WebAnimationKit {
     this.propSceneDuration = document.getElementById('prop-scene-duration');
 
     // 背景色変更の共通関数
-    const setBackgroundColor = (colorVal) => {
+    const setBackgroundColor = (colorVal, clearImage = false) => {
       this.saveHistory('背景色変更');
       const stage = this.getCurrentStage();
       stage.backgroundColor = colorVal;
+      if (clearImage || stage.backgroundSampleType === 'bw-track') {
+        stage.backgroundImage = null;
+        delete stage.backgroundSampleType;
+      }
       if (this.stageBgColorInput) this.stageBgColorInput.value = colorVal;
       if (this.sidebarBgColorInput) this.sidebarBgColorInput.value = colorVal;
       const simpleBgColor = document.getElementById('simple-bg-color');
@@ -6728,6 +7160,7 @@ class WebAnimationKit {
         reader.onload = (event) => {
           const stage = this.getCurrentStage();
           stage.backgroundImage = event.target.result;
+          delete stage.backgroundSampleType;
           this.render();
         };
         reader.readAsDataURL(file);
@@ -6748,10 +7181,13 @@ class WebAnimationKit {
 
     // 背景画像の解除
     const clearBgImage = () => {
-      this.saveHistory('背景画像解除');
       const stage = this.getCurrentStage();
+      if (!stage) return;
+      this.saveHistory('背景画像解除');
       stage.backgroundImage = null;
+      delete stage.backgroundSampleType;
       this.render();
+      this.showToast('🗑 背景画像・運動場を外しました');
     };
 
     if (this.btnClearStageBg) {
@@ -6770,6 +7206,7 @@ class WebAnimationKit {
       const sh = stage.height || 450;
       stage.backgroundColor = '#ffffff';
       stage.backgroundImage = this.generateBwTrackDataUrl(sw, sh);
+      stage.backgroundSampleType = 'bw-track';
       if (this.stageBgColorInput) this.stageBgColorInput.value = '#ffffff';
       if (this.sidebarBgColorInput) this.sidebarBgColorInput.value = '#ffffff';
       this.updateBgSwatchesActive('#ffffff');
@@ -6788,31 +7225,83 @@ class WebAnimationKit {
       });
     }
 
-    // サイドバーのシーン再生時間変更
+    // サイドバーのシーン再生時間変更（0.5〜30秒）
     if (this.propSceneDuration) {
       this.propSceneDuration.addEventListener('change', (e) => {
         const val = parseFloat(e.target.value);
         if (!isNaN(val) && val >= 0.5) {
-          this.updateCurrentStageDuration(Math.min(60, Math.max(1, val)));
+          this.updateCurrentStageDuration(Math.min(30, Math.max(0.5, val)));
         }
       });
     }
+    document.querySelectorAll('.btn-scene-dur-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sec = parseFloat(btn.getAttribute('data-scene-dur'));
+        if (!isNaN(sec)) {
+          this.updateCurrentStageDuration(sec);
+          this.showToast(`⏱ シーンの長さを ${sec}秒 にしました`);
+        }
+      });
+    });
   }
 
-  updateCurrentStageDuration(val) {
+  syncSceneDurationUI(durVal) {
+    const val = Math.round(Math.min(30, Math.max(0.5, parseFloat(durVal) || 5)) * 2) / 2;
+    if (this.durationInput && document.activeElement !== this.durationInput) this.durationInput.value = val;
+    if (this.propSceneDuration && document.activeElement !== this.propSceneDuration) this.propSceneDuration.value = val;
+    const sDur = document.getElementById('simple-scene-duration');
+    if (sDur && document.activeElement !== sDur) sDur.value = val;
+    document.querySelectorAll('.btn-scene-dur-preset').forEach(btn => {
+      const target = parseFloat(btn.getAttribute('data-scene-dur'));
+      btn.classList.toggle('active', Math.abs(target - val) < 0.01);
+    });
+  }
+
+  updateCurrentStageDuration(rawVal) {
     const stage = this.getCurrentStage();
     if (!stage) return;
+    const val = Math.round(Math.min(30, Math.max(0.5, parseFloat(rawVal) || 5)) * 2) / 2;
+    const oldDur = Math.max(0.5, stage.duration || 5.0);
+    if (Math.abs(oldDur - val) < 0.01) {
+      this.syncSceneDurationUI(val);
+      return;
+    }
+
+    this.saveHistory('シーン長さ変更');
     stage.duration = val;
+
     (stage.objects || []).forEach(obj => {
       if (!obj.keyframes || obj.keyframes.length === 0) return;
+      obj.keyframes.sort((a, b) => a.time - b.time);
+      const firstKf = obj.keyframes[0];
+
+      // 末尾の退場効果があれば新しい終了時刻へ追従
+      const exitEnd = obj.keyframes.find(k => k._effectRole === 'exit-end' && !k._effectEarlyEnd);
+      const exitStart = obj.keyframes.find(k => k._effectRole === 'exit-start');
+      if (exitEnd) {
+        const effDur = exitStart ? Math.max(0.2, exitEnd.time - exitStart.time) : (obj.effectDuration || 0.5);
+        exitEnd.time = val;
+        if (exitStart) {
+          exitStart.time = Math.max(firstKf.time, Math.round((val - effDur) * 20) / 20);
+        }
+      }
+
       obj.keyframes.forEach(k => {
-        if (k.autoEnd) k.time = val;
+        if (k.autoEnd) {
+          k.time = val;
+        } else if (k.time > val) {
+          k.time = val;
+        }
       });
       obj.keyframes.sort((a, b) => a.time - b.time);
     });
-    if (this.durationInput) this.durationInput.value = val;
-    if (this.propSceneDuration) this.propSceneDuration.value = val;
+
+    if (this.state.currentTime > val) {
+      this.state.currentTime = val;
+    }
+    this.syncSceneDurationUI(val);
     this.render();
+    this.renderSimpleScenesList?.();
   }
 
   updateBgSwatchesActive(colorVal) {
@@ -6860,13 +7349,15 @@ class WebAnimationKit {
   exportProjectZip() {
     const zip = new SimpleZip();
     const projectData = JSON.parse(JSON.stringify({
-      version: '1.0',
+      version: '1.1',
       exportedAt: new Date().toISOString(),
       stages: this.state.stages,
+      audioTracks: this.state.audioTracks || [],
       pathType: this.state.pathType
     }));
 
     let imgCounter = 1;
+    let audioCounter = 1;
     const imageMap = new Map();
 
     projectData.stages.forEach(stage => {
@@ -6893,6 +7384,16 @@ class WebAnimationKit {
       });
     });
 
+    (projectData.audioTracks || []).forEach(tr => {
+      if (tr.dataUrl && tr.dataUrl.startsWith('data:')) {
+        const isWav = tr.dataUrl.startsWith('data:audio/wav');
+        const ext = isWav ? 'wav' : (tr.dataUrl.includes('mp4') ? 'm4a' : (tr.dataUrl.includes('webm') ? 'webm' : 'mp3'));
+        const audName = `audio/track_${tr.id}_${audioCounter++}.${ext}`;
+        zip.addDataUrl(audName, tr.dataUrl);
+        tr.dataUrl = audName;
+      }
+    });
+
     zip.addText('project.json', JSON.stringify(projectData, null, 2));
 
     const blob = zip.generateBlob();
@@ -6906,12 +7407,19 @@ class WebAnimationKit {
     URL.revokeObjectURL(url);
   }
 
-  bytesToDataUrl(bytes) {
-    let mime = 'image/png';
+  bytesToDataUrl(bytes, fallbackMime = 'image/png') {
+    let mime = fallbackMime;
     if (bytes && bytes.length >= 4) {
       if (bytes[0] === 0xFF && bytes[1] === 0xD8) mime = 'image/jpeg';
       else if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) mime = 'image/gif';
-      else if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) mime = 'image/webp';
+      else if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+        mime = (bytes.length >= 12 && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45)
+          ? 'audio/wav'
+          : 'image/webp';
+      } else if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) mime = 'audio/mpeg';
+      else if (bytes[0] === 0x4F && bytes[1] === 0x67 && bytes[2] === 0x67) mime = 'audio/ogg';
+      else if (bytes[0] === 0x1A && bytes[1] === 0x45 && bytes[2] === 0xDF && bytes[3] === 0xA3) mime = 'audio/webm';
+      else if (bytes.length >= 8 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) mime = 'audio/mp4';
     }
     let binary = '';
     const chunk = 0x8000;
@@ -6961,6 +7469,13 @@ class WebAnimationKit {
             });
           });
 
+          (projectData.audioTracks || []).forEach(tr => {
+            if (tr.dataUrl && zipFiles[tr.dataUrl]) {
+              const fb = tr.dataUrl.endsWith('.wav') ? 'audio/wav' : (tr.dataUrl.endsWith('.m4a') ? 'audio/mp4' : 'audio/mpeg');
+              tr.dataUrl = this.bytesToDataUrl(zipFiles[tr.dataUrl], fb);
+            }
+          });
+
           this.applyImportedProject(projectData);
           this.showToast('📂 作品を開きました！');
         } catch (err) {
@@ -6979,6 +7494,8 @@ class WebAnimationKit {
 
     this.pause();
     this.state.stages = projectData.stages;
+    this.state.audioTracks = Array.isArray(projectData.audioTracks) ? projectData.audioTracks : [];
+    this.audioEngine.preloadTracks(this.state.audioTracks);
     this.state.currentStageId = projectData.stages[0].id;
     this.state.currentTime = 0;
     this.state.selectedObjectIds = [];
@@ -7644,8 +8161,8 @@ class WebAnimationKit {
 
     this.durationInput.addEventListener('change', (e) => {
       let val = parseFloat(e.target.value);
-      if (isNaN(val) || val < 1) val = 1;
-      if (val > 60) val = 60;
+      if (isNaN(val) || val < 0.5) val = 0.5;
+      if (val > 30) val = 30;
       this.updateCurrentStageDuration(val);
     });
 
@@ -8381,6 +8898,12 @@ class WebAnimationKit {
 
     try {
       const includeGrid = !!document.getElementById('chk-video-include-grid')?.checked;
+      this.audioEngine?.unlock();
+      if ((this.state.audioTracks || []).length > 0) {
+        await this.audioEngine.preloadTracks(this.state.audioTracks);
+      }
+      const { map: stageOffsets, totalDuration } = this.audioEngine.computeStageOffsets(this.state.stages);
+
       if (this.videoExportMode === 'per-stage') {
         if (previewBox) previewBox.style.display = 'none';
         if (perStageList) {
@@ -8390,6 +8913,10 @@ class WebAnimationKit {
         const total = this.state.stages.length;
         for (let i = 0; i < total; i++) {
           const stg = this.state.stages[i];
+          const off = stageOffsets.get(stg.id);
+          const audioSchedule = off
+            ? this.audioEngine.buildSchedule(this.state.stages, this.state.audioTracks, off.start, off.end, 1.0)
+            : [];
           const job = await VideoExporter.exportAllStages(
             [stg],
             this.state.pathType,
@@ -8401,7 +8928,7 @@ class WebAnimationKit {
                 statusEl.textContent = `録画中 (${i + 1}/${total})：${stg.name || `シーン ${i + 1}`} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
               }
             },
-            { includeGrid }
+            { includeGrid, audioSchedule }
           );
           this.activeVideoExportCancel = job.cancel;
           const result = await job.promise;
@@ -8467,6 +8994,7 @@ class WebAnimationKit {
           playerEl.style.display = 'none';
         }
 
+        const audioSchedule = this.audioEngine.buildSchedule(this.state.stages, this.state.audioTracks, 0, totalDuration, 1.0);
         const job = await VideoExporter.exportAllStages(
           this.state.stages,
           this.state.pathType,
@@ -8477,7 +9005,7 @@ class WebAnimationKit {
               statusEl.textContent = `録画中... シーン ${sceneNum}/${totalScenes} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
             }
           },
-          { includeGrid }
+          { includeGrid, audioSchedule }
         );
         this.activeVideoExportCancel = job.cancel;
         const result = await job.promise;
@@ -9127,13 +9655,135 @@ class WebAnimationKit {
     const newStage = {
       id: `stage_${Date.now()}`,
       name: `シーン ${newIdx}`,
-      duration: 4.0,
+      duration: 5.0,
       backgroundColor: '#ffffff',
       backgroundImage: null,
       objects: []
     };
     this.state.stages.push(newStage);
     this.switchStage(newStage.id);
+  }
+
+  addContinuationStage(sourceStageId = this.state.currentStageId) {
+    const sourceIdx = this.state.stages.findIndex(s => s.id === sourceStageId);
+    const sourceStage = sourceIdx >= 0 ? this.state.stages[sourceIdx] : this.getCurrentStage();
+    if (!sourceStage) return;
+
+    this.saveHistory('つづきからシーン作成');
+    const endTime = Math.max(0.5, sourceStage.duration || 5.0);
+    const newDur = Math.min(30, Math.max(0.5, endTime));
+    const idMap = new Map();
+    const groupIdMap = new Map();
+    const continuedObjects = [];
+
+    (sourceStage.objects || []).forEach((obj, idx) => {
+      const endState = evaluateObjectAtTime(obj, endTime, this.state.pathType);
+      if (endState.visible === false || (endState.opacity !== undefined && endState.opacity <= 0.02)) {
+        return;
+      }
+
+      const newObjId = `obj_${Date.now()}_${idx}_${Math.floor(Math.random() * 10000)}`;
+      idMap.set(obj.id, newObjId);
+
+      let newGroupId = null;
+      if (obj.groupId) {
+        if (!groupIdMap.has(obj.groupId)) {
+          groupIdMap.set(obj.groupId, `grp_${Date.now()}_${groupIdMap.size + 1}`);
+        }
+        newGroupId = groupIdMap.get(obj.groupId);
+      }
+
+      const initKf = this._makeKeyframe(endState, obj, 0, {
+        opacity: endState.opacity ?? 1,
+        easing: 'linear'
+      });
+      const autoEndKf = this._makeKeyframe(endState, obj, newDur, {
+        opacity: endState.opacity ?? 1,
+        autoEnd: true,
+        easing: 'linear'
+      });
+
+      continuedObjects.push({
+        id: newObjId,
+        name: obj.name,
+        type: obj.type,
+        imageUrl: obj.imageUrl || null,
+        visible: obj.visible !== false,
+        locked: !!obj.locked,
+        fillColor: initKf.fillColor,
+        strokeColor: initKf.strokeColor,
+        strokeWidth: initKf.strokeWidth,
+        text: initKf.text,
+        fontSize: initKf.fontSize,
+        fontFamily: initKf.fontFamily,
+        textAlign: initKf.textAlign,
+        verticalAlign: initKf.verticalAlign,
+        textBgColor: initKf.textBgColor,
+        textBorderColor: initKf.textBorderColor,
+        textBorderWidth: initKf.textBorderWidth,
+        textTransition: obj.textTransition || 'fade',
+        spinEffect: obj.spinEffect || 'none',
+        groupId: newGroupId,
+        groupName: obj.groupName || null,
+        _oldLeaderId: obj.groupLeaderId || null,
+        groupOffsetX: obj.groupOffsetX || 0,
+        groupOffsetY: obj.groupOffsetY || 0,
+        keyframes: [initKf, autoEndKf]
+      });
+    });
+
+    // グループ代表IDを新しいシーン内の生存オブジェクトへ付け替え
+    const byGroup = new Map();
+    continuedObjects.forEach(o => {
+      if (o.groupId) {
+        if (!byGroup.has(o.groupId)) byGroup.set(o.groupId, []);
+        byGroup.get(o.groupId).push(o);
+      }
+    });
+    byGroup.forEach(members => {
+      if (members.length < 2) {
+        members.forEach(m => {
+          m.groupId = null;
+          m.groupName = null;
+          m.groupLeaderId = null;
+          m.groupOffsetX = 0;
+          m.groupOffsetY = 0;
+          delete m._oldLeaderId;
+        });
+        return;
+      }
+      const mappedLeaderId = idMap.get(members[0]._oldLeaderId);
+      const leader = members.find(m => m.id === mappedLeaderId) || members[0];
+      const lx = leader.keyframes[0].x;
+      const ly = leader.keyframes[0].y;
+      members.forEach(m => {
+        m.groupLeaderId = leader.id;
+        m.groupOffsetX = Math.round((m.keyframes[0].x - lx) * 10) / 10;
+        m.groupOffsetY = Math.round((m.keyframes[0].y - ly) * 10) / 10;
+        delete m._oldLeaderId;
+      });
+    });
+    continuedObjects.forEach(o => { delete o._oldLeaderId; });
+
+    const newIdx = this.state.stages.length + 1;
+    const newStage = {
+      id: `stage_${Date.now()}`,
+      name: `シーン ${newIdx}`,
+      duration: newDur,
+      width: sourceStage.width || 800,
+      height: sourceStage.height || 450,
+      aspectPreset: sourceStage.aspectPreset || '16:9',
+      backgroundColor: sourceStage.backgroundColor || '#ffffff',
+      backgroundImage: sourceStage.backgroundImage || null,
+      gridVisible: sourceStage.gridVisible !== false,
+      objects: continuedObjects
+    };
+
+    const insertIdx = sourceIdx >= 0 ? sourceIdx + 1 : this.state.stages.length;
+    this.state.stages.splice(insertIdx, 0, newStage);
+    this.switchStage(newStage.id);
+    this.renderSimpleScenesList?.();
+    this.showToast(`➡️ 最後の状態（${continuedObjects.length}個）を引き継いで「${newStage.name}」を作りました`);
   }
 
   duplicateStage(stageId) {
@@ -10458,6 +11108,16 @@ class WebAnimationKit {
     const stage = this.getCurrentStage();
     const clampedTime = Math.max(0, Math.min(stage.duration, time));
     this.state.currentTime = Math.round(clampedTime * 100) / 100;
+    if (this.state.isPlaying) {
+      this.audioEngine?.startPlayback(
+        this.state.stages,
+        this.state.audioTracks,
+        this.state.currentStageId,
+        this.state.currentTime,
+        this.state.isPlayingAllStages,
+        this.state.playbackRate
+      );
+    }
     this.render();
   }
 
@@ -10505,10 +11165,19 @@ class WebAnimationKit {
     if (fsBtnPP) fsBtnPP.textContent = '⏸ 一時停止';
 
     this.lastFrameTime = performance.now();
+    this.audioEngine?.startPlayback(
+      this.state.stages,
+      this.state.audioTracks,
+      this.state.currentStageId,
+      this.state.currentTime,
+      allStages,
+      this.state.playbackRate
+    );
     this.loop();
   }
 
   pause() {
+    this.audioEngine?.stopPlayback();
     this.state.isPlaying = false;
     this.state.isPlayingAllStages = false;
     this.btnPlay.innerHTML = `
@@ -10572,6 +11241,10 @@ class WebAnimationKit {
           if (this.state.isLooping) {
             this.state.currentStageId = this.state.stages[0].id;
             nextTime = 0;
+            this.audioEngine?.startPlayback(
+              this.state.stages, this.state.audioTracks,
+              this.state.currentStageId, 0, true, this.state.playbackRate
+            );
           } else {
             nextTime = currentStage.duration;
             this.pause();
@@ -10580,6 +11253,10 @@ class WebAnimationKit {
       } else {
         if (this.state.isLooping) {
           nextTime = 0;
+          this.audioEngine?.startPlayback(
+            this.state.stages, this.state.audioTracks,
+            this.state.currentStageId, 0, false, this.state.playbackRate
+          );
         } else {
           nextTime = currentStage.duration;
           this.pause();
@@ -11753,7 +12430,7 @@ class WebAnimationKit {
       }
 
       if (this.propSceneName && stage) this.propSceneName.value = stage.name;
-      if (this.propSceneDuration && stage) this.propSceneDuration.value = stage.duration;
+      if (stage) this.syncSceneDurationUI(stage.duration);
       if (this.sidebarBgColorInput && stage) this.sidebarBgColorInput.value = stage.backgroundColor || '#ffffff';
       if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#ffffff';
 
@@ -11951,6 +12628,7 @@ class WebAnimationKit {
     this.stageManager.render();
     this.updateHistoryButtons();
     this.updateStageDimensionUI();
+    this.syncSimpleUI?.();
   }
 
   // =========================================================================
@@ -12020,6 +12698,9 @@ class WebAnimationKit {
     document.getElementById('simple-btn-add-scene-panel')?.addEventListener('click', () => {
       this.addNewStage();
       this.renderSimpleScenesList();
+    });
+    document.getElementById('simple-btn-continue-scene')?.addEventListener('click', () => {
+      this.addContinuationStage();
     });
 
     // 再生・全画面ボタン（かんたんモード用）
@@ -12123,6 +12804,14 @@ class WebAnimationKit {
     document.getElementById('simple-custom-fill')?.addEventListener('input', (e) => this.applyColorToSelected('fillColor', e.target.value));
     document.getElementById('simple-custom-stroke')?.addEventListener('input', (e) => this.applyColorToSelected('strokeColor', e.target.value));
     document.getElementById('simple-bg-color')?.addEventListener('input', (e) => this._setStageBackgroundColor?.(e.target.value));
+    document.getElementById('simple-btn-bg-white')?.addEventListener('click', () => {
+      this._setStageBackgroundColor?.('#ffffff', true);
+      this.showToast('⬜ 背景を白（画像なし）にしました');
+    });
+    document.getElementById('simple-btn-bg-black')?.addEventListener('click', () => {
+      this._setStageBackgroundColor?.('#000000', true);
+      this.showToast('⬛ 背景を黒（画像なし）にしました');
+    });
     document.getElementById('simple-stroke-width')?.addEventListener('input', (e) => {
       const val = parseFloat(e.target.value) || 0;
       this.state.selectedObjectIds.forEach(id => {
@@ -12148,9 +12837,10 @@ class WebAnimationKit {
       }
     });
     document.getElementById('simple-scene-duration')?.addEventListener('change', (e) => {
-      if (this.durationInput) {
-        this.durationInput.value = e.target.value;
-        this.durationInput.dispatchEvent(new Event('change'));
+      const val = parseFloat(e.target.value);
+      if (!isNaN(val)) {
+        this.updateCurrentStageDuration(val);
+        this.showToast(`⏱ シーンの長さを ${Math.round(Math.min(30, Math.max(0.5, val)) * 2) / 2}秒 にしました`);
       }
     });
     document.getElementById('simple-aspect-ratio')?.addEventListener('change', (e) => {
@@ -12207,6 +12897,7 @@ class WebAnimationKit {
       parts: '🧩 パーツを追加',
       style: '🎨 色・形・向き・間隔',
       motion: '🚀 動き方・パスライン',
+      audio: '🔊 音声・BGM・効果音',
       scenes: '🎬 シーンの切り替え・設定',
       bg: '🖼 ステージの背景',
       file: '📁 動画保存・ロイロ共有・ZIP',
@@ -12308,8 +12999,7 @@ class WebAnimationKit {
     if (stage) {
       const sBgCol = document.getElementById('simple-bg-color');
       if (sBgCol) sBgCol.value = normalizeColor(stage.backgroundColor || '#ffffff').slice(0, 7);
-      const sDur = document.getElementById('simple-scene-duration');
-      if (sDur && document.activeElement !== sDur) sDur.value = stage.duration || 5;
+      this.syncSceneDurationUI(stage.duration || 5);
       const sRatio = document.getElementById('simple-aspect-ratio');
       if (sRatio) sRatio.value = stage.aspectPreset || '16:9';
     }
@@ -12320,6 +13010,7 @@ class WebAnimationKit {
     if (this._activeSimpleDrawer === 'scenes') {
       this.renderSimpleScenesList();
     }
+    this.renderAudioTracksUI();
   }
 
   renderSimpleScenesList() {
@@ -12337,6 +13028,13 @@ class WebAnimationKit {
       meta.textContent = `${st.duration}秒 (${(st.objects || []).length}個)`;
       const acts = document.createElement('div');
       acts.className = 'simple-scene-row-actions';
+      const contBtn = document.createElement('button');
+      contBtn.type = 'button';
+      contBtn.className = 'btn btn-secondary btn-xs';
+      contBtn.textContent = 'つづき';
+      contBtn.title = 'このシーンの最後の状態を引き継いで次のシーンを作る';
+      contBtn.addEventListener('click', (e) => { e.stopPropagation(); this.addContinuationStage(st.id); });
+      acts.appendChild(contBtn);
       const dupBtn = document.createElement('button');
       dupBtn.type = 'button';
       dupBtn.className = 'btn btn-secondary btn-xs';
@@ -12569,6 +13267,265 @@ class WebAnimationKit {
     document.querySelectorAll('.effect-duration-select').forEach(s => {
       if (Array.from(s.options).some(o => o.value === durVal)) s.value = durVal;
     });
+  }
+
+  setupAudioControls() {
+    const fileInput = document.getElementById('audio-file-input');
+    document.querySelectorAll('.btn-audio-upload').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.audioEngine?.unlock();
+        fileInput?.click();
+      });
+    });
+
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          const dataUrl = ev.target?.result;
+          if (!dataUrl) return;
+          this.audioEngine?.unlock();
+          const buf = await this.audioEngine.decodeDataUrl(dataUrl);
+          if (!buf) {
+            this.showToast('⚠️ この音声ファイルは読み込めませんでした（MP3 / M4A / WAV対応）');
+            return;
+          }
+          const cleanName = file.name.replace(/\.[^.]+$/, '') || '音声ファイル';
+          this.addAudioClip(cleanName, dataUrl, buf.duration);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.querySelectorAll('.btn-audio-mic').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!this.isRecordingMic) {
+          try {
+            this.audioEngine?.unlock();
+            await this.audioEngine.startMicRecording();
+            this.isRecordingMic = true;
+            document.querySelectorAll('.btn-audio-mic').forEach(b => {
+              b.classList.add('recording');
+              b.textContent = '⏹ 録音をとめる';
+            });
+            this.showToast('🎙 録音中... 話し終わったら「録音をとめる」を押してね');
+          } catch (err) {
+            this.showToast(`⚠️ ${err?.message || 'マイクを使えませんでした'}`);
+          }
+        } else {
+          try {
+            const res = await this.audioEngine.stopMicRecording();
+            this.isRecordingMic = false;
+            document.querySelectorAll('.btn-audio-mic').forEach(b => {
+              b.classList.remove('recording');
+              b.textContent = b.closest('#ribbon-panel-audio') ? '🎙 録音' : '🎙 マイク録音';
+            });
+            if (res?.dataUrl) {
+              const buf = await this.audioEngine.decodeDataUrl(res.dataUrl);
+              const dur = buf ? buf.duration : 2.0;
+              const recNum = (this.state.audioTracks?.length || 0) + 1;
+              this.addAudioClip(`🎙 録音 ${recNum}`, res.dataUrl, dur);
+            }
+          } catch (err) {
+            this.isRecordingMic = false;
+            this.showToast('⚠️ 録音の保存に失敗しました');
+          }
+        }
+      });
+    });
+
+    document.querySelectorAll('.btn-audio-sample').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        this.audioEngine?.unlock();
+        const key = btn.getAttribute('data-audio-sample') || 'sparkle';
+        const label = btn.getAttribute('data-audio-label') || '効果音';
+        const sample = this.audioEngine.createBuiltInSampleDataUrl(key);
+        await this.audioEngine.decodeDataUrl(sample.dataUrl);
+        this.addAudioClip(label, sample.dataUrl, sample.duration);
+      });
+    });
+
+    this.renderAudioTracksUI();
+  }
+
+  addAudioClip(name, dataUrl, durationSec = 2.0) {
+    const stage = this.getCurrentStage();
+    if (!stage) return;
+    if (!Array.isArray(this.state.audioTracks)) this.state.audioTracks = [];
+
+    const startTime = Math.round(Math.max(0, Math.min((stage.duration || 5) - 0.1, this.state.currentTime || 0)) * 20) / 20;
+    const track = {
+      id: `aud_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+      name,
+      dataUrl,
+      duration: Math.max(0.2, Math.round(durationSec * 100) / 100),
+      startStageId: stage.id,
+      startTimeInStage: startTime,
+      spanMode: 'across-stages',
+      volume: 0.85
+    };
+    this.state.audioTracks.push(track);
+    this.renderAudioTracksUI();
+    this.showToast(`🔊「${name}」を ${stage.name} の ${startTime.toFixed(1)}秒から追加（ステージ跨ぎON）`);
+  }
+
+  renderAudioTracksUI() {
+    const tracks = this.state.audioTracks || [];
+    const curStage = this.getCurrentStage();
+    const curTime = this.state.currentTime || 0;
+
+    const badge = document.getElementById('simple-audio-badge');
+    if (badge) {
+      badge.textContent = String(tracks.length);
+      badge.style.display = tracks.length > 0 ? 'inline-flex' : 'none';
+    }
+
+    const hintEl = document.getElementById('simple-audio-insert-hint');
+    if (hintEl && curStage) {
+      hintEl.textContent = `📍 いまの位置（${curStage.name} の ${curTime.toFixed(1)}秒）から音を入れます`;
+    }
+
+    const simpleList = document.getElementById('simple-audio-list');
+    const ribbonList = document.getElementById('ribbon-audio-list');
+
+    if (simpleList) {
+      simpleList.innerHTML = '';
+      if (tracks.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'simple-drawer-empty';
+        empty.textContent = 'まだ音声がありません。上のボタンから追加または試せます。';
+        simpleList.appendChild(empty);
+      } else {
+        tracks.forEach(tr => {
+          const stIdx = (this.state.stages || []).findIndex(s => s.id === tr.startStageId);
+          const stObj = stIdx >= 0 ? this.state.stages[stIdx] : null;
+          const card = document.createElement('div');
+          card.className = 'audio-track-card';
+
+          const head = document.createElement('div');
+          head.className = 'audio-card-head';
+          const title = document.createElement('span');
+          title.className = 'audio-card-title';
+          title.textContent = `${tr.name} (${Number(tr.duration || 1).toFixed(1)}秒)`;
+          const headBtns = document.createElement('div');
+          headBtns.style.display = 'flex';
+          headBtns.style.gap = '4px';
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = 'btn btn-secondary btn-xs';
+          playBtn.textContent = '▶ 試聴';
+          playBtn.addEventListener('click', () => this.audioEngine.previewTrack(tr));
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger-outline btn-xs';
+          delBtn.textContent = '削除';
+          delBtn.addEventListener('click', () => {
+            this.audioEngine.stopPlayback();
+            this.state.audioTracks = (this.state.audioTracks || []).filter(x => x.id !== tr.id);
+            this.renderAudioTracksUI();
+            this.showToast(`🗑「${tr.name}」を削除しました`);
+          });
+          headBtns.append(playBtn, delBtn);
+          head.append(title, headBtns);
+
+          const meta = document.createElement('div');
+          meta.className = 'audio-card-meta';
+          const posLbl = document.createElement('span');
+          posLbl.textContent = `開始: ${stObj ? stObj.name : '不明'} / ${(tr.startTimeInStage || 0).toFixed(1)}秒〜`;
+          const moveBtn = document.createElement('button');
+          moveBtn.type = 'button';
+          moveBtn.className = 'btn btn-secondary btn-xs';
+          moveBtn.textContent = '📍 今の位置へ';
+          moveBtn.addEventListener('click', () => {
+            const cur = this.getCurrentStage();
+            if (!cur) return;
+            tr.startStageId = cur.id;
+            tr.startTimeInStage = Math.round(Math.max(0, Math.min((cur.duration || 5) - 0.1, this.state.currentTime || 0)) * 20) / 20;
+            this.renderAudioTracksUI();
+            this.showToast(`📍 開始位置を ${cur.name} の ${tr.startTimeInStage.toFixed(1)}秒 に変更しました`);
+          });
+          meta.append(posLbl, moveBtn);
+
+          const row = document.createElement('div');
+          row.className = 'audio-card-row';
+          const spanSel = document.createElement('select');
+          spanSel.className = 'select-transport audio-span-select';
+          spanSel.innerHTML = `
+            <option value="across-stages">🌐 ステージをまたいで続ける</option>
+            <option value="stage-only">🎬 このシーンで止める</option>
+            <option value="loop-all">🔁 最後までくりかえす</option>
+          `;
+          spanSel.value = tr.spanMode || 'across-stages';
+          spanSel.addEventListener('change', (e) => {
+            tr.spanMode = e.target.value;
+            this.renderAudioTracksUI();
+          });
+          const vol = document.createElement('input');
+          vol.type = 'range';
+          vol.min = '0';
+          vol.max = '100';
+          vol.value = String(Math.round((tr.volume ?? 0.85) * 100));
+          vol.className = 'audio-vol-slider';
+          vol.title = '音量';
+          vol.addEventListener('input', (e) => {
+            tr.volume = Math.max(0, Math.min(1, parseInt(e.target.value, 10) / 100));
+          });
+          row.append(spanSel, vol);
+
+          card.append(head, meta, row);
+          simpleList.appendChild(card);
+        });
+      }
+    }
+
+    if (ribbonList) {
+      ribbonList.innerHTML = '';
+      if (tracks.length === 0) {
+        const tip = document.createElement('span');
+        tip.className = 'ribbon-mini-label';
+        tip.textContent = '音声なし（左のボタンから追加できます）';
+        ribbonList.appendChild(tip);
+      } else {
+        tracks.forEach(tr => {
+          const stObj = (this.state.stages || []).find(s => s.id === tr.startStageId);
+          const pill = document.createElement('div');
+          pill.className = 'ribbon-audio-pill';
+          const lbl = document.createElement('span');
+          lbl.textContent = `${tr.name} (${stObj ? stObj.name : ''} ${(tr.startTimeInStage || 0).toFixed(1)}s〜)`;
+          const sel = document.createElement('select');
+          sel.className = 'select-transport';
+          sel.innerHTML = `
+            <option value="across-stages">🌐 ステージ跨ぎ</option>
+            <option value="stage-only">🎬 シーン内</option>
+            <option value="loop-all">🔁 繰返し</option>
+          `;
+          sel.value = tr.spanMode || 'across-stages';
+          sel.addEventListener('change', (e) => {
+            tr.spanMode = e.target.value;
+            this.renderAudioTracksUI();
+          });
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.className = 'btn btn-secondary btn-xs';
+          pBtn.textContent = '▶';
+          pBtn.addEventListener('click', () => this.audioEngine.previewTrack(tr));
+          const dBtn = document.createElement('button');
+          dBtn.type = 'button';
+          dBtn.className = 'btn btn-danger-outline btn-xs';
+          dBtn.textContent = '✕';
+          dBtn.addEventListener('click', () => {
+            this.audioEngine.stopPlayback();
+            this.state.audioTracks = (this.state.audioTracks || []).filter(x => x.id !== tr.id);
+            this.renderAudioTracksUI();
+          });
+          pill.append(lbl, sel, pBtn, dBtn);
+          ribbonList.appendChild(pill);
+        });
+      }
+    }
   }
 
   setupEffectPresetControls() {

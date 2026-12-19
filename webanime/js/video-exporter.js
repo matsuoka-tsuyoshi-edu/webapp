@@ -69,14 +69,70 @@ export class VideoExporter {
 
     const totalDuration = stages.reduce((sum, s) => sum + Math.max(0.5, s.duration || 5.0), 0);
 
-    // 3. MediaRecorder 準備
-    const stream = canvasEl.captureStream(30);
+    // 3. MediaRecorder 準備（音声スケジュールがある場合は WebAudio でミックス）
+    const canvasStream = canvasEl.captureStream(30);
+    let combinedStream = canvasStream;
+    let exportAudioCtx = null;
+    const audioSources = [];
+    const preparedAudioItems = [];
+
+    const audioSchedule = Array.isArray(options.audioSchedule) ? options.audioSchedule : [];
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (audioSchedule.length > 0 && AC) {
+      try {
+        exportAudioCtx = new AC();
+        if (exportAudioCtx.state === 'suspended') {
+          await exportAudioCtx.resume();
+        }
+        const dest = exportAudioCtx.createMediaStreamDestination();
+        for (const item of audioSchedule) {
+          const url = item?.track?.dataUrl;
+          if (!url) continue;
+          try {
+            const resp = await fetch(url);
+            const arr = await resp.arrayBuffer();
+            const buf = await exportAudioCtx.decodeAudioData(arr);
+            preparedAudioItems.push({ item, buf, dest });
+          } catch (_) {}
+        }
+        if (preparedAudioItems.length > 0 && dest.stream.getAudioTracks().length > 0) {
+          combinedStream = new MediaStream([
+            ...canvasStream.getVideoTracks(),
+            ...dest.stream.getAudioTracks()
+          ]);
+        } else {
+          try { await exportAudioCtx.close(); } catch (_) {}
+          exportAudioCtx = null;
+        }
+      } catch (_) {
+        exportAudioCtx = null;
+      }
+    }
+
+    const cleanupExportAudio = () => {
+      audioSources.forEach(({ src, gain }) => {
+        try { src.stop(0); } catch (_) {}
+        try { src.disconnect(); } catch (_) {}
+        try { gain.disconnect(); } catch (_) {}
+      });
+      audioSources.length = 0;
+      if (exportAudioCtx) {
+        try { exportAudioCtx.close(); } catch (_) {}
+        exportAudioCtx = null;
+      }
+    };
+
     const recorderOptions = mimeType ? { mimeType, videoBitsPerSecond: 3500000 } : { videoBitsPerSecond: 3500000 };
     let recorder;
     try {
-      recorder = new MediaRecorder(stream, recorderOptions);
+      recorder = new MediaRecorder(combinedStream, recorderOptions);
     } catch (e) {
-      recorder = new MediaRecorder(stream);
+      try {
+        recorder = new MediaRecorder(combinedStream);
+      } catch (e2) {
+        cleanupExportAudio();
+        recorder = new MediaRecorder(canvasStream);
+      }
     }
 
     const chunks = [];
@@ -93,6 +149,7 @@ export class VideoExporter {
       cancel: () => {
         cancelled = true;
         if (rafId) cancelAnimationFrame(rafId);
+        cleanupExportAudio();
         try {
           if (recorder && recorder.state !== 'inactive') recorder.stop();
         } catch (e) {}
@@ -100,8 +157,12 @@ export class VideoExporter {
     };
 
     const resultPromise = new Promise((resolve, reject) => {
-      recorder.onerror = (err) => reject(err?.error || new Error('動画エンコード中にエラーが発生しました。'));
+      recorder.onerror = (err) => {
+        cleanupExportAudio();
+        reject(err?.error || new Error('動画エンコード中にエラーが発生しました。'));
+      };
       recorder.onstop = () => {
+        cleanupExportAudio();
         if (cancelled) {
           reject(new Error('CANCELLED'));
           return;
@@ -116,8 +177,30 @@ export class VideoExporter {
         });
       };
 
-      // 最初のフレームを描画してから録画開始
+      // 最初のフレームを描画してから録画＋音声スケジュール開始
       VideoExporter.drawStageFrame(ctx, stages[0], 0, baseW, baseH, pathType, imageCache, options);
+      if (exportAudioCtx && preparedAudioItems.length > 0) {
+        const audioBaseNow = exportAudioCtx.currentTime + 0.03;
+        preparedAudioItems.forEach(({ item, buf, dest }) => {
+          try {
+            const src = exportAudioCtx.createBufferSource();
+            src.buffer = buf;
+            src.loop = !!item.loop;
+            const gain = exportAudioCtx.createGain();
+            gain.gain.setValueAtTime(item.volume ?? 0.85, audioBaseNow + item.relStart);
+            src.connect(gain);
+            gain.connect(dest);
+            if (item.loop) {
+              src.start(audioBaseNow + item.relStart, item.audioOffset, item.relDuration);
+            } else {
+              const rem = Math.max(0, buf.duration - item.audioOffset);
+              const dur = Math.min(item.relDuration, rem);
+              if (dur > 0.02) src.start(audioBaseNow + item.relStart, item.audioOffset, dur);
+            }
+            audioSources.push({ src, gain });
+          } catch (_) {}
+        });
+      }
       recorder.start(250);
 
       const startTime = performance.now();

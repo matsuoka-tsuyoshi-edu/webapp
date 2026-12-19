@@ -759,7 +759,9 @@ html[data-theme="light"] .ribbon-tab-contextual.active {
   min-width: 100%;
 }
 .ribbon-panel.active { display: flex; }
-#ribbon-panel-motion.active {
+#ribbon-panel-motion.active,
+#ribbon-panel-audio.active,
+#ribbon-panel-design.active {
   width: 100%;
   max-width: 100%;
   flex-wrap: wrap;
@@ -1941,6 +1943,124 @@ html[data-theme="dark"] .video-mode-btn.active {
   font-size: 11px;
   color: #e2e8f0;
   white-space: nowrap;
+}
+.scene-dur-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.btn-scene-dur-preset {
+  flex: 1 1 auto;
+  min-width: 44px;
+  justify-content: center;
+  font-weight: 800;
+}
+.btn-scene-dur-preset.active {
+  background: var(--accent-blue);
+  color: #ffffff;
+  border-color: var(--accent-blue);
+}
+
+/* 音声トラック UI */
+.simple-tool-btn { position: relative; }
+.simple-nav-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: var(--accent-blue);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-audio-mic.recording {
+  background: var(--accent-danger) !important;
+  border-color: var(--accent-danger) !important;
+  color: #ffffff !important;
+}
+.simple-audio-insert-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-blue-light);
+  background: rgba(37, 99, 235, 0.12);
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+html[data-theme="light"] .simple-audio-insert-hint {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.simple-audio-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.audio-track-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 11.5px;
+}
+.audio-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.audio-card-title {
+  font-weight: 800;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audio-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.audio-card-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.audio-span-select {
+  flex: 1;
+  font-size: 11px;
+}
+.audio-vol-slider {
+  width: 72px;
+  accent-color: var(--accent-blue);
+}
+.ribbon-audio-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ribbon-audio-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 11px;
+  font-weight: 700;
 }
 .btn-path-action,
 .btn-path-commit,

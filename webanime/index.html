@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.4.0">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.4.0">
-  <link rel="manifest" href="manifest.webmanifest?v=3.4.0">
-  <link rel="stylesheet" href="css/style.css?v=3.4.0">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.6.0">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.6.0">
+  <link rel="manifest" href="manifest.webmanifest?v=3.6.0">
+  <link rel="stylesheet" href="css/style.css?v=3.6.0">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '3.4.0-20261218';
+      var APP_VER = '3.6.0-20261219';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -98,6 +98,9 @@
             </button>
             <button type="button" class="ribbon-tab-btn" data-ribbon-tab="motion" role="tab">
               🚀 動き方
+            </button>
+            <button type="button" class="ribbon-tab-btn" data-ribbon-tab="audio" role="tab">
+              🔊 音声
             </button>
             <button type="button" class="ribbon-tab-btn" data-ribbon-tab="play" id="ribbon-tab-play" role="tab">
               ▶ 再生
@@ -397,6 +400,25 @@
           </div>
         </div>
 
+        <!-- タブ4.5: 音声（BGM・効果音・録音／ステージ跨ぎ設定） -->
+        <div class="ribbon-panel" data-ribbon-panel="audio" id="ribbon-panel-audio">
+          <div class="ribbon-inline-group">
+            <input type="file" id="audio-file-input" accept="audio/*" style="display:none;">
+            <button type="button" class="btn btn-primary btn-xs btn-audio-upload" title="端末の音楽・効果音ファイルを追加">📂 音声追加</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-audio-mic" title="マイクで声を録音して追加">🎙 録音</button>
+          </div>
+          <div class="ribbon-divider-v"></div>
+          <div class="ribbon-inline-group">
+            <span class="ribbon-mini-label">内蔵音</span>
+            <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="sparkle" data-audio-label="✨ キラリン">✨ キラリン</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="fanfare" data-audio-label="📣 ファンファーレ">📣 ファンファーレ</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="drum" data-audio-label="🥁 たいこ">🥁 たいこ</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="chime" data-audio-label="⏰ チャイム">⏰ チャイム</button>
+          </div>
+          <div class="ribbon-divider-v"></div>
+          <div id="ribbon-audio-list" class="ribbon-audio-list"></div>
+        </div>
+
         <!-- タブ5: 再生（全シーン再生・全画面再生をここへ集約） -->
         <div class="ribbon-panel" data-ribbon-panel="play" id="ribbon-panel-play">
           <div class="ribbon-inline-group">
@@ -459,8 +481,13 @@
             <input type="text" id="ribbon-scene-name" class="input-text ribbon-text-sm" placeholder="シーン名">
           </div>
           <div class="ribbon-inline-group">
-            <span class="ribbon-mini-label">時間</span>
-            <input type="number" id="duration-input" class="input-text ribbon-num-xs" value="5.0" step="0.5" min="1" max="60" inputmode="decimal">
+            <span class="ribbon-mini-label">時間(最大30秒)</span>
+            <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="5">5秒</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="10">10秒</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="15">15秒</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="20">20秒</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="30">30秒</button>
+            <input type="number" id="duration-input" class="input-text ribbon-num-xs" value="5.0" step="0.5" min="0.5" max="30" inputmode="decimal">
             <span class="unit-label">秒</span>
           </div>
           <div class="ribbon-divider-v"></div>
@@ -524,6 +551,11 @@
         <button type="button" class="simple-tool-btn" data-simple-drawer="motion" id="simple-nav-motion" title="動き方・パスラインを設定する">
           <span class="st-icon">🚀</span>
           <span class="st-label">動き方</span>
+        </button>
+        <button type="button" class="simple-tool-btn" data-simple-drawer="audio" id="simple-nav-audio" title="BGM・効果音・録音を入れる">
+          <span class="st-icon">🔊</span>
+          <span class="st-label">音声</span>
+          <span class="simple-nav-badge" id="simple-audio-badge" style="display:none;">0</span>
         </button>
         <button type="button" class="simple-tool-btn" data-simple-drawer="scenes" id="simple-nav-scenes" title="シーン切り替え・時間・画面比率">
           <span class="st-icon">🎬</span>
@@ -702,7 +734,7 @@
                 <button type="button" class="toggle-btn active" id="simple-btn-path-type" data-proxy-click="toggle-path-type">〰 なめらかカーブ</button>
                 <button type="button" class="toggle-btn active" id="simple-btn-onion" data-proxy-click="toggle-onion-skin">👻 残像</button>
               </div>
-              <button type="button" class="toggle-btn active btn-block" id="simple-btn-motion-paths" data-proxy-click="toggle-motion-paths">⤳ 動きの線を表示</button>
+              <button type="button" class="toggle-btn active btn-block" id="simple-btn-motion-paths" data-proxy-click="toggle-motion-path">⤳ 動きの線を表示</button>
               <div class="simple-field-row">
                 <span class="simple-field-label">回転</span>
                 <select id="simple-spin-effect" class="select-transport" style="flex:1;">
@@ -772,20 +804,58 @@
             </div>
           </div>
 
+          <!-- 音声・BGM・効果音 -->
+          <div class="simple-drawer-pane" data-simple-pane="audio" style="display:none;">
+            <div class="simple-btn-stack">
+              <div class="simple-audio-insert-hint" id="simple-audio-insert-hint">
+                📍 いまの位置（シーン 1 の 0.0秒）から音を入れます
+              </div>
+              <div class="simple-btn-grid">
+                <button type="button" class="btn btn-primary btn-sm btn-audio-upload">📂 音声ファイル</button>
+                <button type="button" class="btn btn-secondary btn-sm btn-audio-mic">🎙 マイク録音</button>
+              </div>
+              <div class="simple-drawer-section">
+                <div class="simple-drawer-title">🔔 すぐ使える効果音サンプル</div>
+                <div class="simple-btn-grid">
+                  <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="sparkle" data-audio-label="✨ キラリン">✨ キラリン</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="fanfare" data-audio-label="📣 ファンファーレ">📣 ファンファーレ</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="drum" data-audio-label="🥁 たいこ">🥁 たいこ</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-audio-sample" data-audio-sample="chime" data-audio-label="⏰ チャイム">⏰ チャイム</button>
+                </div>
+              </div>
+              <div class="simple-drawer-section" style="border-top: 1px solid var(--border-color); padding-top: 8px;">
+                <div class="simple-drawer-title">🎵 入れている音声一覧</div>
+                <div id="simple-audio-list" class="simple-audio-list"></div>
+              </div>
+            </div>
+          </div>
+
           <!-- シーン管理 -->
           <div class="simple-drawer-pane" data-simple-pane="scenes" style="display:none;">
             <div class="simple-btn-stack">
               <button type="button" class="btn btn-primary btn-sm btn-block" id="simple-btn-add-scene-panel">＋ 新しいシーンを追加</button>
-              <div class="simple-field-row">
-                <span class="simple-field-label">長さ(秒)</span>
-                <input type="number" id="simple-scene-duration" class="input-text ribbon-num-xs" min="0.5" max="60" step="0.5" value="5" style="width:74px;">
-                <span class="simple-field-label" style="margin-left:auto;">比率</span>
-                <select id="simple-aspect-ratio" class="select-transport">
-                  <option value="16:9">16:9 横長</option>
-                  <option value="4:3">4:3 標準</option>
-                  <option value="1:1">1:1 正方形</option>
-                  <option value="9:16">9:16 縦長</option>
-                </select>
+              <button type="button" class="btn btn-present btn-sm btn-block" id="simple-btn-continue-scene" title="いまのシーンの最後の配置・色を引き継いで次のシーンを作ります">➡️ つづきから次を作る（最後の状態を引き継ぐ）</button>
+              <div class="simple-drawer-section" style="border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: 2px;">
+                <div class="simple-drawer-title">⏱ シーンの長さ（最大30秒）</div>
+                <div class="scene-dur-preset-row">
+                  <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="5">5秒</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="10">10秒</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="15">15秒</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="20">20秒</button>
+                  <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="30">30秒</button>
+                </div>
+                <div class="simple-field-row" style="margin-top: 6px;">
+                  <span class="simple-field-label">好きな時間</span>
+                  <input type="number" id="simple-scene-duration" class="input-text ribbon-num-xs" min="0.5" max="30" step="0.5" value="5" inputmode="decimal" style="width:68px;">
+                  <span class="unit-label">秒</span>
+                  <span class="simple-field-label" style="margin-left:auto;">比率</span>
+                  <select id="simple-aspect-ratio" class="select-transport">
+                    <option value="16:9">16:9 横長</option>
+                    <option value="4:3">4:3 標準</option>
+                    <option value="1:1">1:1 正方形</option>
+                    <option value="9:16">9:16 縦長</option>
+                  </select>
+                </div>
               </div>
               <div id="simple-scenes-list" class="simple-scenes-list"></div>
             </div>
@@ -796,16 +866,16 @@
             <div class="simple-btn-stack">
               <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-bg-sample-track">🏟 運動場（白黒）を背景にする</button>
               <div class="simple-btn-grid">
-                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-bg-white">⬜ 白</button>
-                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-bg-black">⬛ 黒</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="simple-btn-bg-white" title="白無地に戻す（背景画像・運動場も外す）">⬜ 白（画像解除）</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="simple-btn-bg-black" title="黒無地にする（背景画像・運動場も外す）">⬛ 黒（画像解除）</button>
               </div>
               <div class="simple-swatch-row">
                 <div class="bg-color-swatches" id="simple-bg-swatches"></div>
                 <input type="color" id="simple-bg-color" class="input-color-micro" value="#ffffff" title="背景の自由色">
               </div>
               <div class="simple-btn-grid">
-                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-ribbon-bg-image">📷 背景画像</button>
-                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-ribbon-bg-clear">🖼 画像消す</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-upload-stage-bg">📷 背景画像</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-proxy-click="btn-clear-stage-bg">🗑 画像・運動場を消す</button>
               </div>
             </div>
           </div>
@@ -869,6 +939,8 @@
                   <option value="1.5">1.5秒間</option>
                   <option value="2.0">2.0秒間</option>
                   <option value="3.0">3.0秒間</option>
+                  <option value="5.0">5.0秒間</option>
+                  <option value="10.0">10.0秒間</option>
                 </select>
               </div>
               <span class="path-draw-hint" id="path-draw-hint">始点から終点までドラッグして真っ直ぐ引いてね</span>
@@ -1115,8 +1187,15 @@
             <div class="form-row">
               <div class="stroke-width-row">
                 <label>再生時間</label>
-                <input type="number" id="prop-scene-duration" class="input-text" style="width:68px;" min="0.5" max="60" step="0.5" value="5.0" inputmode="decimal">
-                <span class="unit-label">秒</span>
+                <input type="number" id="prop-scene-duration" class="input-text" style="width:68px;" min="0.5" max="30" step="0.5" value="5.0" inputmode="decimal">
+                <span class="unit-label">秒（最大30秒）</span>
+              </div>
+              <div class="scene-dur-preset-row" style="margin-top: 6px;">
+                <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="5">5秒</button>
+                <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="10">10秒</button>
+                <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="15">15秒</button>
+                <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="20">20秒</button>
+                <button type="button" class="btn btn-secondary btn-xs btn-scene-dur-preset" data-scene-dur="30">30秒</button>
               </div>
             </div>
 
@@ -1750,6 +1829,6 @@
   </div>
 
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=3.4.0"></script>
+  <script src="js/bundle.js?v=3.6.0"></script>
 </body>
 </html>

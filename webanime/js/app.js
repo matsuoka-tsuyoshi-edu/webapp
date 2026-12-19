@@ -5,6 +5,7 @@ import { StageManager } from './stage-manager.js';
 import { SHAPE_TYPES } from './shapes.js';
 import { evaluateObjectAtTime } from './animator.js';
 import { SimpleZip } from './zip.js';
+import { AudioEngine } from './audio-engine.js';
 import { VideoExporter } from './video-exporter.js';
 
 // 基本8色パレット（黒、青、赤、紫、緑、水色、黄色、白）
@@ -75,6 +76,7 @@ class WebAnimationKit {
       pathType: 'bezier',
       touchMultiSelect: false,
       gridSnapEnabled: true,
+      audioTracks: [],
       uiMode: (() => {
         try {
           const saved = localStorage.getItem('wak_ui_mode');
@@ -91,6 +93,8 @@ class WebAnimationKit {
 
     this.lastFrameTime = null;
     this.animationFrameId = null;
+    this.audioEngine = new AudioEngine();
+    this.isRecordingMic = false;
 
     // Undo / Redo 履歴スタック (Ctrl+Z / Ctrl+Y)
     this.undoStack = [];
@@ -122,6 +126,7 @@ class WebAnimationKit {
     this.setupResponsiveAndModals();
     this.setupTextStyleBindings();
     this.setupEffectPresetControls();
+    this.setupAudioControls();
     this.setupSimpleUI();
     this.setUiMode(this.state.uiMode, true);
 
@@ -139,7 +144,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.4.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.6.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -767,6 +772,7 @@ class WebAnimationKit {
         objects: []
       }
     ];
+    this.state.audioTracks = [];
     this.state.currentStageId = this.state.stages[0].id;
     this.state.currentTime = 0;
     this.state.selectedObjectIds = [];
@@ -908,6 +914,7 @@ class WebAnimationKit {
     this.stageManager = new StageManager(stripContainer, this.state, {
       onSelectStage: (id) => this.switchStage(id),
       onAddStage: () => this.addNewStage(),
+      onContinueStage: (id) => this.addContinuationStage(id),
       onDuplicateStage: (id) => this.duplicateStage(id),
       onDeleteStage: (id) => this.deleteStage(id),
       onRenameStage: (id) => this.renameStage(id)
@@ -1019,10 +1026,14 @@ class WebAnimationKit {
     this.propSceneDuration = document.getElementById('prop-scene-duration');
 
     // 背景色変更の共通関数
-    const setBackgroundColor = (colorVal) => {
+    const setBackgroundColor = (colorVal, clearImage = false) => {
       this.saveHistory('背景色変更');
       const stage = this.getCurrentStage();
       stage.backgroundColor = colorVal;
+      if (clearImage || stage.backgroundSampleType === 'bw-track') {
+        stage.backgroundImage = null;
+        delete stage.backgroundSampleType;
+      }
       if (this.stageBgColorInput) this.stageBgColorInput.value = colorVal;
       if (this.sidebarBgColorInput) this.sidebarBgColorInput.value = colorVal;
       const simpleBgColor = document.getElementById('simple-bg-color');
@@ -1078,6 +1089,7 @@ class WebAnimationKit {
         reader.onload = (event) => {
           const stage = this.getCurrentStage();
           stage.backgroundImage = event.target.result;
+          delete stage.backgroundSampleType;
           this.render();
         };
         reader.readAsDataURL(file);
@@ -1098,10 +1110,13 @@ class WebAnimationKit {
 
     // 背景画像の解除
     const clearBgImage = () => {
-      this.saveHistory('背景画像解除');
       const stage = this.getCurrentStage();
+      if (!stage) return;
+      this.saveHistory('背景画像解除');
       stage.backgroundImage = null;
+      delete stage.backgroundSampleType;
       this.render();
+      this.showToast('🗑 背景画像・運動場を外しました');
     };
 
     if (this.btnClearStageBg) {
@@ -1120,6 +1135,7 @@ class WebAnimationKit {
       const sh = stage.height || 450;
       stage.backgroundColor = '#ffffff';
       stage.backgroundImage = this.generateBwTrackDataUrl(sw, sh);
+      stage.backgroundSampleType = 'bw-track';
       if (this.stageBgColorInput) this.stageBgColorInput.value = '#ffffff';
       if (this.sidebarBgColorInput) this.sidebarBgColorInput.value = '#ffffff';
       this.updateBgSwatchesActive('#ffffff');
@@ -1138,31 +1154,83 @@ class WebAnimationKit {
       });
     }
 
-    // サイドバーのシーン再生時間変更
+    // サイドバーのシーン再生時間変更（0.5〜30秒）
     if (this.propSceneDuration) {
       this.propSceneDuration.addEventListener('change', (e) => {
         const val = parseFloat(e.target.value);
         if (!isNaN(val) && val >= 0.5) {
-          this.updateCurrentStageDuration(Math.min(60, Math.max(1, val)));
+          this.updateCurrentStageDuration(Math.min(30, Math.max(0.5, val)));
         }
       });
     }
+    document.querySelectorAll('.btn-scene-dur-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sec = parseFloat(btn.getAttribute('data-scene-dur'));
+        if (!isNaN(sec)) {
+          this.updateCurrentStageDuration(sec);
+          this.showToast(`⏱ シーンの長さを ${sec}秒 にしました`);
+        }
+      });
+    });
   }
 
-  updateCurrentStageDuration(val) {
+  syncSceneDurationUI(durVal) {
+    const val = Math.round(Math.min(30, Math.max(0.5, parseFloat(durVal) || 5)) * 2) / 2;
+    if (this.durationInput && document.activeElement !== this.durationInput) this.durationInput.value = val;
+    if (this.propSceneDuration && document.activeElement !== this.propSceneDuration) this.propSceneDuration.value = val;
+    const sDur = document.getElementById('simple-scene-duration');
+    if (sDur && document.activeElement !== sDur) sDur.value = val;
+    document.querySelectorAll('.btn-scene-dur-preset').forEach(btn => {
+      const target = parseFloat(btn.getAttribute('data-scene-dur'));
+      btn.classList.toggle('active', Math.abs(target - val) < 0.01);
+    });
+  }
+
+  updateCurrentStageDuration(rawVal) {
     const stage = this.getCurrentStage();
     if (!stage) return;
+    const val = Math.round(Math.min(30, Math.max(0.5, parseFloat(rawVal) || 5)) * 2) / 2;
+    const oldDur = Math.max(0.5, stage.duration || 5.0);
+    if (Math.abs(oldDur - val) < 0.01) {
+      this.syncSceneDurationUI(val);
+      return;
+    }
+
+    this.saveHistory('シーン長さ変更');
     stage.duration = val;
+
     (stage.objects || []).forEach(obj => {
       if (!obj.keyframes || obj.keyframes.length === 0) return;
+      obj.keyframes.sort((a, b) => a.time - b.time);
+      const firstKf = obj.keyframes[0];
+
+      // 末尾の退場効果があれば新しい終了時刻へ追従
+      const exitEnd = obj.keyframes.find(k => k._effectRole === 'exit-end' && !k._effectEarlyEnd);
+      const exitStart = obj.keyframes.find(k => k._effectRole === 'exit-start');
+      if (exitEnd) {
+        const effDur = exitStart ? Math.max(0.2, exitEnd.time - exitStart.time) : (obj.effectDuration || 0.5);
+        exitEnd.time = val;
+        if (exitStart) {
+          exitStart.time = Math.max(firstKf.time, Math.round((val - effDur) * 20) / 20);
+        }
+      }
+
       obj.keyframes.forEach(k => {
-        if (k.autoEnd) k.time = val;
+        if (k.autoEnd) {
+          k.time = val;
+        } else if (k.time > val) {
+          k.time = val;
+        }
       });
       obj.keyframes.sort((a, b) => a.time - b.time);
     });
-    if (this.durationInput) this.durationInput.value = val;
-    if (this.propSceneDuration) this.propSceneDuration.value = val;
+
+    if (this.state.currentTime > val) {
+      this.state.currentTime = val;
+    }
+    this.syncSceneDurationUI(val);
     this.render();
+    this.renderSimpleScenesList?.();
   }
 
   updateBgSwatchesActive(colorVal) {
@@ -1210,13 +1278,15 @@ class WebAnimationKit {
   exportProjectZip() {
     const zip = new SimpleZip();
     const projectData = JSON.parse(JSON.stringify({
-      version: '1.0',
+      version: '1.1',
       exportedAt: new Date().toISOString(),
       stages: this.state.stages,
+      audioTracks: this.state.audioTracks || [],
       pathType: this.state.pathType
     }));
 
     let imgCounter = 1;
+    let audioCounter = 1;
     const imageMap = new Map();
 
     projectData.stages.forEach(stage => {
@@ -1243,6 +1313,16 @@ class WebAnimationKit {
       });
     });
 
+    (projectData.audioTracks || []).forEach(tr => {
+      if (tr.dataUrl && tr.dataUrl.startsWith('data:')) {
+        const isWav = tr.dataUrl.startsWith('data:audio/wav');
+        const ext = isWav ? 'wav' : (tr.dataUrl.includes('mp4') ? 'm4a' : (tr.dataUrl.includes('webm') ? 'webm' : 'mp3'));
+        const audName = `audio/track_${tr.id}_${audioCounter++}.${ext}`;
+        zip.addDataUrl(audName, tr.dataUrl);
+        tr.dataUrl = audName;
+      }
+    });
+
     zip.addText('project.json', JSON.stringify(projectData, null, 2));
 
     const blob = zip.generateBlob();
@@ -1256,12 +1336,19 @@ class WebAnimationKit {
     URL.revokeObjectURL(url);
   }
 
-  bytesToDataUrl(bytes) {
-    let mime = 'image/png';
+  bytesToDataUrl(bytes, fallbackMime = 'image/png') {
+    let mime = fallbackMime;
     if (bytes && bytes.length >= 4) {
       if (bytes[0] === 0xFF && bytes[1] === 0xD8) mime = 'image/jpeg';
       else if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) mime = 'image/gif';
-      else if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) mime = 'image/webp';
+      else if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+        mime = (bytes.length >= 12 && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45)
+          ? 'audio/wav'
+          : 'image/webp';
+      } else if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) mime = 'audio/mpeg';
+      else if (bytes[0] === 0x4F && bytes[1] === 0x67 && bytes[2] === 0x67) mime = 'audio/ogg';
+      else if (bytes[0] === 0x1A && bytes[1] === 0x45 && bytes[2] === 0xDF && bytes[3] === 0xA3) mime = 'audio/webm';
+      else if (bytes.length >= 8 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) mime = 'audio/mp4';
     }
     let binary = '';
     const chunk = 0x8000;
@@ -1311,6 +1398,13 @@ class WebAnimationKit {
             });
           });
 
+          (projectData.audioTracks || []).forEach(tr => {
+            if (tr.dataUrl && zipFiles[tr.dataUrl]) {
+              const fb = tr.dataUrl.endsWith('.wav') ? 'audio/wav' : (tr.dataUrl.endsWith('.m4a') ? 'audio/mp4' : 'audio/mpeg');
+              tr.dataUrl = this.bytesToDataUrl(zipFiles[tr.dataUrl], fb);
+            }
+          });
+
           this.applyImportedProject(projectData);
           this.showToast('📂 作品を開きました！');
         } catch (err) {
@@ -1329,6 +1423,8 @@ class WebAnimationKit {
 
     this.pause();
     this.state.stages = projectData.stages;
+    this.state.audioTracks = Array.isArray(projectData.audioTracks) ? projectData.audioTracks : [];
+    this.audioEngine.preloadTracks(this.state.audioTracks);
     this.state.currentStageId = projectData.stages[0].id;
     this.state.currentTime = 0;
     this.state.selectedObjectIds = [];
@@ -1994,8 +2090,8 @@ class WebAnimationKit {
 
     this.durationInput.addEventListener('change', (e) => {
       let val = parseFloat(e.target.value);
-      if (isNaN(val) || val < 1) val = 1;
-      if (val > 60) val = 60;
+      if (isNaN(val) || val < 0.5) val = 0.5;
+      if (val > 30) val = 30;
       this.updateCurrentStageDuration(val);
     });
 
@@ -2731,6 +2827,12 @@ class WebAnimationKit {
 
     try {
       const includeGrid = !!document.getElementById('chk-video-include-grid')?.checked;
+      this.audioEngine?.unlock();
+      if ((this.state.audioTracks || []).length > 0) {
+        await this.audioEngine.preloadTracks(this.state.audioTracks);
+      }
+      const { map: stageOffsets, totalDuration } = this.audioEngine.computeStageOffsets(this.state.stages);
+
       if (this.videoExportMode === 'per-stage') {
         if (previewBox) previewBox.style.display = 'none';
         if (perStageList) {
@@ -2740,6 +2842,10 @@ class WebAnimationKit {
         const total = this.state.stages.length;
         for (let i = 0; i < total; i++) {
           const stg = this.state.stages[i];
+          const off = stageOffsets.get(stg.id);
+          const audioSchedule = off
+            ? this.audioEngine.buildSchedule(this.state.stages, this.state.audioTracks, off.start, off.end, 1.0)
+            : [];
           const job = await VideoExporter.exportAllStages(
             [stg],
             this.state.pathType,
@@ -2751,7 +2857,7 @@ class WebAnimationKit {
                 statusEl.textContent = `録画中 (${i + 1}/${total})：${stg.name || `シーン ${i + 1}`} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
               }
             },
-            { includeGrid }
+            { includeGrid, audioSchedule }
           );
           this.activeVideoExportCancel = job.cancel;
           const result = await job.promise;
@@ -2817,6 +2923,7 @@ class WebAnimationKit {
           playerEl.style.display = 'none';
         }
 
+        const audioSchedule = this.audioEngine.buildSchedule(this.state.stages, this.state.audioTracks, 0, totalDuration, 1.0);
         const job = await VideoExporter.exportAllStages(
           this.state.stages,
           this.state.pathType,
@@ -2827,7 +2934,7 @@ class WebAnimationKit {
               statusEl.textContent = `録画中... シーン ${sceneNum}/${totalScenes} (${elapsed.toFixed(1)}秒 / ${totalDur.toFixed(1)}秒)`;
             }
           },
-          { includeGrid }
+          { includeGrid, audioSchedule }
         );
         this.activeVideoExportCancel = job.cancel;
         const result = await job.promise;
@@ -3477,13 +3584,135 @@ class WebAnimationKit {
     const newStage = {
       id: `stage_${Date.now()}`,
       name: `シーン ${newIdx}`,
-      duration: 4.0,
+      duration: 5.0,
       backgroundColor: '#ffffff',
       backgroundImage: null,
       objects: []
     };
     this.state.stages.push(newStage);
     this.switchStage(newStage.id);
+  }
+
+  addContinuationStage(sourceStageId = this.state.currentStageId) {
+    const sourceIdx = this.state.stages.findIndex(s => s.id === sourceStageId);
+    const sourceStage = sourceIdx >= 0 ? this.state.stages[sourceIdx] : this.getCurrentStage();
+    if (!sourceStage) return;
+
+    this.saveHistory('つづきからシーン作成');
+    const endTime = Math.max(0.5, sourceStage.duration || 5.0);
+    const newDur = Math.min(30, Math.max(0.5, endTime));
+    const idMap = new Map();
+    const groupIdMap = new Map();
+    const continuedObjects = [];
+
+    (sourceStage.objects || []).forEach((obj, idx) => {
+      const endState = evaluateObjectAtTime(obj, endTime, this.state.pathType);
+      if (endState.visible === false || (endState.opacity !== undefined && endState.opacity <= 0.02)) {
+        return;
+      }
+
+      const newObjId = `obj_${Date.now()}_${idx}_${Math.floor(Math.random() * 10000)}`;
+      idMap.set(obj.id, newObjId);
+
+      let newGroupId = null;
+      if (obj.groupId) {
+        if (!groupIdMap.has(obj.groupId)) {
+          groupIdMap.set(obj.groupId, `grp_${Date.now()}_${groupIdMap.size + 1}`);
+        }
+        newGroupId = groupIdMap.get(obj.groupId);
+      }
+
+      const initKf = this._makeKeyframe(endState, obj, 0, {
+        opacity: endState.opacity ?? 1,
+        easing: 'linear'
+      });
+      const autoEndKf = this._makeKeyframe(endState, obj, newDur, {
+        opacity: endState.opacity ?? 1,
+        autoEnd: true,
+        easing: 'linear'
+      });
+
+      continuedObjects.push({
+        id: newObjId,
+        name: obj.name,
+        type: obj.type,
+        imageUrl: obj.imageUrl || null,
+        visible: obj.visible !== false,
+        locked: !!obj.locked,
+        fillColor: initKf.fillColor,
+        strokeColor: initKf.strokeColor,
+        strokeWidth: initKf.strokeWidth,
+        text: initKf.text,
+        fontSize: initKf.fontSize,
+        fontFamily: initKf.fontFamily,
+        textAlign: initKf.textAlign,
+        verticalAlign: initKf.verticalAlign,
+        textBgColor: initKf.textBgColor,
+        textBorderColor: initKf.textBorderColor,
+        textBorderWidth: initKf.textBorderWidth,
+        textTransition: obj.textTransition || 'fade',
+        spinEffect: obj.spinEffect || 'none',
+        groupId: newGroupId,
+        groupName: obj.groupName || null,
+        _oldLeaderId: obj.groupLeaderId || null,
+        groupOffsetX: obj.groupOffsetX || 0,
+        groupOffsetY: obj.groupOffsetY || 0,
+        keyframes: [initKf, autoEndKf]
+      });
+    });
+
+    // グループ代表IDを新しいシーン内の生存オブジェクトへ付け替え
+    const byGroup = new Map();
+    continuedObjects.forEach(o => {
+      if (o.groupId) {
+        if (!byGroup.has(o.groupId)) byGroup.set(o.groupId, []);
+        byGroup.get(o.groupId).push(o);
+      }
+    });
+    byGroup.forEach(members => {
+      if (members.length < 2) {
+        members.forEach(m => {
+          m.groupId = null;
+          m.groupName = null;
+          m.groupLeaderId = null;
+          m.groupOffsetX = 0;
+          m.groupOffsetY = 0;
+          delete m._oldLeaderId;
+        });
+        return;
+      }
+      const mappedLeaderId = idMap.get(members[0]._oldLeaderId);
+      const leader = members.find(m => m.id === mappedLeaderId) || members[0];
+      const lx = leader.keyframes[0].x;
+      const ly = leader.keyframes[0].y;
+      members.forEach(m => {
+        m.groupLeaderId = leader.id;
+        m.groupOffsetX = Math.round((m.keyframes[0].x - lx) * 10) / 10;
+        m.groupOffsetY = Math.round((m.keyframes[0].y - ly) * 10) / 10;
+        delete m._oldLeaderId;
+      });
+    });
+    continuedObjects.forEach(o => { delete o._oldLeaderId; });
+
+    const newIdx = this.state.stages.length + 1;
+    const newStage = {
+      id: `stage_${Date.now()}`,
+      name: `シーン ${newIdx}`,
+      duration: newDur,
+      width: sourceStage.width || 800,
+      height: sourceStage.height || 450,
+      aspectPreset: sourceStage.aspectPreset || '16:9',
+      backgroundColor: sourceStage.backgroundColor || '#ffffff',
+      backgroundImage: sourceStage.backgroundImage || null,
+      gridVisible: sourceStage.gridVisible !== false,
+      objects: continuedObjects
+    };
+
+    const insertIdx = sourceIdx >= 0 ? sourceIdx + 1 : this.state.stages.length;
+    this.state.stages.splice(insertIdx, 0, newStage);
+    this.switchStage(newStage.id);
+    this.renderSimpleScenesList?.();
+    this.showToast(`➡️ 最後の状態（${continuedObjects.length}個）を引き継いで「${newStage.name}」を作りました`);
   }
 
   duplicateStage(stageId) {
@@ -4808,6 +5037,16 @@ class WebAnimationKit {
     const stage = this.getCurrentStage();
     const clampedTime = Math.max(0, Math.min(stage.duration, time));
     this.state.currentTime = Math.round(clampedTime * 100) / 100;
+    if (this.state.isPlaying) {
+      this.audioEngine?.startPlayback(
+        this.state.stages,
+        this.state.audioTracks,
+        this.state.currentStageId,
+        this.state.currentTime,
+        this.state.isPlayingAllStages,
+        this.state.playbackRate
+      );
+    }
     this.render();
   }
 
@@ -4855,10 +5094,19 @@ class WebAnimationKit {
     if (fsBtnPP) fsBtnPP.textContent = '⏸ 一時停止';
 
     this.lastFrameTime = performance.now();
+    this.audioEngine?.startPlayback(
+      this.state.stages,
+      this.state.audioTracks,
+      this.state.currentStageId,
+      this.state.currentTime,
+      allStages,
+      this.state.playbackRate
+    );
     this.loop();
   }
 
   pause() {
+    this.audioEngine?.stopPlayback();
     this.state.isPlaying = false;
     this.state.isPlayingAllStages = false;
     this.btnPlay.innerHTML = `
@@ -4922,6 +5170,10 @@ class WebAnimationKit {
           if (this.state.isLooping) {
             this.state.currentStageId = this.state.stages[0].id;
             nextTime = 0;
+            this.audioEngine?.startPlayback(
+              this.state.stages, this.state.audioTracks,
+              this.state.currentStageId, 0, true, this.state.playbackRate
+            );
           } else {
             nextTime = currentStage.duration;
             this.pause();
@@ -4930,6 +5182,10 @@ class WebAnimationKit {
       } else {
         if (this.state.isLooping) {
           nextTime = 0;
+          this.audioEngine?.startPlayback(
+            this.state.stages, this.state.audioTracks,
+            this.state.currentStageId, 0, false, this.state.playbackRate
+          );
         } else {
           nextTime = currentStage.duration;
           this.pause();
@@ -6103,7 +6359,7 @@ class WebAnimationKit {
       }
 
       if (this.propSceneName && stage) this.propSceneName.value = stage.name;
-      if (this.propSceneDuration && stage) this.propSceneDuration.value = stage.duration;
+      if (stage) this.syncSceneDurationUI(stage.duration);
       if (this.sidebarBgColorInput && stage) this.sidebarBgColorInput.value = stage.backgroundColor || '#ffffff';
       if (this.stageBgColorInput && stage) this.stageBgColorInput.value = stage.backgroundColor || '#ffffff';
 
@@ -6301,6 +6557,7 @@ class WebAnimationKit {
     this.stageManager.render();
     this.updateHistoryButtons();
     this.updateStageDimensionUI();
+    this.syncSimpleUI?.();
   }
 
   // =========================================================================
@@ -6370,6 +6627,9 @@ class WebAnimationKit {
     document.getElementById('simple-btn-add-scene-panel')?.addEventListener('click', () => {
       this.addNewStage();
       this.renderSimpleScenesList();
+    });
+    document.getElementById('simple-btn-continue-scene')?.addEventListener('click', () => {
+      this.addContinuationStage();
     });
 
     // 再生・全画面ボタン（かんたんモード用）
@@ -6473,6 +6733,14 @@ class WebAnimationKit {
     document.getElementById('simple-custom-fill')?.addEventListener('input', (e) => this.applyColorToSelected('fillColor', e.target.value));
     document.getElementById('simple-custom-stroke')?.addEventListener('input', (e) => this.applyColorToSelected('strokeColor', e.target.value));
     document.getElementById('simple-bg-color')?.addEventListener('input', (e) => this._setStageBackgroundColor?.(e.target.value));
+    document.getElementById('simple-btn-bg-white')?.addEventListener('click', () => {
+      this._setStageBackgroundColor?.('#ffffff', true);
+      this.showToast('⬜ 背景を白（画像なし）にしました');
+    });
+    document.getElementById('simple-btn-bg-black')?.addEventListener('click', () => {
+      this._setStageBackgroundColor?.('#000000', true);
+      this.showToast('⬛ 背景を黒（画像なし）にしました');
+    });
     document.getElementById('simple-stroke-width')?.addEventListener('input', (e) => {
       const val = parseFloat(e.target.value) || 0;
       this.state.selectedObjectIds.forEach(id => {
@@ -6498,9 +6766,10 @@ class WebAnimationKit {
       }
     });
     document.getElementById('simple-scene-duration')?.addEventListener('change', (e) => {
-      if (this.durationInput) {
-        this.durationInput.value = e.target.value;
-        this.durationInput.dispatchEvent(new Event('change'));
+      const val = parseFloat(e.target.value);
+      if (!isNaN(val)) {
+        this.updateCurrentStageDuration(val);
+        this.showToast(`⏱ シーンの長さを ${Math.round(Math.min(30, Math.max(0.5, val)) * 2) / 2}秒 にしました`);
       }
     });
     document.getElementById('simple-aspect-ratio')?.addEventListener('change', (e) => {
@@ -6557,6 +6826,7 @@ class WebAnimationKit {
       parts: '🧩 パーツを追加',
       style: '🎨 色・形・向き・間隔',
       motion: '🚀 動き方・パスライン',
+      audio: '🔊 音声・BGM・効果音',
       scenes: '🎬 シーンの切り替え・設定',
       bg: '🖼 ステージの背景',
       file: '📁 動画保存・ロイロ共有・ZIP',
@@ -6658,8 +6928,7 @@ class WebAnimationKit {
     if (stage) {
       const sBgCol = document.getElementById('simple-bg-color');
       if (sBgCol) sBgCol.value = normalizeColor(stage.backgroundColor || '#ffffff').slice(0, 7);
-      const sDur = document.getElementById('simple-scene-duration');
-      if (sDur && document.activeElement !== sDur) sDur.value = stage.duration || 5;
+      this.syncSceneDurationUI(stage.duration || 5);
       const sRatio = document.getElementById('simple-aspect-ratio');
       if (sRatio) sRatio.value = stage.aspectPreset || '16:9';
     }
@@ -6670,6 +6939,7 @@ class WebAnimationKit {
     if (this._activeSimpleDrawer === 'scenes') {
       this.renderSimpleScenesList();
     }
+    this.renderAudioTracksUI();
   }
 
   renderSimpleScenesList() {
@@ -6687,6 +6957,13 @@ class WebAnimationKit {
       meta.textContent = `${st.duration}秒 (${(st.objects || []).length}個)`;
       const acts = document.createElement('div');
       acts.className = 'simple-scene-row-actions';
+      const contBtn = document.createElement('button');
+      contBtn.type = 'button';
+      contBtn.className = 'btn btn-secondary btn-xs';
+      contBtn.textContent = 'つづき';
+      contBtn.title = 'このシーンの最後の状態を引き継いで次のシーンを作る';
+      contBtn.addEventListener('click', (e) => { e.stopPropagation(); this.addContinuationStage(st.id); });
+      acts.appendChild(contBtn);
       const dupBtn = document.createElement('button');
       dupBtn.type = 'button';
       dupBtn.className = 'btn btn-secondary btn-xs';
@@ -6919,6 +7196,265 @@ class WebAnimationKit {
     document.querySelectorAll('.effect-duration-select').forEach(s => {
       if (Array.from(s.options).some(o => o.value === durVal)) s.value = durVal;
     });
+  }
+
+  setupAudioControls() {
+    const fileInput = document.getElementById('audio-file-input');
+    document.querySelectorAll('.btn-audio-upload').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.audioEngine?.unlock();
+        fileInput?.click();
+      });
+    });
+
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          const dataUrl = ev.target?.result;
+          if (!dataUrl) return;
+          this.audioEngine?.unlock();
+          const buf = await this.audioEngine.decodeDataUrl(dataUrl);
+          if (!buf) {
+            this.showToast('⚠️ この音声ファイルは読み込めませんでした（MP3 / M4A / WAV対応）');
+            return;
+          }
+          const cleanName = file.name.replace(/\.[^.]+$/, '') || '音声ファイル';
+          this.addAudioClip(cleanName, dataUrl, buf.duration);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.querySelectorAll('.btn-audio-mic').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!this.isRecordingMic) {
+          try {
+            this.audioEngine?.unlock();
+            await this.audioEngine.startMicRecording();
+            this.isRecordingMic = true;
+            document.querySelectorAll('.btn-audio-mic').forEach(b => {
+              b.classList.add('recording');
+              b.textContent = '⏹ 録音をとめる';
+            });
+            this.showToast('🎙 録音中... 話し終わったら「録音をとめる」を押してね');
+          } catch (err) {
+            this.showToast(`⚠️ ${err?.message || 'マイクを使えませんでした'}`);
+          }
+        } else {
+          try {
+            const res = await this.audioEngine.stopMicRecording();
+            this.isRecordingMic = false;
+            document.querySelectorAll('.btn-audio-mic').forEach(b => {
+              b.classList.remove('recording');
+              b.textContent = b.closest('#ribbon-panel-audio') ? '🎙 録音' : '🎙 マイク録音';
+            });
+            if (res?.dataUrl) {
+              const buf = await this.audioEngine.decodeDataUrl(res.dataUrl);
+              const dur = buf ? buf.duration : 2.0;
+              const recNum = (this.state.audioTracks?.length || 0) + 1;
+              this.addAudioClip(`🎙 録音 ${recNum}`, res.dataUrl, dur);
+            }
+          } catch (err) {
+            this.isRecordingMic = false;
+            this.showToast('⚠️ 録音の保存に失敗しました');
+          }
+        }
+      });
+    });
+
+    document.querySelectorAll('.btn-audio-sample').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        this.audioEngine?.unlock();
+        const key = btn.getAttribute('data-audio-sample') || 'sparkle';
+        const label = btn.getAttribute('data-audio-label') || '効果音';
+        const sample = this.audioEngine.createBuiltInSampleDataUrl(key);
+        await this.audioEngine.decodeDataUrl(sample.dataUrl);
+        this.addAudioClip(label, sample.dataUrl, sample.duration);
+      });
+    });
+
+    this.renderAudioTracksUI();
+  }
+
+  addAudioClip(name, dataUrl, durationSec = 2.0) {
+    const stage = this.getCurrentStage();
+    if (!stage) return;
+    if (!Array.isArray(this.state.audioTracks)) this.state.audioTracks = [];
+
+    const startTime = Math.round(Math.max(0, Math.min((stage.duration || 5) - 0.1, this.state.currentTime || 0)) * 20) / 20;
+    const track = {
+      id: `aud_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+      name,
+      dataUrl,
+      duration: Math.max(0.2, Math.round(durationSec * 100) / 100),
+      startStageId: stage.id,
+      startTimeInStage: startTime,
+      spanMode: 'across-stages',
+      volume: 0.85
+    };
+    this.state.audioTracks.push(track);
+    this.renderAudioTracksUI();
+    this.showToast(`🔊「${name}」を ${stage.name} の ${startTime.toFixed(1)}秒から追加（ステージ跨ぎON）`);
+  }
+
+  renderAudioTracksUI() {
+    const tracks = this.state.audioTracks || [];
+    const curStage = this.getCurrentStage();
+    const curTime = this.state.currentTime || 0;
+
+    const badge = document.getElementById('simple-audio-badge');
+    if (badge) {
+      badge.textContent = String(tracks.length);
+      badge.style.display = tracks.length > 0 ? 'inline-flex' : 'none';
+    }
+
+    const hintEl = document.getElementById('simple-audio-insert-hint');
+    if (hintEl && curStage) {
+      hintEl.textContent = `📍 いまの位置（${curStage.name} の ${curTime.toFixed(1)}秒）から音を入れます`;
+    }
+
+    const simpleList = document.getElementById('simple-audio-list');
+    const ribbonList = document.getElementById('ribbon-audio-list');
+
+    if (simpleList) {
+      simpleList.innerHTML = '';
+      if (tracks.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'simple-drawer-empty';
+        empty.textContent = 'まだ音声がありません。上のボタンから追加または試せます。';
+        simpleList.appendChild(empty);
+      } else {
+        tracks.forEach(tr => {
+          const stIdx = (this.state.stages || []).findIndex(s => s.id === tr.startStageId);
+          const stObj = stIdx >= 0 ? this.state.stages[stIdx] : null;
+          const card = document.createElement('div');
+          card.className = 'audio-track-card';
+
+          const head = document.createElement('div');
+          head.className = 'audio-card-head';
+          const title = document.createElement('span');
+          title.className = 'audio-card-title';
+          title.textContent = `${tr.name} (${Number(tr.duration || 1).toFixed(1)}秒)`;
+          const headBtns = document.createElement('div');
+          headBtns.style.display = 'flex';
+          headBtns.style.gap = '4px';
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = 'btn btn-secondary btn-xs';
+          playBtn.textContent = '▶ 試聴';
+          playBtn.addEventListener('click', () => this.audioEngine.previewTrack(tr));
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger-outline btn-xs';
+          delBtn.textContent = '削除';
+          delBtn.addEventListener('click', () => {
+            this.audioEngine.stopPlayback();
+            this.state.audioTracks = (this.state.audioTracks || []).filter(x => x.id !== tr.id);
+            this.renderAudioTracksUI();
+            this.showToast(`🗑「${tr.name}」を削除しました`);
+          });
+          headBtns.append(playBtn, delBtn);
+          head.append(title, headBtns);
+
+          const meta = document.createElement('div');
+          meta.className = 'audio-card-meta';
+          const posLbl = document.createElement('span');
+          posLbl.textContent = `開始: ${stObj ? stObj.name : '不明'} / ${(tr.startTimeInStage || 0).toFixed(1)}秒〜`;
+          const moveBtn = document.createElement('button');
+          moveBtn.type = 'button';
+          moveBtn.className = 'btn btn-secondary btn-xs';
+          moveBtn.textContent = '📍 今の位置へ';
+          moveBtn.addEventListener('click', () => {
+            const cur = this.getCurrentStage();
+            if (!cur) return;
+            tr.startStageId = cur.id;
+            tr.startTimeInStage = Math.round(Math.max(0, Math.min((cur.duration || 5) - 0.1, this.state.currentTime || 0)) * 20) / 20;
+            this.renderAudioTracksUI();
+            this.showToast(`📍 開始位置を ${cur.name} の ${tr.startTimeInStage.toFixed(1)}秒 に変更しました`);
+          });
+          meta.append(posLbl, moveBtn);
+
+          const row = document.createElement('div');
+          row.className = 'audio-card-row';
+          const spanSel = document.createElement('select');
+          spanSel.className = 'select-transport audio-span-select';
+          spanSel.innerHTML = `
+            <option value="across-stages">🌐 ステージをまたいで続ける</option>
+            <option value="stage-only">🎬 このシーンで止める</option>
+            <option value="loop-all">🔁 最後までくりかえす</option>
+          `;
+          spanSel.value = tr.spanMode || 'across-stages';
+          spanSel.addEventListener('change', (e) => {
+            tr.spanMode = e.target.value;
+            this.renderAudioTracksUI();
+          });
+          const vol = document.createElement('input');
+          vol.type = 'range';
+          vol.min = '0';
+          vol.max = '100';
+          vol.value = String(Math.round((tr.volume ?? 0.85) * 100));
+          vol.className = 'audio-vol-slider';
+          vol.title = '音量';
+          vol.addEventListener('input', (e) => {
+            tr.volume = Math.max(0, Math.min(1, parseInt(e.target.value, 10) / 100));
+          });
+          row.append(spanSel, vol);
+
+          card.append(head, meta, row);
+          simpleList.appendChild(card);
+        });
+      }
+    }
+
+    if (ribbonList) {
+      ribbonList.innerHTML = '';
+      if (tracks.length === 0) {
+        const tip = document.createElement('span');
+        tip.className = 'ribbon-mini-label';
+        tip.textContent = '音声なし（左のボタンから追加できます）';
+        ribbonList.appendChild(tip);
+      } else {
+        tracks.forEach(tr => {
+          const stObj = (this.state.stages || []).find(s => s.id === tr.startStageId);
+          const pill = document.createElement('div');
+          pill.className = 'ribbon-audio-pill';
+          const lbl = document.createElement('span');
+          lbl.textContent = `${tr.name} (${stObj ? stObj.name : ''} ${(tr.startTimeInStage || 0).toFixed(1)}s〜)`;
+          const sel = document.createElement('select');
+          sel.className = 'select-transport';
+          sel.innerHTML = `
+            <option value="across-stages">🌐 ステージ跨ぎ</option>
+            <option value="stage-only">🎬 シーン内</option>
+            <option value="loop-all">🔁 繰返し</option>
+          `;
+          sel.value = tr.spanMode || 'across-stages';
+          sel.addEventListener('change', (e) => {
+            tr.spanMode = e.target.value;
+            this.renderAudioTracksUI();
+          });
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.className = 'btn btn-secondary btn-xs';
+          pBtn.textContent = '▶';
+          pBtn.addEventListener('click', () => this.audioEngine.previewTrack(tr));
+          const dBtn = document.createElement('button');
+          dBtn.type = 'button';
+          dBtn.className = 'btn btn-danger-outline btn-xs';
+          dBtn.textContent = '✕';
+          dBtn.addEventListener('click', () => {
+            this.audioEngine.stopPlayback();
+            this.state.audioTracks = (this.state.audioTracks || []).filter(x => x.id !== tr.id);
+            this.renderAudioTracksUI();
+          });
+          pill.append(lbl, sel, pBtn, dBtn);
+          ribbonList.appendChild(pill);
+        });
+      }
+    }
   }
 
   setupEffectPresetControls() {
