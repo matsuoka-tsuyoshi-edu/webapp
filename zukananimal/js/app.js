@@ -2,14 +2,15 @@
  * app.js — 『ふういん！ ずかんどうぶつ』 メインアプリコントローラ
  */
 
-import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261219.6';
-import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261219.6';
-import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261219.6';
-import { generateQuestion } from './math/generator.js?v=20261219.6';
-import { calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261219.6';
-import { encodePassword, decodePassword, KANA_TABLE } from './engine/password.js?v=20261219.6';
-import { sound } from './engine/sound.js?v=20261219.6';
-import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261219.6';
+import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261219.7';
+import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261219.7';
+import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261219.7';
+import { generateQuestion } from './math/generator.js?v=20261219.7';
+import { calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261219.7';
+import { encodePassword, decodePassword, KANA_TABLE } from './engine/password.js?v=20261219.7';
+import { drawQRToCanvas } from './engine/qrcode.js?v=20261219.7';
+import { sound } from './engine/sound.js?v=20261219.7';
+import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261219.7';
 
 const SAVE_KEY = 'zukan_save_v1';
 
@@ -280,16 +281,16 @@ function renderPartnerSelect() {
   });
 }
 
-// ===== 3. ワールド選択 =====
-function renderWorldSelect(isFree = true) {
-  save.freeMode = isFree;
+// ===== 3. ワールド選択（ボスを ふういんすると つぎが かいほう） =====
+function renderWorldSelect() {
+  save.freeMode = false;
   const grid = $('world-grid');
   grid.innerHTML = '';
   WORLDS.forEach((w) => {
     const sealedCount = w.animalIds.filter((id) => save.sealedIds.includes(id)).length;
     const bossSealed = save.sealedIds.includes(w.bossId);
     const boss = getAnimalById(w.bossId);
-    const locked = !isFree && w.id > save.unlockedWorld;
+    const locked = w.id > save.unlockedWorld;
 
     const btn = document.createElement('button');
     btn.className = 'world-card';
@@ -1526,6 +1527,50 @@ function renderPwSlots() {
   }
 }
 
+// ===== おうちで あそぶ QRコードモーダル =====
+function getCleanAppUrl() {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  return url.toString();
+}
+
+function openQRModal() {
+  const shareUrl = getCleanAppUrl();
+  const isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.protocol === 'file:';
+  const noteHtml = isLocal
+    ? `<div class="qr-note">※ いまは テスト用の じゅうしょ（localhost / ファイル）です。公開URLで ひらくと、おうちの スマホからも そのまま アクセスできます。</div>`
+    : `<div class="qr-note">つづきから あそぶときは「ふっかつのじゅもん」も つかってね！</div>`;
+
+  openModal(
+    `<h3 class="modal-title">📱 おうちでも あそべるよ！</h3>
+     <p class="modal-text">スマホや タブレットの カメラで よみこんでね！</p>
+     <div class="qr-canvas-box"><canvas id="qr-canvas" width="210" height="210"></canvas></div>
+     <div class="qr-url-text" id="qr-url-text">${shareUrl}</div>
+     ${noteHtml}`,
+    [
+      {
+        label: 'URLを コピー',
+        className: 'retro-btn btn-blue',
+        close: false,
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(shareUrl);
+            $('qr-url-text').textContent = '✅ コピーしました！ ' + shareUrl;
+          } catch (_) {}
+        },
+      },
+      { label: 'とじる', className: 'retro-btn btn-gray' },
+    ]
+  );
+
+  try {
+    drawQRToCanvas($('qr-canvas'), shareUrl, 210);
+  } catch (err) {
+    $('qr-url-text').textContent = `QRさくせいエラー：${err.message}`;
+  }
+}
+
 // ===== メニューモーダル =====
 function openMenuModal() {
   openModal(
@@ -1534,6 +1579,7 @@ function openMenuModal() {
        <button class="retro-btn btn-blue" id="m-swap">🐾 あいぼうを かえる</button>
        <button class="retro-btn btn-purple" id="m-pass">🔑 ふっかつのじゅもん</button>
        <button class="retro-btn btn-green" id="m-worlds">🌍 ワールドえらび</button>
+       <button class="retro-btn btn-blue" id="m-qr">📱 おうちで あそぶ（QR）</button>
        <button class="retro-btn btn-gray" id="m-full">⛶ ぜんがめん オン／オフ</button>
        <button class="retro-btn btn-orange" id="m-cache">🔄 さいしんばんに する（キャッシュけし）</button>
      </div>
@@ -1543,7 +1589,8 @@ function openMenuModal() {
 
   $('m-swap').addEventListener('click', () => { sound.click(); closeModal(); openStarterSwapModal(); });
   $('m-pass').addEventListener('click', () => { sound.click(); closeModal(); openPassword('show'); });
-  $('m-worlds').addEventListener('click', () => { sound.click(); closeModal(); renderWorldSelect(save.freeMode); showScreen('screen-world-select'); });
+  $('m-worlds').addEventListener('click', () => { sound.click(); closeModal(); renderWorldSelect(); showScreen('screen-world-select'); });
+  $('m-qr').addEventListener('click', () => { sound.click(); closeModal(); openQRModal(); });
   $('m-full').addEventListener('click', () => { closeModal(); toggleFullscreen(); });
   $('m-cache').addEventListener('click', () => { sound.click(); forceClearCacheAndReload(); });
 }
@@ -1563,14 +1610,10 @@ function bindEvents() {
     renderPartnerSelect();
     showScreen('screen-partner');
   });
-  $('btn-free').addEventListener('click', () => {
-    sound.click();
-    renderWorldSelect(true);
-    showScreen('screen-world-select');
-  });
   $('btn-pass-open').addEventListener('click', () => { sound.click(); openPassword('input'); });
   $('btn-title-zukan').addEventListener('click', () => { sound.click(); openZukan(); });
   $('btn-title-log').addEventListener('click', () => { sound.click(); openLog(); });
+  $('btn-title-qr').addEventListener('click', () => { sound.click(); openQRModal(); });
   $('btn-install-pwa').addEventListener('click', triggerPWAInstall);
   $('btn-fullscreen-title').addEventListener('click', toggleFullscreen);
 
@@ -1615,7 +1658,7 @@ function bindEvents() {
   $('btn-map-swap').addEventListener('click', () => { sound.click(); openStarterSwapModal(); });
   $('btn-map-worlds').addEventListener('click', () => {
     sound.click();
-    renderWorldSelect(save.freeMode);
+    renderWorldSelect();
     showScreen('screen-world-select');
   });
 

@@ -6,7 +6,7 @@
  * - セーブデータ（zukan_save_v1）は保持したままアプリコードのみ最新化
  */
 
-export const CURRENT_APP_VERSION = '20261219.6';
+export const CURRENT_APP_VERSION = '20261219.7';
 const VER_STORAGE_KEY = 'zukan_loaded_version';
 
 export async function purgeBrowserCaches() {
