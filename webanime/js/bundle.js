@@ -6215,7 +6215,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.6.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.7.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -7823,7 +7823,7 @@ class WebAnimationKit {
     const sh = stage.height || 450;
     const total = rows * cols;
 
-    this.closeSimpleDrawer?.();
+    this.closeSimpleDrawerIfAuto?.();
 
     if (total === 1) {
       this.addObject({
@@ -10653,7 +10653,7 @@ class WebAnimationKit {
     if (!options.skipSelect) {
       this.setSelection([id]);
       if (this.state.uiMode === 'simple' && this._activeSimpleDrawer === 'parts') {
-        this.closeSimpleDrawer?.();
+        this.closeSimpleDrawerIfAuto?.();
       }
     }
     return newObj;
@@ -11102,6 +11102,118 @@ class WebAnimationKit {
     }
 
     this.render();
+  }
+
+  /**
+   * 選択中のパーツ（またはグループ全体）の大きさを factor 倍（0.5 = 1/2倍, 2.0 = 2倍）に拡縮する
+   */
+  scaleSelectedObjects(factor = 1.0) {
+    const stage = this.getCurrentStage();
+    if (!stage || !factor || Math.abs(factor - 1.0) < 0.01) return;
+    const selectedIds = new Set(this.state.selectedObjectIds || []);
+    const objects = (stage.objects || []).filter(o => selectedIds.has(o.id));
+    if (objects.length === 0) {
+      this.showToast('先に大きさを変えたいパーツをえらんでね！');
+      return;
+    }
+
+    this.saveHistory(`大きさ変更 (×${factor === 0.5 ? '1/2' : factor})`);
+    const currentTime = this.state.currentTime || 0;
+    const label = factor < 1 ? '×1/2（半分）' : '×2（2倍）';
+
+    const ensureKfAtCurrent = (obj) => {
+      if (!obj.keyframes || obj.keyframes.length === 0) return null;
+      obj.keyframes.sort((a, b) => a.time - b.time);
+      let kf = obj.keyframes.find(k => Math.abs(k.time - currentTime) <= 0.05);
+      if (!kf) {
+        const st = evaluateObjectAtTime(obj, currentTime, this.state.pathType);
+        kf = this._makeKeyframe(st, obj, currentTime, {
+          autoEnd: false,
+          easing: 'linear'
+        });
+        obj.keyframes.push(kf);
+        obj.keyframes.sort((a, b) => a.time - b.time);
+      }
+      return kf;
+    };
+
+    const scaleMemberKf = (obj, kf) => {
+      if (!kf) return;
+      const newW = Math.max(12, Math.min(2400, Math.round((kf.width || 40) * factor)));
+      const newH = Math.max(12, Math.min(2400, Math.round((kf.height || 40) * factor)));
+      kf.width = newW;
+      kf.height = newH;
+      if (obj.type === SHAPE_TYPES.TEXT) {
+        const newFs = Math.max(8, Math.min(200, Math.round((kf.fontSize || obj.fontSize || 24) * factor)));
+        kf.fontSize = newFs;
+        if (obj.keyframes.length <= 2 && Math.abs(kf.time) < 0.05) {
+          obj.fontSize = newFs;
+        }
+      }
+    };
+
+    const handledGroupIds = new Set();
+    const ungrouped = [];
+
+    objects.forEach(obj => {
+      if (obj.groupId && obj.groupLeaderId) {
+        if (handledGroupIds.has(obj.groupId)) return;
+        handledGroupIds.add(obj.groupId);
+
+        const members = (stage.objects || []).filter(m => m.groupId === obj.groupId);
+        if (members.length < 2) {
+          ungrouped.push(obj);
+          return;
+        }
+        const leader = members.find(m => m.id === m.groupLeaderId) || members[0];
+        const evaluated = members.map(m => ({ m, st: evaluateObjectAtTime(m, currentTime, this.state.pathType) }));
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        evaluated.forEach(({ st }) => {
+          const hw = (st.width || 40) / 2;
+          const hh = (st.height || 40) / 2;
+          minX = Math.min(minX, st.x - hw);
+          maxX = Math.max(maxX, st.x + hw);
+          minY = Math.min(minY, st.y - hh);
+          maxY = Math.max(maxY, st.y + hh);
+        });
+        const gcx = (minX + maxX) / 2;
+        const gcy = (minY + maxY) / 2;
+
+        // リーダー位置を中心基準で拡縮し、各メンバーのオフセット・サイズも同時に拡縮
+        const leaderKf = ensureKfAtCurrent(leader);
+        if (leaderKf) {
+          leaderKf.x = Math.round(gcx + (leaderKf.x - gcx) * factor);
+          leaderKf.y = Math.round(gcy + (leaderKf.y - gcy) * factor);
+          scaleMemberKf(leader, leaderKf);
+          this.syncAutoEndKeyframe(leader, currentTime);
+        }
+
+        members.forEach(m => {
+          if (m.id === leader.id) return;
+          m.groupOffsetX = Math.round((m.groupOffsetX || 0) * factor * 10) / 10;
+          m.groupOffsetY = Math.round((m.groupOffsetY || 0) * factor * 10) / 10;
+          const mkf = ensureKfAtCurrent(m);
+          if (mkf) {
+            scaleMemberKf(m, mkf);
+            this.syncAutoEndKeyframe(m, currentTime);
+          }
+        });
+        this.syncGroupFromLeader(obj.groupId);
+      } else {
+        ungrouped.push(obj);
+      }
+    });
+
+    ungrouped.forEach(obj => {
+      const kf = ensureKfAtCurrent(obj);
+      if (kf) {
+        scaleMemberKf(obj, kf);
+        this.syncAutoEndKeyframe(obj, currentTime);
+      }
+    });
+
+    this.render();
+    this.showToast(`🔍 大きさを ${label} にしました`);
   }
 
   seekTo(time) {
@@ -12757,7 +12869,13 @@ class WebAnimationKit {
     document.getElementById('simple-btn-duplicate')?.addEventListener('click', () => this.duplicateSelected(24, 24));
     document.getElementById('simple-btn-delete-obj')?.addEventListener('click', () => {
       this.deleteSelected();
-      this.closeSimpleDrawer();
+      this.closeSimpleDrawerIfAuto();
+    });
+    document.querySelectorAll('.btn-scale-half').forEach(btn => {
+      btn.addEventListener('click', () => this.scaleSelectedObjects(0.5));
+    });
+    document.querySelectorAll('.btn-scale-double').forEach(btn => {
+      btn.addEventListener('click', () => this.scaleSelectedObjects(2.0));
     });
 
     // カラースウォッチ生成（中の色・縁の色・背景色）
@@ -12851,12 +12969,12 @@ class WebAnimationKit {
       else if (val === '4:3') this.setStageDimensions(800, 600, '4:3', true);
     });
 
-    // パレット外の通常タップ・ポインタダウンでドロワーや目印ポップオーバーを閉じる
+    // パレット外の通常タップ・ポインタダウンでドロワーや目印ポップオーバーを閉じる（ティアオフ/ピン留め中は閉じない）
     document.addEventListener('pointerdown', (e) => {
       if (this._simpleDrawer && this._simpleDrawer.style.display !== 'none') {
         const inDrawer = this._simpleDrawer.contains(e.target);
         const inToolbar = e.target.closest && e.target.closest('#simple-side-toolbar, #simple-scene-pill, #palette-matrix-popover');
-        if (!inDrawer && !inToolbar) this.closeSimpleDrawer();
+        if (!inDrawer && !inToolbar) this.closeSimpleDrawerIfAuto();
       }
       if (this._kfPointPopover && this._kfPointPopover.style.display !== 'none') {
         const inKfPop = this._kfPointPopover.contains(e.target);
@@ -12889,6 +13007,190 @@ class WebAnimationKit {
     });
 
     this.setupSimpleTimelineEvents();
+    this.setupSimpleDrawerWindow();
+  }
+
+  _syncSimpleDrawerWindowState() {
+    const d = this._simpleDrawer;
+    if (!d) return;
+    d.classList.toggle('is-detached', !!this._drawerDetached);
+    d.classList.toggle('is-pinned', !!this._drawerPinned);
+    const pinBtn = document.getElementById('btn-pin-simple-drawer');
+    if (pinBtn) pinBtn.classList.toggle('active', !!this._drawerPinned);
+    const dockBtn = document.getElementById('btn-dock-simple-drawer');
+    if (dockBtn) dockBtn.style.display = (this._drawerDetached || this._drawerPinned) ? 'inline-flex' : 'none';
+  }
+
+  dockSimpleDrawer() {
+    const d = this._simpleDrawer;
+    if (!d) return;
+    this._drawerDetached = false;
+    this._drawerPinned = false;
+    d.style.left = '';
+    d.style.top = '';
+    d.style.width = '';
+    d.style.height = '';
+    d.style.maxHeight = '';
+    this._syncSimpleDrawerWindowState();
+  }
+
+  setupSimpleDrawerWindow() {
+    const d = this._simpleDrawer;
+    const header = document.getElementById('simple-drawer-header');
+    const resizeHandle = document.getElementById('simple-drawer-resize-handle');
+    const pinBtn = document.getElementById('btn-pin-simple-drawer');
+    const dockBtn = document.getElementById('btn-dock-simple-drawer');
+    if (!d) return;
+
+    this._drawerDetached = false;
+    this._drawerPinned = false;
+
+    const getWorkspaceBounds = () => {
+      const ws = document.getElementById('workspace') || d.parentElement;
+      return ws ? ws.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    };
+
+    const clampWindowInsideWorkspace = () => {
+      if (!this._drawerDetached || d.style.display === 'none') return;
+      const ws = getWorkspaceBounds();
+      const rect = d.getBoundingClientRect();
+      const curW = Math.min(rect.width || 278, Math.max(230, ws.width - 8));
+      const curLeft = parseFloat(d.style.left) || (rect.left - ws.left);
+      const curTop = parseFloat(d.style.top) || (rect.top - ws.top);
+      const maxLeft = Math.max(4, ws.width - curW - 4);
+      const maxTop = Math.max(4, ws.height - Math.min(rect.height || 180, 48) - 4);
+      d.style.left = `${Math.round(Math.max(4, Math.min(maxLeft, curLeft)))}px`;
+      d.style.top = `${Math.round(Math.max(4, Math.min(maxTop, curTop)))}px`;
+      if (d.style.width && parseFloat(d.style.width) > ws.width - 8) {
+        d.style.width = `${Math.max(230, Math.round(ws.width - 8))}px`;
+      }
+      if (d.style.height && parseFloat(d.style.height) > ws.height - 8) {
+        d.style.height = `${Math.max(180, Math.round(ws.height - 8))}px`;
+      }
+    };
+
+    if (pinBtn) {
+      pinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._drawerPinned = !this._drawerPinned;
+        this._syncSimpleDrawerWindowState();
+        this.showToast(this._drawerPinned ? '📌 メニューを固定しました（ステージ操作中も開いたままにします）' : '📌 メニューの固定を外しました');
+      });
+    }
+
+    if (dockBtn) {
+      dockBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.dockSimpleDrawer();
+        this.showToast('↩ メニューを元の位置・大きさに戻しました');
+      });
+    }
+
+    if (header) {
+      header.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const ws = getWorkspaceBounds();
+        const rect = d.getBoundingClientRect();
+        const startLeft = rect.left - ws.left;
+        const startTop = rect.top - ws.top;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const curW = rect.width || 278;
+        const curH = rect.height || 320;
+        let moved = false;
+
+        d.classList.add('is-dragging');
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (!moved && Math.hypot(dx, dy) < 4) return;
+          if (!moved) {
+            moved = true;
+            this._drawerDetached = true;
+            this._drawerPinned = true;
+            d.style.width = `${Math.round(curW)}px`;
+            d.style.height = `${Math.round(curH)}px`;
+            d.style.maxHeight = 'none';
+            this._syncSimpleDrawerWindowState();
+          }
+          const latestWs = getWorkspaceBounds();
+          const maxLeft = Math.max(4, latestWs.width - curW - 4);
+          const maxTop = Math.max(4, latestWs.height - Math.min(curH, 48) - 4);
+          const nextLeft = Math.max(4, Math.min(maxLeft, startLeft + dx));
+          const nextTop = Math.max(4, Math.min(maxTop, startTop + dy));
+          d.style.left = `${Math.round(nextLeft)}px`;
+          d.style.top = `${Math.round(nextTop)}px`;
+        };
+
+        const onUp = () => {
+          d.classList.remove('is-dragging');
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
+    }
+
+    if (resizeHandle) {
+      resizeHandle.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const ws = getWorkspaceBounds();
+        const rect = d.getBoundingClientRect();
+        const curLeft = rect.left - ws.left;
+        const curTop = rect.top - ws.top;
+        const startW = rect.width || 278;
+        const startH = rect.height || 300;
+        const startX = e.clientX;
+        const startY = e.clientY;
+
+        this._drawerDetached = true;
+        this._drawerPinned = true;
+        d.style.left = `${Math.round(curLeft)}px`;
+        d.style.top = `${Math.round(curTop)}px`;
+        d.style.maxHeight = 'none';
+        this._syncSimpleDrawerWindowState();
+
+        const onMove = (ev) => {
+          const latestWs = getWorkspaceBounds();
+          const maxW = Math.max(230, Math.min(560, latestWs.width - curLeft - 6));
+          const maxH = Math.max(180, latestWs.height - curTop - 6);
+          const nextW = Math.max(230, Math.min(maxW, startW + (ev.clientX - startX)));
+          const nextH = Math.max(180, Math.min(maxH, startH + (ev.clientY - startY)));
+          d.style.width = `${Math.round(nextW)}px`;
+          d.style.height = `${Math.round(nextH)}px`;
+        };
+
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
+    }
+
+    window.addEventListener('resize', clampWindowInsideWorkspace);
+    this._syncSimpleDrawerWindowState();
+  }
+
+  closeSimpleDrawerIfAuto() {
+    if (this._drawerDetached || this._drawerPinned) return;
+    this.closeSimpleDrawer();
   }
 
   openSimpleDrawer(name) {

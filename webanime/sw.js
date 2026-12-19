@@ -1,5 +1,5 @@
 // sw.js - WebAnimationKit PWA Service Worker (厳格キャッシュ無効化・常時最新取得モード)
-const APP_VERSION = '3.6.0-20261219';
+const APP_VERSION = '3.7.0-20261219';
 
 self.addEventListener('install', (event) => {
   // 即座に新バージョンへ切り替え

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>『ふういん！ ずかんどうぶつ』 マニュアル（印刷・Word貼り付け用）</title>
+  <style>
+    body {
+      font-family: "BIZ UDPGothic", "Hiragino Maru Gothic ProN", "Meiryo", sans-serif;
+      line-height: 1.65;
+      color: #1c2333;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+      background: #f5f7fc;
+    }
+    .sheet {
+      background: #fff;
+      border: 1px solid #d4dceb;
+      border-radius: 10px;
+      padding: 24px 28px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+      page-break-inside: avoid;
+    }
+    h1 {
+      margin: 0 0 6px;
+      color: #182b66;
+      font-size: 1.9rem;
+      border-bottom: 4px solid #ffd942;
+      padding-bottom: 8px;
+    }
+    h2 {
+      margin: 0 0 10px;
+      color: #1f489e;
+      font-size: 1.3rem;
+      border-left: 6px solid #3a96f5;
+      padding-left: 10px;
+    }
+    h3 { color: #244075; margin: 14px 0 6px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0;
+      font-size: 0.94rem;
+    }
+    th, td {
+      border: 1px solid #bcc8e0;
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #eaf0ff;
+      color: #182b66;
+      font-weight: 800;
+    }
+    .badge {
+      display: inline-block;
+      background: #ffd942;
+      color: #261b00;
+      font-weight: 800;
+      font-size: 0.82rem;
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .tip {
+      background: #f0f7ff;
+      border: 2px solid #7ab8ff;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .sheet { box-shadow: none; border-color: #999; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="badge">Word・PowerPoint 転記／印刷対応マニュアル</div>
+    <h1>『ふういん！ ずかんどうぶつ』 かつよう・そうさマニュアル</h1>
+    <p>対象：小学1年生（算数まとめ期）／ 開発バージョン：<strong>ver 20261219.1</strong></p>
+    <p>
+      あらゆる動物の源（もと）である「ずかんどうぶつ」が図鑑から逃げ出してしまった！<br>
+      相棒どうぶつと一緒に5つのワールドをめぐり、計算の力で<strong>全30体</strong>をアニマルカードに封印しよう。
+    </p>
+    <ul>
+      <li><strong>メイン端末：</strong>iPad（横向き・Safari）</li>
+      <li><strong>対応端末：</strong>Androidタブレット（横向き・Chrome / PWA）、PC（Chrome）、スマホ（縦向き上下分割）</li>
+      <li><strong>特徴：</strong>外部画像・音声ファイル不要の軽量ドット絵＆ピコピコSE、厳格なキャッシュ自動更新、誤タップ・ピンチ・スクロール抑止</li>
+    </ul>
+  </div>
+
+  <div class="sheet">
+    <h2>1. 画面の主なボタン（1年生向け）</h2>
+    <table>
+      <tr><th>ボタン</th><th>せつめい</th></tr>
+      <tr><td>▶ つづきから</td><td>前回のぼうけんの続きからあそぶ（自動セーブ）</td></tr>
+      <tr><td>★ さいしょから</td><td>いぬ・ねこ・うさぎ・ふくろう から最初の相棒を選んでスタート</td></tr>
+      <tr><td>🌍 じゆうちょうせん</td><td>ワールド1〜5を自由に選んで計算練習できる（授業の単元復習に便利）</td></tr>
+      <tr><td>🔑 ふっかつのじゅもん</td><td>清音ひらがな8文字で別端末に進行状況をうつせる</td></tr>
+      <tr><td>📖 ずかん</td><td>封印したどうぶつの確認・相棒の交代</td></tr>
+      <tr><td>📝 きろく</td><td>解いた問題の一覧と正誤（まちがえた問題のみ絞り込み可）</td></tr>
+      <tr><td>メニュー → キャッシュけし</td><td>古い表示が残ったときにワンタップで最新化する（セーブデータは保持）</td></tr>
+    </table>
+  </div>
+
+  <div class="sheet">
+    <h2>2. ワールドと学習単元・全30体リスト</h2>
+    <table>
+      <tr><th>W</th><th>ワールド名</th><th>算数ステップ</th><th>どうぶつ（★ボス）</th></tr>
+      <tr><td>W1</td><td>はじまりの もり</td><td>くり上がり・くり下がり<strong>なし</strong>のたし算・ひき算</td><td>01もりのリス / 02きつつき丸 / 03かぶとキング / 04あおむしくん / 05もりじか / 06ぽんぽこタヌキ★</td></tr>
+      <tr><td>W2</td><td>きらきら みずべ</td><td><strong>10のまとまり</strong>・数の分解（例：9 は 3 と ◯）</td><td>07けろぴょん / 08すいすいめだか / 09こうらかめ / 10ぺたぺたペンギン / 11ぷかぷかアザラシ / 12なみのりイルカ★</td></tr>
+      <tr><td>W3</td><td>ほしぞら さばく</td><td><strong>さくらんぼ計算</strong>（くり上がりのあるたし算）</td><td>13すなトカゲ / 14きいろサソリ / 15こぶラクダ / 16みはりミーア / 17おおみみフェネック / 18スフィンクスねこ★</td></tr>
+      <tr><td>W4</td><td>こおりの やま</td><td><strong>くり下がり</strong>のあるひき算</td><td>19ゆきうさぎ / 20しろくまドン / 21あかはなトナカイ / 22しろふくろう / 23ドードーどり / 24けながマンモス★</td></tr>
+      <tr><td>W5</td><td>たいようの とう</td><td><strong>全範囲ミックス</strong>（まとめ・総復習）</td><td>25そらのたか / 26ティラノザウルス / 27にじユニコーン / 28つばさペガサス / 29ほのおドラゴン / 30ずかんのぬし★</td></tr>
+    </table>
+  </div>
+
+  <div class="sheet">
+    <h2>3. バトル・安心ルール・先生向け運用ポイント</h2>
+    <ul>
+      <li><strong>こうげき：</strong>基本問題。テンポよく解いてエネルギー（HP）を削る。</li>
+      <li><strong>とくぎ：</strong>応用問題・さくらんぼ計算ステップ問題で大ダメージ。</li>
+      <li><strong>アニマルカード：</strong>HPが減っているほど封印しやすい。<strong>HP 0 でも自動封印</strong>される救済設計。</li>
+      <li><strong>ヒント図解：</strong>まちがえるとドット図・10の枠・さくらんぼ図解を表示。正解するまで次の問題へ進めない。</li>
+      <li><strong>強制保護：</strong>相棒のHPが全体の5%以下になると「いきものきょうかい」が現れて保護（ずかんデータは残る）。</li>
+    </ul>
+    <div class="tip">
+      <strong>iPad / Android タブレット運用メモ</strong><br>
+      ・iPad Safari：共有ボタン（□↑）→「ホーム画面に追加」で全画面風に利用できます。<br>
+      ・Androidタブレット：タイトルの「📲 アプリに する」ボタンでPWAインストールが可能です。<br>
+      ・キャッシュ対策：<code>version.json</code> 自動監視＋<code>sw.js</code>（network-only / no-store）で更新を即座に反映します。
+    </div>
+  </div>
+</body>
+</html>

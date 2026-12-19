@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ふういん！ ずかんどうぶつ</title>
+
+  <!-- 厳格なキャッシュ無効化ヘッダ -->
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+
+  <!-- PWA / iOS Safari ホーム画面設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ずかんどうぶつ">
+  <meta name="theme-color" content="#0d1226">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="manifest" href="./manifest.json?v=20261219.1">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=20261219.1">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png?v=20261219.1">
+  <link rel="stylesheet" href="./css/style.css?v=20261219.1">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 上部スリムヘッダー（常時表示） -->
+    <header id="topbar" class="topbar hidden">
+      <div class="topbar-left">
+        <button id="btn-home" class="mini-btn" title="タイトルへ もどる">🏠</button>
+        <span id="topbar-world" class="topbar-world">ワールド1：はじまりの もり</span>
+      </div>
+      <div class="topbar-center">
+        <span class="topbar-stat">カード <b id="topbar-sealed">0</b>/30</span>
+        <span class="topbar-hp">
+          HP <b id="topbar-hp-text">60/60</b>
+          <span class="hp-bar-mini"><span id="topbar-hp-fill" class="hp-fill"></span></span>
+        </span>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-zukan-top" class="mini-btn">ずかん</button>
+        <button id="btn-log-top" class="mini-btn">きろく</button>
+        <button id="btn-menu-top" class="mini-btn">メニュー</button>
+        <button id="btn-mute" class="mini-btn" aria-label="おとの オン・オフ">🔊</button>
+      </div>
+    </header>
+
+    <!-- メイン画面コンテナ -->
+    <main id="screen-root" class="screen-root">
+
+      <!-- ===== 1. タイトル画面 ===== -->
+      <section id="screen-title" class="screen active">
+        <div class="title-card retro-box">
+          <div class="title-badge">しょうがく1ねんせい さんすう RPG</div>
+          <h1 class="game-title">
+            <span class="title-sub">ふういん！</span>
+            <span class="title-main">ずかんどうぶつ</span>
+          </h1>
+          <div id="title-parade" class="title-parade" aria-hidden="true"></div>
+          <p class="title-story">
+            ずかんから にげだした <b>30たい</b>の どうぶつたち。<br>
+            けいさんの ちからで <b>アニマルカード</b>に ふういんしよう！
+          </p>
+
+          <div class="title-buttons">
+            <button id="btn-continue" class="retro-btn btn-gold hidden">▶ つづきから</button>
+            <button id="btn-start" class="retro-btn btn-green">★ さいしょから</button>
+            <button id="btn-free" class="retro-btn btn-blue">🌍 じゆうちょうせん</button>
+            <button id="btn-pass-open" class="retro-btn btn-purple">🔑 ふっかつのじゅもん</button>
+          </div>
+
+          <div class="title-footer-row">
+            <button id="btn-title-zukan" class="sub-btn">📖 ずかん (<span id="title-sealed-count">0</span>/30)</button>
+            <button id="btn-title-log" class="sub-btn">📝 きろく</button>
+            <button id="btn-install-pwa" class="sub-btn hidden">📲 アプリに する</button>
+            <button id="btn-fullscreen-title" class="sub-btn">⛶ ぜんがめん</button>
+            <button id="btn-title-mute" class="sub-btn">🔊 おとON</button>
+          </div>
+          <div class="version-tag">ver <span id="app-ver-label">20261219.1</span></div>
+        </div>
+      </section>
+
+      <!-- ===== 2. 相棒（パートナー）選択画面 ===== -->
+      <section id="screen-partner" class="screen">
+        <div class="panel-full retro-box">
+          <h2 class="panel-title">さいしょの あいぼうを えらぼう！</h2>
+          <div id="partner-grid" class="partner-grid"></div>
+          <div class="panel-actions">
+            <button id="btn-partner-back" class="retro-btn btn-gray">← もどる</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 3. ワールド選択（じゆうちょうせん） ===== -->
+      <section id="screen-world-select" class="screen">
+        <div class="panel-full retro-box">
+          <h2 class="panel-title">いく ワールドを えらぼう！</h2>
+          <div id="world-grid" class="world-grid scrollable"></div>
+          <div class="panel-actions">
+            <button id="btn-world-back" class="retro-btn btn-gray">← もどる</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 4. マップ探索画面（横2カラム / 縦上下分割） ===== -->
+      <section id="screen-map" class="screen">
+        <div class="split-layout">
+          <!-- 左（縦：上）: NetHack風 2Dマップ -->
+          <div class="stage-pane retro-box map-stage">
+            <canvas id="map-canvas" class="map-canvas" width="600" height="440"></canvas>
+            <div id="map-toast" class="map-toast hidden"></div>
+            <div class="map-legend">
+              <span><i class="leg-dot leg-player"></i>きみ</span>
+              <span><i class="leg-dot leg-enemy"></i>どうぶつ</span>
+              <span><i class="leg-dot leg-boss"></i>ボス</span>
+              <span><i class="leg-dot leg-heal"></i>いずみ</span>
+              <span><i class="leg-dot leg-sealed"></i>ふういん済</span>
+            </div>
+          </div>
+
+          <!-- 右（縦：下）: ステータス＆方向キー -->
+          <div class="ctrl-pane retro-box map-ctrl">
+            <div class="partner-card-mini">
+              <div id="map-partner-sprite" class="sprite-box sm"></div>
+              <div class="partner-info">
+                <div class="partner-name" id="map-partner-name">いぬ</div>
+                <div class="partner-sub" id="map-world-math">たしざん・ひきざん</div>
+                <div class="partner-progress">このワールド：<b id="map-world-progress">0/6</b></div>
+              </div>
+            </div>
+
+            <div class="map-msg" id="map-msg">
+              どうぶつに ぶつかると バトルだ！<br>マスを タップしても うごけるよ。
+            </div>
+
+            <div class="dpad-wrap">
+              <div class="dpad">
+                <div class="dpad-empty"></div>
+                <button class="dpad-btn" data-dir="up" aria-label="うえ">▲</button>
+                <div class="dpad-empty"></div>
+                <button class="dpad-btn" data-dir="left" aria-label="ひだり">◀</button>
+                <button class="dpad-btn dpad-center" id="btn-map-heal-hint" title="いずみで かいふく">◎</button>
+                <button class="dpad-btn" data-dir="right" aria-label="みぎ">▶</button>
+                <div class="dpad-empty"></div>
+                <button class="dpad-btn" data-dir="down" aria-label="した">▼</button>
+                <div class="dpad-empty"></div>
+              </div>
+            </div>
+
+            <div class="map-quick-btns">
+              <button id="btn-map-swap" class="sub-btn">あいぼうこうたい</button>
+              <button id="btn-map-worlds" class="sub-btn">ワールドえらび</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 5. バトル画面（横2カラム / 縦上下分割） ===== -->
+      <section id="screen-battle" class="screen">
+        <div class="split-layout">
+          <!-- 左（縦：上）: バトルステージ -->
+          <div id="battle-stage" class="stage-pane retro-box battle-stage">
+            <!-- 敵ステータス -->
+            <div class="fighter-row enemy-row">
+              <div class="fighter-hud">
+                <div class="fighter-name-line">
+                  <span id="enemy-boss-badge" class="boss-badge hidden">ボス</span>
+                  <span id="enemy-name" class="fighter-name">もりのリス</span>
+                  <span id="enemy-cat-badge" class="cat-badge">げんざい</span>
+                </div>
+                <div class="hp-row">
+                  <span class="hp-label">HP</span>
+                  <div class="hp-bar"><div id="enemy-hp-fill" class="hp-fill enemy-fill"></div></div>
+                  <span id="enemy-hp-text" class="hp-num">30/30</span>
+                </div>
+              </div>
+              <div id="enemy-sprite" class="sprite-box lg enemy-sprite"></div>
+            </div>
+
+            <!-- 中央メッセージ／演出エリア -->
+            <div class="battle-fx-layer" id="battle-fx-layer">
+              <div id="card-throw-fx" class="card-throw-fx hidden"></div>
+              <div id="fx-text" class="fx-text hidden"></div>
+            </div>
+
+            <!-- 相棒ステータス -->
+            <div class="fighter-row partner-row">
+              <div id="battle-partner-sprite" class="sprite-box md partner-sprite"></div>
+              <div class="fighter-hud">
+                <div class="fighter-name-line">
+                  <span id="battle-partner-name" class="fighter-name">いぬ</span>
+                  <span id="partner-danger-badge" class="danger-badge hidden">きけん！</span>
+                </div>
+                <div class="hp-row">
+                  <span class="hp-label">HP</span>
+                  <div class="hp-bar"><div id="battle-partner-hp-fill" class="hp-fill"></div></div>
+                  <span id="battle-partner-hp-text" class="hp-num">60/60</span>
+                </div>
+                <div class="rescue-note">HPが <b id="rescue-line-text">3</b> いかで きょうかいが ほご！</div>
+              </div>
+            </div>
+
+            <!-- バトルメッセージウィンドウ -->
+            <div id="battle-msg" class="battle-msg">もりのリスが あらわれた！</div>
+          </div>
+
+          <!-- 右（縦：下）: コマンド or 算数問題＆テンキー -->
+          <div class="ctrl-pane retro-box battle-ctrl">
+            <!-- コマンド選択パネル -->
+            <div id="battle-cmd-panel" class="battle-cmd-panel">
+              <div class="cmd-title">どうする？</div>
+              <button id="btn-cmd-attack" class="retro-btn btn-green cmd-btn">
+                <span class="cmd-main">⚔ こうげき</span>
+                <span class="cmd-sub">きほんの もんだい</span>
+              </button>
+              <button id="btn-cmd-skill" class="retro-btn btn-orange cmd-btn">
+                <span class="cmd-main">✨ <span id="cmd-skill-name">とくぎ</span></span>
+                <span class="cmd-sub">だいダメージ！ さくらんぼ・おうよう</span>
+              </button>
+              <button id="btn-cmd-card" class="retro-btn btn-blue cmd-btn">
+                <span class="cmd-main">🃏 アニマルカード</span>
+                <span class="cmd-sub">ふういん かくりつ：<b id="seal-chance-text">15%</b></span>
+              </button>
+              <div class="cmd-sub-row">
+                <button id="btn-cmd-log" class="sub-btn">📝 きろく</button>
+                <button id="btn-cmd-run" class="sub-btn">🏃 にげる</button>
+              </div>
+            </div>
+
+            <!-- 算数問題＋数字テンキーパネル -->
+            <div id="battle-quiz-panel" class="battle-quiz-panel hidden">
+              <div class="quiz-top">
+                <span id="quiz-mode-tag" class="quiz-tag">こうげき</span>
+                <span id="quiz-step-tag" class="quiz-step-tag hidden">ステップ 1/3</span>
+              </div>
+
+              <div id="quiz-question" class="quiz-question">3 + 4 = <span class="blank-box">◯</span></div>
+              <div id="quiz-step-prompt" class="quiz-step-prompt hidden"></div>
+
+              <!-- 視覚ヒント（まちがえたとき表示） -->
+              <div id="quiz-hint-box" class="quiz-hint-box hidden">
+                <div id="quiz-hint-text" class="quiz-hint-text"></div>
+                <div id="quiz-hint-visual" class="quiz-hint-visual"></div>
+              </div>
+
+              <!-- 入力ボックス -->
+              <div class="quiz-input-row">
+                <span class="input-label">こたえ</span>
+                <div id="quiz-answer-display" class="quiz-answer-display"></div>
+              </div>
+
+              <!-- 大きめ数字テンキー -->
+              <div class="numpad" id="numpad">
+                <button class="num-btn" data-num="7">7</button>
+                <button class="num-btn" data-num="8">8</button>
+                <button class="num-btn" data-num="9">9</button>
+                <button class="num-btn" data-num="4">4</button>
+                <button class="num-btn" data-num="5">5</button>
+                <button class="num-btn" data-num="6">6</button>
+                <button class="num-btn" data-num="1">1</button>
+                <button class="num-btn" data-num="2">2</button>
+                <button class="num-btn" data-num="3">3</button>
+                <button class="num-btn num-clear" data-action="clear">けす</button>
+                <button class="num-btn" data-num="0">0</button>
+                <button class="num-btn num-ok" data-action="submit">けってい！</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 6. ずかん＆あいぼう交代画面 ===== -->
+      <section id="screen-zukan" class="screen">
+        <div class="panel-full retro-box">
+          <div class="panel-header-row">
+            <h2 class="panel-title">📖 ずかん（<span id="zukan-count">0</span>/30）</h2>
+            <div class="filter-tabs">
+              <button class="tab-btn active" data-zfilter="all">ぜんぶ</button>
+              <button class="tab-btn" data-zfilter="1">1もり</button>
+              <button class="tab-btn" data-zfilter="2">2みず</button>
+              <button class="tab-btn" data-zfilter="3">3さば</button>
+              <button class="tab-btn" data-zfilter="4">4こお</button>
+              <button class="tab-btn" data-zfilter="5">5とう</button>
+            </div>
+          </div>
+          <div id="zukan-grid" class="zukan-grid scrollable"></div>
+          <div class="panel-actions">
+            <button id="btn-zukan-close" class="retro-btn btn-gray">← もどる</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 7. といた もんだいの きろく画面 ===== -->
+      <section id="screen-log" class="screen">
+        <div class="panel-full retro-box">
+          <div class="panel-header-row">
+            <h2 class="panel-title">📝 もんだいの きろく</h2>
+            <div class="filter-tabs">
+              <button class="tab-btn active" data-lfilter="all">ぜんぶ</button>
+              <button class="tab-btn" data-lfilter="wrong">まちがえた</button>
+            </div>
+          </div>
+          <div id="log-summary" class="log-summary">せいかい：0もん / ぜんぶ：0もん</div>
+          <div id="log-list" class="log-list scrollable"></div>
+          <div class="panel-actions">
+            <button id="btn-log-close" class="retro-btn btn-gray">← もどる</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 8. ふっかつのじゅもん画面 ===== -->
+      <section id="screen-password" class="screen">
+        <div class="panel-full retro-box">
+          <h2 class="panel-title">🔑 ふっかつのじゅもん</h2>
+
+          <div class="pw-tabs">
+            <button id="pw-tab-show" class="tab-btn active">じゅもんを みる</button>
+            <button id="pw-tab-input" class="tab-btn">じゅもんを いれる</button>
+          </div>
+
+          <div id="pw-panel-show" class="pw-panel">
+            <p class="pw-desc">この 8もじを かきとめて おくと、ちがう iPad や タブレットでも つづきから あそべるよ！</p>
+            <div id="pw-code-display" class="pw-code-display">あいうえおかきく</div>
+            <p class="pw-meta" id="pw-meta-text">ワールド1 / ふういん 0たい</p>
+            <button id="btn-pw-copy" class="retro-btn btn-blue">📋 コピーする</button>
+          </div>
+
+          <div id="pw-panel-input" class="pw-panel hidden">
+            <p class="pw-desc">五十音パネルを タップして 8もじ いれてね！</p>
+            <div id="pw-input-slots" class="pw-input-slots"></div>
+            <div id="pw-msg" class="pw-msg"></div>
+            <div id="gojuon-grid" class="gojuon-grid"></div>
+            <div class="pw-input-actions">
+              <button id="btn-pw-back" class="retro-btn btn-gray">1もじ けす</button>
+              <button id="btn-pw-clear" class="retro-btn btn-orange">ぜんぶ けす</button>
+              <button id="btn-pw-load" class="retro-btn btn-green">ふっかつ！</button>
+            </div>
+          </div>
+
+          <div class="panel-actions">
+            <button id="btn-pw-close" class="retro-btn btn-gray">← もどる</button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ===== 汎用モーダル（メニュー / 強制保護 / ふういん成功 / 動物詳細 / 確認） ===== -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div id="modal-box" class="modal-box retro-box">
+        <div id="modal-content" class="modal-content scrollable"></div>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module" src="./js/app.js?v=20261219.1"></script>
+</body>
+</html>
