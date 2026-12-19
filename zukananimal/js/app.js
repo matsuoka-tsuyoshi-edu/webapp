@@ -2,14 +2,14 @@
  * app.js — 『ふういん！ ずかんどうぶつ』 メインアプリコントローラ
  */
 
-import { STARTERS, ANIMALS, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261219.1';
-import { WORLDS, MAP_WIDTH, MAP_HEIGHT, getWorldById, getTile, isWalkable, getStartPos } from './data/worlds.js?v=20261219.1';
-import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261219.1';
-import { generateQuestion } from './math/generator.js?v=20261219.1';
-import { calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261219.1';
-import { encodePassword, decodePassword, KANA_TABLE } from './engine/password.js?v=20261219.1';
-import { sound } from './engine/sound.js?v=20261219.1';
-import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261219.1';
+import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261219.6';
+import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261219.6';
+import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261219.6';
+import { generateQuestion } from './math/generator.js?v=20261219.6';
+import { calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261219.6';
+import { encodePassword, decodePassword, KANA_TABLE } from './engine/password.js?v=20261219.6';
+import { sound } from './engine/sound.js?v=20261219.6';
+import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261219.6';
 
 const SAVE_KEY = 'zukan_save_v1';
 
@@ -26,6 +26,7 @@ function defaultSave() {
     sealedIds: [], // number[] (1..30)
     history: [],   // { label, answer, wrongCount, worldId, mode, at }
     muted: false,
+    inputMode: 'handwriting', // 'handwriting' (default) | 'numpad'
   };
 }
 
@@ -34,14 +35,20 @@ let deferredInstallPrompt = null;
 let prevScreen = 'screen-title';
 let activeScreen = 'screen-title';
 
-// 探索マップの一時状態
+// 探索マップの一時状態（4×4ランダムマップ＋スクロールカメラ）
+const MAP_TILE_SIZE = 56;
+let currentMapData = null;
 let playerPos = { x: 1, y: 1 };
-let mapAnimTimer = null;
-let mapAnimFrame = 0;
+let camX = 0;
+let camY = 0;
+let mapRafId = null;
+let mapAnimTime = 0;
 let toastTimer = null;
 
 // バトルの一時状態
 let battle = null;
+let tensPad = null;
+let onesPad = null;
 
 // UIフィルタ状態
 let zukanFilter = 'all';
@@ -316,16 +323,50 @@ function renderWorldSelect(isFree = true) {
   });
 }
 
-// ===== 4. マップ探索 =====
+// ===== 4. マップ探索（4×4ランダムマップ＋スクロール） =====
 function enterWorld(worldId) {
   save.currentWorldId = worldId;
   const world = getWorldById(worldId);
-  playerPos = getStartPos(world);
+  currentMapData = generateRandomWorldMap(world);
+  playerPos = { ...currentMapData.startPos };
+
+  // カメラをプレイヤー中心に即スナップ
+  const target = getTargetCamera();
+  camX = target.x;
+  camY = target.y;
+
   // ワールド突入時は相棒を全回復して気持ちよくスタート
   save.partnerHp = getCurrentPartner().maxHp;
   persistSave();
+  $('map-msg').innerHTML = '4×4の へやを たんけんしよう！<br>みぎうえの ミニマップを みてね。';
   showScreen('screen-map');
-  showMapToast(`ワールド${world.id}：${world.name}`);
+  showMapToast(`W${world.id}：${world.name}（4×4ランダムマップ）`);
+}
+
+function getTargetCamera() {
+  const canvas = $('map-canvas');
+  if (!canvas || !currentMapData) return { x: 0, y: 0 };
+  const worldPxW = currentMapData.width * MAP_TILE_SIZE;
+  const worldPxH = currentMapData.height * MAP_TILE_SIZE;
+  const centerX = (playerPos.x + 0.5) * MAP_TILE_SIZE;
+  const centerY = (playerPos.y + 0.5) * MAP_TILE_SIZE;
+  const maxX = Math.max(0, worldPxW - canvas.width);
+  const maxY = Math.max(0, worldPxH - canvas.height);
+  return {
+    x: Math.max(0, Math.min(maxX, centerX - canvas.width / 2)),
+    y: Math.max(0, Math.min(maxY, centerY - canvas.height / 2)),
+  };
+}
+
+function ensureMapData() {
+  const world = getWorldById(save.currentWorldId);
+  if (!currentMapData || currentMapData.worldId !== world.id) {
+    currentMapData = generateRandomWorldMap(world);
+    playerPos = { ...currentMapData.startPos };
+    const target = getTargetCamera();
+    camX = target.x;
+    camY = target.y;
+  }
 }
 
 function showMapToast(msg) {
@@ -333,94 +374,221 @@ function showMapToast(msg) {
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 2000);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
 }
 
 function renderMapPanel() {
+  ensureMapData();
   const world = getWorldById(save.currentWorldId);
   const partner = getCurrentPartner();
   const sealedInWorld = world.animalIds.filter((id) => save.sealedIds.includes(id)).length;
+  const rm = getRoomCoord(playerPos.x, playerPos.y);
+  currentMapData.visitedRooms.add(roomKey(rm.rc, rm.rr));
+
   $('map-partner-sprite').innerHTML = spriteToSVG(partner.sprite);
   $('map-partner-name').textContent = `${partner.name}（とくぎ：${partner.skillName}）`;
   $('map-world-math').textContent = world.mathLabel;
-  $('map-world-progress').textContent = `${sealedInWorld}/${world.animalIds.length}`;
+  $('map-world-progress').textContent = `${sealedInWorld}/${world.animalIds.length}（へや ${currentMapData.visitedRooms.size}/${GRID_COLS * GRID_ROWS}）`;
   drawMap();
 }
 
 function startMapLoop() {
   stopMapLoop();
-  drawMap();
-  mapAnimTimer = setInterval(() => {
-    mapAnimFrame++;
-    drawMap();
-  }, 380);
+  const tick = (ts) => {
+    mapAnimTime = ts || 0;
+    if (currentMapData) {
+      const target = getTargetCamera();
+      camX += (target.x - camX) * 0.22;
+      camY += (target.y - camY) * 0.22;
+      if (Math.abs(target.x - camX) < 0.4) camX = target.x;
+      if (Math.abs(target.y - camY) < 0.4) camY = target.y;
+      drawMap();
+    }
+    mapRafId = requestAnimationFrame(tick);
+  };
+  mapRafId = requestAnimationFrame(tick);
 }
 
 function stopMapLoop() {
-  if (mapAnimTimer) {
-    clearInterval(mapAnimTimer);
-    mapAnimTimer = null;
+  if (mapRafId !== null) {
+    cancelAnimationFrame(mapRafId);
+    mapRafId = null;
   }
+}
+
+function drawMinimap(ctx, canvas, world) {
+  const cellW = 18;
+  const cellH = 14;
+  const gap = 4;
+  const pad = 6;
+  const boxW = pad * 2 + GRID_COLS * cellW + (GRID_COLS - 1) * gap;
+  const boxH = pad * 2 + GRID_ROWS * cellH + (GRID_ROWS - 1) * gap + 12;
+  const bx = canvas.width - boxW - 8;
+  const by = 8;
+  const playerRm = getRoomCoord(playerPos.x, playerPos.y);
+  const pulse = Math.floor(mapAnimTime / 320) % 2 === 0;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(9, 14, 29, 0.86)';
+  ctx.fillRect(bx, by, boxW, boxH);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(bx, by, boxW, boxH);
+
+  ctx.fillStyle = '#ffd942';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('4×4 マップ', bx + boxW / 2, by + 3);
+
+  const startY = by + 15;
+  const rx = (c) => bx + pad + c * (cellW + gap);
+  const ry = (r) => startY + r * (cellH + gap);
+
+  // 通路ライン描画
+  ctx.fillStyle = '#5c78b8';
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      const links = currentMapData.roomLinks[roomKey(c, r)];
+      if (!links) continue;
+      if (links.E && c + 1 < GRID_COLS) {
+        ctx.fillRect(rx(c) + cellW, ry(r) + cellH / 2 - 2, gap, 4);
+      }
+      if (links.S && r + 1 < GRID_ROWS) {
+        ctx.fillRect(rx(c) + cellW / 2 - 2, ry(r) + cellH, 4, gap);
+      }
+    }
+  }
+
+  // 各ルーム描画
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      const key = roomKey(c, r);
+      const isVisited = currentMapData.visitedRooms.has(key);
+      const isHere = c === playerRm.rc && r === playerRm.rr;
+      const isBossRm = c === currentMapData.bossRoom.rc && r === currentMapData.bossRoom.rr;
+      const x = rx(c);
+      const y = ry(r);
+
+      ctx.fillStyle = isHere ? '#2d7a47' : isVisited ? '#283d6e' : '#161e33';
+      ctx.fillRect(x, y, cellW, cellH);
+      ctx.strokeStyle = isHere ? '#84f26b' : isBossRm ? '#ffd942' : isVisited ? '#8ea6e6' : '#404f75';
+      ctx.lineWidth = isHere ? 2 : 1;
+      ctx.strokeRect(x, y, cellW, cellH);
+
+      // いずみマーク（発見済みor薄いヒント）
+      const hasHeal = currentMapData.healRooms.some((hr) => hr.rc === c && hr.rr === r);
+      if (hasHeal) {
+        ctx.fillStyle = isVisited ? '#66e0ff' : 'rgba(102, 224, 255, 0.45)';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+', x + cellW / 2, y + cellH / 2 + 1);
+      }
+
+      // どうぶつマーク
+      for (const aid of world.animalIds) {
+        const arm = currentMapData.animalRooms[aid];
+        if (!arm || arm.rc !== c || arm.rr !== r) continue;
+        const sealed = save.sealedIds.includes(aid);
+        const animal = getAnimalById(aid);
+        if (animal.boss) {
+          ctx.fillStyle = sealed ? '#84f26b' : '#ffd942';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sealed ? '済' : '★', x + cellW / 2, y + cellH / 2 + 1);
+        } else if (!sealed) {
+          ctx.fillStyle = isVisited ? '#ff9d3b' : 'rgba(255, 157, 59, 0.55)';
+          ctx.fillRect(x + cellW / 2 - 3, y + cellH / 2 - 3, 6, 6);
+        } else if (isVisited) {
+          ctx.fillStyle = '#84f26b';
+          ctx.fillRect(x + cellW / 2 - 2, y + cellH / 2 - 2, 4, 4);
+        }
+      }
+
+      // プレイヤー点
+      if (isHere && pulse) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + cellW / 2 - 2, y + cellH / 2 - 2, 4, 4);
+      }
+    }
+  }
+  ctx.restore();
 }
 
 function drawMap() {
   const canvas = $('map-canvas');
   if (!canvas) return;
+  ensureMapData();
   const ctx = canvas.getContext('2d');
   const world = getWorldById(save.currentWorldId);
   const th = world.theme;
-  const tileSize = Math.floor(Math.min(canvas.width / MAP_WIDTH, canvas.height / MAP_HEIGHT));
-  const offsetX = Math.floor((canvas.width - tileSize * MAP_WIDTH) / 2);
-  const offsetY = Math.floor((canvas.height - tileSize * MAP_HEIGHT) / 2);
+  const tileSize = MAP_TILE_SIZE;
+  const animStep = Math.floor(mapAnimTime / 380);
+  const bobY = (animStep % 2 === 0) ? -1.5 : 1.5;
 
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = th.bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // タイル描画
-  for (let y = 0; y < MAP_HEIGHT; y++) {
-    for (let x = 0; x < MAP_WIDTH; x++) {
-      const ch = getTile(world, x, y);
-      const px = offsetX + x * tileSize;
-      const py = offsetY + y * tileSize;
+  // 可視範囲のタイルのみ描画（軽量・高速）
+  const startCol = Math.max(0, Math.floor(camX / tileSize) - 1);
+  const endCol = Math.min(currentMapData.width - 1, Math.ceil((camX + canvas.width) / tileSize) + 1);
+  const startRow = Math.max(0, Math.floor(camY / tileSize) - 1);
+  const endRow = Math.min(currentMapData.height - 1, Math.ceil((camY + canvas.height) / tileSize) + 1);
+
+  const ox = -Math.round(camX);
+  const oy = -Math.round(camY);
+
+  for (let y = startRow; y <= endRow; y++) {
+    for (let x = startCol; x <= endCol; x++) {
+      const ch = getTile(currentMapData, x, y);
+      const px = ox + x * tileSize;
+      const py = oy + y * tileSize;
+      const rm = getRoomCoord(x, y);
+      const inBossRoom = rm.rc === currentMapData.bossRoom.rc && rm.rr === currentMapData.bossRoom.rr;
 
       if (ch === '#') {
         ctx.fillStyle = th.wall;
         ctx.fillRect(px, py, tileSize, tileSize);
         ctx.fillStyle = th.wallTop;
-        ctx.fillRect(px + 2, py + 2, tileSize - 4, tileSize - 8);
+        ctx.fillRect(px + 3, py + 3, tileSize - 6, tileSize - 11);
         ctx.fillStyle = th.wallMark;
-        ctx.fillRect(px + 6, py + 6, 4, 4);
-        ctx.fillRect(px + tileSize - 12, py + 12, 4, 4);
+        ctx.fillRect(px + 9, py + 9, 5, 5);
+        ctx.fillRect(px + tileSize - 16, py + 17, 5, 5);
       } else if (ch === '~') {
         ctx.fillStyle = th.water;
         ctx.fillRect(px, py, tileSize, tileSize);
-        const waveShift = (mapAnimFrame % 2) * 4;
+        const waveShift = (animStep % 2) * 5;
         ctx.fillStyle = '#5cc8d7';
-        ctx.fillRect(px + 6 + waveShift, py + 10, 10, 3);
-        ctx.fillRect(px + 14 - waveShift, py + 24, 10, 3);
+        ctx.fillRect(px + 8 + waveShift, py + 14, 14, 4);
+        ctx.fillRect(px + 20 - waveShift, py + 34, 14, 4);
       } else {
-        ctx.fillStyle = (x + y) % 2 === 0 ? th.floor : th.floorAlt;
+        ctx.fillStyle = inBossRoom && (x + y) % 2 === 0
+          ? (th.bossFloor || th.floor)
+          : ((x + y) % 2 === 0 ? th.floor : th.floorAlt);
         ctx.fillRect(px, py, tileSize, tileSize);
-        // 薄いグリッド線
         ctx.strokeStyle = 'rgba(255,255,255,0.06)';
         ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - 1);
 
         if (ch === ',') {
           ctx.fillStyle = th.accent;
-          ctx.fillRect(px + tileSize * 0.28, py + tileSize * 0.35, 5, 5);
-          ctx.fillRect(px + tileSize * 0.62, py + tileSize * 0.60, 4, 4);
+          ctx.fillRect(px + 15, py + 18, 6, 6);
+          ctx.fillRect(px + 34, py + 32, 5, 5);
         } else if (ch === 'H') {
-          // かいふくのいずみ
-          const pulse = mapAnimFrame % 2 === 0 ? '#66e0ff' : '#aaf2ff';
+          const pulse = animStep % 2 === 0 ? '#66e0ff' : '#bdf6ff';
           ctx.fillStyle = '#1b5f8c';
-          ctx.fillRect(px + 4, py + 4, tileSize - 8, tileSize - 8);
+          ctx.fillRect(px + 5, py + 5, tileSize - 10, tileSize - 10);
+          ctx.strokeStyle = '#9ee8ff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 5, py + 5, tileSize - 10, tileSize - 10);
           ctx.fillStyle = pulse;
           ctx.beginPath();
-          ctx.arc(px + tileSize / 2, py + tileSize / 2, tileSize * 0.3, 0, Math.PI * 2);
+          ctx.arc(px + tileSize / 2, py + tileSize / 2, tileSize * 0.30, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#fff';
-          ctx.font = `bold ${Math.round(tileSize * 0.4)}px sans-serif`;
+          ctx.font = 'bold 24px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('+', px + tileSize / 2, py + tileSize / 2 + 1);
@@ -430,66 +598,69 @@ function drawMap() {
   }
 
   // どうぶつ配置描画
-  const bobY = (mapAnimFrame % 2 === 0) ? -1 : 1;
   world.animalIds.forEach((aid) => {
-    const pos = world.spawns[aid];
+    const pos = currentMapData.spawns[aid];
     if (!pos) return;
+    const px = ox + pos.x * tileSize;
+    const py = oy + pos.y * tileSize;
+    if (px + tileSize < 0 || px > canvas.width || py + tileSize < 0 || py > canvas.height) return;
+
     const animal = getAnimalById(aid);
     const sealed = save.sealedIds.includes(aid);
-    const px = offsetX + pos.x * tileSize;
-    const py = offsetY + pos.y * tileSize;
 
     if (sealed) {
-      // ふういん済みは小さなチェック印つきプレート
-      ctx.fillStyle = 'rgba(20, 40, 30, 0.72)';
-      ctx.fillRect(px + 4, py + 4, tileSize - 8, tileSize - 8);
+      ctx.fillStyle = 'rgba(20, 40, 30, 0.78)';
+      ctx.fillRect(px + 6, py + 6, tileSize - 12, tileSize - 12);
       ctx.strokeStyle = '#ffd942';
       ctx.lineWidth = 2;
-      ctx.strokeRect(px + 4, py + 4, tileSize - 8, tileSize - 8);
+      ctx.strokeRect(px + 6, py + 6, tileSize - 12, tileSize - 12);
       ctx.fillStyle = '#84f26b';
-      ctx.font = `bold ${Math.round(tileSize * 0.42)}px sans-serif`;
+      ctx.font = 'bold 22px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('済', px + tileSize / 2, py + tileSize / 2 + 1);
       return;
     }
 
-    // ボス用ハイライト枠
     if (animal.boss) {
-      ctx.strokeStyle = mapAnimFrame % 2 === 0 ? '#ffd942' : '#ff6b6b';
+      ctx.strokeStyle = animStep % 2 === 0 ? '#ffd942' : '#ff6b6b';
       ctx.lineWidth = 3;
       ctx.strokeRect(px + 2, py + 2, tileSize - 4, tileSize - 4);
     }
 
-    drawSpriteToCanvas(ctx, animal.sprite, px + 3, py + 3 + bobY, tileSize - 6);
+    drawSpriteToCanvas(ctx, animal.sprite, px + 4, py + 4 + bobY, tileSize - 8);
 
     if (animal.boss) {
       ctx.fillStyle = '#ffd942';
-      ctx.font = `bold ${Math.round(tileSize * 0.28)}px sans-serif`;
+      ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('★', px + tileSize / 2, py + 6);
+      ctx.fillText('★', px + tileSize / 2, py + 10);
     }
   });
 
   // プレイヤー（相棒）描画
   const partner = getCurrentPartner();
-  const ppx = offsetX + playerPos.x * tileSize;
-  const ppy = offsetY + playerPos.y * tileSize;
+  const ppx = ox + playerPos.x * tileSize;
+  const ppy = oy + playerPos.y * tileSize;
   ctx.fillStyle = 'rgba(66, 201, 107, 0.35)';
   ctx.fillRect(ppx + 2, ppy + 2, tileSize - 4, tileSize - 4);
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.strokeRect(ppx + 2, ppy + 2, tileSize - 4, tileSize - 4);
-  drawSpriteToCanvas(ctx, partner.sprite, ppx + 2, ppy + 2 + bobY, tileSize - 4);
+  drawSpriteToCanvas(ctx, partner.sprite, ppx + 3, ppy + 3 + bobY, tileSize - 6);
+
+  // 4×4 ミニマップを右上に重ね描き
+  drawMinimap(ctx, canvas, world);
 }
 
 function tryMove(dx, dy) {
   if (activeScreen !== 'screen-map') return;
+  ensureMapData();
   const world = getWorldById(save.currentWorldId);
   const nx = playerPos.x + dx;
   const ny = playerPos.y + dy;
 
-  if (!isWalkable(world, nx, ny)) {
+  if (!isWalkable(currentMapData, nx, ny)) {
     sound.bump();
     return;
   }
@@ -497,8 +668,22 @@ function tryMove(dx, dy) {
   playerPos = { x: nx, y: ny };
   sound.move();
 
+  // 訪問済みルーム更新
+  const rm = getRoomCoord(nx, ny);
+  const rk = roomKey(rm.rc, rm.rr);
+  const isNewRoom = !currentMapData.visitedRooms.has(rk);
+  currentMapData.visitedRooms.add(rk);
+  if (isNewRoom) {
+    const isBossRm = rm.rc === currentMapData.bossRoom.rc && rm.rr === currentMapData.bossRoom.rr;
+    if (isBossRm) {
+      showMapToast('ボスの へやだ！ じゅんびは いい？');
+    }
+    const sealedInWorld = world.animalIds.filter((id) => save.sealedIds.includes(id)).length;
+    $('map-world-progress').textContent = `${sealedInWorld}/${world.animalIds.length}（へや ${currentMapData.visitedRooms.size}/${GRID_COLS * GRID_ROWS}）`;
+  }
+
   // かいふくのいずみ判定
-  if (getTile(world, nx, ny) === 'H') {
+  if (getTile(currentMapData, nx, ny) === 'H') {
     const partner = getCurrentPartner();
     save.partnerHp = partner.maxHp;
     persistSave();
@@ -506,18 +691,16 @@ function tryMove(dx, dy) {
     showMapToast('いずみの ちからで HP ぜんかいふく！');
     $('map-msg').innerHTML = 'きもちいい！<br>HPが ぜんかいふく したよ！';
     updateTopbar();
-    drawMap();
     return;
   }
 
   // どうぶつとの接触判定
   for (const aid of world.animalIds) {
-    const pos = world.spawns[aid];
+    const pos = currentMapData.spawns[aid];
     if (pos && pos.x === nx && pos.y === ny) {
       const animal = getAnimalById(aid);
       const alreadySealed = save.sealedIds.includes(aid);
       if (alreadySealed) {
-        // すでに封印済みでも「もういちど れんしゅうバトル」が可能
         openModal(
           `<div class="sprite-box md">${spriteToSVG(animal.sprite)}</div>
            <h3 class="modal-title">${animal.name}</h3>
@@ -533,12 +716,10 @@ function tryMove(dx, dy) {
       return;
     }
   }
-
-  drawMap();
 }
 
 function handleMapCanvasTap(e) {
-  if (activeScreen !== 'screen-map') return;
+  if (activeScreen !== 'screen-map' || !currentMapData) return;
   const canvas = $('map-canvas');
   const rect = canvas.getBoundingClientRect();
   const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -546,23 +727,18 @@ function handleMapCanvasTap(e) {
   const cx = (clientX - rect.left) * (canvas.width / rect.width);
   const cy = (clientY - rect.top) * (canvas.height / rect.height);
 
-  const tileSize = Math.floor(Math.min(canvas.width / MAP_WIDTH, canvas.height / MAP_HEIGHT));
-  const offsetX = Math.floor((canvas.width - tileSize * MAP_WIDTH) / 2);
-  const offsetY = Math.floor((canvas.height - tileSize * MAP_HEIGHT) / 2);
-
-  const tx = Math.floor((cx - offsetX) / tileSize);
-  const ty = Math.floor((cy - offsetY) / tileSize);
-  if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) return;
+  // スクロールカメラ座標を加味してタイル座標を算出
+  const tx = Math.floor((cx + camX) / MAP_TILE_SIZE);
+  const ty = Math.floor((cy + camY) / MAP_TILE_SIZE);
+  if (tx < 0 || tx >= currentMapData.width || ty < 0 || ty >= currentMapData.height) return;
 
   const dx = tx - playerPos.x;
   const dy = ty - playerPos.y;
   if (dx === 0 && dy === 0) return;
 
-  // タップ方向へ1歩進む（優先軸が壁なら別軸も試す）
   if (Math.abs(dx) >= Math.abs(dy)) {
     const sx = dx > 0 ? 1 : -1;
-    const world = getWorldById(save.currentWorldId);
-    if (isWalkable(world, playerPos.x + sx, playerPos.y)) {
+    if (isWalkable(currentMapData, playerPos.x + sx, playerPos.y)) {
       tryMove(sx, 0);
     } else if (dy !== 0) {
       tryMove(0, dy > 0 ? 1 : -1);
@@ -571,8 +747,7 @@ function handleMapCanvasTap(e) {
     }
   } else {
     const sy = dy > 0 ? 1 : -1;
-    const world = getWorldById(save.currentWorldId);
-    if (isWalkable(world, playerPos.x, playerPos.y + sy)) {
+    if (isWalkable(currentMapData, playerPos.x, playerPos.y + sy)) {
       tryMove(0, sy);
     } else if (dx !== 0) {
       tryMove(dx > 0 ? 1 : -1, 0);
@@ -615,6 +790,13 @@ function startBattle(animal, isPractice = false) {
   if (animal.category === 'もういない') catBadge.classList.add('extinct');
   if (animal.category === 'そうぞうじょう') catBadge.classList.add('legend');
 
+  const mt = MATH_TYPES[animal.mathType] || MATH_TYPES.add_noc;
+  const typeBadge = $('enemy-type-badge');
+  typeBadge.textContent = mt.short;
+  typeBadge.style.borderColor = mt.color;
+  typeBadge.style.color = mt.color;
+  $('cmd-attack-sub').textContent = mt.label;
+
   $('rescue-line-text').textContent = String(getRescueThreshold(partner.maxHp));
   $('card-throw-fx').innerHTML = spriteToSVG(CARD_SPRITE);
   $('battle-msg').textContent = `${animal.name}が あらわれた！ どうする？`;
@@ -650,6 +832,7 @@ function updateBattleHUD() {
 }
 
 function showCommandPanel() {
+  $('screen-battle').classList.remove('quiz-active');
   $('battle-cmd-panel').classList.remove('hidden');
   $('battle-quiz-panel').classList.add('hidden');
   $('quiz-hint-box').classList.add('hidden');
@@ -659,24 +842,32 @@ function beginQuestion(mode) {
   if (!battle || battle.locked) return;
   sound.click();
   battle.mode = mode;
-  battle.question = generateQuestion(save.currentWorldId, mode);
+  battle.question = generateQuestion(save.currentWorldId, mode, battle.enemy.mathType || 'add_noc');
   battle.stepIdx = 0;
   battle.inputStr = '';
   battle.wrongCount = 0;
+  battle.hwConfirmOnce = false;
 
+  $('screen-battle').classList.add('quiz-active');
   $('battle-cmd-panel').classList.add('hidden');
   $('battle-quiz-panel').classList.remove('hidden');
   $('quiz-hint-box').classList.add('hidden');
   $('quiz-answer-display').classList.remove('wrong');
   $('quiz-answer-display').textContent = '';
+  clearHandwritingPads();
+  applyInputModeUI();
 
   const partner = getCurrentPartner();
-  $('quiz-mode-tag').textContent = mode === 'skill' ? `とくぎ：${partner.skillName}` : 'こうげき';
-  $('quiz-mode-tag').style.background = mode === 'skill' ? '#f08c2e' : '#2f8a4c';
+  const qmt = MATH_TYPES[battle.question.mathType] || MATH_TYPES.add_noc;
+  const tagEl = $('quiz-mode-tag');
+  tagEl.textContent = mode === 'skill'
+    ? `とくぎ：${qmt.short}`
+    : `こうげき：${qmt.short}`;
+  tagEl.style.background = mode === 'skill' ? '#f08c2e' : '#2f8a4c';
 
   renderQuestion();
-  $('battle-msg').textContent = mode === 'skill'
-    ? 'とくぎの もんだいだ！ ステップごとに とこう！'
+  $('battle-msg').textContent = battle.question.type === 'sakuranbo'
+    ? 'さくらんぼの ◯ に はいる すうじは？'
     : 'けいさんの こたえを いれてね！';
 }
 
@@ -687,29 +878,38 @@ function renderQuestion() {
   const stepTag = $('quiz-step-tag');
   const stepPrompt = $('quiz-step-prompt');
 
-  if (q.type === 'decompose') {
-    if (q.missingPos === 'left') {
-      qEl.innerHTML = `${q.total} は <span class="blank-box">◯</span> と ${q.known}`;
-    } else {
-      qEl.innerHTML = `${q.total} は ${q.known} と <span class="blank-box">◯</span>`;
-    }
-  } else if (q.type === 'simple') {
-    qEl.innerHTML = `${q.a} ${q.op} ${q.b} = <span class="blank-box">◯</span>`;
-  } else if (q.type === 'sakuranbo_add' || q.type === 'sakuranbo_sub') {
-    const op = q.type === 'sakuranbo_add' ? '+' : '-';
-    qEl.innerHTML = `${q.a} ${op} ${q.b} = <span class="blank-box">◯</span>`;
+  stepTag.classList.add('hidden');
+  stepPrompt.classList.add('hidden');
+
+  if (q.type === 'sakuranbo') {
+    const leftHtml = q.missingPos === 'left'
+      ? `<span class="saku-num active">◯</span>`
+      : `<span class="saku-num filled">${q.known}</span>`;
+    const rightHtml = q.missingPos === 'right'
+      ? `<span class="saku-num active">◯</span>`
+      : `<span class="saku-num filled">${q.known}</span>`;
+    const lineHtml = q.missingPos === 'left'
+      ? `${q.total} は <span class="blank-box">◯</span> と ${q.known}`
+      : `${q.total} は ${q.known} と <span class="blank-box">◯</span>`;
+
+    qEl.innerHTML = `
+      <div class="saku-board">
+        <div class="saku-v">
+          <span class="saku-num main">${q.total}</span>
+          <span class="saku-stem">／＼</span>
+          <div class="saku-pair">
+            ${leftHtml}
+            ${rightHtml}
+          </div>
+        </div>
+      </div>
+      <div class="quiz-active-line">${lineHtml}</div>
+    `;
+    return;
   }
 
-  if (q.steps && q.steps.length > 0) {
-    const st = q.steps[battle.stepIdx];
-    stepTag.classList.remove('hidden');
-    stepTag.textContent = `ステップ ${battle.stepIdx + 1}/${q.steps.length}`;
-    stepPrompt.classList.remove('hidden');
-    stepPrompt.textContent = st.prompt;
-  } else {
-    stepTag.classList.add('hidden');
-    stepPrompt.classList.add('hidden');
-  }
+  // たしざん・ひきざん（シンプルな1つ穴埋めのみ）
+  qEl.innerHTML = `${q.a} ${q.op} ${q.b} = <span class="blank-box">◯</span>`;
 }
 
 function buildVisualHintHTML(q) {
@@ -720,6 +920,15 @@ function buildVisualHintHTML(q) {
     const blues = Array.from({ length: Math.min(vh.b, 15) }, () => '<i class="dot blue"></i>').join('');
     return `<div class="dot-group">${reds}</div><span>+</span><div class="dot-group">${blues}</div>`;
   }
+  if (vh.kind === 'dots_add_ten') {
+    // 10の枠に a を並べ、b のぶんだけ青ドットを並べて「10といくつ？」を自力で発見
+    const cells = [];
+    for (let i = 0; i < 10; i++) {
+      cells.push(`<i class="dot ${i < vh.a ? 'red' : 'empty'}"></i>`);
+    }
+    const blues = Array.from({ length: vh.b }, () => '<i class="dot blue"></i>').join('');
+    return `<div class="ten-frame">${cells.join('')}</div><span>←</span><div class="dot-group">${blues}</div>`;
+  }
   if (vh.kind === 'dots_sub') {
     const keep = vh.a - vh.b;
     const dots = [];
@@ -728,40 +937,21 @@ function buildVisualHintHTML(q) {
     }
     return `<div class="dot-group">${dots.join('')}</div>`;
   }
+  if (vh.kind === 'dots_sub_ten') {
+    // 10の枠から b 個を消して、さらにばらの ones 個を見せる
+    const cells = [];
+    for (let i = 0; i < 10; i++) {
+      cells.push(`<i class="dot ${i < (10 - vh.b) ? 'red' : 'crossed'}"></i>`);
+    }
+    const extras = Array.from({ length: vh.ones }, () => '<i class="dot blue"></i>').join('');
+    return `<div class="ten-frame">${cells.join('')}</div><span>+</span><div class="dot-group">${extras}</div>`;
+  }
   if (vh.kind === 'ten_frame') {
     const cells = [];
     for (let i = 0; i < vh.total; i++) {
       cells.push(`<i class="dot ${i < vh.filled ? 'red' : 'empty'}"></i>`);
     }
     return `<div class="ten-frame">${cells.join('')}</div>`;
-  }
-  if (vh.kind === 'sakuranbo_add') {
-    return `
-      <div class="saku-diagram">
-        <span class="saku-node gold">${vh.a}</span>
-        <span>+</span>
-        <div class="saku-split">
-          <span class="saku-node">${vh.b}</span>
-          <div class="saku-branches">
-            <span class="saku-node pink">${vh.part1}</span>
-            <span class="saku-node pink">${vh.part2}</span>
-          </div>
-        </div>
-        <span>→ 10 + ${vh.part2}</span>
-      </div>`;
-  }
-  if (vh.kind === 'sakuranbo_sub') {
-    return `
-      <div class="saku-diagram">
-        <div class="saku-split">
-          <span class="saku-node">${vh.a}</span>
-          <div class="saku-branches">
-            <span class="saku-node gold">10</span>
-            <span class="saku-node pink">${vh.ones}</span>
-          </div>
-        </div>
-        <span>- ${vh.b} → ${vh.remFromTen} + ${vh.ones}</span>
-      </div>`;
   }
   return '';
 }
@@ -805,8 +995,147 @@ function recordHistory(q, wrongCount) {
   persistSave();
 }
 
+function initHandwritingPads() {
+  if (!window.DigitPad || tensPad || onesPad) return;
+  const onPadUpdate = () => {
+    if (battle) battle.hwConfirmOnce = false;
+    syncHandwritingAnswerPreview();
+  };
+  tensPad = new window.DigitPad({
+    canvas: $('hw-canvas-tens'),
+    bubbleEl: $('hw-bubble-tens'),
+    placeholderText: '1けたは から',
+    disallowZero: true,
+    onUpdate: onPadUpdate,
+  });
+  onesPad = new window.DigitPad({
+    canvas: $('hw-canvas-ones'),
+    bubbleEl: $('hw-bubble-ones'),
+    placeholderText: 'ここに かいてね',
+    disallowZero: false,
+    onUpdate: onPadUpdate,
+  });
+}
+
+function clearHandwritingPads() {
+  if (tensPad) tensPad.clear();
+  if (onesPad) onesPad.clear();
+  if (battle) {
+    battle.hwConfirmOnce = false;
+    if (save.inputMode === 'handwriting') {
+      battle.inputStr = '';
+    }
+  }
+}
+
+function getComposedHandwritingValue() {
+  if (!onesPad) return { ok: false, reason: 'empty_ones' };
+  const hasTens = tensPad && tensPad.hasStrokes;
+  const hasOnes = onesPad.hasStrokes;
+  if (!hasOnes) {
+    if (hasTens) return { ok: false, reason: 'empty_ones_only_tens' };
+    return { ok: false, reason: 'empty_ones' };
+  }
+  const onesPred = onesPad.prediction;
+  if (!onesPred) return { ok: false, reason: 'too_faint' };
+
+  let str = '';
+  let unsure = onesPred.confidence < 0.50 && onesPred.secondConfidence > 0.22;
+
+  if (hasTens) {
+    const tensPred = tensPad.prediction;
+    if (!tensPred) return { ok: false, reason: 'too_faint' };
+    if (tensPred.digit === 0) return { ok: false, reason: 'tens_zero' };
+    str += String(tensPred.digit);
+    if (tensPred.confidence < 0.50 && tensPred.secondConfidence > 0.22) {
+      unsure = true;
+    }
+  }
+  str += String(onesPred.digit);
+  return { ok: true, str, value: Number(str), unsure };
+}
+
+function syncHandwritingAnswerPreview() {
+  if (!battle || save.inputMode !== 'handwriting') return;
+  const display = $('quiz-answer-display');
+  const res = getComposedHandwritingValue();
+  display.classList.remove('wrong');
+  if (res.ok) {
+    battle.inputStr = res.str;
+    display.textContent = res.str;
+  } else {
+    battle.inputStr = '';
+    if (res.reason === 'empty_ones_only_tens' && tensPad && tensPad.prediction) {
+      display.textContent = `${tensPad.prediction.digit}_`;
+    } else {
+      display.textContent = '';
+    }
+  }
+}
+
+function applyInputModeUI() {
+  const isHw = save.inputMode !== 'numpad' && !!window.DigitPad;
+  $('hw-area').classList.toggle('hidden', !isHw);
+  $('numpad').classList.toggle('hidden', isHw);
+  $('btn-mode-hw').classList.toggle('active', isHw);
+  $('btn-mode-num').classList.toggle('active', !isHw);
+  if (isHw) {
+    syncHandwritingAnswerPreview();
+  } else if (battle) {
+    $('quiz-answer-display').textContent = battle.inputStr || '';
+  }
+}
+
+function setInputMode(mode) {
+  sound.click();
+  save.inputMode = mode === 'numpad' ? 'numpad' : 'handwriting';
+  persistSave();
+  if (battle) {
+    battle.hwConfirmOnce = false;
+    battle.inputStr = '';
+    $('quiz-answer-display').textContent = '';
+    $('quiz-answer-display').classList.remove('wrong');
+    if (save.inputMode === 'handwriting') clearHandwritingPads();
+  }
+  applyInputModeUI();
+}
+
 function submitAnswer() {
   if (!battle || battle.locked || !battle.question) return;
+
+  // 手書きモード時は提出直前に即認識＆誤認識防止ガード
+  if (save.inputMode === 'handwriting' && tensPad && onesPad) {
+    if (tensPad.hasStrokes && !tensPad.prediction) tensPad.recognizeNow();
+    if (onesPad.hasStrokes && !onesPad.prediction) onesPad.recognizeNow();
+    // デバウンス中なら確定させる
+    if (tensPad.debounceTimer) tensPad.recognizeNow();
+    if (onesPad.debounceTimer) onesPad.recognizeNow();
+
+    const hw = getComposedHandwritingValue();
+    if (!hw.ok) {
+      sound.bump();
+      if (hw.reason === 'tens_zero') {
+        $('battle-msg').textContent = '「10のくらい」の 0 は いらないよ！ けしてね。';
+      } else if (hw.reason === 'empty_ones_only_tens') {
+        $('battle-msg').textContent = '「1のくらい」にも すうじを かいてね！';
+      } else if (hw.reason === 'too_faint') {
+        $('battle-msg').textContent = 'もう少し おおきく はっきり かいてね！';
+      } else {
+        $('battle-msg').textContent = '「1のくらい」に すうじを かいてね！';
+      }
+      return;
+    }
+    if (hw.unsure && !battle.hwConfirmOnce) {
+      sound.bump();
+      battle.hwConfirmOnce = true;
+      $('battle-msg').textContent = `「${hw.str}」かな？ ちがったら けしてね。あっていれば もういちど「けってい！」`;
+      return;
+    }
+    battle.hwConfirmOnce = false;
+    battle.inputStr = hw.str;
+    $('quiz-answer-display').textContent = hw.str;
+  }
+
   if (battle.inputStr === '') {
     sound.bump();
     $('battle-msg').textContent = 'すうじを おして こたえを いれてね！';
@@ -868,6 +1197,8 @@ function submitAnswer() {
     sound.wrong();
     battle.wrongCount++;
     battle.inputStr = '';
+    battle.hwConfirmOnce = false;
+    clearHandwritingPads();
     $('quiz-answer-display').textContent = '';
     $('quiz-answer-display').classList.add('wrong');
 
@@ -1046,10 +1377,11 @@ function renderZukan() {
     if (sealed) {
       card.addEventListener('click', () => {
         sound.click();
+        const mt = MATH_TYPES[a.mathType] || MATH_TYPES.add_noc;
         openModal(
           `<div class="sprite-box lg">${spriteToSVG(a.sprite)}</div>
            <h3 class="modal-title">No.${String(a.num).padStart(2, '0')} ${a.name}</h3>
-           <p class="modal-text">ぶんるい：<b>${a.category}</b>（${a.kind}）<br>とくぎ：<b>${a.skillName}</b><br>${a.desc}</p>`,
+           <p class="modal-text">ぶんるい：<b>${a.category}</b>（${a.kind}）<br>さんすう：<b>${mt.label}</b><br>とくぎ：<b>${a.skillName}</b><br>${a.desc}</p>`,
           [
             { label: 'とじる', className: 'retro-btn btn-gray' },
             {
@@ -1324,6 +1656,23 @@ function bindEvents() {
     showScreen('screen-map');
   });
 
+  // てがき／ボタン 切替 & 手書きパッド操作
+  $('btn-mode-hw').addEventListener('click', () => setInputMode('handwriting'));
+  $('btn-mode-num').addEventListener('click', () => setInputMode('numpad'));
+  $('btn-hw-clear-tens').addEventListener('click', () => {
+    sound.click();
+    if (tensPad) tensPad.clear();
+  });
+  $('btn-hw-clear-ones').addEventListener('click', () => {
+    sound.click();
+    if (onesPad) onesPad.clear();
+  });
+  $('btn-hw-clear-all').addEventListener('click', () => {
+    sound.click();
+    clearHandwritingPads();
+  });
+  $('btn-hw-submit').addEventListener('click', submitAnswer);
+
   // 数字テンキー
   $('numpad').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
@@ -1430,7 +1779,10 @@ function bindEvents() {
 // ===== 起動 =====
 function init() {
   sound.setMuted(save.muted);
+  if (!save.inputMode) save.inputMode = 'handwriting';
   $('app-ver-label').textContent = CURRENT_APP_VERSION;
+  initHandwritingPads();
+  applyInputModeUI();
   setupTouchGuards();
   setupPWAInstall();
   registerPWAAndCacheGuard();

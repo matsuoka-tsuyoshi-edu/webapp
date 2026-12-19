@@ -135,10 +135,19 @@ export const STARTERS = [
 
 // 全30体「ずかんどうぶつ」データ
 
+export const MATH_TYPES = {
+  sakuranbo:  { key: 'sakuranbo',  label: 'さくらんぼ',           short: 'さくらんぼ', color: '#ff8fb1' },
+  add_noc:    { key: 'add_noc',    label: 'たしざん（くりなし）', short: 'たし・なし', color: '#6ee084' },
+  add_carry:  { key: 'add_carry',  label: 'たしざん（くりあり）', short: 'たし・あり', color: '#ffb84d' },
+  sub_nob:    { key: 'sub_nob',    label: 'ひきざん（くりなし）', short: 'ひき・なし', color: '#66d2ff' },
+  sub_borrow: { key: 'sub_borrow', label: 'ひきざん（くりあり）', short: 'ひき・あり', color: '#d499ff' },
+  mix:        { key: 'mix',        label: 'ぜんぶ ミックス',       short: 'ぜんぶ',     color: '#ffd942' },
+};
+
 export const ANIMALS = [
   // ===== ワールド1：はじまりの もり =====
   {
-    id: 1, num: 1, world: 1, boss: false,
+    id: 1, num: 1, world: 1, boss: false, mathType: 'add_noc',
     name: 'もりのリス', category: 'げんざい', kind: 'りす',
     maxHp: 30, atk: 5, skillName: 'どんぐりなげ',
     desc: 'どんぐりを かかえて はしる。ふゆに そなえて かくすのが とくい。',
@@ -162,7 +171,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 2, num: 2, world: 1, boss: false,
+    id: 2, num: 2, world: 1, boss: false, mathType: 'sub_nob',
     name: 'きつつき丸', category: 'げんざい', kind: 'とり',
     maxHp: 32, atk: 6, skillName: 'コンコンアタック',
     desc: 'くちばしで きを コンコン たたいて むしを みつける とり。',
@@ -186,7 +195,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 3, num: 3, world: 1, boss: false,
+    id: 3, num: 3, world: 1, boss: false, mathType: 'add_noc',
     name: 'かぶとキング', category: 'げんざい', kind: 'むし',
     maxHp: 36, atk: 6, skillName: 'つのアッパー',
     desc: 'おおきな つのを もつ もりの おうさま。ちからが つよい むし。',
@@ -210,7 +219,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 4, num: 4, world: 1, boss: false,
+    id: 4, num: 4, world: 1, boss: false, mathType: 'sakuranbo',
     name: 'あおむしくん', category: 'げんざい', kind: 'むし',
     maxHp: 28, atk: 5, skillName: 'はっぱアタック',
     desc: 'はっぱを むしゃむしゃ たべる。おおきくなると ちょうちょに なるよ。',
@@ -234,7 +243,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 5, num: 5, world: 1, boss: false,
+    id: 5, num: 5, world: 1, boss: false, mathType: 'sub_nob',
     name: 'もりじか', category: 'げんざい', kind: 'しか',
     maxHp: 40, atk: 7, skillName: 'もりのかけっこ',
     desc: 'せなかの しろい もようが かわいい。あしが とても はやいよ。',
@@ -258,7 +267,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 6, num: 6, world: 1, boss: true,
+    id: 6, num: 6, world: 1, boss: true, mathType: 'sakuranbo',
     name: 'ぽんぽこタヌキ', category: 'げんざい', kind: 'たぬき',
     maxHp: 62, atk: 9, skillName: 'はっぱへんげ',
     desc: 'あたまに はっぱを のせた もりの ボス。おなかを ぽんぽこ たたく。',
@@ -284,7 +293,7 @@ export const ANIMALS = [
 
   // ===== ワールド2：きらきら みずべ =====
   {
-    id: 7, num: 7, world: 2, boss: false,
+    id: 7, num: 7, world: 2, boss: false, mathType: 'sakuranbo',
     name: 'けろぴょん', category: 'げんざい', kind: 'かえる',
     maxHp: 38, atk: 7, skillName: 'ぴょんぴょんはね',
     desc: 'みずべで けろけろ なく かえる。とおくまで ジャンプ できるよ。',
@@ -308,7 +317,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 8, num: 8, world: 2, boss: false,
+    id: 8, num: 8, world: 2, boss: false, mathType: 'add_noc',
     name: 'すいすいめだか', category: 'げんざい', kind: 'さかな',
     maxHp: 34, atk: 6, skillName: 'みずしぶき',
     desc: 'ちいさくて げんきな さかな。なかまと みんなで およいでいる。',
@@ -332,7 +341,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 9, num: 9, world: 2, boss: false,
+    id: 9, num: 9, world: 2, boss: false, mathType: 'sub_nob',
     name: 'こうらかめ', category: 'げんざい', kind: 'かめ',
     maxHp: 46, atk: 6, skillName: 'かたいこうら',
     desc: 'かた〜い こうらを せおっている。のんびり あるく やさしい かめ。',
@@ -356,7 +365,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 10, num: 10, world: 2, boss: false,
+    id: 10, num: 10, world: 2, boss: false, mathType: 'sakuranbo',
     name: 'ぺたぺたペンギン', category: 'げんざい', kind: 'とり',
     maxHp: 44, atk: 8, skillName: 'つるつるすべり',
     desc: 'そらは とべないけれど、およぐのが だいの とくいな とり。',
@@ -380,7 +389,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 11, num: 11, world: 2, boss: false,
+    id: 11, num: 11, world: 2, boss: false, mathType: 'add_carry',
     name: 'ぷかぷかアザラシ', category: 'げんざい', kind: 'かいじゅう',
     maxHp: 48, atk: 8, skillName: 'なみまころがり',
     desc: 'ふわふわで まるい からだ。うみの うえで ぷかぷか おひるね。',
@@ -404,7 +413,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 12, num: 12, world: 2, boss: true,
+    id: 12, num: 12, world: 2, boss: true, mathType: 'sakuranbo',
     name: 'なみのりイルカ', category: 'げんざい', kind: 'かいじゅう',
     maxHp: 72, atk: 11, skillName: 'ビッグウェーブ',
     desc: 'なみを とびこえる みずべの ボス。あたまが よくて げんきいっぱい。',
@@ -430,7 +439,7 @@ export const ANIMALS = [
 
   // ===== ワールド3：ほしぞら さばく =====
   {
-    id: 13, num: 13, world: 3, boss: false,
+    id: 13, num: 13, world: 3, boss: false, mathType: 'add_carry',
     name: 'すなトカゲ', category: 'げんざい', kind: 'はちゅうるい',
     maxHp: 46, atk: 8, skillName: 'すなかくれ',
     desc: 'あつい すなばを ちょろちょろ はしる。しっぽが とても ながいよ。',
@@ -454,7 +463,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 14, num: 14, world: 3, boss: false,
+    id: 14, num: 14, world: 3, boss: false, mathType: 'add_noc',
     name: 'きいろサソリ', category: 'げんざい', kind: 'むし',
     maxHp: 50, atk: 10, skillName: 'しっぽチクン',
     desc: 'かっこいい ハサミを もつ さばくの むし。しっぽが くるんと なるよ。',
@@ -478,7 +487,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 15, num: 15, world: 3, boss: false,
+    id: 15, num: 15, world: 3, boss: false, mathType: 'sakuranbo',
     name: 'こぶラクダ', category: 'げんざい', kind: 'ほにゅうるい',
     maxHp: 56, atk: 9, skillName: 'すなあらし',
     desc: 'せなかの こぶに えいようを ためて、さばくを ずっと あるけるよ。',
@@ -502,7 +511,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 16, num: 16, world: 3, boss: false,
+    id: 16, num: 16, world: 3, boss: false, mathType: 'sub_nob',
     name: 'みはりミーア', category: 'げんざい', kind: 'ミーアキャット',
     maxHp: 48, atk: 9, skillName: 'みはりビーム',
     desc: 'うしろあしで ぴんと たって、まわりを よく みはるのが しごと。',
@@ -526,7 +535,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 17, num: 17, world: 3, boss: false,
+    id: 17, num: 17, world: 3, boss: false, mathType: 'add_carry',
     name: 'おおみみフェネック', category: 'げんざい', kind: 'きつね',
     maxHp: 52, atk: 10, skillName: 'ほしぞらキック',
     desc: 'おおきな みみで ちいさな おとも きこえる、さばくの ちいさな きつね。',
@@ -550,7 +559,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 18, num: 18, world: 3, boss: true,
+    id: 18, num: 18, world: 3, boss: true, mathType: 'add_carry',
     name: 'スフィンクスねこ', category: 'そうぞうじょう', kind: 'そうぞう',
     maxHp: 82, atk: 12, skillName: 'なぞなぞビーム',
     desc: 'でんせつに でてくる そうぞうじょうの ねこ。きらきら かんむりが すてき。',
@@ -576,7 +585,7 @@ export const ANIMALS = [
 
   // ===== ワールド4：こおりの やま =====
   {
-    id: 19, num: 19, world: 4, boss: false,
+    id: 19, num: 19, world: 4, boss: false, mathType: 'sub_borrow',
     name: 'ゆきうさぎ', category: 'げんざい', kind: 'うさぎ',
     maxHp: 52, atk: 10, skillName: 'ゆきだまアタック',
     desc: 'ゆきの なかに かくれるのが とくいな、まっしろで かわいい うさぎ。',
@@ -600,7 +609,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 20, num: 20, world: 4, boss: false,
+    id: 20, num: 20, world: 4, boss: false, mathType: 'sub_nob',
     name: 'しろくまドン', category: 'げんざい', kind: 'くま',
     maxHp: 64, atk: 11, skillName: 'どしんパンチ',
     desc: 'こおりの うえを あるく おおきな くま。およぎも とても うまいよ。',
@@ -624,7 +633,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 21, num: 21, world: 4, boss: false,
+    id: 21, num: 21, world: 4, boss: false, mathType: 'sakuranbo',
     name: 'あかはなトナカイ', category: 'げんざい', kind: 'しか',
     maxHp: 58, atk: 11, skillName: 'きらきらダッシュ',
     desc: 'まっかな おはなが ひかる トナカイ。ゆきの よるも ばっちり みえるよ。',
@@ -648,7 +657,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 22, num: 22, world: 4, boss: false,
+    id: 22, num: 22, world: 4, boss: false, mathType: 'sub_borrow',
     name: 'しろふくろう', category: 'げんざい', kind: 'とり',
     maxHp: 56, atk: 11, skillName: 'ふぶきウィング',
     desc: 'まっしろな はねを もつ ふくろう。おとを たてずに そらを とぶ。',
@@ -672,7 +681,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 23, num: 23, world: 4, boss: false,
+    id: 23, num: 23, world: 4, boss: false, mathType: 'add_carry',
     name: 'ドードーどり', category: 'もういない', kind: 'もういないとり',
     maxHp: 62, atk: 11, skillName: 'おっきなくちばし',
     desc: 'むかし いた、そらを とべない ふしぎな とり。もう いない どうぶつ。',
@@ -696,7 +705,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 24, num: 24, world: 4, boss: true,
+    id: 24, num: 24, world: 4, boss: true, mathType: 'sub_borrow',
     name: 'けながマンモス', category: 'もういない', kind: 'もういないぞう',
     maxHp: 94, atk: 14, skillName: 'きばストーム',
     desc: 'ながい けと おおきな きばを もつ こおりの ボス。むかし いた どうぶつ。',
@@ -722,7 +731,7 @@ export const ANIMALS = [
 
   // ===== ワールド5：たいようの とう =====
   {
-    id: 25, num: 25, world: 5, boss: false,
+    id: 25, num: 25, world: 5, boss: false, mathType: 'add_noc',
     name: 'そらのたか', category: 'げんざい', kind: 'とり',
     maxHp: 64, atk: 12, skillName: 'スカイダイブ',
     desc: 'とても いい めを もつ そらの とり。たか〜い そらから みているよ。',
@@ -746,7 +755,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 26, num: 26, world: 5, boss: false,
+    id: 26, num: 26, world: 5, boss: false, mathType: 'sub_borrow',
     name: 'ティラノザウルス', category: 'もういない', kind: 'きょうりゅう',
     maxHp: 74, atk: 14, skillName: 'がおーアタック',
     desc: 'おおむかしに いた おおきな きょうりゅう。おおきな くちで がおー！',
@@ -770,7 +779,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 27, num: 27, world: 5, boss: false,
+    id: 27, num: 27, world: 5, boss: false, mathType: 'sakuranbo',
     name: 'にじユニコーン', category: 'そうぞうじょう', kind: 'そうぞう',
     maxHp: 72, atk: 14, skillName: 'にじいろフラッシュ',
     desc: 'にじの たてがみと ひかる つのを もつ、そうぞうじょうの すてきな うま。',
@@ -794,7 +803,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 28, num: 28, world: 5, boss: false,
+    id: 28, num: 28, world: 5, boss: false, mathType: 'add_carry',
     name: 'つばさペガサス', category: 'そうぞうじょう', kind: 'そうぞう',
     maxHp: 76, atk: 14, skillName: 'てんくうウイング',
     desc: 'おおきな しろい つばさで そらを かける、そうぞうじょうの うま。',
@@ -818,7 +827,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 29, num: 29, world: 5, boss: false,
+    id: 29, num: 29, world: 5, boss: false, mathType: 'sub_borrow',
     name: 'ほのおドラゴン', category: 'そうぞうじょう', kind: 'そうぞう',
     maxHp: 84, atk: 15, skillName: 'ファイヤーブレス',
     desc: 'まっかな つばさと ほのおを もつ、そうぞうじょうの つよい ドラゴン。',
@@ -842,7 +851,7 @@ export const ANIMALS = [
     ],
   },
   {
-    id: 30, num: 30, world: 5, boss: true,
+    id: 30, num: 30, world: 5, boss: true, mathType: 'mix',
     name: 'ずかんのぬし', category: 'そうぞうじょう', kind: 'すべての もと',
     maxHp: 112, atk: 16, skillName: 'たいようの ひかり',
     desc: 'すべての ずかんどうぶつの もと。つばさと たてがみが きんいろに かがやく！',

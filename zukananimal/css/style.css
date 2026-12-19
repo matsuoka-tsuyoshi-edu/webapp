@@ -786,6 +786,15 @@ html, body {
   background: #6a32a8;
   color: #f3d6ff;
 }
+.type-badge {
+  background: #1b2a4d;
+  border: 1.5px solid #ffd942;
+  color: #ffd942;
+  font-size: 0.7rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
 .danger-badge {
   background: var(--red);
   color: #fff;
@@ -949,7 +958,175 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.input-mode-toggle {
+  display: inline-flex;
+  background: #0d152a;
+  border: 2px solid #5e73ab;
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+  margin-left: auto;
+}
+.mode-pill {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #b7ccff;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 900;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.mode-pill.active {
+  background: var(--gold);
+  color: #211800;
+}
+
+/* てがき入力エリア */
+.hw-area {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   gap: 6px;
+  min-height: 0;
+}
+.hw-pads {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-height: 0;
+}
+.hw-pad-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+}
+.hw-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.hw-label {
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: #9ee8ff;
+  padding: 1px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.hw-label-tens {
+  background: #fde68a;
+  color: #713f12;
+}
+.hw-label-ones {
+  background: #fbcfe8;
+  color: #831843;
+}
+.hw-mini-clear {
+  appearance: none;
+  background: #3d4b75;
+  color: #fff;
+  border: 1.5px solid #9ab0e6;
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hw-mini-clear:active {
+  transform: translateY(1px);
+}
+.hw-bubble {
+  background: #0d152a;
+  border: 1.5px solid #6b81bd;
+  border-radius: 6px;
+  padding: 2px 6px;
+  min-height: 22px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-align: center;
+  color: #b7ccff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hw-bubble.is-recognized {
+  border-color: #84f26b;
+  color: #9dff8a;
+  background: #132c20;
+}
+.hw-bubble.is-unsure {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #2f2612;
+}
+.hw-bubble.is-zero-invalid {
+  border-color: #ff8080;
+  color: #ffaaaa;
+  background: #331b21;
+}
+.hw-canvas-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+}
+.hw-canvas {
+  width: auto;
+  height: 100%;
+  max-width: 162px;
+  max-height: 162px;
+  aspect-ratio: 1 / 1;
+  background-color: #fffdf7;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 1px), rgba(100, 128, 190, 0.28) calc(50% - 1px), rgba(100, 128, 190, 0.28) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to bottom, transparent calc(50% - 1px), rgba(100, 128, 190, 0.28) calc(50% - 1px), rgba(100, 128, 190, 0.28) calc(50% + 1px), transparent calc(50% + 1px));
+  border: 4px solid var(--border);
+  border-radius: 10px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.12);
+  cursor: crosshair;
+  touch-action: none;
+}
+/* 教科書準拠の位取りカラー（ktatsujin由来） */
+.hw-canvas-tens {
+  background-color: #fef5d4;
+  border-color: #eab308;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 1px), #dec98a calc(50% - 1px), #dec98a calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to bottom, transparent calc(50% - 1px), #dec98a calc(50% - 1px), #dec98a calc(50% + 1px), transparent calc(50% + 1px));
+}
+.hw-canvas-ones {
+  background-color: #fde6f0;
+  border-color: #f472b6;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 1px), #e6b3ca calc(50% - 1px), #e6b3ca calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to bottom, transparent calc(50% - 1px), #e6b3ca calc(50% - 1px), #e6b3ca calc(50% + 1px), transparent calc(50% + 1px));
+}
+.hw-actions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 0.9fr 1.4fr;
+  gap: 6px;
+}
+.hw-actions .num-btn {
+  min-height: 44px;
+  padding: 6px 10px;
 }
 .quiz-tag {
   background: var(--orange);
@@ -987,6 +1164,82 @@ html, body {
   border-radius: 8px;
   color: var(--gold);
   background: rgba(255, 217, 66, 0.12);
+}
+
+.quiz-sub-expr {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #b7ccff;
+  margin-bottom: 4px;
+  letter-spacing: 0.03em;
+}
+.quiz-active-line {
+  font-size: clamp(1.32rem, 2.7vw, 1.72rem);
+  font-weight: 900;
+  color: #fff;
+  margin-top: 4px;
+}
+.saku-board {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0;
+  font-weight: 900;
+  font-size: 1.12rem;
+}
+.saku-board .saku-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 2px solid #9ab0e6;
+  background: #172347;
+  color: #fff;
+}
+.saku-board .saku-num.main {
+  border-color: #7ee3ff;
+  color: #9ee8ff;
+}
+.saku-board .saku-num.active {
+  border: 3px dashed var(--gold);
+  background: rgba(255, 217, 66, 0.18);
+  color: var(--gold);
+  border-radius: 999px;
+}
+.saku-board .saku-num.filled {
+  border-color: #84f26b;
+  background: rgba(66, 201, 107, 0.2);
+  color: #9dff8a;
+  border-radius: 999px;
+}
+.saku-board .saku-num.pending {
+  border-color: #54648c;
+  color: #7888b0;
+  border-radius: 999px;
+}
+.saku-board .saku-plus {
+  line-height: 32px;
+  color: #fff;
+}
+.saku-v {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.saku-pair {
+  display: flex;
+  gap: 5px;
+}
+.saku-stem {
+  font-size: 0.72rem;
+  line-height: 0.7;
+  color: #ff9ec2;
+  letter-spacing: 0.2em;
 }
 
 .quiz-step-prompt {
@@ -1459,6 +1712,8 @@ html, body {
   .battle-msg { min-height: 44px; padding: 6px 10px; font-size: 0.9rem; }
   .numpad { min-height: 168px; gap: 5px; }
   .num-btn { font-size: 1.25rem; }
+  .hw-canvas { max-width: 146px; max-height: 146px; }
+  .hw-actions .num-btn { min-height: 40px; }
   .dpad {
     grid-template-columns: repeat(3, 58px);
     grid-template-rows: repeat(3, 52px);
@@ -1518,6 +1773,78 @@ html, body {
   .quiz-answer-display { height: 38px; font-size: 1.4rem; }
   .numpad { min-height: 158px; gap: 4px; }
   .num-btn { font-size: 1.2rem; }
+  .hw-canvas { max-width: 136px; max-height: 136px; }
+  .hw-bubble { font-size: 0.68rem; min-height: 19px; padding: 1px 4px; }
+  .hw-actions .num-btn { min-height: 38px; font-size: 0.95rem; }
+
+  /* 縦向きスマホで問題解答中：上部ステージをスリム化し、手書き正方形枠を広く確保 */
+  #screen-battle.quiz-active .split-layout {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #screen-battle.quiz-active .battle-stage {
+    gap: 3px;
+    padding: 5px 6px;
+  }
+  #screen-battle.quiz-active .battle-fx-layer {
+    display: none;
+  }
+  #screen-battle.quiz-active .fighter-row {
+    padding: 2px 4px;
+    gap: 6px;
+  }
+  #screen-battle.quiz-active .sprite-box.lg {
+    width: 54px;
+    height: 54px;
+  }
+  #screen-battle.quiz-active .sprite-box.md {
+    width: 48px;
+    height: 48px;
+  }
+  #screen-battle.quiz-active .fighter-hud {
+    padding: 4px 7px;
+  }
+  #screen-battle.quiz-active .rescue-note {
+    display: none;
+  }
+  #screen-battle.quiz-active .battle-msg {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 0.76rem;
+    line-height: 1.25;
+  }
+  #screen-battle.quiz-active .quiz-question {
+    padding: 4px 6px;
+    font-size: 1.2rem;
+  }
+  #screen-battle.quiz-active .saku-board {
+    font-size: 0.96rem;
+    margin: 0;
+  }
+  #screen-battle.quiz-active .saku-board .saku-num {
+    min-width: 28px;
+    height: 26px;
+  }
+  #screen-battle.quiz-active .quiz-active-line {
+    font-size: 1.18rem;
+    margin-top: 2px;
+  }
+  #screen-battle.quiz-active .quiz-hint-box {
+    padding: 3px 6px;
+  }
+  #screen-battle.quiz-active .quiz-hint-text {
+    font-size: 0.7rem;
+    margin-bottom: 2px;
+  }
+  #screen-battle.quiz-active .quiz-answer-display {
+    height: 34px;
+    font-size: 1.3rem;
+  }
+  #screen-battle.quiz-active .hw-canvas {
+    width: 122px;
+    height: 122px;
+    max-width: 122px;
+    max-height: 122px;
+  }
 
   .gojuon-grid {
     grid-template-columns: repeat(8, 1fr);

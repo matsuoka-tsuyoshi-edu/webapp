@@ -18,10 +18,10 @@
   <meta name="theme-color" content="#0d1226">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="./manifest.json?v=20261219.1">
-  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=20261219.1">
-  <link rel="icon" type="image/png" href="./icons/icon-192.png?v=20261219.1">
-  <link rel="stylesheet" href="./css/style.css?v=20261219.1">
+  <link rel="manifest" href="./manifest.json?v=20261219.6">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=20261219.6">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png?v=20261219.6">
+  <link rel="stylesheet" href="./css/style.css?v=20261219.6">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -77,7 +77,7 @@
             <button id="btn-fullscreen-title" class="sub-btn">⛶ ぜんがめん</button>
             <button id="btn-title-mute" class="sub-btn">🔊 おとON</button>
           </div>
-          <div class="version-tag">ver <span id="app-ver-label">20261219.1</span></div>
+          <div class="version-tag">ver <span id="app-ver-label">20261219.6</span></div>
         </div>
       </section>
 
@@ -131,7 +131,7 @@
             </div>
 
             <div class="map-msg" id="map-msg">
-              どうぶつに ぶつかると バトルだ！<br>マスを タップしても うごけるよ。
+              4×4の へやを たんけんしよう！<br>みぎうえの ミニマップを みてね。
             </div>
 
             <div class="dpad-wrap">
@@ -168,6 +168,7 @@
                   <span id="enemy-boss-badge" class="boss-badge hidden">ボス</span>
                   <span id="enemy-name" class="fighter-name">もりのリス</span>
                   <span id="enemy-cat-badge" class="cat-badge">げんざい</span>
+                  <span id="enemy-type-badge" class="type-badge">たし・なし</span>
                 </div>
                 <div class="hp-row">
                   <span class="hp-label">HP</span>
@@ -212,11 +213,11 @@
               <div class="cmd-title">どうする？</div>
               <button id="btn-cmd-attack" class="retro-btn btn-green cmd-btn">
                 <span class="cmd-main">⚔ こうげき</span>
-                <span class="cmd-sub">きほんの もんだい</span>
+                <span class="cmd-sub" id="cmd-attack-sub">きほんの もんだい</span>
               </button>
               <button id="btn-cmd-skill" class="retro-btn btn-orange cmd-btn">
                 <span class="cmd-main">✨ <span id="cmd-skill-name">とくぎ</span></span>
-                <span class="cmd-sub">だいダメージ！ さくらんぼ・おうよう</span>
+                <span class="cmd-sub">さくらんぼ・くりあり たし／ひき</span>
               </button>
               <button id="btn-cmd-card" class="retro-btn btn-blue cmd-btn">
                 <span class="cmd-main">🃏 アニマルカード</span>
@@ -228,11 +229,15 @@
               </div>
             </div>
 
-            <!-- 算数問題＋数字テンキーパネル -->
+            <!-- 算数問題＋てがき／数字テンキーパネル -->
             <div id="battle-quiz-panel" class="battle-quiz-panel hidden">
               <div class="quiz-top">
                 <span id="quiz-mode-tag" class="quiz-tag">こうげき</span>
                 <span id="quiz-step-tag" class="quiz-step-tag hidden">ステップ 1/3</span>
+                <div class="input-mode-toggle" role="group" aria-label="にゅうりょく ほうほう">
+                  <button type="button" id="btn-mode-hw" class="mode-pill active">✍ てがき</button>
+                  <button type="button" id="btn-mode-num" class="mode-pill">🔢 ボタン</button>
+                </div>
               </div>
 
               <div id="quiz-question" class="quiz-question">3 + 4 = <span class="blank-box">◯</span></div>
@@ -244,14 +249,44 @@
                 <div id="quiz-hint-visual" class="quiz-hint-visual"></div>
               </div>
 
-              <!-- 入力ボックス -->
+              <!-- 入力ボックス（認識結果・ボタン入力のプレビュー） -->
               <div class="quiz-input-row">
                 <span class="input-label">こたえ</span>
                 <div id="quiz-answer-display" class="quiz-answer-display"></div>
               </div>
 
-              <!-- 大きめ数字テンキー -->
-              <div class="numpad" id="numpad">
+              <!-- てがき認識エリア（デフォルト） -->
+              <div id="hw-area" class="hw-area">
+                <div class="hw-pads">
+                  <div class="hw-pad-col is-tens">
+                    <div class="hw-col-head">
+                      <span class="hw-label hw-label-tens">10のくらい</span>
+                      <button type="button" id="btn-hw-clear-tens" class="hw-mini-clear">けす</button>
+                    </div>
+                    <div id="hw-bubble-tens" class="hw-bubble">1けたは から</div>
+                    <div class="hw-canvas-wrap">
+                      <canvas id="hw-canvas-tens" class="hw-canvas hw-canvas-tens" width="220" height="220"></canvas>
+                    </div>
+                  </div>
+                  <div class="hw-pad-col is-ones">
+                    <div class="hw-col-head">
+                      <span class="hw-label hw-label-ones">1のくらい</span>
+                      <button type="button" id="btn-hw-clear-ones" class="hw-mini-clear">けす</button>
+                    </div>
+                    <div id="hw-bubble-ones" class="hw-bubble">ここに かいてね</div>
+                    <div class="hw-canvas-wrap">
+                      <canvas id="hw-canvas-ones" class="hw-canvas hw-canvas-ones" width="220" height="220"></canvas>
+                    </div>
+                  </div>
+                </div>
+                <div class="hw-actions">
+                  <button type="button" id="btn-hw-clear-all" class="num-btn num-clear">ぜんぶけす</button>
+                  <button type="button" id="btn-hw-submit" class="num-btn num-ok">けってい！</button>
+                </div>
+              </div>
+
+              <!-- 大きめ数字テンキー（切替用） -->
+              <div class="numpad hidden" id="numpad">
                 <button class="num-btn" data-num="7">7</button>
                 <button class="num-btn" data-num="8">8</button>
                 <button class="num-btn" data-num="9">9</button>
@@ -356,6 +391,10 @@
 
   </div>
 
-  <script type="module" src="./js/app.js?v=20261219.1"></script>
+  <!-- 手書き数字認識エンジン（オフライン純JS・ktatsujin由来） -->
+  <script src="./js/engine/mnist-weights.js?v=20261219.6"></script>
+  <script src="./js/engine/mnist.js?v=20261219.6"></script>
+  <script src="./js/engine/handwriting.js?v=20261219.6"></script>
+  <script type="module" src="./js/app.js?v=20261219.6"></script>
 </body>
 </html>
