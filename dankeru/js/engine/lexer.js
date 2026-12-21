@@ -6,7 +6,7 @@
  * - インデント増減から INDENT / DEDENT トークンを生成
  */
 
-import { DnclError } from './errors.js?v=20261217-02';
+import { DnclError } from './errors.js?v=20261221-01';
 
 const FULLWIDTH_MAP = {
   '　': ' ',
@@ -46,6 +46,7 @@ const KEYWORDS = new Set([
   'から',
   'まで',
   'ずつ',
+  'が',
   '増やしながら繰り返す',
   '減らしながら繰り返す',
   'の間繰り返す',
@@ -453,7 +454,7 @@ export function tokenize(source) {
         pos += 2;
         continue;
       }
-      if (twoChar === '!=') {
+      if (twoChar === '!=' || twoChar === '<>') {
         tokens.push({ type: 'OP', value: '!=', line: lineNo });
         pos += 2;
         continue;
@@ -805,6 +806,67 @@ function normalizeLineKeywords(lineTokens) {
       makeWordOrKw(lineTokens[0].value.slice(2), line),
       ...lineTokens.slice(1),
     ];
+  }
+
+  // 4. 条件ループ拡張: くり返す ◯ < 10 まで: / くり返す x <> 0 まで:
+  if (last.type === 'COLON' && lineTokens.length >= 2) {
+    const first = lineTokens[0];
+    const beforeColon = lineTokens[lineTokens.length - 2];
+    const loopPrefixes = ['繰り返す', 'くり返す', 'くりかえす'];
+    const startsWithLoop =
+      (first.type === 'KEYWORD' && first.value === '繰り返す') ||
+      (first.type === 'IDENT' && loopPrefixes.some((p) => first.value.startsWith(p)));
+    const endsWithMade =
+      (beforeColon.type === 'KEYWORD' && beforeColon.value === 'まで') ||
+      (beforeColon.type === 'IDENT' && beforeColon.value.endsWith('まで'));
+
+    if (startsWithLoop && endsWithMade) {
+      const result = [...lineTokens];
+      if (result[0].type === 'IDENT') {
+        const prefix = loopPrefixes.find((p) => result[0].value.startsWith(p));
+        if (prefix && result[0].value.length > prefix.length) {
+          result.splice(
+            0,
+            1,
+            { type: 'KEYWORD', value: '繰り返す', line },
+            makeWordOrKw(result[0].value.slice(prefix.length), line)
+          );
+        }
+      }
+      const madeIdx = result.length - 2;
+      if (result[madeIdx].type === 'IDENT' && result[madeIdx].value.endsWith('まで')) {
+        const v = result[madeIdx].value;
+        if (v.length > 'まで'.length) {
+          result.splice(
+            madeIdx,
+            1,
+            makeWordOrKw(v.slice(0, -'まで'.length), line),
+            { type: 'KEYWORD', value: 'まで', line }
+          );
+        }
+      }
+      return result;
+    }
+  }
+
+  // 5. 条件ループ拡張: xが0の間くり返す: (空白抜けの「が」分割)
+  if (
+    last.type === 'COLON' &&
+    lineTokens.length >= 2 &&
+    lineTokens[lineTokens.length - 2].type === 'KEYWORD' &&
+    lineTokens[lineTokens.length - 2].value === 'の間繰り返す' &&
+    !lineTokens.some((t) => t.type === 'KEYWORD' && t.value === 'が') &&
+    lineTokens[0].type === 'IDENT' &&
+    lineTokens[0].value.includes('が')
+  ) {
+    const v = lineTokens[0].value;
+    const gaIdx = v.indexOf('が');
+    if (gaIdx > 0) {
+      const parts = [makeWordOrKw(v.slice(0, gaIdx), line), { type: 'KEYWORD', value: 'が', line }];
+      const right = v.slice(gaIdx + 1);
+      if (right) parts.push(makeWordOrKw(right, line));
+      return [...parts, ...lineTokens.slice(1)];
+    }
   }
 
   return lineTokens;

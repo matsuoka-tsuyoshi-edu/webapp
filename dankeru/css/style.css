@@ -630,12 +630,43 @@ body {
   -webkit-overflow-scrolling: touch;
   -webkit-user-select: text;
   user-select: text;
-  background: #0f172a;
+  background: #090d16;
   color: #f8fafc;
   font-family: var(--editor-font);
   font-size: 15px;
   line-height: 1.55;
+  transition: background-color 0.15s ease;
 }
+
+/* コンソール背景色 0:黒 1:青 2:赤 3:紫 4:緑 5:水色 6:黄 7:白 */
+.console-bg-0 { background: #090d16; color: #f8fafc; }
+.console-bg-1 { background: #1e3a8a; color: #f8fafc; }
+.console-bg-2 { background: #7f1d1d; color: #f8fafc; }
+.console-bg-3 { background: #701a75; color: #f8fafc; }
+.console-bg-4 { background: #14532d; color: #f8fafc; }
+.console-bg-5 { background: #164e63; color: #f8fafc; }
+.console-bg-6 { background: #854d0e; color: #f8fafc; }
+.console-bg-7 { background: #f8fafc; color: #0f172a; }
+.console-bg-7 .console-empty { color: #475569; }
+
+/* 文字色 / 文字背景色 (0〜7) */
+.c-fg-0 { color: #0f172a; }
+.c-fg-1 { color: #3b82f6; }
+.c-fg-2 { color: #ef4444; }
+.c-fg-3 { color: #e879f9; }
+.c-fg-4 { color: #4ade80; }
+.c-fg-5 { color: #22d3ee; }
+.c-fg-6 { color: #facc15; }
+.c-fg-7 { color: #f8fafc; }
+
+.c-bg-0 { background-color: #090d16; }
+.c-bg-1 { background-color: #1d4ed8; }
+.c-bg-2 { background-color: #b91c1c; }
+.c-bg-3 { background-color: #a21caf; }
+.c-bg-4 { background-color: #15803d; }
+.c-bg-5 { background-color: #0e7490; }
+.c-bg-6 { background-color: #ca8a04; }
+.c-bg-7 { background-color: #f8fafc; }
 
 .console-empty {
   color: #94a3b8;

@@ -3,7 +3,7 @@
  * 再帰下降構文解析によりAST（抽象構文木）を生成します。
  */
 
-import { DnclError } from './errors.js?v=20261217-02';
+import { DnclError } from './errors.js?v=20261221-01';
 
 const COMPARE_OPS = new Set(['==', '!=', '<', '<=', '>', '>=']);
 
@@ -142,6 +142,11 @@ export function parse(tokens) {
       return { type: 'BreakStmt', line };
     }
 
+    // 拡張ループ: くり返す <終了条件> まで:
+    if (tok.type === 'KEYWORD' && tok.value === '繰り返す') {
+      return parseUntilStatement();
+    }
+
     // 「変数 を 初期値 から 終了値 まで 増減値 ずつ増やしながら繰り返す:」の判定
     if (
       tok.type === 'IDENT' &&
@@ -168,6 +173,11 @@ export function parse(tokens) {
       const value = parseExpression();
       expectLineEnd(line);
       return { type: 'Assign', target: expr, value, line };
+    }
+
+    // 拡張条件ループ: <左辺> が <右辺/条件> の間繰り返す:
+    if (check('KEYWORD', 'が')) {
+      return parseGaWhileStatement(expr, line);
     }
 
     // 条件指定ループ: <条件式> の間繰り返す:
@@ -401,6 +411,83 @@ export function parse(tokens) {
     expectColonAndNewline(line);
     const body = parseBlock(line);
     return { type: 'FuncDef', name: nameTok.value, params, body, line };
+  }
+
+  function parseUntilStatement() {
+    const startTok = advance(); // 繰り返す
+    const line = startTok.line;
+
+    if (check('KEYWORD', 'まで') || check('COLON') || check('NEWLINE')) {
+      throw new DnclError(
+        `${line}行目：「くり返す」と「まで:」の間に終了条件を書いてください。`,
+        line,
+        'syntax',
+        '例：「くり返す i > 10 まで:」'
+      );
+    }
+
+    const cond = parseExpression();
+    if (check('ASSIGN')) {
+      throw new DnclError(
+        `${line}行目：「くり返す 〜 まで:」の条件式には「=」ではなく「==」を使います。`,
+        line,
+        'syntax',
+        '「=」は代入、「==」は左右が等しいかどうかの比較です。'
+      );
+    }
+    if (!check('KEYWORD', 'まで')) {
+      throw new DnclError(
+        `${line}行目：「くり返す」の条件の後ろに「まで:」が見つかりません。`,
+        line,
+        'syntax',
+        '例：「くり返す i >= 10 まで:」または「くり返す x <> 0 まで:」'
+      );
+    }
+    advance(); // まで
+    expectColonAndNewline(line);
+    const body = parseBlock(line);
+    return { type: 'UntilStmt', condition: cond, body, line };
+  }
+
+  function parseGaWhileStatement(leftExpr, line) {
+    advance(); // が
+
+    let condExpr;
+    if (check('OP') && COMPARE_OPS.has(peek().value)) {
+      const op = advance().value;
+      const right = parseExpression();
+      condExpr = { type: 'BinaryExpr', op, left: leftExpr, right, line };
+    } else {
+      const right = parseExpression();
+      const suffixMap = {
+        '未満': '<',
+        'より小さい': '<',
+        '以下': '<=',
+        '以上': '>=',
+        'より大きい': '>',
+        'ではない': '!=',
+        'でない': '!=',
+      };
+      if (check('IDENT') && Object.prototype.hasOwnProperty.call(suffixMap, peek().value)) {
+        const op = suffixMap[advance().value];
+        condExpr = { type: 'BinaryExpr', op, left: leftExpr, right, line };
+      } else {
+        condExpr = { type: 'BinaryExpr', op: '==', left: leftExpr, right, line };
+      }
+    }
+
+    if (!check('KEYWORD', 'の間繰り返す')) {
+      throw new DnclError(
+        `${line}行目：「〜 が 〜」の後ろに「の間くり返す:」が見つかりません。`,
+        line,
+        'syntax',
+        '例：「続ける が "はい" の間くり返す:」や「i が 10 以下 の間くり返す:」'
+      );
+    }
+    advance(); // の間繰り返す
+    expectColonAndNewline(line);
+    const body = parseBlock(line);
+    return { type: 'WhileStmt', condition: condExpr, body, line };
   }
 
   // ---- 式 (Expressions) ----

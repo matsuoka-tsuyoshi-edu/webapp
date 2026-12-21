@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261217-02">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261217-02">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261217-02">
-  <link rel="stylesheet" href="./css/style.css?v=20261217-02">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261221-01">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261221-01">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261221-01">
+  <link rel="stylesheet" href="./css/style.css?v=20261221-01">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261217-02" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261217-02" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261221-01" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261221-01" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -241,8 +241,8 @@
         <!-- 右下ペイン：だんけるのガイド（一番下に配置） -->
         <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
           <picture>
-            <source srcset="./assets/dunkel-icon.webp?v=20261217-02" type="image/webp">
-            <img src="./assets/dunkel-icon.png?v=20261217-02" alt="だんける" class="dunkel-avatar">
+            <source srcset="./assets/dunkel-icon.webp?v=20261221-01" type="image/webp">
+            <img src="./assets/dunkel-icon.png?v=20261221-01" alt="だんける" class="dunkel-avatar">
           </picture>
           <div class="dunkel-bubble">
             <div class="dunkel-name-row">
@@ -389,6 +389,16 @@
             <li><strong>÷ と %</strong>：<code>÷</code> は整数除算の商、<code>%</code> は余りを計算します。</li>
           </ul>
         </div>
+
+        <div class="setting-block">
+          <h3>✨ DNCL拡張機能（コンソール制御・文字列・拡張ループ）</h3>
+          <ul class="help-list">
+            <li><strong>コンソールを消去する()</strong> / <strong>行桁を指定する(行, 桁)</strong>：画面を消したり、指定した位置に出力できます。</li>
+            <li><strong>コンソールの背景(色)</strong> / <strong>文字の色(文字色[, 背景色])</strong>：0:黒 1:青 2:赤 3:紫 4:緑 5:水色 6:黄 7:白。第2引数省略時はコンソール背景色（初期値 0:黒）になります。</li>
+            <li><strong>文字数(s)</strong> / <strong>左から取り出す(s, n)</strong> / <strong>右から取り出す(s, n)</strong> / <strong>取り出す(s, 位置, n)</strong>：文字列の長さ取得と切り出し（<code>取り出す</code> の位置は 0始まり/1始まり設定と連動）。</li>
+            <li><strong>くり返す 条件 まで:</strong> / <strong>x が 0 の間くり返す:</strong> / <strong>&lt;&gt;</strong>（異なる）：拡張ループと不等号比較。</li>
+          </ul>
+        </div>
       </div>
     </div>
   </div>
@@ -449,6 +459,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261217-02"></script>
+  <script type="module" src="./js/main.js?v=20261221-01"></script>
 </body>
 </html>

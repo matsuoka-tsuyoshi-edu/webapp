@@ -7,7 +7,7 @@
  * - 小学校高学年向けのやさしい実行トレースメッセージを生成
  */
 
-import { DnclError } from './errors.js?v=20261217-02';
+import { DnclError } from './errors.js?v=20261221-01';
 
 const DEFAULT_MAX_STEPS = 10000;
 const DEFAULT_MAX_CALL_DEPTH = 200;
@@ -134,10 +134,88 @@ export function* createInterpreter(ast, options = {}) {
 
   const globalEnv = new Environment(null, false);
   const functions = new Map();
-  const output = [];
+
+  // 仮想テキストコンソール状態（位置指定・8色文字/背景・クリア対応）
+  const screenGrid = [];
+  let consoleBg = 0; // 0:黒 .. 7:白
+  let fgColor = 7;   // 7:白 (デフォルト)
+  let textBgColor = null; // null の場合はコンソール背景色を継承
+  let cursorRow = 0;
+  let cursorCol = 0;
+  let lastPrintedText = null;
+
   let steps = 0;
   let callDepth = 0;
   let lastLine = 1;
+
+  function writeConsoleText(text) {
+    const parts = String(text).split('\n');
+    for (let p = 0; p < parts.length; p++) {
+      if (p > 0) {
+        cursorRow += 1;
+        cursorCol = 0;
+      }
+      if (!screenGrid[cursorRow]) {
+        screenGrid[cursorRow] = [];
+      }
+      const row = screenGrid[cursorRow];
+      while (row.length < cursorCol) {
+        row.push({ ch: ' ', fg: fgColor, bg: null });
+      }
+      const chars = Array.from(parts[p]);
+      for (const ch of chars) {
+        row[cursorCol] = { ch, fg: fgColor, bg: textBgColor };
+        cursorCol += 1;
+      }
+    }
+    cursorRow += 1;
+    cursorCol = 0;
+    lastPrintedText = text;
+  }
+
+  function getPlainOutput() {
+    if (screenGrid.length === 0) return [];
+    const lines = [];
+    for (let r = 0; r < screenGrid.length; r++) {
+      const row = screenGrid[r];
+      if (!row || row.length === 0) {
+        lines.push('');
+      } else {
+        lines.push(row.map((cell) => cell.ch).join('').replace(/\s+$/, ''));
+      }
+    }
+    return lines;
+  }
+
+  function getRichLines() {
+    if (screenGrid.length === 0) return [];
+    const rich = [];
+    for (let r = 0; r < screenGrid.length; r++) {
+      const row = screenGrid[r];
+      if (!row || row.length === 0) {
+        rich.push([]);
+        continue;
+      }
+      const segs = [];
+      let curFg = row[0].fg;
+      let curBg = row[0].bg;
+      let curText = row[0].ch;
+      for (let c = 1; c < row.length; c++) {
+        const cell = row[c];
+        if (cell.fg === curFg && cell.bg === curBg) {
+          curText += cell.ch;
+        } else {
+          segs.push({ text: curText, fg: curFg, bg: curBg });
+          curFg = cell.fg;
+          curBg = cell.bg;
+          curText = cell.ch;
+        }
+      }
+      segs.push({ text: curText, fg: curFg, bg: curBg });
+      rich.push(segs);
+    }
+    return rich;
+  }
 
   // トップレベルの関数定義を事前登録（呼び出し順を問わないようにする）
   for (const stmt of ast.body) {
@@ -199,12 +277,36 @@ export function* createInterpreter(ast, options = {}) {
       line,
       action,
       narration,
-      output: [...output],
+      output: getPlainOutput(),
+      richLines: getRichLines(),
+      consoleBg,
       newOutputLine,
       changedVars,
       variables: buildWatchList(activeEnv, changedSet),
       steps,
     };
+  }
+
+  function ensureIntInRange(val, min, max, line, label) {
+    if (typeof val !== 'number' || !Number.isInteger(val) || val < min || val > max) {
+      throw new DnclError(
+        `${line}行目：${label}は ${min} 〜 ${max} の整数で指定してください。`,
+        line,
+        'runtime'
+      );
+    }
+    return val;
+  }
+
+  function ensureColorCode(val, line) {
+    if (typeof val !== 'number' || !Number.isInteger(val) || val < 0 || val > 7) {
+      throw new DnclError(
+        `${line}行目：色の番号は 0〜7 の整数で指定してください（0:黒 1:青 2:赤 3:紫 4:緑 5:水色 6:黄 7:白）。`,
+        line,
+        'runtime'
+      );
+    }
+    return val;
   }
 
   function ensureNumber(val, line, opName) {
@@ -496,8 +598,142 @@ export function* createInterpreter(ast, options = {}) {
     // 組込み関数
     if (name === '表示する') {
       const lineText = args.map((a) => formatForOutput(a)).join(' ');
-      output.push(lineText);
+      writeConsoleText(lineText);
       return null;
+    }
+
+    if (name === 'コンソールを消去する') {
+      if (args.length !== 0) {
+        throw new DnclError(
+          `${node.line}行目：「コンソールを消去する()」に引数は不要です。`,
+          node.line,
+          'runtime'
+        );
+      }
+      screenGrid.length = 0;
+      cursorRow = 0;
+      cursorCol = 0;
+      return null;
+    }
+
+    if (name === '行桁を指定する') {
+      if (args.length !== 2) {
+        throw new DnclError(
+          `${node.line}行目：「行桁を指定する(行, 桁)」には 行 と 桁 の2つの数値を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      cursorRow = ensureIntInRange(args[0], 0, 100, node.line, '行番号');
+      cursorCol = ensureIntInRange(args[1], 0, 200, node.line, '桁番号');
+      return null;
+    }
+
+    if (name === 'コンソールの背景') {
+      if (args.length !== 1) {
+        throw new DnclError(
+          `${node.line}行目：「コンソールの背景(色)」には 0〜7 の色番号を1つ指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      consoleBg = ensureColorCode(args[0], node.line);
+      return null;
+    }
+
+    if (name === '文字の色') {
+      if (args.length < 1 || args.length > 2) {
+        throw new DnclError(
+          `${node.line}行目：「文字の色(文字色[, 背景色])」には 0〜7 の色番号を1つまたは2つ指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      fgColor = ensureColorCode(args[0], node.line);
+      textBgColor = args.length === 2 ? ensureColorCode(args[1], node.line) : null;
+      return null;
+    }
+
+    if (name === '文字数') {
+      if (args.length !== 1) {
+        throw new DnclError(
+          `${node.line}行目：「文字数( )」の引数は1つだけ指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const target = args[0];
+      if (typeof target === 'string') return Array.from(target).length;
+      if (Array.isArray(target)) {
+        throw new DnclError(
+          `${node.line}行目：配列の要素数を調べるときは「長さ( )」または「要素数( )」を使ってください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      throw new DnclError(
+        `${node.line}行目：「文字数( )」には文字列を指定してください。`,
+        node.line,
+        'runtime'
+      );
+    }
+
+    if (name === '左から取り出す' || name === '右から取り出す') {
+      if (args.length !== 2) {
+        throw new DnclError(
+          `${node.line}行目：「${name}(文字列, 文字数)」には2つの引数を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      if (typeof args[0] !== 'string') {
+        throw new DnclError(
+          `${node.line}行目：「${name}」の1つ目の引数には文字列を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const count = ensureIntInRange(args[1], 0, 100000, node.line, '文字数');
+      const chars = Array.from(args[0]);
+      if (name === '左から取り出す') {
+        return chars.slice(0, count).join('');
+      }
+      return count === 0 ? '' : chars.slice(-count).join('');
+    }
+
+    if (name === '取り出す') {
+      if (args.length !== 3) {
+        throw new DnclError(
+          `${node.line}行目：「取り出す(文字列, 開始位置, 文字数)」には3つの引数を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      if (typeof args[0] !== 'string') {
+        throw new DnclError(
+          `${node.line}行目：「取り出す」の1つ目の引数には文字列を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      if (typeof args[1] !== 'number' || !Number.isInteger(args[1])) {
+        throw new DnclError(
+          `${node.line}行目：「取り出す」の開始位置は整数で指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const startIdx = args[1] - indexBase;
+      if (startIdx < 0) {
+        throw new DnclError(
+          `${node.line}行目：「取り出す」の開始位置は ${indexBase} 以上で指定してください（現在：${args[1]}）。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const count = ensureIntInRange(args[2], 0, 100000, node.line, '文字数');
+      const chars = Array.from(args[0]);
+      return chars.slice(startIdx, startIdx + count).join('');
     }
 
     if (name === '長さ' || name === '要素数') {
@@ -698,9 +934,9 @@ export function* createInterpreter(ast, options = {}) {
       }
 
       case 'ExprStmt': {
-        const prevLen = output.length;
+        lastPrintedText = null;
         yield* evalExpr(stmt.expr, env);
-        const newLine = output.length > prevLen ? output[output.length - 1] : null;
+        const newLine = lastPrintedText;
         const msg =
           newLine !== null
             ? `「${newLine}」を画面に出力しました。`
@@ -812,6 +1048,31 @@ export function* createInterpreter(ast, options = {}) {
         return null;
       }
 
+      case 'UntilStmt': {
+        while (true) {
+          countStep(stmt.line);
+          const cond = Boolean(yield* evalExpr(stmt.condition, env));
+          yield makeStepPayload(
+            stmt.line,
+            'loop',
+            cond
+              ? '終了条件が true（成立）になったため、繰り返しを終了します。'
+              : '終了条件が false（未成立）のため、繰り返しを続けます。',
+            env
+          );
+          if (cond) break;
+
+          const sig = yield* execBlock(stmt.body, env);
+          if (sig instanceof ReturnSignal) {
+            return sig;
+          }
+          if (sig instanceof BreakSignal) {
+            break;
+          }
+        }
+        return null;
+      }
+
       case 'ReturnStmt': {
         const val = stmt.value ? yield* evalExpr(stmt.value, env) : null;
         yield makeStepPayload(
@@ -856,7 +1117,9 @@ export function* createInterpreter(ast, options = {}) {
     line: null,
     action: 'done',
     narration: 'すべての処理が正常に完了しました！',
-    output: [...output],
+    output: getPlainOutput(),
+    richLines: getRichLines(),
+    consoleBg,
     newOutputLine: null,
     changedVars: [],
     variables: buildWatchList(globalEnv, new Set()),

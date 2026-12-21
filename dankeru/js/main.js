@@ -6,13 +6,13 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261217-02';
-import { parse } from './engine/parser.js?v=20261217-02';
-import { createInterpreter } from './engine/interpreter.js?v=20261217-02';
-import { DnclError } from './engine/errors.js?v=20261217-02';
-import { getSamples } from './samples.js?v=20261217-02';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261217-02';
-import { evaluateChapter } from './evaluator.js?v=20261217-02';
+import { tokenize } from './engine/lexer.js?v=20261221-01';
+import { parse } from './engine/parser.js?v=20261221-01';
+import { createInterpreter } from './engine/interpreter.js?v=20261221-01';
+import { DnclError } from './engine/errors.js?v=20261221-01';
+import { getSamples } from './samples.js?v=20261221-01';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261221-01';
+import { evaluateChapter } from './evaluator.js?v=20261221-01';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
@@ -471,6 +471,7 @@ const HL_KEYWORDS = new Set([
   'から',
   'まで',
   'ずつ',
+  'が',
   '増やしながら繰り返す',
   '減らしながら繰り返す',
   'の間繰り返す',
@@ -495,7 +496,23 @@ const HL_KEYWORDS = new Set([
   '偽',
 ]);
 
-const HL_BUILTINS = new Set(['表示する', '長さ', '要素数', '整数', '実数', '文字列', '乱数']);
+const HL_BUILTINS = new Set([
+  '表示する',
+  '長さ',
+  '要素数',
+  '整数',
+  '実数',
+  '文字列',
+  '乱数',
+  'コンソールを消去する',
+  '行桁を指定する',
+  '文字の色',
+  'コンソールの背景',
+  '文字数',
+  '左から取り出す',
+  '右から取り出す',
+  '取り出す',
+]);
 
 const EDITOR_FULLWIDTH_MAP = {
   '　': ' ',
@@ -653,7 +670,7 @@ function nextNonSpaceInLine(str, startIdx) {
   return null;
 }
 
-const TWO_CHAR_OPS = new Set(['==', '!=', '<=', '>=', '**']);
+const TWO_CHAR_OPS = new Set(['==', '!=', '<>', '<=', '>=', '**']);
 const ONE_CHAR_OPS = new Set(['+', '-', '*', '/', '÷', '%', '=', '<', '>', '≠', '≦', '≧', '←']);
 
 /**
@@ -1105,7 +1122,12 @@ function setDunkelState(
   }
 }
 
-function renderConsole(lines) {
+function renderConsole(lines, richLines = null, consoleBg = 0) {
+  for (let c = 0; c <= 7; c++) {
+    consoleOutput.classList.remove(`console-bg-${c}`);
+  }
+  consoleOutput.classList.add(`console-bg-${consoleBg ?? 0}`);
+
   if (!lines || lines.length === 0) {
     consoleOutput.innerHTML =
       '<div class="console-empty">「▶ 実行」を押すと、ここに実行結果が表示されます。</div>';
@@ -1113,13 +1135,33 @@ function renderConsole(lines) {
     return;
   }
 
-  consoleOutput.innerHTML = lines
-    .map((line, idx) => {
-      const isNew = idx >= lastOutputCount;
-      const cls = isNew ? 'console-line console-line-new' : 'console-line';
-      return `<div class="${cls}">${escapeHtml(line) || '&nbsp;'}</div>`;
-    })
-    .join('');
+  if (richLines && richLines.length === lines.length) {
+    consoleOutput.innerHTML = richLines
+      .map((segs, idx) => {
+        const isNew = idx >= lastOutputCount;
+        const cls = isNew ? 'console-line console-line-new' : 'console-line';
+        if (!segs || segs.length === 0) {
+          return `<div class="${cls}">&nbsp;</div>`;
+        }
+        const inner = segs
+          .map((seg) => {
+            const fgCls = `c-fg-${seg.fg ?? 7}`;
+            const bgCls = seg.bg !== null && seg.bg !== undefined ? ` c-bg-${seg.bg}` : '';
+            return `<span class="${fgCls}${bgCls}">${escapeHtml(seg.text)}</span>`;
+          })
+          .join('');
+        return `<div class="${cls}">${inner}</div>`;
+      })
+      .join('');
+  } else {
+    consoleOutput.innerHTML = lines
+      .map((line, idx) => {
+        const isNew = idx >= lastOutputCount;
+        const cls = isNew ? 'console-line console-line-new' : 'console-line';
+        return `<div class="${cls}">${escapeHtml(line) || '&nbsp;'}</div>`;
+      })
+      .join('');
+  }
 
   lastOutputCount = lines.length;
   consoleOutput.scrollTop = consoleOutput.scrollHeight;
@@ -1254,7 +1296,7 @@ function runAll() {
     btnRunLabel.textContent = '実行';
 
     if (finalPayload) {
-      renderConsole(finalPayload.output);
+      renderConsole(finalPayload.output, finalPayload.richLines, finalPayload.consoleBg);
       renderWatchTable(finalPayload.variables);
       const baseMsg =
         finalPayload.output.length > 0
@@ -1347,7 +1389,7 @@ function stepOnce() {
       btnStop.disabled = true;
       btnRunLabel.textContent = '実行';
       if (payload) {
-        renderConsole(payload.output);
+        renderConsole(payload.output, payload.richLines, payload.consoleBg);
         renderWatchTable(payload.variables);
       }
       setDunkelState('success', '最後までステップ実行が完了しました！');
@@ -1362,7 +1404,7 @@ function stepOnce() {
       scrollEditorToLine(payload.line, false);
     }
 
-    renderConsole(payload.output);
+    renderConsole(payload.output, payload.richLines, payload.consoleBg);
     renderWatchTable(payload.variables);
     setDunkelState('running', payload.narration);
     renderEditorOverlay();
