@@ -759,6 +759,7 @@ html[data-theme="light"] .ribbon-tab-contextual.active {
   min-width: 100%;
 }
 .ribbon-panel.active { display: flex; }
+#ribbon-panel-file.active,
 #ribbon-panel-style.active,
 #ribbon-panel-motion.active,
 #ribbon-panel-audio.active,
@@ -1791,6 +1792,34 @@ html[data-theme="dark"] .video-mode-btn.active {
   font-size: 11.5px;
   color: var(--text-primary);
   line-height: 1.55;
+}
+.video-filename-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  margin-bottom: 8px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+.video-filename-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.video-filename-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.video-filename-ext {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 .video-grid-option {
   display: inline-flex;

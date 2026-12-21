@@ -76,6 +76,7 @@ class WebAnimationKit {
       pathType: 'bezier',
       touchMultiSelect: false,
       gridSnapEnabled: true,
+      projectName: 'アニメ作品',
       audioTracks: [],
       uiMode: (() => {
         try {
@@ -144,7 +145,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.8.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.9.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -773,6 +774,7 @@ class WebAnimationKit {
       }
     ];
     this.state.audioTracks = [];
+    this.setProjectName('アニメ作品');
     this.state.currentStageId = this.state.stages[0].id;
     this.state.currentTime = 0;
     this.state.selectedObjectIds = [];
@@ -1259,6 +1261,12 @@ class WebAnimationKit {
     const btnLoadProject = document.getElementById('btn-load-project');
     const projectFileInput = document.getElementById('project-file-input');
 
+    document.querySelectorAll('.project-name-input').forEach(input => {
+      input.addEventListener('input', (e) => {
+        this.setProjectName(e.target.value, e.target);
+      });
+    });
+
     if (btnSaveZip) {
       btnSaveZip.addEventListener('click', () => this.exportProjectZip());
     }
@@ -1275,10 +1283,39 @@ class WebAnimationKit {
     }
   }
 
+  sanitizeFileName(rawName, fallback = 'アニメ作品') {
+    const cleaned = String(rawName || '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\.+$/g, '');
+    return cleaned || fallback;
+  }
+
+  getProjectFileBaseName() {
+    return this.sanitizeFileName(this.state.projectName, 'アニメ作品');
+  }
+
+  getVideoFileBaseName() {
+    const vidInput = document.getElementById('video-filename-input');
+    const raw = vidInput ? vidInput.value : this.state.projectName;
+    return this.sanitizeFileName(raw, this.getProjectFileBaseName());
+  }
+
+  setProjectName(rawName, skipEl = null) {
+    const val = String(rawName ?? '');
+    this.state.projectName = val;
+    document.querySelectorAll('.project-name-input').forEach(el => {
+      if (el !== skipEl && el.value !== val) el.value = val;
+    });
+  }
+
   exportProjectZip() {
     const zip = new SimpleZip();
+    const baseName = this.getProjectFileBaseName();
     const projectData = JSON.parse(JSON.stringify({
-      version: '1.1',
+      version: '1.2',
+      projectName: baseName,
       exportedAt: new Date().toISOString(),
       stages: this.state.stages,
       audioTracks: this.state.audioTracks || [],
@@ -1329,11 +1366,12 @@ class WebAnimationKit {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `WebAnimationKit_Project_${new Date().toISOString().slice(0, 10)}.zip`;
+    a.download = `${baseName}.zip`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    this.showToast(`💾 「${baseName}.zip」を保存しました`);
   }
 
   bytesToDataUrl(bytes, fallbackMime = 'image/png') {
@@ -1369,6 +1407,9 @@ class WebAnimationKit {
       reader.onload = (e) => {
         try {
           const data = JSON.parse(e.target.result);
+          if (!data.projectName && file.name) {
+            data.projectName = file.name.replace(/\.(zip|json)$/i, '');
+          }
           this.applyImportedProject(data);
         } catch (err) {
           alert('JSONファイルの読み込みに失敗しました: ' + err.message);
@@ -1405,6 +1446,9 @@ class WebAnimationKit {
             }
           });
 
+          if (!projectData.projectName && file.name) {
+            projectData.projectName = file.name.replace(/\.(zip|json)$/i, '');
+          }
           this.applyImportedProject(projectData);
           this.showToast('📂 作品を開きました！');
         } catch (err) {
@@ -1423,6 +1467,7 @@ class WebAnimationKit {
 
     this.pause();
     this.state.stages = projectData.stages;
+    this.setProjectName(this.sanitizeFileName(projectData.projectName, 'アニメ作品'));
     this.state.audioTracks = Array.isArray(projectData.audioTracks) ? projectData.audioTracks : [];
     this.audioEngine.preloadTracks(this.state.audioTracks);
     this.state.currentStageId = projectData.stages[0].id;
@@ -2634,19 +2679,20 @@ class WebAnimationKit {
     });
 
     document.getElementById('btn-download-video')?.addEventListener('click', () => {
+      const vidBase = this.getVideoFileBaseName();
       if (this.videoExportMode === 'per-stage' && this.exportedStageVideos.length > 0) {
         this.exportedStageVideos.forEach((item, idx) => {
           setTimeout(() => {
-            this.downloadSingleVideoBlob(item.url, item.extension, `${idx + 1}_${item.stageName}`);
+            this.downloadSingleVideoBlob(item.url, item.extension, `${vidBase}_${idx + 1}_${item.stageName}`);
           }, idx * 250);
         });
-        this.showToast(`💾 ${this.exportedStageVideos.length}本の動画ファイルを順番に保存します`);
+        this.showToast(`💾 ${this.exportedStageVideos.length}本の動画ファイルを「${vidBase}_...」で順番に保存します`);
         return;
       }
       if (!this.exportedVideoUrl || !this.exportedVideoResult) return;
       const ext = this.exportedVideoResult.extension || 'mp4';
-      this.downloadSingleVideoBlob(this.exportedVideoUrl, ext, `アニメ作品_${new Date().toISOString().slice(0, 10)}`);
-      this.showToast(`💾 動画ファイル (.${ext}) を保存しました`);
+      this.downloadSingleVideoBlob(this.exportedVideoUrl, ext, vidBase);
+      this.showToast(`💾 「${vidBase}.${ext}」を保存しました`);
     });
 
     document.getElementById('btn-share-video')?.addEventListener('click', async () => {
@@ -2655,7 +2701,7 @@ class WebAnimationKit {
         this.exportedVideoResult.blob,
         this.exportedVideoResult.mimeType,
         this.exportedVideoResult.extension,
-        'アニメ作品',
+        this.getVideoFileBaseName(),
         this.exportedVideoUrl
       );
     });
@@ -2700,6 +2746,10 @@ class WebAnimationKit {
     document.querySelectorAll('.video-mode-btn').forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-video-mode') === this.videoExportMode);
     });
+    const extHint = document.getElementById('video-filename-ext-hint');
+    if (extHint) {
+      extHint.textContent = this.videoExportMode === 'per-stage' ? '_1_シーン名.mp4' : '.mp4';
+    }
 
     const previewBox = document.getElementById('video-preview-box');
     const perStageList = document.getElementById('video-per-stage-list');
@@ -2747,6 +2797,11 @@ class WebAnimationKit {
     if (!overlay || !canvasEl) return;
 
     this.setVideoExportMode(this.videoExportMode || 'all');
+
+    const vidNameInput = document.getElementById('video-filename-input');
+    if (vidNameInput) {
+      vidNameInput.value = this.getProjectFileBaseName();
+    }
 
     if (progressWrap) progressWrap.style.display = 'none';
     if (progressFill) progressFill.style.width = '0%';
@@ -2890,11 +2945,13 @@ class WebAnimationKit {
               </div>
             `;
             card.querySelector('.btn-stage-vid-save')?.addEventListener('click', () => {
-              this.downloadSingleVideoBlob(item.url, item.extension, `${i + 1}_${item.stageName}`);
-              this.showToast(`💾 「${item.stageName}」を保存しました`);
+              const name = `${this.getVideoFileBaseName()}_${i + 1}_${item.stageName}`;
+              this.downloadSingleVideoBlob(item.url, item.extension, name);
+              this.showToast(`💾 「${name}.${item.extension}」を保存しました`);
             });
             card.querySelector('.btn-stage-vid-share')?.addEventListener('click', () => {
-              this.shareSingleVideoFile(item.blob, item.mimeType, item.extension, `${i + 1}_${item.stageName}`, item.url);
+              const name = `${this.getVideoFileBaseName()}_${i + 1}_${item.stageName}`;
+              this.shareSingleVideoFile(item.blob, item.mimeType, item.extension, name, item.url);
             });
             perStageList.appendChild(card);
           }

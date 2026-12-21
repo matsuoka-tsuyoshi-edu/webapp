@@ -17,15 +17,15 @@
 
   <title>アニメスタジオ (WebAnimationKit) - かんたんアニメーション制作</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.8.0">
-  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.8.0">
-  <link rel="manifest" href="manifest.webmanifest?v=3.8.0">
-  <link rel="stylesheet" href="css/style.css?v=3.8.0">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg?v=3.9.0">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=3.9.0">
+  <link rel="manifest" href="manifest.webmanifest?v=3.9.0">
+  <link rel="stylesheet" href="css/style.css?v=3.9.0">
 
   <!-- 厳格なキャッシュ削除・バージョン管理・テーマ先行適用スクリプト（初期値はライトテーマ） -->
   <script>
     (function () {
-      var APP_VER = '3.8.0-20261221';
+      var APP_VER = '3.9.0-20261221';
       try {
         var savedTheme = localStorage.getItem('wak_theme');
         if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -173,6 +173,11 @@
 
         <!-- タブ1: ファイル -->
         <div class="ribbon-panel" data-ribbon-panel="file" id="ribbon-panel-file">
+          <div class="ribbon-inline-group">
+            <span class="ribbon-mini-label">作品名</span>
+            <input type="text" id="ribbon-project-name" class="input-text ribbon-text-sm project-name-input" value="アニメ作品" placeholder="アニメ作品" title="保存するZIP・動画のファイル名">
+          </div>
+          <div class="ribbon-divider-v"></div>
           <div class="ribbon-inline-group">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-load-project" title="保存した作品ファイル(ZIP・JSON)を開く">
               📂 作品を開く (ZIP/JSON)
@@ -897,6 +902,10 @@
           <!-- 保存・共有 -->
           <div class="simple-drawer-pane" data-simple-pane="file" style="display:none;">
             <div class="simple-btn-stack">
+              <div class="simple-field-row">
+                <span class="simple-field-label">作品のなまえ</span>
+                <input type="text" id="simple-project-name" class="input-text project-name-input" style="flex:1; min-width:0;" value="アニメ作品" placeholder="アニメ作品" title="保存するZIP・動画のファイル名">
+              </div>
               <button type="button" class="btn btn-present btn-sm btn-block" data-proxy-click="btn-export-video">🎬 動画で保存・ロイロノート共有</button>
               <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-save-project">💾 作品を保存 (ZIP)</button>
               <button type="button" class="btn btn-secondary btn-sm btn-block" data-proxy-click="btn-load-project">📂 作品を開く (ZIP/JSON)</button>
@@ -1621,6 +1630,12 @@
           </button>
         </div>
 
+        <div class="video-filename-row">
+          <label class="video-filename-label" for="video-filename-input">📝 ファイル名</label>
+          <input type="text" id="video-filename-input" class="input-text video-filename-input" value="アニメ作品" placeholder="アニメ作品">
+          <span class="video-filename-ext" id="video-filename-ext-hint">.mp4</span>
+        </div>
+
         <label class="video-grid-option" for="chk-video-include-grid">
           <input type="checkbox" id="chk-video-include-grid">
           <span>⊞ 背景の後ろに薄い灰色のグリッド線を入れて出力する</span>
@@ -1851,6 +1866,6 @@
   </div>
 
   <!-- bundle.js により、Webサーバー経由でも、フォルダから直接(file://)でも完全に動作します -->
-  <script src="js/bundle.js?v=3.8.0"></script>
+  <script src="js/bundle.js?v=3.9.0"></script>
 </body>
 </html>

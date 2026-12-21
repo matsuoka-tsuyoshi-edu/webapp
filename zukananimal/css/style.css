@@ -1609,7 +1609,12 @@ html, body {
 
 .gojuon-grid {
   display: grid;
-  grid-template-columns: repeat(8, minmax(38px, 52px));
+  grid-template-columns: repeat(7, minmax(44px, 56px));
+  gap: 6px;
+}
+.gojuon-col {
+  display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 .kana-btn {
@@ -1618,12 +1623,15 @@ html, body {
   color: #fff;
   border: 2px solid var(--border);
   border-radius: 8px;
-  height: 42px;
+  height: 44px;
   font-family: inherit;
-  font-size: 1.2rem;
+  font-size: 1.25rem;
   font-weight: 900;
   cursor: pointer;
   touch-action: manipulation;
+}
+.kana-empty {
+  height: 44px;
 }
 .kana-btn:active {
   transform: translateY(2px);
@@ -1748,7 +1756,7 @@ html, body {
     grid-template-columns: repeat(3, 58px);
     grid-template-rows: repeat(3, 52px);
   }
-  .kana-btn { height: 36px; font-size: 1.05rem; }
+  .kana-btn, .kana-empty { height: 38px; font-size: 1.08rem; }
 }
 
 /* =====================================================================
@@ -1877,10 +1885,10 @@ html, body {
   }
 
   .gojuon-grid {
-    grid-template-columns: repeat(8, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     width: 100%;
     gap: 4px;
   }
-  .kana-btn { height: 38px; font-size: 1rem; }
+  .kana-btn, .kana-empty { height: 40px; font-size: 1.05rem; }
   .pw-slot { width: 34px; height: 40px; font-size: 1.2rem; }
 }

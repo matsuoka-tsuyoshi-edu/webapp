@@ -2,15 +2,15 @@
  * app.js — 『ふういん！ ずかんどうぶつ』 メインアプリコントローラ
  */
 
-import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261219.7';
-import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261219.7';
-import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261219.7';
-import { generateQuestion } from './math/generator.js?v=20261219.7';
-import { calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261219.7';
-import { encodePassword, decodePassword, KANA_TABLE } from './engine/password.js?v=20261219.7';
-import { drawQRToCanvas } from './engine/qrcode.js?v=20261219.7';
-import { sound } from './engine/sound.js?v=20261219.7';
-import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261219.7';
+import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261221.1';
+import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261221.1';
+import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261221.1';
+import { generateQuestion } from './math/generator.js?v=20261221.1';
+import { calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261221.1';
+import { encodePassword, decodePassword, KANA_TABLE } from './engine/password.js?v=20261221.1';
+import { drawQRToCanvas } from './engine/qrcode.js?v=20261221.1';
+import { sound } from './engine/sound.js?v=20261221.1';
+import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261221.1';
 
 const SAVE_KEY = 'zukan_save_v1';
 
@@ -1500,18 +1500,39 @@ function setPasswordTab(mode) {
 function renderGojuonPanel() {
   const grid = $('gojuon-grid');
   if (grid.childElementCount > 0) return;
-  KANA_TABLE.forEach((ch) => {
-    const btn = document.createElement('button');
-    btn.className = 'kana-btn';
-    btn.textContent = ch;
-    btn.addEventListener('click', () => {
-      sound.click();
-      if (pwInputBuffer.length >= 8) return;
-      pwInputBuffer += ch;
-      $('pw-msg').textContent = '';
-      renderPwSlots();
-    });
-    grid.appendChild(btn);
+
+  // 教科書と同じ五十音表の並び：右から縦に あ→か→さ→た→な→は→ま 行
+  const cols = [];
+  for (let i = 0; i < KANA_TABLE.length; i += 5) {
+    cols.push(KANA_TABLE.slice(i, i + 5));
+  }
+  cols.reverse(); // 左に ま行、右端に あ行 が来るように配置
+
+  cols.forEach((colChars) => {
+    const colEl = document.createElement('div');
+    colEl.className = 'gojuon-col';
+    for (let r = 0; r < 5; r++) {
+      const ch = colChars[r];
+      if (!ch) {
+        const spacer = document.createElement('div');
+        spacer.className = 'kana-empty';
+        spacer.setAttribute('aria-hidden', 'true');
+        colEl.appendChild(spacer);
+        continue;
+      }
+      const btn = document.createElement('button');
+      btn.className = 'kana-btn';
+      btn.textContent = ch;
+      btn.addEventListener('click', () => {
+        sound.click();
+        if (pwInputBuffer.length >= 8) return;
+        pwInputBuffer += ch;
+        $('pw-msg').textContent = '';
+        renderPwSlots();
+      });
+      colEl.appendChild(btn);
+    }
+    grid.appendChild(colEl);
   });
 }
 
