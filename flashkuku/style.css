@@ -572,6 +572,235 @@ html, body {
   margin-top: 4px;
 }
 
+/* Circular Info Button (beside Title) & License Modal */
+.info-circle-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #93c5fd;
+  background: #eff6ff;
+  color: var(--primary-dark);
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 900;
+  font-size: 1.02rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.info-circle-btn:hover {
+  background: #dbeafe;
+  border-color: var(--primary);
+}
+
+.info-circle-btn:active {
+  transform: scale(0.92);
+}
+
+body.is-phone-landscape .info-circle-btn,
+body.is-phone-portrait .info-circle-btn {
+  width: 24px;
+  height: 24px;
+  font-size: 0.86rem;
+}
+
+.info-circle-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #93c5fd;
+  background: #eff6ff;
+  color: var(--primary-dark);
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 900;
+  font-size: 0.96rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.license-modal-card {
+  width: min(560px, 100%);
+  max-height: min(86dvh, 660px);
+  border-color: #bfdbfe;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 20px 16px;
+}
+
+.license-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.license-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.license-modal-header h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.license-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.license-section {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 11px 13px;
+}
+
+.license-section-compact {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+.license-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.license-section h3 {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.license-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.license-badge-mit {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.license-badge-apache {
+  background: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+}
+
+.license-note {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--text-sub);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.license-note code {
+  font-size: 0.78rem;
+  background: #e2e8f0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: #1e293b;
+}
+
+.license-links {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--text-sub);
+}
+
+.license-links a {
+  color: var(--primary-dark);
+  text-decoration: underline;
+}
+
+.license-details {
+  margin-top: 8px;
+}
+
+.license-details summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--primary-dark);
+  padding: 2px 0;
+}
+
+.license-text {
+  margin: 6px 0 0;
+  padding: 9px 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: #334155;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+body.is-phone-landscape .license-modal-card {
+  max-height: 92dvh;
+  padding: 12px 14px 10px;
+  gap: 8px;
+}
+
+body.is-phone-landscape .license-modal-header h2 {
+  font-size: 0.96rem;
+}
+
+body.is-phone-landscape .license-section {
+  padding: 8px 10px;
+}
+
+body.is-phone-portrait .license-modal-card {
+  max-height: 86dvh;
+  padding: 16px 14px 12px;
+  gap: 10px;
+}
+
+body.is-phone-portrait .license-modal-header h2 {
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
 /* Countdown Screen */
 .screen-countdown {
   align-items: center;

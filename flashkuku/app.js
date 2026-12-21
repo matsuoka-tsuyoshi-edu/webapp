@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.16.0';
+  const APP_VERSION = '0.16.1';
 
   // ---- State ----
   const state = {
@@ -60,6 +60,9 @@
   const installGuideBody = document.getElementById('install-guide-body');
   const btnInstallNative = document.getElementById('btn-install-native');
   const btnInstallClose = document.getElementById('btn-install-close');
+  const btnLicenseInfo = document.getElementById('btn-license-info');
+  const licenseModal = document.getElementById('license-modal');
+  const btnLicenseClose = document.getElementById('btn-license-close');
 
   const danButtons = Array.from(document.querySelectorAll('.dan-btn'));
   const mixButtons = Array.from(document.querySelectorAll('.mix-btn'));
@@ -1471,6 +1474,39 @@
         playPop();
       });
     }
+
+    // ---- License & Credits Modal ----
+    function closeLicenseModal() {
+      if (licenseModal) {
+        licenseModal.classList.add('hidden');
+      }
+    }
+
+    if (btnLicenseInfo && licenseModal) {
+      btnLicenseInfo.addEventListener('click', () => {
+        licenseModal.classList.remove('hidden');
+        playPop();
+      });
+    }
+    if (btnLicenseClose && licenseModal) {
+      btnLicenseClose.addEventListener('click', () => {
+        closeLicenseModal();
+        playPop();
+      });
+    }
+    if (licenseModal) {
+      licenseModal.addEventListener('click', (e) => {
+        if (e.target === licenseModal) {
+          closeLicenseModal();
+          playPop();
+        }
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && licenseModal && !licenseModal.classList.contains('hidden')) {
+        closeLicenseModal();
+      }
+    });
   }
 
   // ---- Init ----

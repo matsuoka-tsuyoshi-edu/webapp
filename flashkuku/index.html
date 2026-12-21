@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.16.0">
+<html lang="ja" data-app-version="0.16.1">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.16.0';
+      var CURRENT_VER = '0.16.1';
       var CURRENT_SHELL = 'flashkuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
@@ -84,7 +84,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.16.0">
+  <link rel="stylesheet" href="style.css?v=0.16.1">
 </head>
 <body>
   <!-- Install / Fullscreen Guide Modal (for iPhone/iPad Safari & Android Chrome) -->
@@ -99,6 +99,83 @@
       <div class="modal-actions">
         <button id="btn-install-native" class="pill-btn pill-btn-primary hidden" type="button">📲 アプリをインストール</button>
         <button id="btn-install-close" class="pill-btn" type="button">とじる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- License & Credits Modal -->
+  <div id="license-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="license-modal-title">
+    <div class="modal-card license-modal-card">
+      <div class="license-modal-header">
+        <div class="license-modal-heading">
+          <span class="info-circle-badge" aria-hidden="true">i</span>
+          <h2 id="license-modal-title">ライセンス・アプリ情報</h2>
+        </div>
+        <span class="version-tag">v0.16.1</span>
+      </div>
+
+      <div class="license-modal-body scrollable">
+        <div class="license-section">
+          <div class="license-section-head">
+            <h3>九九チェック！（アプリ本体）</h3>
+            <span class="license-badge license-badge-mit">MIT License</span>
+          </div>
+          <p class="license-note">
+            本アプリのソースコード（<code>index.html</code>, <code>style.css</code>, <code>app.js</code>, <code>sw.js</code>, <code>manifest.json</code>, <code>icons/</code>, <code>mnist.js</code>, <code>handwriting.js</code>）は <strong>MIT License</strong> で公開されています。<br>
+            Copyright (c) 2026 matsuoka-tsuyoshi-edu
+          </p>
+          <details class="license-details">
+            <summary>MIT License 全文をひらく</summary>
+            <pre class="license-text">MIT License
+
+Copyright (c) 2026 matsuoka-tsuyoshi-edu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+          </details>
+        </div>
+
+        <div class="license-section">
+          <div class="license-section-head">
+            <h3>使用しているモデル・外部部品</h3>
+            <span class="license-badge license-badge-apache">Apache-2.0</span>
+          </div>
+          <p class="license-note">
+            <strong>ONNX Model Zoo（<code>mnist-12.onnx</code>）</strong><br>
+            「じしゅう（てがき）」モードの手書き数字認識に使用している学習済み重みデータ（<code>mnist-weights.js</code>）は、ONNX Model Zoo で公開されている <code>mnist-12.onnx</code> から抽出し、オフライン推論用データとして同梱しています。<br>
+            元モデル部分は <strong>Apache License 2.0</strong> が適用されます。
+          </p>
+          <ul class="license-links">
+            <li>元モデル：<a href="https://github.com/onnx/models/tree/main/validated/vision/classification/mnist" target="_blank" rel="noopener noreferrer">ONNX Model Zoo — MNIST</a></li>
+            <li>ライセンス：<a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">Apache License 2.0</a></li>
+          </ul>
+        </div>
+
+        <div class="license-section license-section-compact">
+          <h3>その他の構成について</h3>
+          <p class="license-note">
+            外部 JavaScript ライブラリ・CDN・Web フォント・外部 API 通信は使用していません。効果音は Web Audio API、表示書体は端末内蔵のシステムフォントを使用しています。
+          </p>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-license-close" class="pill-btn pill-btn-primary" type="button">とじる</button>
       </div>
     </div>
   </div>
@@ -129,6 +206,7 @@
         <div class="app-logo">
           <span class="logo-badge">2ねんせい</span>
           <h1>九九チェック！</h1>
+          <button id="btn-license-info" class="info-circle-btn" type="button" aria-label="ライセンス・このアプリについて" title="ライセンス・このアプリについて">i</button>
         </div>
         <div class="setup-header-right">
           <button id="btn-fullscreen" class="pill-btn" type="button" title="全画面表示・アプリ化">
@@ -140,7 +218,7 @@
           <button id="btn-clear-cache" class="pill-btn" type="button" title="キャッシュを削除して最新版を読み直す">
             🧹 キャッシュ削除
           </button>
-          <span class="version-tag" id="version-tag">v0.16.0</span>
+          <span class="version-tag" id="version-tag">v0.16.1</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -405,9 +483,9 @@
     </section>
   </div>
 
-  <script src="mnist-weights.js?v=0.16.0" defer></script>
-  <script src="mnist.js?v=0.16.0" defer></script>
-  <script src="handwriting.js?v=0.16.0" defer></script>
-  <script src="app.js?v=0.16.0" defer></script>
+  <script src="mnist-weights.js?v=0.16.1" defer></script>
+  <script src="mnist.js?v=0.16.1" defer></script>
+  <script src="handwriting.js?v=0.16.1" defer></script>
+  <script src="app.js?v=0.16.1" defer></script>
 </body>
 </html>
