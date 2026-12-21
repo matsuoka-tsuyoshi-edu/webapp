@@ -15,11 +15,11 @@
   <meta name="theme-color" content="#4f46e5">
 
   <title>りずむクエスト - 1週間のせいかつリズムを整えよう！</title>
-  <link rel="manifest" href="manifest.webmanifest?v=20261221-1">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20261221-1">
-  <link rel="icon" type="image/png" href="icons/icon-192.png?v=20261221-1">
+  <link rel="manifest" href="manifest.webmanifest?v=20261221-3">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20261221-3">
+  <link rel="icon" type="image/png" href="icons/icon-192.png?v=20261221-3">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=20261221-1">
+  <link rel="stylesheet" href="style.css?v=20261221-3">
 </head>
 <body>
   <!-- タブレット縦向き時のグレーアウト＆横向き誘導オーバーレイ -->
@@ -45,7 +45,7 @@
           <div class="title-text-group">
             <div class="title-row">
               <h1>りずむクエスト</h1>
-              <span class="version-badge" id="version-badge" title="タップで最新バージョンに更新">v2.3</span>
+              <span class="version-badge" id="version-badge" title="タップで最新バージョンに更新">v2.5</span>
             </div>
             <p class="subtitle" id="app-subtitle">ゆびで じかんを のばしたり うごかしたりして、じぶんの せいかつリズムをつくろう！</p>
           </div>
@@ -85,14 +85,14 @@
               <i class="fa-solid fa-address-card item-icon-web"></i>
               <div class="dropdown-item-text">
                 <span class="dropdown-item-title" id="label-menu-web-title">Webカードにする</span>
-                <span class="dropdown-item-sub" id="label-menu-web-sub">いまの状態でロイロへ</span>
+                <span class="dropdown-item-sub" id="label-menu-web-sub">新しくロイロノート上で操作する</span>
               </div>
             </button>
             <button id="btn-menu-loilo-img" class="dropdown-item" type="button" role="menuitem">
               <i class="fa-solid fa-image item-icon-img"></i>
               <div class="dropdown-item-text">
                 <span class="dropdown-item-title" id="label-menu-img-title">画像をロイロに送る</span>
-                <span class="dropdown-item-sub" id="label-menu-img-sub">いまのけっかを共有</span>
+                <span class="dropdown-item-sub" id="label-menu-img-sub">いまのけっかを画像で送る</span>
               </div>
             </button>
             <button id="btn-menu-pwa-install" class="dropdown-item" type="button" role="menuitem" style="display: none;">
@@ -308,7 +308,7 @@
     </div>
   </div>
 
-  <!-- Webカードにする（フォールバック／手順案内モーダル） -->
+  <!-- Webカードにする（確認・但し書き／共有ダイアログ） -->
   <div class="modal-overlay" id="loilo-web-modal">
     <div class="modal-card">
       <div class="modal-header">
@@ -316,11 +316,15 @@
         <button class="modal-close" id="loilo-web-modal-close-btn" type="button">&times;</button>
       </div>
       <div class="modal-body allow-scroll">
-        <p class="modal-lead" id="web-modal-lead">いまの 予定が入った URLを ロイロノートの「Webカード」にできるよ！</p>
+        <p class="modal-lead" id="web-modal-lead">ロイロノートの ノート上で 新しく動かせる「Webカード」にできるよ！</p>
+        <div class="modal-caution-box" id="web-modal-caution">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <span id="web-modal-caution-text">※ 今作っている結果をロイロに送るときはキャンセルして、「画像をロイロに送る」を使ってください。</span>
+        </div>
         <div class="guide-steps">
           <div class="guide-step">
             <span class="step-num">1</span>
-            <span id="web-step-1">iPadの Safariなら、共有メニューから <strong>「ロイロノート」</strong> をえらぶと 1枚のWebカードになるよ！</span>
+            <span id="web-step-1">iPadの Safariなら、下のボタンから共有メニューを開いて <strong>「ロイロノート」</strong> をえらぶと 1枚のWebカードになるよ！</span>
           </div>
           <div class="guide-step">
             <span class="step-num">2</span>
@@ -330,7 +334,7 @@
         <div class="url-preview-box" id="loilo-web-url-text"></div>
         <div class="modal-action-col">
           <button id="btn-loilo-web-share" class="btn btn-primary btn-full" type="button" style="display: none;">
-            <i class="fa-solid fa-share-nodes"></i> <span id="label-web-share">きょうゆう画面をひらく</span>
+            <i class="fa-solid fa-share-nodes"></i> <span id="label-web-share">きょうゆう画面をひらく（すすむ）</span>
           </button>
           <button id="btn-loilo-web-copy" class="btn btn-success btn-full" type="button">
             <i class="fa-solid fa-copy"></i> <span id="label-web-copy">URLをコピーする</span>
@@ -339,6 +343,10 @@
             <i class="fa-solid fa-up-right-from-square"></i> <span id="label-web-open">ロイロノート（Web版）をひらく</span>
           </a>
         </div>
+      </div>
+      <div class="modal-footer">
+        <div></div>
+        <button id="loilo-web-modal-cancel-btn" class="btn btn-secondary" type="button">キャンセル</button>
       </div>
     </div>
   </div>
@@ -378,7 +386,7 @@
         <div class="license-highlight-box">
           <div class="license-badge-row">
             <span class="mit-badge">MIT License</span>
-            <span class="license-app-ver">りずむクエスト v2.3</span>
+            <span class="license-app-ver">りずむクエスト v2.5</span>
           </div>
           <p id="license-intro-text">
             このアプリ（本体コード・QR生成・画像書き出し機能・アイコン）は <strong>MITライセンス</strong> のもとで公開されています。全国の学校・教育委員会・自治体・ご家庭で、無償で自由にご利用・改変・再配布いただけます。
@@ -435,7 +443,7 @@ SOFTWARE.</pre>
   <!-- トースト通知 -->
   <div id="toast-message" class="toast-message" role="status" aria-live="polite"></div>
 
-  <script src="qr-generator.js?v=20261221-1"></script>
-  <script src="app.js?v=20261221-1"></script>
+  <script src="qr-generator.js?v=20261221-3"></script>
+  <script src="app.js?v=20261221-3"></script>
 </body>
 </html>

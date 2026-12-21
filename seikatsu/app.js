@@ -3,7 +3,7 @@
  * 小学生向けタイムライン習慣ビジュアライザー (iPad横向きSafari最適化 / スマホ縦横対応 / ロイロ連携 / QR / PWA)
  */
 
-const APP_VERSION = '20261221-1';
+const APP_VERSION = '20261221-3';
 const STORAGE_KEY_BLOCKS = 'rizumu_quest_blocks_v8';
 const STORAGE_KEY_VERSION = 'rizumu_quest_app_version';
 const STORAGE_KEY_SLEEP_MODE = 'rizumu_quest_sleep_mode';
@@ -42,9 +42,9 @@ const I18N = {
     menuQrTitle: 'アプリをひらく（QR）',
     menuQrSub: 'QRコードを見せる',
     menuWebTitle: 'Webカードにする',
-    menuWebSub: 'いまの状態でロイロへ',
+    menuWebSub: '新しくロイロノート上で操作する',
     menuImgTitle: '画像をロイロに送る',
-    menuImgSub: 'いまのけっかを共有',
+    menuImgSub: 'いまのけっかを画像で送る',
     menuPwaTitle: 'アプリにする',
     menuPwaSub: 'ホーム画面に置く',
     btnSample: 'サンプル',
@@ -103,12 +103,14 @@ const I18N = {
     qrModalLead: 'カメラで よみとると、おなじアプリが ひらくよ！',
     qrCopyUrl: 'URLをコピーする',
     webModalTitle: 'ロイロの Webカードにする',
-    webModalLead: 'いまの 予定が入った URLを ロイロノートの「Webカード」にできるよ！',
-    webStep1: 'iPadの Safariなら、共有メニューから <strong>「ロイロノート」</strong> をえらぶと 1枚のWebカードになるよ！',
+    webModalLead: 'ロイロノートの ノート上で 新しく動かせる「Webカード」にできるよ！',
+    webCaution: '※ いま つくっている けっかを ロイロに 送るときは キャンセルして、「画像をロイロに送る」を つかってね！',
+    webStep1: 'iPadの Safariなら、下のボタンから共有メニューを開いて <strong>「ロイロノート」</strong> をえらぶと 1枚のWebカードになるよ！',
     webStep2: '共有メニューが出ないときは、「URLをコピー」して ロイロノートの <strong>「Web」</strong> に貼り付けてね。',
-    webShareBtn: 'きょうゆう画面をひらく',
+    webShareBtn: 'きょうゆう画面をひらく（すすむ）',
     webCopyBtn: 'URLをコピーする',
     webOpenBtn: 'ロイロノート（Web版）をひらく',
+    webCancelBtn: 'キャンセル',
     imgModalTitle: 'けっかの画像を ロイロに送る',
     imgModalLead: 'いまの 予定と ふりかえりの 画像ができたよ！',
     imgShareBtn: 'きょうゆう画面をひらく',
@@ -144,7 +146,7 @@ const I18N = {
     copiedDay: (src) => `【${src}】から コピーしたよ！`,
     urlCopied: 'URLを コピーしたよ！',
     copyFail: 'コピーできなかったよ',
-    webUrlCopied: 'いまの状態のURLをコピーしたよ！ロイロの「Web」にはってね',
+    webUrlCopied: 'URLをコピーしたよ！ロイロの「Web」にはってね',
     imgDownloaded: '画像をほぞんしたよ！ロイロに入れてね',
     sharedUrl: 'アプリの URLを 共有したよ！',
     sharedImg: '画像を 共有したよ！',
@@ -164,9 +166,9 @@ const I18N = {
     menuQrTitle: 'アプリを開く（QR）',
     menuQrSub: 'QRコードを表示',
     menuWebTitle: 'Webカードにする',
-    menuWebSub: '現在の状態でロイロへ',
+    menuWebSub: '新しくロイロノート上で操作する',
     menuImgTitle: '画像をロイロに送る',
-    menuImgSub: '現在の結果を共有',
+    menuImgSub: '現在の結果を画像で送る',
     menuPwaTitle: 'アプリにする',
     menuPwaSub: 'ホーム画面に追加',
     btnSample: 'サンプル',
@@ -225,12 +227,14 @@ const I18N = {
     qrModalLead: 'カメラで読み取ると、中学校モードで同じアプリを開けます。',
     qrCopyUrl: 'URLをコピーする',
     webModalTitle: 'ロイロノートのWebカードにする',
-    webModalLead: '現在の予定を含むURLをロイロノートの「Webカード」として共有できます。',
-    webStep1: 'iPadのSafariでは、共有メニューから <strong>「ロイロノート」</strong> を選ぶと1枚のWebカードとして取り込めます。',
+    webModalLead: 'ロイロノートのノート上で新しく操作できる「Webカード」として開けます。',
+    webCaution: '※ 今作っている結果をロイロに送るときはキャンセルして、「画像をロイロに送る」を使ってください。',
+    webStep1: 'iPadのSafariでは、下のボタンから共有メニューを開いて <strong>「ロイロノート」</strong> を選ぶと1枚のWebカードとして取り込めます。',
     webStep2: '共有メニューが出ない環境では、「URLをコピー」してロイロノートの <strong>「Web」</strong> に貼り付けてください。',
-    webShareBtn: '共有画面を開く',
+    webShareBtn: '共有画面を開く（進む）',
     webCopyBtn: 'URLをコピーする',
     webOpenBtn: 'ロイロノート（Web版）を開く',
+    webCancelBtn: 'キャンセル',
     imgModalTitle: '結果画像をロイロノートに送る',
     imgModalLead: '現在のタイムラインと分析結果の画像が作成されました。',
     imgShareBtn: '共有画面を開く',
@@ -266,7 +270,7 @@ const I18N = {
     copiedDay: (src) => `【${src}】の予定をコピーしました`,
     urlCopied: 'URLをコピーしました',
     copyFail: 'コピーに失敗しました',
-    webUrlCopied: '現在の状態のURLをコピーしました。ロイロの「Web」に貼り付けてください',
+    webUrlCopied: 'URLをコピーしました。ロイロノートの「Web」に貼り付けてください',
     imgDownloaded: '画像を保存しました。ロイロノートに取り込んでください',
     sharedUrl: 'アプリのURLを共有しました',
     sharedImg: '画像を共有しました',
@@ -729,11 +733,13 @@ function applyAudienceUI() {
 
   setHtml('web-modal-title', `<i class="fa-solid fa-address-card"></i> ${dict.webModalTitle}`);
   setText('web-modal-lead', dict.webModalLead);
+  setText('web-modal-caution-text', dict.webCaution);
   setHtml('web-step-1', dict.webStep1);
   setHtml('web-step-2', dict.webStep2);
   setText('label-web-share', dict.webShareBtn);
   setText('label-web-copy', dict.webCopyBtn);
   setText('label-web-open', dict.webOpenBtn);
+  setText('loilo-web-modal-cancel-btn', dict.webCancelBtn);
 
   setHtml('img-modal-title', `<i class="fa-solid fa-image"></i> ${dict.imgModalTitle}`);
   setText('img-modal-lead', dict.imgModalLead);
@@ -1643,25 +1649,22 @@ function setupMenuBarEvents() {
 
   document.getElementById('btn-menu-loilo-web').addEventListener('click', () => {
     closeShareMenu();
-    const shareUrl = buildShareStateUrl();
+    const shareUrl = getCleanAppUrl(true);
     document.getElementById('loilo-web-url-text').textContent = shareUrl;
     copyTextToClipboard(shareUrl);
 
-    if (typeof navigator.share === 'function') {
-      btnLoiloWebShare.style.display = 'inline-flex';
-      if (triggerWebShare(shareUrl)) return;
-    } else {
-      btnLoiloWebShare.style.display = 'none';
-    }
+    btnLoiloWebShare.style.display = (typeof navigator.share === 'function') ? 'inline-flex' : 'none';
+    // 案A: iPad含め全端末でまず確認＆但し書きダイアログを表示し、進むボタンから共有画面へ遷移する
     loiloWebModal.classList.add('open');
   });
 
   btnLoiloWebShare.addEventListener('click', () => {
-    triggerWebShare(buildShareStateUrl());
+    triggerWebShare(getCleanAppUrl(true));
   });
   document.getElementById('loilo-web-modal-close-btn').addEventListener('click', () => loiloWebModal.classList.remove('open'));
+  document.getElementById('loilo-web-modal-cancel-btn').addEventListener('click', () => loiloWebModal.classList.remove('open'));
   document.getElementById('btn-loilo-web-copy').addEventListener('click', async () => {
-    const shareUrl = buildShareStateUrl();
+    const shareUrl = getCleanAppUrl(true);
     document.getElementById('loilo-web-url-text').textContent = shareUrl;
     const ok = await copyTextToClipboard(shareUrl);
     showToast(ok ? getDict().webUrlCopied : getDict().copyFail);

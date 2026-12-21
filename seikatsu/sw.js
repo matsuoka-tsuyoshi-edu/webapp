@@ -3,7 +3,7 @@
  * 厳格なキャッシュ無効化方針 (Network-First + cache: 'no-store' + 全旧キャッシュ自動削除)
  * PWAインストール要件を満たしつつ、オンライン時は常にサーバーの最新ファイルを強制取得します。
  */
-const APP_VERSION = '20261221-1';
+const APP_VERSION = '20261221-3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

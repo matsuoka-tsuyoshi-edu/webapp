@@ -343,7 +343,7 @@ body.device-phone .app-shell {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  width: 245px;
+  width: 268px;
   background: #ffffff;
   border: 1.5px solid var(--border-color);
   border-radius: 14px;
@@ -1231,6 +1231,28 @@ body.device-phone .app-shell {
   word-break: break-all;
   user-select: text;
   -webkit-user-select: text;
+}
+
+.modal-caution-box {
+  width: 100%;
+  background: #fffbeb;
+  border: 1.5px solid #fcd34d;
+  border-left: 5px solid #f59e0b;
+  color: #92400e;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.modal-caution-box i {
+  color: #d97706;
+  margin-top: 2px;
+  flex-shrink: 0;
 }
 
 .guide-steps {
