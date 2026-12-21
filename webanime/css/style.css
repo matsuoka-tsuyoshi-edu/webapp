@@ -2416,6 +2416,27 @@ html[data-theme="dark"] .simple-tool-btn.active {
   max-width: calc(100% - 8px);
   box-shadow: 0 20px 46px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(96, 165, 250, 0.45);
 }
+.simple-tool-drawer.floating-pane-win.is-top {
+  border-color: #38bdf8;
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.48), 0 0 0 2px rgba(56, 189, 248, 0.35);
+}
+body:not(.ui-simple-mode) .floating-pane-win {
+  display: none !important;
+}
+.simple-tool-btn.is-floating {
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.simple-tool-btn.is-floating::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #38bdf8;
+}
 .simple-drawer-header {
   display: flex;
   align-items: center;

@@ -144,7 +144,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.7.1', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.8.0', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -6757,6 +6757,12 @@ class WebAnimationKit {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const name = btn.getAttribute('data-simple-drawer');
+        if (this._floatingWindows?.has(name)) {
+          const entry = this._floatingWindows.get(name);
+          this._bringFloatingWindowToFront(entry.win);
+          this.syncSimpleUI();
+          return;
+        }
         if (this._activeSimpleDrawer === name && this._simpleDrawer?.style.display !== 'none') {
           this.closeSimpleDrawer();
         } else {
@@ -6898,12 +6904,13 @@ class WebAnimationKit {
       else if (val === '4:3') this.setStageDimensions(800, 600, '4:3', true);
     });
 
-    // パレット外の通常タップ・ポインタダウンでドロワーや目印ポップオーバーを閉じる（ティアオフ/ピン留め中は閉じない）
+    // パレット外の通常タップ・ポインタダウンでドック版ドロワーのみ閉じる（切り離した複数ウィンドウは閉じない）
     document.addEventListener('pointerdown', (e) => {
       if (this._simpleDrawer && this._simpleDrawer.style.display !== 'none') {
         const inDrawer = this._simpleDrawer.contains(e.target);
+        const inFloating = e.target.closest && e.target.closest('.floating-pane-win');
         const inToolbar = e.target.closest && e.target.closest('#simple-side-toolbar, #simple-scene-pill, #palette-matrix-popover');
-        if (!inDrawer && !inToolbar) this.closeSimpleDrawerIfAuto();
+        if (!inDrawer && !inFloating && !inToolbar) this.closeSimpleDrawerIfAuto();
       }
       if (this._kfPointPopover && this._kfPointPopover.style.display !== 'none') {
         const inKfPop = this._kfPointPopover.contains(e.target);
@@ -6939,79 +6946,151 @@ class WebAnimationKit {
     this.setupSimpleDrawerWindow();
   }
 
+  _getSimpleDrawerTitles() {
+    return {
+      parts: '🧩 パーツを追加',
+      style: '🎨 色・形・向き・間隔',
+      motion: '🚀 動き方・パスライン',
+      audio: '🔊 音声・BGM・効果音',
+      scenes: '🎬 シーンの切り替え・設定',
+      bg: '🖼 ステージの背景',
+      file: '📁 動画保存・ロイロ共有・ZIP',
+      help: '❓ 使い方・見本・更新'
+    };
+  }
+
+  _getWorkspaceBounds() {
+    const ws = document.getElementById('workspace') || this._simpleDrawer?.parentElement;
+    return ws ? ws.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  }
+
   _syncSimpleDrawerWindowState() {
-    const d = this._simpleDrawer;
-    if (!d) return;
-    d.classList.toggle('is-detached', !!this._drawerDetached);
-    d.classList.toggle('is-pinned', !!this._drawerPinned);
-    const pinBtn = document.getElementById('btn-pin-simple-drawer');
-    if (pinBtn) pinBtn.classList.toggle('active', !!this._drawerPinned);
-    const dockBtn = document.getElementById('btn-dock-simple-drawer');
-    if (dockBtn) dockBtn.style.display = (this._drawerDetached || this._drawerPinned) ? 'inline-flex' : 'none';
+    this._syncToolbarFloatingBadges();
   }
 
-  dockSimpleDrawer() {
-    const d = this._simpleDrawer;
-    if (!d) return;
-    this._drawerDetached = false;
-    this._drawerPinned = false;
-    d.style.left = '';
-    d.style.top = '';
-    d.style.width = '';
-    d.style.height = '';
-    d.style.maxHeight = '';
-    this._syncSimpleDrawerWindowState();
+  _syncToolbarFloatingBadges() {
+    document.querySelectorAll('#simple-side-toolbar .simple-tool-btn').forEach(btn => {
+      const name = btn.getAttribute('data-simple-drawer');
+      const isFloating = !!this._floatingWindows?.has(name);
+      const isDockedActive = this._activeSimpleDrawer === name && this._simpleDrawer?.style.display !== 'none';
+      btn.classList.toggle('is-floating', isFloating);
+      btn.classList.toggle('active', isDockedActive || isFloating);
+    });
   }
 
-  setupSimpleDrawerWindow() {
-    const d = this._simpleDrawer;
-    const header = document.getElementById('simple-drawer-header');
-    const resizeHandle = document.getElementById('simple-drawer-resize-handle');
-    const pinBtn = document.getElementById('btn-pin-simple-drawer');
-    const dockBtn = document.getElementById('btn-dock-simple-drawer');
-    if (!d) return;
+  _bringFloatingWindowToFront(win) {
+    if (!win) return;
+    this._floatingZ = (this._floatingZ || 155) + 1;
+    document.querySelectorAll('.floating-pane-win.is-top').forEach(el => el.classList.remove('is-top'));
+    win.style.zIndex = String(this._floatingZ);
+    win.classList.add('is-top');
+  }
 
-    this._drawerDetached = false;
-    this._drawerPinned = false;
-
-    const getWorkspaceBounds = () => {
-      const ws = document.getElementById('workspace') || d.parentElement;
-      return ws ? ws.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-    };
-
-    const clampWindowInsideWorkspace = () => {
-      if (!this._drawerDetached || d.style.display === 'none') return;
-      const ws = getWorkspaceBounds();
-      const rect = d.getBoundingClientRect();
-      const curW = Math.min(rect.width || 278, Math.max(230, ws.width - 8));
-      const curLeft = parseFloat(d.style.left) || (rect.left - ws.left);
-      const curTop = parseFloat(d.style.top) || (rect.top - ws.top);
-      const maxLeft = Math.max(4, ws.width - curW - 4);
-      const maxTop = Math.max(4, ws.height - Math.min(rect.height || 180, 48) - 4);
-      d.style.left = `${Math.round(Math.max(4, Math.min(maxLeft, curLeft)))}px`;
-      d.style.top = `${Math.round(Math.max(4, Math.min(maxTop, curTop)))}px`;
-      if (d.style.width && parseFloat(d.style.width) > ws.width - 8) {
-        d.style.width = `${Math.max(230, Math.round(ws.width - 8))}px`;
-      }
-      if (d.style.height && parseFloat(d.style.height) > ws.height - 8) {
-        d.style.height = `${Math.max(180, Math.round(ws.height - 8))}px`;
-      }
-    };
-
-    if (pinBtn) {
-      pinBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this._drawerPinned = !this._drawerPinned;
-        this._syncSimpleDrawerWindowState();
-        this.showToast(this._drawerPinned ? '📌 メニューを固定しました（ステージ操作中も開いたままにします）' : '📌 メニューの固定を外しました');
-      });
+  _clampFloatingWindow(win) {
+    if (!win) return;
+    const ws = this._getWorkspaceBounds();
+    const rect = win.getBoundingClientRect();
+    const curW = Math.min(rect.width || 278, Math.max(230, ws.width - 8));
+    const curLeft = parseFloat(win.style.left) || (rect.left - ws.left);
+    const curTop = parseFloat(win.style.top) || (rect.top - ws.top);
+    const maxLeft = Math.max(4, ws.width - curW - 4);
+    const maxTop = Math.max(4, ws.height - Math.min(rect.height || 180, 48) - 4);
+    win.style.left = `${Math.round(Math.max(4, Math.min(maxLeft, curLeft)))}px`;
+    win.style.top = `${Math.round(Math.max(4, Math.min(maxTop, curTop)))}px`;
+    if (win.style.width && parseFloat(win.style.width) > ws.width - 8) {
+      win.style.width = `${Math.max(230, Math.round(ws.width - 8))}px`;
     }
+    if (win.style.height && parseFloat(win.style.height) > ws.height - 8) {
+      win.style.height = `${Math.max(180, Math.round(ws.height - 8))}px`;
+    }
+  }
+
+  tearOffActiveDrawerPane(geom = null) {
+    const name = this._activeSimpleDrawer;
+    const dock = this._simpleDrawer;
+    if (!name || !dock || this._floatingWindows.has(name)) return null;
+
+    const dockBody = dock.querySelector('.simple-drawer-body');
+    const pane = dockBody?.querySelector(`.simple-drawer-pane[data-simple-pane="${name}"]`);
+    if (!pane) return null;
+
+    const ws = this._getWorkspaceBounds();
+    const dockRect = dock.getBoundingClientRect();
+    const cascade = (this._floatingWindows.size % 5) * 24;
+    const left = geom?.left !== undefined ? geom.left : Math.min(Math.max(4, ws.width - 284), Math.round((dockRect.left - ws.left) + cascade + 12));
+    const top = geom?.top !== undefined ? geom.top : Math.min(Math.max(4, ws.height - 120), Math.round((dockRect.top - ws.top) + cascade));
+    const width = geom?.width !== undefined ? geom.width : Math.round(dockRect.width || 278);
+    const height = geom?.height !== undefined ? geom.height : Math.round(dockRect.height || 300);
+
+    const titles = this._getSimpleDrawerTitles();
+    const win = document.createElement('aside');
+    win.className = 'simple-tool-drawer is-detached is-pinned floating-pane-win';
+    win.setAttribute('data-floating-pane', name);
+    win.setAttribute('aria-label', titles[name] || 'ツールウィンドウ');
+    win.style.left = `${Math.round(left)}px`;
+    win.style.top = `${Math.round(top)}px`;
+    win.style.width = `${Math.max(230, Math.round(width))}px`;
+    win.style.height = `${Math.max(180, Math.round(height))}px`;
+    win.style.maxHeight = 'none';
+
+    win.innerHTML = `
+      <div class="simple-drawer-header" title="ドラッグして好きな場所へ移動できます">
+        <div class="simple-drawer-header-left">
+          <span class="simple-drawer-drag-grip" aria-hidden="true">⋮⋮</span>
+          <span class="floating-pane-title"></span>
+        </div>
+        <div class="simple-drawer-actions">
+          <button type="button" class="simple-drawer-icon-btn btn-floating-dock" title="元の位置に戻す">↩</button>
+          <button type="button" class="simple-drawer-close btn-floating-close" aria-label="閉じる">&times;</button>
+        </div>
+      </div>
+      <div class="simple-drawer-body allow-scroll-y"></div>
+      <div class="simple-drawer-resize-handle" title="ドラッグしてウィンドウの大きさを変えます"></div>
+    `;
+    win.querySelector('.floating-pane-title').textContent = titles[name] || 'メニュー';
+    const winBody = win.querySelector('.simple-drawer-body');
+
+    // DOMノードごと移動することで全ID・イベントリスナーを100%保持
+    pane.style.display = 'block';
+    winBody.appendChild(pane);
+
+    const workspaceEl = document.getElementById('workspace') || dock.parentElement;
+    workspaceEl.appendChild(win);
+
+    this._floatingWindows.set(name, { win, pane });
+    this._wireFloatingWindowInteractions(win, name);
+    this._bringFloatingWindowToFront(win);
+    this._clampFloatingWindow(win);
+
+    // ドックを空にして隠すことで、左バーから次のメニューを並べて開ける
+    dock.style.display = 'none';
+    this._activeSimpleDrawer = null;
+    this._syncToolbarFloatingBadges();
+    this.syncSimpleUI();
+    return win;
+  }
+
+  _wireFloatingWindowInteractions(win, name) {
+    const header = win.querySelector('.simple-drawer-header');
+    const resizeHandle = win.querySelector('.simple-drawer-resize-handle');
+    const dockBtn = win.querySelector('.btn-floating-dock');
+    const closeBtn = win.querySelector('.btn-floating-close');
+
+    win.addEventListener('pointerdown', () => {
+      this._bringFloatingWindowToFront(win);
+    });
 
     if (dockBtn) {
       dockBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.dockSimpleDrawer();
-        this.showToast('↩ メニューを元の位置・大きさに戻しました');
+        this.dockFloatingWindow(name, true);
+      });
+    }
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.dockFloatingWindow(name, false);
       });
     }
 
@@ -7021,48 +7100,31 @@ class WebAnimationKit {
         if (e.button !== undefined && e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
+        this._bringFloatingWindowToFront(win);
 
-        const ws = getWorkspaceBounds();
-        const rect = d.getBoundingClientRect();
+        const ws = this._getWorkspaceBounds();
+        const rect = win.getBoundingClientRect();
         const startLeft = rect.left - ws.left;
         const startTop = rect.top - ws.top;
         const startX = e.clientX;
         const startY = e.clientY;
         const curW = rect.width || 278;
-        const curH = rect.height || 320;
-        let moved = false;
-
-        d.classList.add('is-dragging');
+        const curH = rect.height || 300;
+        win.classList.add('is-dragging');
 
         const onMove = (ev) => {
-          const dx = ev.clientX - startX;
-          const dy = ev.clientY - startY;
-          if (!moved && Math.hypot(dx, dy) < 4) return;
-          if (!moved) {
-            moved = true;
-            this._drawerDetached = true;
-            this._drawerPinned = true;
-            d.style.width = `${Math.round(curW)}px`;
-            d.style.height = `${Math.round(curH)}px`;
-            d.style.maxHeight = 'none';
-            this._syncSimpleDrawerWindowState();
-          }
-          const latestWs = getWorkspaceBounds();
+          const latestWs = this._getWorkspaceBounds();
           const maxLeft = Math.max(4, latestWs.width - curW - 4);
           const maxTop = Math.max(4, latestWs.height - Math.min(curH, 48) - 4);
-          const nextLeft = Math.max(4, Math.min(maxLeft, startLeft + dx));
-          const nextTop = Math.max(4, Math.min(maxTop, startTop + dy));
-          d.style.left = `${Math.round(nextLeft)}px`;
-          d.style.top = `${Math.round(nextTop)}px`;
+          win.style.left = `${Math.round(Math.max(4, Math.min(maxLeft, startLeft + (ev.clientX - startX))))}px`;
+          win.style.top = `${Math.round(Math.max(4, Math.min(maxTop, startTop + (ev.clientY - startY))))}px`;
         };
-
         const onUp = () => {
-          d.classList.remove('is-dragging');
+          win.classList.remove('is-dragging');
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
           window.removeEventListener('pointercancel', onUp);
         };
-
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
         window.addEventListener('pointercancel', onUp);
@@ -7074,8 +7136,144 @@ class WebAnimationKit {
         if (e.button !== undefined && e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
+        this._bringFloatingWindowToFront(win);
 
-        const ws = getWorkspaceBounds();
+        const ws = this._getWorkspaceBounds();
+        const rect = win.getBoundingClientRect();
+        const curLeft = rect.left - ws.left;
+        const curTop = rect.top - ws.top;
+        const startW = rect.width || 278;
+        const startH = rect.height || 300;
+        const startX = e.clientX;
+        const startY = e.clientY;
+
+        const onMove = (ev) => {
+          const latestWs = this._getWorkspaceBounds();
+          const maxW = Math.max(230, Math.min(560, latestWs.width - curLeft - 6));
+          const maxH = Math.max(180, latestWs.height - curTop - 6);
+          win.style.width = `${Math.round(Math.max(230, Math.min(maxW, startW + (ev.clientX - startX))))}px`;
+          win.style.height = `${Math.round(Math.max(180, Math.min(maxH, startH + (ev.clientY - startY))))}px`;
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
+    }
+  }
+
+  dockFloatingWindow(name, reopenDocked = true) {
+    const entry = this._floatingWindows?.get(name);
+    if (!entry) return;
+    const dockBody = this._simpleDrawer?.querySelector('.simple-drawer-body');
+    if (dockBody && entry.pane) {
+      entry.pane.style.display = 'none';
+      dockBody.appendChild(entry.pane);
+    }
+    entry.win.remove();
+    this._floatingWindows.delete(name);
+    if (reopenDocked) {
+      this.openSimpleDrawer(name);
+    } else {
+      this._syncToolbarFloatingBadges();
+    }
+  }
+
+  dockSimpleDrawer() {
+    this._syncToolbarFloatingBadges();
+  }
+
+  setupSimpleDrawerWindow() {
+    const d = this._simpleDrawer;
+    const header = document.getElementById('simple-drawer-header');
+    const resizeHandle = document.getElementById('simple-drawer-resize-handle');
+    const pinBtn = document.getElementById('btn-pin-simple-drawer');
+    const dockBtn = document.getElementById('btn-dock-simple-drawer');
+    if (!d) return;
+
+    this._floatingWindows = new Map();
+    this._floatingZ = 155;
+
+    if (pinBtn) {
+      pinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const name = this._activeSimpleDrawer;
+        const titles = this._getSimpleDrawerTitles();
+        const win = this.tearOffActiveDrawerPane();
+        if (win) {
+          this.showToast(`📌「${titles[name] || 'メニュー'}」を独立ウィンドウにしました（他のメニューも並べて開けます）`);
+        }
+      });
+    }
+
+    if (dockBtn) {
+      dockBtn.style.display = 'none';
+    }
+
+    // ドックのヘッダードラッグ → そのままそのパネルを切り離して移動
+    if (header) {
+      header.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const ws = this._getWorkspaceBounds();
+        const rect = d.getBoundingClientRect();
+        const startLeft = rect.left - ws.left;
+        const startTop = rect.top - ws.top;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const curW = rect.width || 278;
+        const curH = rect.height || 320;
+        let floatingWin = null;
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (!floatingWin && Math.hypot(dx, dy) < 4) return;
+          if (!floatingWin) {
+            floatingWin = this.tearOffActiveDrawerPane({
+              left: startLeft + dx,
+              top: startTop + dy,
+              width: curW,
+              height: curH
+            });
+            if (!floatingWin) return;
+            floatingWin.classList.add('is-dragging');
+          }
+          const latestWs = this._getWorkspaceBounds();
+          const maxLeft = Math.max(4, latestWs.width - curW - 4);
+          const maxTop = Math.max(4, latestWs.height - Math.min(curH, 48) - 4);
+          floatingWin.style.left = `${Math.round(Math.max(4, Math.min(maxLeft, startLeft + dx)))}px`;
+          floatingWin.style.top = `${Math.round(Math.max(4, Math.min(maxTop, startTop + dy)))}px`;
+        };
+
+        const onUp = () => {
+          floatingWin?.classList.remove('is-dragging');
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
+    }
+
+    // ドックのリサイズハンドル → そのままそのパネルを切り離してサイズ変更
+    if (resizeHandle) {
+      resizeHandle.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const ws = this._getWorkspaceBounds();
         const rect = d.getBoundingClientRect();
         const curLeft = rect.left - ws.left;
         const curTop = rect.top - ws.top;
@@ -7084,21 +7282,20 @@ class WebAnimationKit {
         const startX = e.clientX;
         const startY = e.clientY;
 
-        this._drawerDetached = true;
-        this._drawerPinned = true;
-        d.style.left = `${Math.round(curLeft)}px`;
-        d.style.top = `${Math.round(curTop)}px`;
-        d.style.maxHeight = 'none';
-        this._syncSimpleDrawerWindowState();
+        const floatingWin = this.tearOffActiveDrawerPane({
+          left: curLeft,
+          top: curTop,
+          width: startW,
+          height: startH
+        });
+        if (!floatingWin) return;
 
         const onMove = (ev) => {
-          const latestWs = getWorkspaceBounds();
+          const latestWs = this._getWorkspaceBounds();
           const maxW = Math.max(230, Math.min(560, latestWs.width - curLeft - 6));
           const maxH = Math.max(180, latestWs.height - curTop - 6);
-          const nextW = Math.max(230, Math.min(maxW, startW + (ev.clientX - startX)));
-          const nextH = Math.max(180, Math.min(maxH, startH + (ev.clientY - startY)));
-          d.style.width = `${Math.round(nextW)}px`;
-          d.style.height = `${Math.round(nextH)}px`;
+          floatingWin.style.width = `${Math.round(Math.max(230, Math.min(maxW, startW + (ev.clientX - startX))))}px`;
+          floatingWin.style.height = `${Math.round(Math.max(180, Math.min(maxH, startH + (ev.clientY - startY))))}px`;
         };
 
         const onUp = () => {
@@ -7113,45 +7310,41 @@ class WebAnimationKit {
       });
     }
 
-    window.addEventListener('resize', clampWindowInsideWorkspace);
-    this._syncSimpleDrawerWindowState();
+    window.addEventListener('resize', () => {
+      this._floatingWindows?.forEach(({ win }) => this._clampFloatingWindow(win));
+    });
+    this._syncToolbarFloatingBadges();
   }
 
   closeSimpleDrawerIfAuto() {
-    if (this._drawerDetached || this._drawerPinned) return;
     this.closeSimpleDrawer();
   }
 
   openSimpleDrawer(name) {
     if (!this._simpleDrawer) return;
-    const titles = {
-      parts: '🧩 パーツを追加',
-      style: '🎨 色・形・向き・間隔',
-      motion: '🚀 動き方・パスライン',
-      audio: '🔊 音声・BGM・効果音',
-      scenes: '🎬 シーンの切り替え・設定',
-      bg: '🖼 ステージの背景',
-      file: '📁 動画保存・ロイロ共有・ZIP',
-      help: '❓ 使い方・見本・更新'
-    };
+    if (this._floatingWindows?.has(name)) {
+      this._bringFloatingWindowToFront(this._floatingWindows.get(name).win);
+      this.syncSimpleUI();
+      return;
+    }
+    const titles = this._getSimpleDrawerTitles();
     this._activeSimpleDrawer = name;
     if (this._simpleDrawerTitle) this._simpleDrawerTitle.textContent = titles[name] || 'メニュー';
-    document.querySelectorAll('#simple-tool-drawer .simple-drawer-pane').forEach(p => {
-      p.style.display = p.getAttribute('data-simple-pane') === name ? 'block' : 'none';
-    });
-    document.querySelectorAll('#simple-side-toolbar .simple-tool-btn').forEach(b => {
-      b.classList.toggle('active', b.getAttribute('data-simple-drawer') === name);
-    });
+    const dockBody = this._simpleDrawer.querySelector('.simple-drawer-body');
+    if (dockBody) {
+      dockBody.querySelectorAll('.simple-drawer-pane').forEach(p => {
+        p.style.display = p.getAttribute('data-simple-pane') === name ? 'block' : 'none';
+      });
+    }
     this._simpleDrawer.style.display = 'flex';
+    this._syncToolbarFloatingBadges();
     this.syncSimpleUI();
   }
 
   closeSimpleDrawer() {
     if (this._simpleDrawer) this._simpleDrawer.style.display = 'none';
     this._activeSimpleDrawer = null;
-    document.querySelectorAll('#simple-side-toolbar .simple-tool-btn').forEach(b => {
-      b.classList.remove('active');
-    });
+    this._syncToolbarFloatingBadges();
   }
 
   syncSimpleUI() {
@@ -7238,7 +7431,7 @@ class WebAnimationKit {
     const pwaOrig = document.getElementById('btn-install-pwa');
     if (pwaSimple && pwaOrig) pwaSimple.style.display = pwaOrig.style.display;
 
-    if (this._activeSimpleDrawer === 'scenes') {
+    if (this._activeSimpleDrawer === 'scenes' || this._floatingWindows?.has('scenes')) {
       this.renderSimpleScenesList();
     }
     this.renderAudioTracksUI();
