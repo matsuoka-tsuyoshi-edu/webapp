@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.15.0">
+<html lang="ja" data-app-version="0.16.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.15.0';
+      var CURRENT_VER = '0.16.0';
       var CURRENT_SHELL = 'flashkuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
@@ -84,18 +84,9 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.15.0">
+  <link rel="stylesheet" href="style.css?v=0.16.0">
 </head>
 <body>
-  <!-- Portrait Orientation Lock Overlay -->
-  <div id="orientation-overlay" class="orientation-overlay" role="dialog" aria-modal="true" aria-labelledby="orientation-title" hidden>
-    <div class="orientation-card">
-      <div class="rotate-icon" aria-hidden="true">📱↻</div>
-      <h2 id="orientation-title">がめんを 横むき（よこむき）にして つかってね</h2>
-      <p>スマホ・タブレットの よこむき せんようです。<br>がめんを よこに まわすと つかえるよ！</p>
-    </div>
-  </div>
-
   <!-- Install / Fullscreen Guide Modal (for iPhone/iPad Safari & Android Chrome) -->
   <div id="install-guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
     <div class="modal-card install-guide-card">
@@ -149,7 +140,7 @@
           <button id="btn-clear-cache" class="pill-btn" type="button" title="キャッシュを削除して最新版を読み直す">
             🧹 キャッシュ削除
           </button>
-          <span class="version-tag" id="version-tag">v0.15.0</span>
+          <span class="version-tag" id="version-tag">v0.16.0</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -414,9 +405,9 @@
     </section>
   </div>
 
-  <script src="mnist-weights.js?v=0.15.0" defer></script>
-  <script src="mnist.js?v=0.15.0" defer></script>
-  <script src="handwriting.js?v=0.15.0" defer></script>
-  <script src="app.js?v=0.15.0" defer></script>
+  <script src="mnist-weights.js?v=0.16.0" defer></script>
+  <script src="mnist.js?v=0.16.0" defer></script>
+  <script src="handwriting.js?v=0.16.0" defer></script>
+  <script src="app.js?v=0.16.0" defer></script>
 </body>
 </html>

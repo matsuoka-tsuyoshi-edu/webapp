@@ -61,70 +61,7 @@ html, body {
   display: none !important;
 }
 
-/* Portrait Orientation Lock Overlay */
-.orientation-overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: rgba(15, 23, 42, 0.84);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  pointer-events: auto;
-}
-
-@media (orientation: portrait) {
-  .orientation-overlay {
-    display: flex;
-  }
-}
-
-body.is-portrait .orientation-overlay {
-  display: flex;
-}
-
-.orientation-card {
-  max-width: 440px;
-  width: 100%;
-  background: #ffffff;
-  border-radius: 28px;
-  padding: 32px 24px;
-  text-align: center;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-  border: 3px solid #fde68a;
-}
-
-.rotate-icon {
-  font-size: 3.6rem;
-  margin-bottom: 12px;
-  animation: rotateNudge 1.8s ease-in-out infinite;
-}
-
-@keyframes rotateNudge {
-  0%, 100% { transform: rotate(0deg); }
-  45% { transform: rotate(-22deg); }
-  75% { transform: rotate(8deg); }
-}
-
-.orientation-card h2 {
-  margin: 0 0 10px;
-  font-size: 1.35rem;
-  font-weight: 900;
-  color: var(--text-main);
-}
-
-.orientation-card p {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.6;
-  color: var(--text-sub);
-}
-
-/* Main Shell fitted inside Safari landscape viewport */
+/* Main Shell fitted inside Safari/Chrome viewport (landscape & portrait) */
 .app-shell {
   width: 100%;
   height: 100dvh;
@@ -1091,6 +1028,15 @@ body.is-phone-landscape .card-nav-hint {
   gap: clamp(4px, 0.7vw, 8px);
 }
 
+.visual-groups.grid-mode {
+  display: grid;
+  grid-template-columns: repeat(var(--tray-cols, 4), auto);
+  justify-content: center;
+  align-items: end;
+  row-gap: clamp(10px, 1.6vh, 16px);
+  column-gap: clamp(6px, 1.3vw, 12px);
+}
+
 .visual-tray {
   display: inline-flex;
   flex-direction: column;
@@ -1140,6 +1086,15 @@ body.is-phone-landscape .card-nav-hint {
 
 .visual-tray.added-tray .visual-dot {
   background: var(--accent-orange);
+}
+
+.visual-groups.grid-mode .visual-tray.added-tray {
+  animation: chunkJoinGrid 0.4s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+@keyframes chunkJoinGrid {
+  0% { opacity: 0; transform: scale(0.78); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 @keyframes chunkJoin {
@@ -2220,4 +2175,463 @@ body.is-phone-landscape .complete-sub {
   margin-bottom: 10px;
   font-size: 0.88rem;
   padding: 4px 12px;
+}
+
+/* ==========================================================================
+   Portrait Adaptive Layout (Phones & iPad/Android Tablets)
+   ========================================================================== */
+body.is-portrait .app-shell {
+  max-width: 920px;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+}
+
+body.is-portrait .screen-setup {
+  gap: 12px;
+}
+
+body.is-portrait .setup-header {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+body.is-portrait .setup-header-right {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.is-portrait .setup-columns {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+body.is-portrait .setup-col-left {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.is-portrait .setup-col-right {
+  flex: 0 0 auto;
+  gap: 10px;
+}
+
+body.is-portrait .dan-grid {
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+body.is-portrait .dan-num {
+  font-size: clamp(3.4rem, 11vw, 6.2rem);
+}
+
+body.is-portrait .dan-unit {
+  font-size: clamp(0.8rem, 2.2vw, 1rem);
+  margin-bottom: clamp(8px, 2vw, 18px);
+}
+
+body.is-portrait .start-btn {
+  padding: 15px 20px;
+  font-size: 1.38rem;
+}
+
+/* Portrait Quiz Topbar & Controls */
+body.is-portrait .top-bar {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+
+body.is-portrait .top-bar-left,
+body.is-portrait .top-bar-right {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.is-portrait .screen-quiz {
+  gap: 10px;
+}
+
+body.is-portrait .quiz-stage {
+  gap: 12px;
+}
+
+body.is-portrait .quiz-controls {
+  width: 100%;
+  gap: 12px;
+  padding: 4px 0 2px;
+}
+
+body.is-portrait .circle-action-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 240px;
+  padding: 10px 16px 10px 10px;
+  font-size: 1.08rem;
+}
+
+/* Portrait Check Mode Problem Card */
+body.is-portrait .problem-card.hero-card {
+  padding: clamp(24px, 5vh, 48px) 16px;
+}
+
+body.is-portrait .problem-card.hero-card .problem-expression {
+  font-size: min(26vh, 30vw, 240px);
+  gap: clamp(10px, 3vw, 26px);
+}
+
+body.is-portrait .problem-card.hero-card.has-answer {
+  padding: clamp(20px, 4vh, 40px) 10px;
+}
+
+body.is-portrait .problem-card.hero-card.has-answer .problem-expression {
+  font-size: min(22vh, 17vw, 185px);
+  gap: clamp(2px, 0.8vw, 8px);
+}
+
+body.is-portrait .problem-card.compact {
+  padding: 8px 14px;
+}
+
+body.is-portrait .problem-card.compact .problem-expression {
+  font-size: clamp(1.9rem, 5.5vw, 3rem);
+  gap: 12px;
+}
+
+/* Portrait Self-Study Handwriting Panel (Side-by-side Pads + Clear-All Below) */
+body.is-portrait .problem-card.selfstudy-top {
+  padding: clamp(12px, 2.2vh, 20px) 16px;
+}
+
+body.is-portrait .problem-card.selfstudy-top .problem-expression {
+  font-size: clamp(2.4rem, 9vw, 4rem);
+  gap: clamp(10px, 3vw, 20px);
+}
+
+body.is-portrait .handwriting-panel {
+  padding: clamp(12px, 2.4vh, 22px) clamp(10px, 2.5vw, 20px);
+  gap: clamp(10px, 2vh, 18px);
+}
+
+body.is-portrait .hw-board-row {
+  width: 100%;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(12px, 2.4vh, 22px);
+}
+
+body.is-portrait .digit-boxes {
+  width: 100%;
+  gap: clamp(10px, 3.2vw, 28px);
+}
+
+body.is-portrait .canvas-frame {
+  width: clamp(150px, 37vw, 250px);
+  height: clamp(150px, 37vw, 250px);
+  border-radius: 22px;
+}
+
+body.is-portrait .hw-side-tools {
+  width: 100%;
+  align-items: center;
+}
+
+body.is-portrait .btn-hw-clear-all {
+  flex-direction: row;
+  padding: 10px 26px;
+  gap: 8px;
+  border-radius: 999px;
+  font-size: 0.96rem;
+}
+
+body.is-portrait .btn-hw-clear-all br {
+  display: none;
+}
+
+/* Portrait Tashikame Panel */
+body.is-portrait .tashikame-panel {
+  padding: 12px 10px;
+  gap: 10px;
+}
+
+body.is-portrait .visual-box {
+  padding: 10px 8px 8px;
+  gap: 8px;
+}
+
+body.is-portrait .visual-tray {
+  padding: 5px 6px;
+  border-radius: 12px;
+  border-width: 2px;
+}
+
+body.is-portrait .visual-dots-grid {
+  gap: 4px;
+}
+
+body.is-portrait .tashikame-equation-area {
+  gap: 8px;
+  min-height: 48px;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+body.is-portrait .fact-tap-btn,
+body.is-portrait .answer-tap-btn {
+  font-size: clamp(1.35rem, 5.2vw, 2.3rem);
+  padding: 5px 14px 18px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+
+body.is-portrait .fact-tap-btn.revealed,
+body.is-portrait .answer-tap-btn.revealed {
+  padding: 5px 12px;
+}
+
+body.is-portrait .plus-chunk {
+  font-size: clamp(1.35rem, 5.2vw, 2.3rem);
+  padding: 5px 12px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+
+body.is-portrait .eq-sign {
+  font-size: clamp(1.3rem, 4.8vw, 2.2rem);
+}
+
+/* Portrait Tokkun Panel */
+body.is-portrait .tokkun-panel {
+  padding: 16px 14px;
+  gap: 12px;
+}
+
+body.is-portrait .tokkun-eq-btn {
+  padding: 22px 14px;
+}
+
+body.is-portrait .tokkun-eq-main {
+  font-size: clamp(2.6rem, 13vw, 5.2rem);
+}
+
+/* Phone Portrait Fine-Tuning (width <= 600px) */
+body.is-phone-portrait .app-shell {
+  padding:
+    max(8px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+}
+
+body.is-phone-portrait .screen-setup {
+  gap: 8px;
+}
+
+body.is-phone-portrait .setup-header {
+  gap: 6px;
+}
+
+body.is-phone-portrait .logo-badge {
+  font-size: 0.72rem;
+  padding: 3px 8px;
+}
+
+body.is-phone-portrait .setup-header h1 {
+  font-size: 1.35rem;
+}
+
+body.is-phone-portrait .setup-header-right {
+  gap: 4px;
+}
+
+body.is-phone-portrait .setup-header-right .pill-btn {
+  padding: 4px 9px;
+  font-size: 0.74rem;
+}
+
+body.is-phone-portrait .version-tag {
+  font-size: 0.68rem;
+  padding: 3px 7px;
+}
+
+body.is-phone-portrait .setup-columns {
+  gap: 8px;
+}
+
+body.is-phone-portrait .setup-card {
+  padding: 10px 11px;
+  border-radius: 18px;
+}
+
+body.is-phone-portrait .step-heading {
+  margin-bottom: 6px;
+  gap: 6px;
+}
+
+body.is-phone-portrait .step-num {
+  width: 22px;
+  height: 22px;
+  font-size: 0.8rem;
+}
+
+body.is-phone-portrait .step-heading h2 {
+  font-size: 0.92rem;
+}
+
+body.is-phone-portrait .order-note {
+  font-size: 0.72rem;
+  padding: 2px 8px;
+}
+
+body.is-phone-portrait .dan-grid {
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+body.is-phone-portrait .dan-btn {
+  padding: 2px 4px;
+  border-radius: 14px;
+}
+
+body.is-phone-portrait .dan-num {
+  font-size: clamp(2.6rem, 11.5vw, 3.8rem);
+}
+
+body.is-phone-portrait .dan-unit {
+  font-size: 0.72rem;
+  margin-bottom: 8px;
+}
+
+body.is-phone-portrait .mix-grid,
+body.is-phone-portrait .order-grid,
+body.is-phone-portrait .playmode-grid {
+  gap: 6px;
+}
+
+body.is-phone-portrait .mix-btn,
+body.is-phone-portrait .order-btn,
+body.is-phone-portrait .playmode-btn {
+  padding: 7px 4px;
+  border-radius: 12px;
+  gap: 1px;
+}
+
+body.is-phone-portrait .mix-title,
+body.is-phone-portrait .order-title,
+body.is-phone-portrait .playmode-title {
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+body.is-phone-portrait .mix-tag,
+body.is-phone-portrait .order-desc,
+body.is-phone-portrait .playmode-desc {
+  font-size: 0.65rem;
+}
+
+body.is-phone-portrait .order-icon,
+body.is-phone-portrait .playmode-icon {
+  font-size: 1rem;
+}
+
+body.is-phone-portrait .start-btn {
+  padding: 11px 16px;
+  font-size: 1.2rem;
+}
+
+body.is-phone-portrait .start-summary {
+  font-size: 0.74rem;
+}
+
+body.is-phone-portrait .top-bar {
+  gap: 4px 6px;
+  margin-bottom: 4px;
+}
+
+body.is-phone-portrait .top-bar .pill-btn,
+body.is-phone-portrait .mode-badge,
+body.is-phone-portrait .playmode-badge,
+body.is-phone-portrait .progress-pill {
+  padding: 4px 9px;
+  font-size: 0.76rem;
+}
+
+body.is-phone-portrait .circle-action-btn {
+  padding: 8px 10px 8px 8px;
+  font-size: 0.94rem;
+  gap: 6px;
+}
+
+body.is-phone-portrait .circle-badge {
+  width: 34px;
+  height: 34px;
+  font-size: 1.15rem;
+}
+
+body.is-phone-portrait .hw-helper-banner {
+  font-size: 0.8rem;
+  padding: 4px 12px;
+}
+
+body.is-phone-portrait .recognize-bubble {
+  font-size: 0.72rem;
+  padding: 2px 9px;
+  min-height: 24px;
+}
+
+body.is-phone-portrait .canvas-frame {
+  width: clamp(138px, 39vw, 174px);
+  height: clamp(138px, 39vw, 174px);
+  border-radius: 18px;
+  border-width: 3px;
+}
+
+body.is-phone-portrait .place-label {
+  font-size: 0.74rem;
+}
+
+body.is-phone-portrait .btn-slot-clear {
+  padding: 3px 8px;
+  font-size: 0.72rem;
+}
+
+body.is-phone-portrait .btn-hw-clear-all {
+  padding: 8px 20px;
+  font-size: 0.86rem;
+}
+
+body.is-phone-portrait .visual-caption {
+  font-size: 0.95rem;
+}
+
+body.is-phone-portrait .visual-tray {
+  padding: 4px 5px;
+  border-radius: 10px;
+}
+
+body.is-phone-portrait .visual-dots-grid {
+  gap: 3px;
+}
+
+body.is-phone-portrait .tray-tag {
+  font-size: 0.66rem;
+  padding: 1px 6px;
+}
+
+body.is-phone-portrait .tap-hint {
+  font-size: 0.6rem;
+}
+
+body.is-phone-portrait .tokkun-step-pill {
+  padding: 3px 8px;
+  font-size: 0.76rem;
+}
+
+body.is-phone-portrait .complete-card {
+  padding: 24px 18px;
 }

@@ -144,7 +144,7 @@ class WebAnimationKit {
   setupPlatformAndTouchGuards() {
     // 1. Service Worker (PWA対応・キャッシュ常時無効化)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      navigator.serviceWorker.register('sw.js?v=3.7.0', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('sw.js?v=3.7.1', { updateViaCache: 'none' })
         .then((reg) => {
           reg.update().catch(() => {});
         })
@@ -607,7 +607,7 @@ class WebAnimationKit {
         this.state.gridSnapEnabled = !this.state.gridSnapEnabled;
         btnGridSnap.classList.toggle('active', this.state.gridSnapEnabled);
         this.stage?.render();
-        this.showToast(this.state.gridSnapEnabled ? '⊞ グリッド吸着 ON（背景マス目に沿うよ）' : '⊞ グリッド吸着 OFF（自由に置けるよ）');
+        this.showToast(this.state.gridSnapEnabled ? '⊞ グリッド吸着 ON（枠の左上がマス目の線に沿うよ）' : '⊞ グリッド吸着 OFF（自由に置けるよ）');
       });
     }
 

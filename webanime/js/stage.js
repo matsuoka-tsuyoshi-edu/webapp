@@ -1396,15 +1396,15 @@ export class Stage {
       });
     });
 
-    // スマートガイド未吸着の軸に、グリッド吸着がONなら20px単位で吸着
+    // スマートガイド未吸着の軸に、グリッド吸着がONなら「枠の左上」を20px単位で吸着
     if (this.state.gridSnapEnabled !== false) {
       if (guideX === null) {
-        const snappedCx = Math.round((box.cx + rawDx) / GRID_SIZE) * GRID_SIZE;
-        bestDx = snappedCx - box.cx;
+        const snappedMinX = Math.round((box.minX + rawDx) / GRID_SIZE) * GRID_SIZE;
+        bestDx = snappedMinX - box.minX;
       }
       if (guideY === null) {
-        const snappedCy = Math.round((box.cy + rawDy) / GRID_SIZE) * GRID_SIZE;
-        bestDy = snappedCy - box.cy;
+        const snappedMinY = Math.round((box.minY + rawDy) / GRID_SIZE) * GRID_SIZE;
+        bestDy = snappedMinY - box.minY;
       }
     }
 

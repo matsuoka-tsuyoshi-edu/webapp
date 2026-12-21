@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.15.0';
+  const APP_VERSION = '0.16.0';
 
   // ---- State ----
   const state = {
@@ -44,7 +44,6 @@
     complete: document.getElementById('screen-complete'),
   };
 
-  const orientationOverlay = document.getElementById('orientation-overlay');
   const topBar = document.getElementById('top-bar');
   const modeBadge = document.getElementById('mode-badge');
   const playmodeBadge = document.getElementById('playmode-badge');
@@ -702,35 +701,70 @@
 
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 640;
-    const isPhone = document.body.classList.contains('is-phone-landscape');
+    const isPortrait = document.body.classList.contains('is-portrait');
+    const isPhonePortrait = document.body.classList.contains('is-phone-portrait');
+    const isPhoneLandscape = document.body.classList.contains('is-phone-landscape');
+    const isCompact = isPhoneLandscape || isPhonePortrait;
     const visualBox = visualGroups.parentElement;
 
-    const rows = Math.min(a, 5);
+    const rowsPerTray = Math.min(a, 5);
     const colsPerTray = a >= 6 ? 2 : 1;
-    const dotGap = isPhone ? 2.5 : 5;
-    const trayPadX = isPhone ? 5 : 9;
-    const trayPadY = isPhone ? 4 : 8;
-    const trayGap = isPhone ? 4 : (totalGroups >= 7 ? 7 : 10);
+    const dotGap = isCompact ? 3 : (isPortrait ? 4 : 5);
+    const trayPadX = isCompact ? 5 : (isPortrait ? 6 : 9);
+    const trayPadY = isCompact ? 4 : (isPortrait ? 5 : 8);
+    const trayGapX = isCompact ? 6 : (totalGroups >= 7 ? 7 : 10);
+    const trayGapY = isPhonePortrait ? 12 : 16;
     const captionH =
       (visualCaptionText && visualCaptionText.parentElement && visualCaptionText.parentElement.offsetHeight) ||
-      (isPhone ? 18 : 26);
-    const addedTagH = isPhone ? 16 : 24;
+      (isCompact ? 22 : 28);
+    const addedTagH = isCompact ? 24 : 30;
+    const trayBorderAndGap = isCompact ? 8 : 11;
 
     const measuredW =
       visualBox && visualBox.clientWidth > 120
-        ? visualBox.clientWidth - (isPhone ? 16 : 28)
-        : Math.min(vw - 36, 1060);
+        ? visualBox.clientWidth - (isCompact ? 16 : 28)
+        : Math.min(vw - 32, 1060);
     const measuredH =
       visualBox && visualBox.clientHeight > 80
-        ? visualBox.clientHeight - captionH - (isPhone ? 14 : 24)
-        : Math.max(88, vh - (isPhone ? 170 : 280));
+        ? visualBox.clientHeight - captionH - (isCompact ? 20 : 28)
+        : Math.max(100, vh - (isCompact ? 190 : 280));
 
-    const perTrayW = (measuredW - trayGap * (totalGroups - 1)) / totalGroups - trayPadX * 2;
-    const maxByWidth = Math.floor((perTrayW - (colsPerTray - 1) * dotGap) / colsPerTray);
-    const maxByHeight = Math.floor((measuredH - trayPadY * 2 - addedTagH - (rows - 1) * dotGap) / rows);
+    const cap = isPhoneLandscape ? 36 : (isPhonePortrait ? 34 : 46);
 
-    const cap = isPhone ? 36 : 44;
-    const dotSize = Math.max(11, Math.min(cap, maxByWidth, maxByHeight));
+    function calcDotSizeForRowCount(numRows) {
+      const traysPerRow = Math.ceil(totalGroups / numRows);
+      const perTrayW = (measuredW - trayGapX * (traysPerRow - 1)) / traysPerRow - (trayPadX * 2 + 4);
+      const availH = measuredH - trayGapY * (numRows - 1) - addedTagH;
+      const perRowH = availH / numRows;
+      const maxByWidth = Math.floor((perTrayW - (colsPerTray - 1) * dotGap) / colsPerTray);
+      const maxByHeight = Math.floor((perRowH - trayPadY * 2 - trayBorderAndGap - (rowsPerTray - 1) * dotGap) / rowsPerTray);
+      return Math.min(cap, maxByWidth, maxByHeight);
+    }
+
+    let bestRows = 1;
+    let bestSize = calcDotSizeForRowCount(1);
+
+    if (isPortrait && totalGroups >= 4) {
+      const candidates = totalGroups >= 7 && isPhonePortrait ? [2, 3] : [2];
+      for (const r of candidates) {
+        const size = calcDotSizeForRowCount(r);
+        if (size > bestSize) {
+          bestSize = size;
+          bestRows = r;
+        }
+      }
+    }
+
+    if (bestRows >= 2) {
+      const trayCols = Math.ceil(totalGroups / bestRows);
+      visualGroups.classList.add('grid-mode');
+      visualGroups.style.setProperty('--tray-cols', String(trayCols));
+    } else {
+      visualGroups.classList.remove('grid-mode');
+      visualGroups.style.removeProperty('--tray-cols');
+    }
+
+    const dotSize = Math.max(10, bestSize);
     visualGroups.style.setProperty('--dot-size', `${dotSize}px`);
   }
 
@@ -1295,19 +1329,21 @@
     );
   }
 
-  // ---- Auto-Resolution Viewport Layout & Orientation Lock ----
+  // ---- Auto-Resolution & Orientation Adaptive Layout (Portrait + Landscape) ----
   function syncOrientation() {
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 640;
     const isPortrait = vh > vw;
+    const isPhonePortrait = isPortrait && vw <= 600;
+    const isTabletPortrait = isPortrait && vw > 600;
     const isPhoneLandscape = !isPortrait && (vh <= 500 || (vw <= 960 && vh <= 520));
 
     document.body.classList.toggle('is-portrait', isPortrait);
+    document.body.classList.toggle('is-phone-portrait', isPhonePortrait);
+    document.body.classList.toggle('is-tablet-portrait', isTabletPortrait);
     document.body.classList.toggle('is-phone-landscape', isPhoneLandscape);
-    if (orientationOverlay) {
-      orientationOverlay.hidden = !isPortrait;
-    }
-    if (!isPortrait && state.stage === 'tashikame' && state.tashikameRenderMeta.a > 0) {
+
+    if (state.stage === 'tashikame' && state.tashikameRenderMeta.a > 0) {
       requestAnimationFrame(() => {
         applyTashikameDotSize(state.tashikameRenderMeta.a, state.tashikameRenderMeta.totalGroups);
       });
@@ -1416,9 +1452,6 @@
         if (typeof req === 'function') {
           try {
             await req.call(docEl);
-            if (screen.orientation && screen.orientation.lock) {
-              screen.orientation.lock('landscape').catch(() => {});
-            }
             return;
           } catch (_) {}
         }
