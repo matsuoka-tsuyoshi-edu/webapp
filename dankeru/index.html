@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261221-02">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261221-02">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261221-02">
-  <link rel="stylesheet" href="./css/style.css?v=20261221-02">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261221-03">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261221-03">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261221-03">
+  <link rel="stylesheet" href="./css/style.css?v=20261221-03">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261221-02" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261221-02" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261221-03" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261221-03" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -201,18 +201,29 @@
 
       <!-- 右ペイン群 -->
       <div class="right-column">
-        <!-- 右上ペイン：実行結果 -->
+        <!-- 右上ペイン：実行結果（コンソール / グラフィック切替） -->
         <section class="pane pane-output" aria-label="実行結果">
           <div class="pane-head">
-            <span class="pane-title">🖥 実行結果（コンソール）</span>
+            <div class="output-view-tabs" role="tablist" aria-label="出力表示切替">
+              <button type="button" id="btn-view-console" class="output-view-btn is-active" role="tab" aria-selected="true">🖥 コンソール</button>
+              <button type="button" id="btn-view-graphic" class="output-view-btn" role="tab" aria-selected="false">🎨 グラフィック</button>
+            </div>
             <div class="pane-head-right">
+              <button type="button" id="btn-upload-image" class="mini-btn" title="手元の画像ファイルを読み込んでグラフィック・スプライトに使う">🖼️ 画像</button>
+              <input type="file" id="image-upload-input" accept="image/*" multiple class="hidden" aria-label="画像ファイルを登録">
               <button type="button" id="btn-toggle-keypad" class="mini-btn" title="画面上の仮想キーパッドを表示/非表示">🎮 キー</button>
-              <button type="button" id="btn-clear-output" class="mini-btn" title="コンソール出力を消去する">出力クリア</button>
+              <button type="button" id="btn-clear-output" class="mini-btn" title="コンソールとグラフィックを消去する">クリア</button>
             </div>
           </div>
 
           <div class="console-area allow-touch-scroll" id="console-output" aria-live="polite">
             <div class="console-empty">「▶ 実行」を押すと、ここに実行結果が表示されます。</div>
+          </div>
+
+          <!-- グラフィック表示エリア (480×360) -->
+          <div class="graphic-stage hidden" id="graphic-stage">
+            <canvas id="graphic-canvas" width="480" height="360" aria-label="グラフィック描画画面"></canvas>
+            <div class="graphic-assets-bar hidden" id="graphic-assets-bar"></div>
           </div>
 
           <!-- 対話型入力バー (入力する() 実行時に表示) -->
@@ -222,16 +233,20 @@
             <button type="button" id="btn-console-input-send" class="btn btn-run btn-input-send">送信</button>
           </div>
 
-          <!-- タブレット・スマホ用 仮想キーパッド (キー入力 実行時やトグルで表示) -->
+          <!-- タブレット・スマホ用 ダイヤモンド十字キー＆仮想キーパッド -->
           <div class="virtual-keypad hidden" id="virtual-keypad" role="group" aria-label="仮想キーパッド">
-            <button type="button" class="vkey-btn" data-vkey="←">←</button>
-            <button type="button" class="vkey-btn" data-vkey="↑">↑</button>
-            <button type="button" class="vkey-btn" data-vkey="↓">↓</button>
-            <button type="button" class="vkey-btn" data-vkey="→">→</button>
-            <button type="button" class="vkey-btn vkey-wide" data-vkey=" ">スペース</button>
-            <button type="button" class="vkey-btn" data-vkey="a">A</button>
-            <button type="button" class="vkey-btn" data-vkey="b">B</button>
-            <button type="button" class="vkey-btn vkey-stop-key" data-vkey="q">Q</button>
+            <div class="vkey-dpad" aria-label="十字キー">
+              <button type="button" class="vkey-btn vkey-up" data-vkey="↑" aria-label="上">↑</button>
+              <button type="button" class="vkey-btn vkey-left" data-vkey="←" aria-label="左">←</button>
+              <button type="button" class="vkey-btn vkey-down" data-vkey="↓" aria-label="下">↓</button>
+              <button type="button" class="vkey-btn vkey-right" data-vkey="→" aria-label="右">→</button>
+            </div>
+            <div class="vkey-actions" aria-label="アクションキー">
+              <button type="button" class="vkey-btn" data-vkey="a">A</button>
+              <button type="button" class="vkey-btn" data-vkey="b">B</button>
+              <button type="button" class="vkey-btn vkey-wide" data-vkey=" ">スペース</button>
+              <button type="button" class="vkey-btn vkey-stop-key" data-vkey="q">Q</button>
+            </div>
           </div>
         </section>
 
@@ -263,8 +278,8 @@
         <!-- 右下ペイン：だんけるのガイド（一番下に配置） -->
         <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
           <picture>
-            <source srcset="./assets/dunkel-icon.webp?v=20261221-02" type="image/webp">
-            <img src="./assets/dunkel-icon.png?v=20261221-02" alt="だんける" class="dunkel-avatar">
+            <source srcset="./assets/dunkel-icon.webp?v=20261221-03" type="image/webp">
+            <img src="./assets/dunkel-icon.png?v=20261221-03" alt="だんける" class="dunkel-avatar">
           </picture>
           <div class="dunkel-bubble">
             <div class="dunkel-name-row">
@@ -413,14 +428,15 @@
         </div>
 
         <div class="setting-block">
-          <h3>✨ DNCL拡張機能（コンソール制御・入力・文字列・拡張ループ）</h3>
+          <h3>✨ DNCL拡張機能（コンソール制御・入力・グラフィック＆スプライト）</h3>
           <ul class="help-list">
-            <li><strong>入力する(変数)</strong> / <strong>入力する("質問")</strong>：実行中に値を入力できます。通常の数字は自動で数値に、<code>"007"</code> 等の先頭0付きや文字は文字列になります（<code>入力する(v, "文字")</code> で強制文字列）。</li>
-            <li><strong>文字(x)</strong> / <strong>数字(x)</strong>：数値を文字に、文字の数字を数値へ変換します。</li>
-            <li><strong>キー入力</strong> / <strong>キー入力()</strong> / <strong>待つ(ミリ秒)</strong>：押されたキー（<code>← ↑ ↓ →</code> や文字）を取得し、ゲームや対話アプリを作れます。</li>
+            <li><strong>入力する(変数)</strong> / <strong>文字(x)</strong> / <strong>数字(x)</strong>：実行中に値を入力できます（通常数値は自動数値化、<code>"007"</code> 等の先頭0付きは文字列保持）。</li>
+            <li><strong>キー入力</strong> / <strong>待つ(ミリ秒)</strong>：押されたキー（ダイヤモンド十字キー <code>← ↑ ↓ →</code> や文字）を取得します。グラフィック画面でも使えます。</li>
             <li><strong>コンソールを消去する()</strong> / <strong>行桁を指定する(行, 桁)</strong> / <strong>コンソールの背景(色)</strong> / <strong>文字の色(文字色[, 背景色])</strong>：0:黒 1:青 2:赤 3:紫 4:緑 5:水色 6:黄 7:白。</li>
-            <li><strong>文字数(s)</strong> / <strong>左から取り出す(s, n)</strong> / <strong>右から取り出す(s, n)</strong> / <strong>取り出す(s, 位置, n)</strong>：文字列の長さ取得と切り出し（<code>取り出す</code> の位置は 0始まり/1始まり連動）。</li>
-            <li><strong>くり返す 条件 まで:</strong> / <strong>x が 0 の間くり返す:</strong> / <strong>&lt;&gt;</strong>（異なる）：拡張ループと不等号比較。</li>
+            <li><strong>文字数(s)</strong> / <strong>左から取り出す(s, n)</strong> / <strong>右から取り出す(s, n)</strong> / <strong>取り出す(s, 位置, n)</strong>：文字列の長さ取得と切り出し（<code>取り出す</code> は0始まり/1始まり連動）。</li>
+            <li><strong>くり返す 条件 まで:</strong> / <strong>x が 0 の間くり返す:</strong> / <strong>&lt;&gt;</strong>：拡張ループと不等号比較。</li>
+            <li><strong>グラフィック (480×360)</strong>：<code>グラフィックの背景(色)</code>、<code>グラフィックを消去する()</code>、<code>点を描く(x, y, 色)</code>、<code>線を描く(x1, y1, x2, y2, 色)</code>、<code>四角を描く</code> / <code>四角を塗る(x, y, 幅, 高さ, 色)</code>、<code>丸を描く</code> / <code>丸を塗る(x, y, 半径, 色)</code>、<code>塗りつぶす(x, y, 色)</code>、<code>グラフィック文字(x, y, 文字, 色)</code>。</li>
+            <li><strong>画像＆スプライト</strong>：<code>画像を読む(番号, "名前")</code>、<code>画像を表示(番号, x, y)</code>、<code>スプライト作成(番号, "名前", 幅, 高さ)</code>、<code>スプライト移動(番号, x, y)</code>、<code>スプライトがぶつかった(a, b)</code>。（内蔵画像：<code>dunkel</code>, <code>ほし</code>, <code>ボール</code>, <code>ロケット</code>, <code>ハート</code>, <code>コイン</code>, <code>おばけ</code>, <code>りんご</code> ＋「🖼️ 画像」から追加可）</li>
           </ul>
         </div>
       </div>
@@ -483,6 +499,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261221-02"></script>
+  <script type="module" src="./js/main.js?v=20261221-03"></script>
 </body>
 </html>

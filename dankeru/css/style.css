@@ -1162,6 +1162,19 @@ body {
     flex-wrap: wrap;
     gap: 4px;
   }
+  .pane-head {
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    gap: 4px 6px;
+  }
+  .output-view-btn {
+    padding: 3px 7px;
+    font-size: 0.72rem;
+  }
+  .mini-btn {
+    padding: 3px 6px;
+    font-size: 0.7rem;
+  }
 }
 
 /* ==========================================================================
@@ -1612,17 +1625,35 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 6px 8px;
+  gap: 14px;
+  padding: 6px 10px;
   background: #1e293b;
   border-top: 1px solid #334155;
 }
 
+/* ダイヤモンド十字キー（　↑ / ←↓→） */
+.vkey-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 38px);
+  grid-template-rows: repeat(2, 32px);
+  gap: 4px;
+}
+
+.vkey-up { grid-column: 2; grid-row: 1; }
+.vkey-left { grid-column: 1; grid-row: 2; }
+.vkey-down { grid-column: 2; grid-row: 2; }
+.vkey-right { grid-column: 3; grid-row: 2; }
+
+.vkey-actions {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 4px;
+}
+
 .vkey-btn {
   min-width: 36px;
-  min-height: 34px;
-  padding: 4px 9px;
+  min-height: 32px;
+  padding: 3px 9px;
   border: 1px solid #475569;
   border-radius: 8px;
   background: #334155;
@@ -1643,10 +1674,80 @@ body {
 }
 
 .vkey-wide {
-  padding: 4px 12px;
+  padding: 3px 10px;
 }
 
 .vkey-stop-key {
   background: #475569;
   color: #fde68a;
+}
+
+/* グラフィックタブ切替 & キャンバス (480×360) */
+.output-view-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.output-view-btn {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  padding: 3px 9px;
+  font-family: var(--ui-font);
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.output-view-btn.is-active {
+  background: #1e293b;
+  border-color: #1e293b;
+  color: #fef3c7;
+}
+
+.graphic-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  background: #020617;
+  overflow: hidden;
+}
+
+#graphic-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #090d16;
+}
+
+.graphic-assets-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 0.7rem;
+  color: #cbd5e1;
+}
+
+.graphic-asset-chip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  color: #fde68a;
+  font-weight: 700;
 }

@@ -7,7 +7,7 @@
  * - 小学校高学年向けのやさしい実行トレースメッセージを生成
  */
 
-import { DnclError } from './errors.js?v=20261221-02';
+import { DnclError } from './errors.js?v=20261221-03';
 
 const DEFAULT_MAX_STEPS = 10000;
 const DEFAULT_MAX_CALL_DEPTH = 200;
@@ -167,6 +167,7 @@ export function* createInterpreter(ast, options = {}) {
   const maxCallDepth = options.maxCallDepth ?? DEFAULT_MAX_CALL_DEPTH;
   const consumeKey = typeof options.consumeKey === 'function' ? options.consumeKey : () => '';
   const onKeyUsed = typeof options.onKeyUsed === 'function' ? options.onKeyUsed : () => {};
+  const gfx = options.gfx || null;
 
   const globalEnv = new Environment(null, false);
   const functions = new Map();
@@ -1001,6 +1002,359 @@ export function* createInterpreter(ast, options = {}) {
         );
       }
       return Math.random();
+    }
+
+    // ---- グラフィック & スプライト拡張命令 ----
+    const ensureGfx = () => {
+      if (!gfx) {
+        throw new DnclError(
+          `${node.line}行目：グラフィック機能はこの実行環境では利用できません。`,
+          node.line,
+          'runtime'
+        );
+      }
+      return gfx;
+    };
+
+    const ensureGfxColor = (val) => {
+      if (val === undefined) return undefined;
+      if (typeof val === 'number') {
+        return ensureColorCode(val, node.line);
+      }
+      if (typeof val === 'string' && val.trim() !== '') {
+        return val.trim();
+      }
+      throw new DnclError(
+        `${node.line}行目：色は 0〜7 の番号または色名（例："#ff0000"）で指定してください。`,
+        node.line,
+        'runtime'
+      );
+    };
+
+    if (name === 'グラフィックを消去する') {
+      ensureGfx().clear(args.length >= 1 ? ensureGfxColor(args[0]) : 0);
+      return null;
+    }
+
+    if (name === 'グラフィックの背景') {
+      if (args.length !== 1) {
+        throw new DnclError(
+          `${node.line}行目：「グラフィックの背景(色)」には色（0〜7または色名）を1つ指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      ensureGfx().setBackground(ensureGfxColor(args[0]));
+      return null;
+    }
+
+    if (name === '描画の色') {
+      if (args.length !== 1) {
+        throw new DnclError(
+          `${node.line}行目：「描画の色(色)」には色（0〜7または色名）を1つ指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      ensureGfx().setDrawColor(ensureGfxColor(args[0]));
+      return null;
+    }
+
+    if (name === '点を描く') {
+      if (args.length < 2 || args.length > 3) {
+        throw new DnclError(
+          `${node.line}行目：「点を描く(x, y[, 色])」の引数が正しくありません。`,
+          node.line,
+          'runtime'
+        );
+      }
+      ensureGfx().drawPixel(
+        ensureNumber(args[0], node.line, 'x'),
+        ensureNumber(args[1], node.line, 'y'),
+        args.length === 3 ? ensureGfxColor(args[2]) : undefined
+      );
+      return null;
+    }
+
+    if (name === '線を描く') {
+      if (args.length < 4 || args.length > 6) {
+        throw new DnclError(
+          `${node.line}行目：「線を描く(x1, y1, x2, y2[, 色[, 太さ]])」には4〜6個の引数を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      ensureGfx().drawLine(
+        ensureNumber(args[0], node.line, 'x1'),
+        ensureNumber(args[1], node.line, 'y1'),
+        ensureNumber(args[2], node.line, 'x2'),
+        ensureNumber(args[3], node.line, 'y2'),
+        args.length >= 5 ? ensureGfxColor(args[4]) : undefined,
+        args.length === 6 ? ensureNumber(args[5], node.line, '太さ') : 2
+      );
+      return null;
+    }
+
+    if (name === '四角を描く' || name === '四角を塗る') {
+      if (args.length < 4 || args.length > 6) {
+        throw new DnclError(
+          `${node.line}行目：「${name}(x, y, 幅, 高さ[, 色])」には4〜5個の引数を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const filled = name === '四角を塗る' ? true : Boolean(args[5]);
+      ensureGfx().drawRect(
+        ensureNumber(args[0], node.line, 'x'),
+        ensureNumber(args[1], node.line, 'y'),
+        ensureNumber(args[2], node.line, '幅'),
+        ensureNumber(args[3], node.line, '高さ'),
+        args.length >= 5 ? ensureGfxColor(args[4]) : undefined,
+        filled
+      );
+      return null;
+    }
+
+    if (name === '丸を描く' || name === '丸を塗る') {
+      if (args.length < 3 || args.length > 5) {
+        throw new DnclError(
+          `${node.line}行目：「${name}(x, y, 半径[, 色])」には3〜4個の引数を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const filled = name === '丸を塗る' ? true : Boolean(args[4]);
+      ensureGfx().drawCircle(
+        ensureNumber(args[0], node.line, 'x'),
+        ensureNumber(args[1], node.line, 'y'),
+        ensureNumber(args[2], node.line, '半径'),
+        args.length >= 4 ? ensureGfxColor(args[3]) : undefined,
+        filled
+      );
+      return null;
+    }
+
+    if (name === '塗りつぶす') {
+      if (args.length < 2 || args.length > 3) {
+        throw new DnclError(
+          `${node.line}行目：「塗りつぶす(x, y[, 色])」には座標(x, y)を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      ensureGfx().floodFill(
+        ensureNumber(args[0], node.line, 'x'),
+        ensureNumber(args[1], node.line, 'y'),
+        args.length === 3 ? ensureGfxColor(args[2]) : undefined
+      );
+      return null;
+    }
+
+    if (name === 'グラフィック文字') {
+      if (args.length < 3 || args.length > 5) {
+        throw new DnclError(
+          `${node.line}行目：「グラフィック文字(x, y, 文字[, 色[, サイズ]])」を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      ensureGfx().drawText(
+        ensureNumber(args[0], node.line, 'x'),
+        ensureNumber(args[1], node.line, 'y'),
+        formatForOutput(args[2]),
+        args.length >= 4 ? ensureGfxColor(args[3]) : undefined,
+        args.length === 5 ? ensureNumber(args[4], node.line, 'サイズ') : 18
+      );
+      return null;
+    }
+
+    if (name === '画像を読む') {
+      if (args.length !== 2) {
+        throw new DnclError(
+          `${node.line}行目：「画像を読む(番号, "画像名")」には番号と画像名を指定してください。`,
+          node.line,
+          'runtime',
+          '例：画像を読む(0, "dunkel")（ほし, ボール, ロケット, ハート, コイン, おばけ, りんご 等が使えます）'
+        );
+      }
+      const slot = ensureIntInRange(args[0], 0, 31, node.line, '画像番号');
+      const ok = ensureGfx().loadImageSlot(slot, String(args[1]));
+      if (!ok) {
+        throw new DnclError(
+          `${node.line}行目：画像「${args[1]}」が見つかりません。`,
+          node.line,
+          'runtime',
+          '内蔵画像（dunkel, ほし, ボール, ロケット, ハート, コイン, おばけ, りんご）または「🖼️ 画像」から読み込んだ名前を指定してください。'
+        );
+      }
+      return null;
+    }
+
+    if (name === '画像を表示') {
+      if (args.length < 3 || args.length > 5) {
+        throw new DnclError(
+          `${node.line}行目：「画像を表示(画像番号または名前, x, y[, 幅, 高さ])」を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const ok = ensureGfx().drawImageSlot(
+        args[0],
+        ensureNumber(args[1], node.line, 'x'),
+        ensureNumber(args[2], node.line, 'y'),
+        args.length >= 4 ? ensureNumber(args[3], node.line, '幅') : null,
+        args.length === 5 ? ensureNumber(args[4], node.line, '高さ') : null
+      );
+      if (!ok) {
+        throw new DnclError(
+          `${node.line}行目：指定された画像（${args[0]}）はまだ読み込まれていません。`,
+          node.line,
+          'runtime'
+        );
+      }
+      return null;
+    }
+
+    if (name === 'スプライト作成') {
+      if (args.length < 2 || args.length > 4) {
+        throw new DnclError(
+          `${node.line}行目：「スプライト作成(番号, 画像番号または名前[, 幅, 高さ])」を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const sid = ensureIntInRange(args[0], 0, 31, node.line, 'スプライト番号');
+      const w = args.length >= 3 ? ensureNumber(args[2], node.line, '幅') : 48;
+      const h = args.length === 4 ? ensureNumber(args[3], node.line, '高さ') : 48;
+      const ok = ensureGfx().createSprite(sid, args[1], w, h);
+      if (!ok) {
+        throw new DnclError(
+          `${node.line}行目：スプライトに使う画像（${args[1]}）が見つかりません。`,
+          node.line,
+          'runtime'
+        );
+      }
+      return null;
+    }
+
+    if (name === 'スプライト移動') {
+      if (args.length !== 3) {
+        throw new DnclError(
+          `${node.line}行目：「スプライト移動(番号, x, y)」を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const sid = ensureIntInRange(args[0], 0, 31, node.line, 'スプライト番号');
+      const ok = ensureGfx().moveSprite(
+        sid,
+        ensureNumber(args[1], node.line, 'x'),
+        ensureNumber(args[2], node.line, 'y')
+      );
+      if (!ok) {
+        throw new DnclError(
+          `${node.line}行目：スプライト ${sid} 番はまだ作られていません。先に「スプライト作成」を呼んでください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      return null;
+    }
+
+    if (name === 'スプライトサイズ') {
+      if (args.length !== 3) {
+        throw new DnclError(
+          `${node.line}行目：「スプライトサイズ(番号, 幅, 高さ)」を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const sid = ensureIntInRange(args[0], 0, 31, node.line, 'スプライト番号');
+      const ok = ensureGfx().resizeSprite(
+        sid,
+        ensureNumber(args[1], node.line, '幅'),
+        ensureNumber(args[2], node.line, '高さ')
+      );
+      if (!ok) {
+        throw new DnclError(
+          `${node.line}行目：スプライト ${sid} 番はまだ作られていません。`,
+          node.line,
+          'runtime'
+        );
+      }
+      return null;
+    }
+
+    if (name === 'スプライト表示') {
+      if (args.length < 1 || args.length > 2) {
+        throw new DnclError(
+          `${node.line}行目：「スプライト表示(番号[, true/false])」を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const sid = ensureIntInRange(args[0], 0, 31, node.line, 'スプライト番号');
+      const vis = args.length === 2 ? Boolean(args[1]) : true;
+      const ok = ensureGfx().setSpriteVisible(sid, vis);
+      if (!ok) {
+        throw new DnclError(
+          `${node.line}行目：スプライト ${sid} 番はまだ作られていません。`,
+          node.line,
+          'runtime'
+        );
+      }
+      return null;
+    }
+
+    if (name === 'スプライト削除') {
+      if (args.length !== 1) {
+        throw new DnclError(
+          `${node.line}行目：「スプライト削除(番号)」を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const sid = ensureIntInRange(args[0], 0, 31, node.line, 'スプライト番号');
+      ensureGfx().deleteSprite(sid);
+      return null;
+    }
+
+    if (name === 'スプライト全消去') {
+      ensureGfx().clearSprites();
+      return null;
+    }
+
+    if (name === 'スプライトX' || name === 'スプライトY') {
+      if (args.length !== 1) {
+        throw new DnclError(
+          `${node.line}行目：「${name}(番号)」にはスプライト番号を1つ指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const sid = ensureIntInRange(args[0], 0, 31, node.line, 'スプライト番号');
+      const pos = ensureGfx().getSpritePos(sid);
+      if (!pos) {
+        throw new DnclError(
+          `${node.line}行目：スプライト ${sid} 番はまだ作られていません。`,
+          node.line,
+          'runtime'
+        );
+      }
+      return name === 'スプライトX' ? pos.x : pos.y;
+    }
+
+    if (name === 'スプライトがぶつかった') {
+      if (args.length !== 2) {
+        throw new DnclError(
+          `${node.line}行目：「スプライトがぶつかった(番号1, 番号2)」には2つの番号を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const id1 = ensureIntInRange(args[0], 0, 31, node.line, 'スプライト番号1');
+      const id2 = ensureIntInRange(args[1], 0, 31, node.line, 'スプライト番号2');
+      return ensureGfx().checkSpriteCollision(id1, id2);
     }
 
     // ユーザー定義関数

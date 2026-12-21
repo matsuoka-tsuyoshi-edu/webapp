@@ -6,13 +6,14 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261221-02';
-import { parse } from './engine/parser.js?v=20261221-02';
-import { createInterpreter } from './engine/interpreter.js?v=20261221-02';
-import { DnclError } from './engine/errors.js?v=20261221-02';
-import { getSamples } from './samples.js?v=20261221-02';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261221-02';
-import { evaluateChapter } from './evaluator.js?v=20261221-02';
+import { tokenize } from './engine/lexer.js?v=20261221-03';
+import { parse } from './engine/parser.js?v=20261221-03';
+import { createInterpreter } from './engine/interpreter.js?v=20261221-03';
+import { DnclError } from './engine/errors.js?v=20261221-03';
+import { GraphicsEngine } from './graphics.js?v=20261221-03';
+import { getSamples } from './samples.js?v=20261221-03';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261221-03';
+import { evaluateChapter } from './evaluator.js?v=20261221-03';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
@@ -73,6 +74,14 @@ const consoleInputField = document.getElementById('console-input-field');
 const btnConsoleInputSend = document.getElementById('btn-console-input-send');
 const btnToggleKeypad = document.getElementById('btn-toggle-keypad');
 const virtualKeypad = document.getElementById('virtual-keypad');
+
+const btnViewConsole = document.getElementById('btn-view-console');
+const btnViewGraphic = document.getElementById('btn-view-graphic');
+const btnUploadImage = document.getElementById('btn-upload-image');
+const imageUploadInput = document.getElementById('image-upload-input');
+const graphicStage = document.getElementById('graphic-stage');
+const graphicCanvas = document.getElementById('graphic-canvas');
+const graphicAssetsBar = document.getElementById('graphic-assets-bar');
 
 const dunkelCard = document.getElementById('dunkel-card');
 const dunkelMsg = document.getElementById('dunkel-msg');
@@ -172,6 +181,17 @@ let pendingStepInputValue = undefined;
 let isWaitingStepInput = false;
 const keyQueue = [];
 let vkeyHoldInterval = null;
+
+let currentOutputView = 'console';
+let userHidKeypad = false;
+const gfxEngine = new GraphicsEngine(graphicCanvas, {
+  onActivated: () => {
+    switchOutputView('graphic');
+    if (isMobileTabLayout()) {
+      switchMobileTab('output');
+    }
+  },
+});
 
 // ==========================================================================
 // 0. ストレージ & モード判定ヘルパー
@@ -534,6 +554,28 @@ const HL_BUILTINS = new Set([
   '入力する',
   'キー入力',
   '待つ',
+  'グラフィックを消去する',
+  'グラフィックの背景',
+  '描画の色',
+  '点を描く',
+  '線を描く',
+  '四角を描く',
+  '四角を塗る',
+  '丸を描く',
+  '丸を塗る',
+  '塗りつぶす',
+  'グラフィック文字',
+  '画像を読む',
+  '画像を表示',
+  'スプライト作成',
+  'スプライト移動',
+  'スプライトサイズ',
+  'スプライト表示',
+  'スプライト削除',
+  'スプライト全消去',
+  'スプライトX',
+  'スプライトY',
+  'スプライトがぶつかった',
 ]);
 
 const EDITOR_FULLWIDTH_MAP = {
@@ -1267,7 +1309,59 @@ function consumeKeyFromQueue() {
   return keyQueue.length > 0 ? keyQueue.shift() : '';
 }
 
+function switchOutputView(view) {
+  const isGraphic = view === 'graphic';
+  currentOutputView = isGraphic ? 'graphic' : 'console';
+  btnViewConsole.classList.toggle('is-active', !isGraphic);
+  btnViewConsole.setAttribute('aria-pressed', String(!isGraphic));
+  btnViewGraphic.classList.toggle('is-active', isGraphic);
+  btnViewGraphic.setAttribute('aria-pressed', String(isGraphic));
+
+  consoleOutput.classList.toggle('hidden', isGraphic);
+  graphicStage.classList.toggle('hidden', !isGraphic);
+
+  // iPad / タブレット横向きでグラフィック表示時はキー入力用キーパッドを表示
+  if (
+    isGraphic &&
+    !userHidKeypad &&
+    (navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches) &&
+    window.innerWidth >= 768
+  ) {
+    virtualKeypad.classList.remove('hidden');
+  }
+}
+
+function renderGraphicAssetChips() {
+  if (!graphicAssetsBar) return;
+  const presets = ['dunkel', 'ほし', 'ボール', 'ロケット', 'ハート', 'コイン', 'おばけ', 'りんご'];
+  const customs = gfxEngine.getCustomAssetNames();
+  graphicAssetsBar.innerHTML = '';
+  graphicAssetsBar.classList.remove('hidden');
+
+  const label = document.createElement('span');
+  label.textContent = '使える画像:';
+  graphicAssetsBar.appendChild(label);
+
+  const appendChip = (name, isCustom = false) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'graphic-asset-chip';
+    chip.textContent = isCustom ? `🖼 ${name}` : name;
+    chip.title = `クリックでエディタに "${name}" を挿入`;
+    chip.addEventListener('click', () => {
+      insertSnippet(`"${name}"`);
+    });
+    graphicAssetsBar.appendChild(chip);
+  };
+
+  presets.forEach((n) => appendChip(n, false));
+  customs.forEach((n) => appendChip(n, true));
+}
+
 function showConsoleInputBox(promptText) {
+  if (currentOutputView !== 'console') {
+    switchOutputView('console');
+  }
   consoleInputPrompt.textContent = promptText || '入力：';
   consoleInputField.value = '';
   consoleInputBar.classList.remove('hidden');
@@ -1333,6 +1427,7 @@ function resetExecutionState(keepOutput = false) {
   if (!keepOutput) {
     renderConsole([]);
     renderWatchTable([]);
+    gfxEngine.resetForNewRun();
   }
   renderEditorOverlay();
 }
@@ -1381,8 +1476,11 @@ function prepareGenerator() {
     maxSteps: 10000,
     consumeKey: consumeKeyFromQueue,
     onKeyUsed: () => {
-      virtualKeypad.classList.remove('hidden');
+      if (!userHidKeypad) {
+        virtualKeypad.classList.remove('hidden');
+      }
     },
+    gfx: gfxEngine,
   });
 }
 
@@ -1426,6 +1524,7 @@ async function runAll() {
     if (!stepGenerator) {
       renderConsole([]);
       renderWatchTable([]);
+      gfxEngine.resetForNewRun();
       keyQueue.length = 0;
       stepGenerator = prepareGenerator();
       if (!stepGenerator) return;
@@ -1566,6 +1665,7 @@ function stepOnce() {
     if (!stepGenerator) {
       renderConsole([]);
       renderWatchTable([]);
+      gfxEngine.resetForNewRun();
       keyQueue.length = 0;
       stepGenerator = prepareGenerator();
       if (!stepGenerator) return;
@@ -2167,7 +2267,39 @@ function init() {
     handleJsonFileSelected(file);
   });
 
-  btnClearOutput.addEventListener('click', () => renderConsole([]));
+  btnClearOutput.addEventListener('click', () => {
+    renderConsole([]);
+    gfxEngine.resetForNewRun();
+  });
+
+  btnViewConsole.addEventListener('click', () => switchOutputView('console'));
+  btnViewGraphic.addEventListener('click', () => switchOutputView('graphic'));
+
+  btnUploadImage.addEventListener('click', () => {
+    imageUploadInput.value = '';
+    imageUploadInput.click();
+  });
+  imageUploadInput.addEventListener('change', () => {
+    const file = imageUploadInput.files && imageUploadInput.files[0];
+    if (!file) return;
+    const assetName = file.name.replace(/\.[^.]+$/, '').replace(/["\\]/g, '').trim() || 'custom';
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        await gfxEngine.registerCustomImage(assetName, String(reader.result));
+        renderGraphicAssetChips();
+        switchOutputView('graphic');
+        setDunkelState(
+          'success',
+          `画像「${assetName}」を読み込みました！ 画像を表示("${assetName}", 0, 0) や スプライト作成(1, "${assetName}") で使えます。`
+        );
+      } catch (err) {
+        setDunkelState('error', `画像の読み込みに失敗しました：${err.message}`);
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+  renderGraphicAssetChips();
 
   // 対話型入力バー & 仮想キーパッド & 物理キーボード取得
   btnConsoleInputSend.addEventListener('click', submitConsoleInput);
@@ -2179,7 +2311,8 @@ function init() {
   });
 
   btnToggleKeypad.addEventListener('click', () => {
-    virtualKeypad.classList.toggle('hidden');
+    const nowHidden = virtualKeypad.classList.toggle('hidden');
+    userHidKeypad = nowHidden;
   });
 
   const stopVkeyRepeat = () => {
