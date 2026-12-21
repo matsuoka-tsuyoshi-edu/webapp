@@ -260,6 +260,75 @@ body.device-phone .app-shell {
 }
 .btn-io:hover { background-color: #d1fae5; }
 
+/* 使用者（小学校・中学校）切り替えプルダウン */
+.audience-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #f8fafc;
+  border: 1.5px solid var(--border-color);
+  border-radius: 8px;
+  padding: 4px 8px;
+  flex-shrink: 0;
+}
+
+.audience-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.audience-selector select {
+  background: #ffffff;
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  outline: none;
+}
+
+/* iを◯で囲んだライセンス・アプリ情報ボタン */
+.btn-info-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1.5px solid #94a3b8;
+  background: #ffffff;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.92rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-info-circle:hover {
+  background: #eef2ff;
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+.btn-info-circle:active {
+  transform: scale(0.94);
+}
+
+@media (max-width: 1220px) {
+  .header-title .subtitle {
+    display: none;
+  }
+}
+
 /* きょうゆうプルダウン */
 .share-dropdown-wrap {
   position: relative;
@@ -1255,6 +1324,131 @@ body.device-phone .app-shell {
 }
 
 /* ==========================================================================
+   ライセンス・アプリ情報モーダル
+   ========================================================================== */
+.license-highlight-box {
+  background: #eef2ff;
+  border: 1.5px solid #c7d2fe;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.license-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mit-badge {
+  display: inline-block;
+  background: var(--accent-color);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+}
+
+.license-app-ver {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.license-highlight-box p {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #1e293b;
+  line-height: 1.5;
+}
+
+.license-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.license-section h4 {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.license-pre {
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: #334155;
+  white-space: pre-wrap;
+  max-height: 150px;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.third-party-card {
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tp-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.tp-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.tp-licenses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tp-licenses span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #1e293b;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.tp-link {
+  font-size: 0.72rem;
+  color: var(--accent-color);
+  word-break: break-all;
+}
+
+.license-note {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* ==========================================================================
    スマートフォン向けレスポンシブ最適化 (縦向き使用可能)
    ========================================================================== */
 body.device-phone .app-header {
@@ -1275,8 +1469,21 @@ body.device-phone .header-title .subtitle {
 }
 
 body.device-phone .header-actions {
-  justify-content: space-between;
+  justify-content: flex-start;
   flex-wrap: wrap;
+  gap: 5px;
+}
+
+body.device-phone .audience-selector {
+  padding: 3px 6px;
+}
+
+body.device-phone .audience-label {
+  font-size: 0.68rem;
+}
+
+body.device-phone .audience-selector select {
+  font-size: 0.72rem;
 }
 
 body.device-phone .share-dropdown-menu {
@@ -1364,7 +1571,7 @@ body.device-phone.orientation-landscape .header-left {
 
 body.device-phone.orientation-landscape .header-actions {
   justify-content: flex-end;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 body.device-phone.orientation-landscape .share-dropdown-menu {

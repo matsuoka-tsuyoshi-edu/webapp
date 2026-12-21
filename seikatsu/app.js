@@ -3,12 +3,13 @@
  * 小学生向けタイムライン習慣ビジュアライザー (iPad横向きSafari最適化 / スマホ縦横対応 / ロイロ連携 / QR / PWA)
  */
 
-const APP_VERSION = '20261210-3';
+const APP_VERSION = '20261221-1';
 const STORAGE_KEY_BLOCKS = 'rizumu_quest_blocks_v8';
 const STORAGE_KEY_VERSION = 'rizumu_quest_app_version';
 const STORAGE_KEY_SLEEP_MODE = 'rizumu_quest_sleep_mode';
+const STORAGE_KEY_AUDIENCE = 'rizumu_quest_audience';
 
-// 1. 曜日・カテゴリ定義
+// 1. 曜日・カテゴリ・校種別文言辞書
 const DAYS = [
   { id: 'sun', name: '日曜日', short: '日', badgeClass: 'sun' },
   { id: 'mon', name: '月曜日', short: '月', badgeClass: '' },
@@ -27,8 +28,265 @@ const CATEGORIES = {
   exercise: { id: 'exercise', name: '運動', color: '#dc2626', icon: 'fa-person-running' }
 };
 
+const I18N = {
+  elementary: {
+    audienceLabel: '小学校',
+    pageTitle: 'りずむクエスト - 1週間のせいかつリズムを整えよう！',
+    subtitle: 'ゆびで じかんを のばしたり うごかしたりして、じぶんの せいかつリズムをつくろう！',
+    orientationTitle: 'タブレットを よこむき にしてね！',
+    orientationDesc: 'このアプリは タブレットを よこむきにすると つかえるよ。',
+    orientationSub: '※ スマホでは たてむきでも つかえます',
+    btnIo: 'ほぞん・よみこみ',
+    audiencePrefix: '使用者:',
+    btnShare: 'きょうゆう',
+    menuQrTitle: 'アプリをひらく（QR）',
+    menuQrSub: 'QRコードを見せる',
+    menuWebTitle: 'Webカードにする',
+    menuWebSub: 'いまの状態でロイロへ',
+    menuImgTitle: '画像をロイロに送る',
+    menuImgSub: 'いまのけっかを共有',
+    menuPwaTitle: 'アプリにする',
+    menuPwaSub: 'ホーム画面に置く',
+    btnSample: 'サンプル',
+    btnFullscreen: 'ぜんがめん',
+    btnExitFullscreen: 'もとにもどす',
+    btnClear: 'ぜんぶ消す',
+    tabWeek: '📅 1しゅうかん',
+    btnCopyDay: 'ほかのようびからコピー',
+    labelSnap: 'きざみ:',
+    snapOptions: { 15: '15ふん', 30: '30ふん', 60: '1じかん' },
+    labelCategories: 'えらぶしゅるい:',
+    labelDayHeader: 'ようび',
+    dayBadgeTitle: 'タップで1日だけ大きくひらく',
+    statsWeekTitle: '1しゅうかんの ふりかえり',
+    statsDayTitle: (day) => `【${day}】の ふりかえり`,
+    labelSleepMode: 'すいみんのかぞえ方:',
+    sleepMorningOpt: '🌅 前の日から今朝までのすいみん',
+    sleepNightOpt: '🌙 今晩から次の日の朝までのすいみん',
+    sleepMorningSub: '🌅 前の日から今朝まで',
+    sleepNightSub: '🌙 今晩から次の朝まで',
+    dayTotalSub: (day) => `${day}の ごうけい`,
+    avgLabel: (avg) => `1日へいきん: 約${avg}時間`,
+    canvasAvgLabel: (avg) => `1日へいきん 約${avg}時間`,
+    canvasSleepMorningSub: '前の日から今朝まで',
+    canvasSleepNightSub: '今晩から次の朝まで',
+    canvasWeekTitle: '1しゅうかんの けっか',
+    canvasDayTitle: (day) => `【${day}】の けっか`,
+    canvasCreatedLabel: 'つくった日',
+    overlapAlert: '⚠️ 同じ時間に 予定がかさなっているよ！ かさなった時間は 2回かぞえないよ。',
+    categories: {
+      sleep: 'すいみん',
+      meal: 'ごはん',
+      study: '勉強',
+      play: 'スクリーンタイム',
+      exercise: '運動'
+    },
+    ioModalTitle: 'きろくの ほぞん・よみこみ',
+    ioModalLead: 'つくった 予定のファイルを ほぞんしたり、よみこんだりできるよ。',
+    btnExport: 'きろくを ほぞんする',
+    btnImport: 'きろくを よみこむ',
+    btnClose: 'とじる',
+    editModalTitle: '予定をかえる',
+    editCat: 'しゅるい',
+    editStart: 'はじまる時間',
+    editEnd: 'おわる時間',
+    editNote: 'メモ（やったことなど）',
+    editNotePlaceholder: '例: ぐっすりねた、しゅくだい、サッカー',
+    editDelete: '消す',
+    editCancel: 'やめる',
+    editSave: 'きろくする',
+    copyModalTitle: '予定のコピー',
+    copyLead: (day) => `【${day}】に ほかのようびの 予定をコピーするよ。`,
+    copySource: 'どのようびの 予定をコピーする？',
+    copyExec: 'コピーする',
+    qrModalTitle: 'このアプリの QRコード',
+    qrModalLead: 'カメラで よみとると、おなじアプリが ひらくよ！',
+    qrCopyUrl: 'URLをコピーする',
+    webModalTitle: 'ロイロの Webカードにする',
+    webModalLead: 'いまの 予定が入った URLを ロイロノートの「Webカード」にできるよ！',
+    webStep1: 'iPadの Safariなら、共有メニューから <strong>「ロイロノート」</strong> をえらぶと 1枚のWebカードになるよ！',
+    webStep2: '共有メニューが出ないときは、「URLをコピー」して ロイロノートの <strong>「Web」</strong> に貼り付けてね。',
+    webShareBtn: 'きょうゆう画面をひらく',
+    webCopyBtn: 'URLをコピーする',
+    webOpenBtn: 'ロイロノート（Web版）をひらく',
+    imgModalTitle: 'けっかの画像を ロイロに送る',
+    imgModalLead: 'いまの 予定と ふりかえりの 画像ができたよ！',
+    imgShareBtn: 'きょうゆう画面をひらく',
+    imgDownloadBtn: '画像をほぞんする',
+    licenseModalTitle: 'このアプリについて・ライセンス',
+    licenseIntroHtml: 'このアプリ（本体コード・QR生成・画像書き出し機能・アイコン）は <strong>MITライセンス</strong> のもとで公開されています。全国の学校・教育委員会・自治体・ご家庭で、無償で自由にご利用・改変・再配布いただけます。',
+    dragStart: '始点',
+    dragEnd: '終点',
+    nextDayPrefix: '翌',
+    sleepIdealMin: 8.0,
+    sleepIdealMax: 10.5,
+    insights: {
+      daySleepGood: (day, lbl, dur) => `【${day}】のすいみん（${lbl}）は ${dur} で、元気いっぱいだね！✨`,
+      daySleepShort: (day, lbl, dur) => `【${day}】のすいみん（${lbl}）が ${dur} と少し短めだよ。早めにねよう！🌙`,
+      daySleepNone: (day) => `【${day}】に すいみんの予定がないよ。ねる時間を入れてみよう！`,
+      dayExerciseGood: (day, dur) => `【${day}】は ${dur} しっかり体を動かせたね！🏃‍♂️`,
+      dayScreenWarn: (dur) => `スクリーンタイムが ${dur} だよ。目をやすめる時間もつくろう！📱`,
+      weekSleepGood: (avg) => `ねる時間が 1日平均 ${avg}時間で、とってもよい生活リズムだよ！✨`,
+      weekSleepShort: (avg) => `ねる時間が 1日平均 ${avg}時間だよ。元気のために もう少し早くねてみよう！🌙`,
+      weekExerciseGood: (hrs) => `運動が1しゅうかんで ${hrs}時間！ 体を動かすいい習慣だね🏃‍♂️`,
+      weekExerciseWarn: () => `運動の時間が 少なめだよ。外であそんだり 体を動かしてみよう！⚽`,
+      weekScreenGood: (avg) => `スクリーンタイムを 1日平均 ${avg}時間に 上手にコントロールできているよ！👍`
+    },
+    clearConfirm: 'すべての予定を 消してもいいですか？',
+    clearDone: 'ぜんぶ消したよ！',
+    sampleDone: 'サンプルの予定を入れたよ！',
+    savedFile: 'きろくファイルを ほぞんしたよ！',
+    loadedFile: 'きろくを よみこんだよ！',
+    invalidFile: 'ファイルのなかみが 正しくないよ。',
+    readFail: 'ファイルを よみこめなかったよ。',
+    savedBlock: 'きろくしたよ！',
+    deletedBlock: '予定を 消したよ！',
+    copiedDay: (src) => `【${src}】から コピーしたよ！`,
+    urlCopied: 'URLを コピーしたよ！',
+    copyFail: 'コピーできなかったよ',
+    webUrlCopied: 'いまの状態のURLをコピーしたよ！ロイロの「Web」にはってね',
+    imgDownloaded: '画像をほぞんしたよ！ロイロに入れてね',
+    sharedUrl: 'アプリの URLを 共有したよ！',
+    sharedImg: '画像を 共有したよ！',
+    restoredFromWeb: 'Webカードから 予定をひらいたよ！',
+    cacheClearConfirm: 'キャッシュを消して さいしん版によみこみなおしますか？（きろくした予定は消えません）'
+  },
+  junior: {
+    audienceLabel: '中学校',
+    pageTitle: 'りずむクエスト - 1週間の生活リズムを分析・調整しよう',
+    subtitle: 'ドラッグやサイズ変更で、1週間の生活リズムを整えましょう。',
+    orientationTitle: 'タブレットを横向きにしてください',
+    orientationDesc: 'このアプリはタブレットを横向きにすると利用できます。',
+    orientationSub: '※ スマートフォンでは縦向きでも利用できます',
+    btnIo: '保存・読込',
+    audiencePrefix: '使用者:',
+    btnShare: '共有',
+    menuQrTitle: 'アプリを開く（QR）',
+    menuQrSub: 'QRコードを表示',
+    menuWebTitle: 'Webカードにする',
+    menuWebSub: '現在の状態でロイロへ',
+    menuImgTitle: '画像をロイロに送る',
+    menuImgSub: '現在の結果を共有',
+    menuPwaTitle: 'アプリにする',
+    menuPwaSub: 'ホーム画面に追加',
+    btnSample: 'サンプル',
+    btnFullscreen: '全画面',
+    btnExitFullscreen: '元に戻す',
+    btnClear: '全消去',
+    tabWeek: '📅 1週間',
+    btnCopyDay: '他の曜日からコピー',
+    labelSnap: '単位:',
+    snapOptions: { 15: '15分', 30: '30分', 60: '1時間' },
+    labelCategories: 'カテゴリ選択:',
+    labelDayHeader: '曜日',
+    dayBadgeTitle: 'タップで1日表示に切り替え',
+    statsWeekTitle: '1週間の生活リズム分析',
+    statsDayTitle: (day) => `【${day}】の生活リズム分析`,
+    labelSleepMode: '睡眠の集計基準:',
+    sleepMorningOpt: '🌅 前日から今朝までの睡眠',
+    sleepNightOpt: '🌙 今晩から翌朝までの睡眠',
+    sleepMorningSub: '🌅 前日から今朝まで',
+    sleepNightSub: '🌙 今晩から翌朝まで',
+    dayTotalSub: (day) => `${day}の合計`,
+    avgLabel: (avg) => `1日平均: 約${avg}時間`,
+    canvasAvgLabel: (avg) => `1日平均 約${avg}時間`,
+    canvasSleepMorningSub: '前日から今朝まで',
+    canvasSleepNightSub: '今晩から翌朝まで',
+    canvasWeekTitle: '1週間の分析結果',
+    canvasDayTitle: (day) => `【${day}】の分析結果`,
+    canvasCreatedLabel: '作成日',
+    overlapAlert: '⚠️ 同じ時間帯に複数の予定が重なっています。重複した時間は二重に集計されません。',
+    categories: {
+      sleep: '睡眠',
+      meal: '食事',
+      study: '勉強',
+      play: 'スクリーンタイム',
+      exercise: '運動'
+    },
+    ioModalTitle: '記録の保存・読込',
+    ioModalLead: '作成した予定データをファイルに保存したり、読み込んだりできます。',
+    btnExport: '記録を保存する',
+    btnImport: '記録を読み込む',
+    btnClose: '閉じる',
+    editModalTitle: '予定の編集',
+    editCat: 'カテゴリ',
+    editStart: '開始時刻',
+    editEnd: '終了時刻',
+    editNote: 'メモ（活動内容など）',
+    editNotePlaceholder: '例: 熟睡、テスト勉強、部活動',
+    editDelete: '削除',
+    editCancel: 'キャンセル',
+    editSave: '保存する',
+    copyModalTitle: '予定のコピー',
+    copyLead: (day) => `【${day}】に他の曜日の予定をコピーします。`,
+    copySource: 'コピー元の曜日を選択してください',
+    copyExec: 'コピー実行',
+    qrModalTitle: 'このアプリの QRコード',
+    qrModalLead: 'カメラで読み取ると、中学校モードで同じアプリを開けます。',
+    qrCopyUrl: 'URLをコピーする',
+    webModalTitle: 'ロイロノートのWebカードにする',
+    webModalLead: '現在の予定を含むURLをロイロノートの「Webカード」として共有できます。',
+    webStep1: 'iPadのSafariでは、共有メニューから <strong>「ロイロノート」</strong> を選ぶと1枚のWebカードとして取り込めます。',
+    webStep2: '共有メニューが出ない環境では、「URLをコピー」してロイロノートの <strong>「Web」</strong> に貼り付けてください。',
+    webShareBtn: '共有画面を開く',
+    webCopyBtn: 'URLをコピーする',
+    webOpenBtn: 'ロイロノート（Web版）を開く',
+    imgModalTitle: '結果画像をロイロノートに送る',
+    imgModalLead: '現在のタイムラインと分析結果の画像が作成されました。',
+    imgShareBtn: '共有画面を開く',
+    imgDownloadBtn: '画像を保存する',
+    licenseModalTitle: 'このアプリについて・ライセンス',
+    licenseIntroHtml: 'このアプリ（本体コード・QR生成・画像書き出し機能・アイコン）は <strong>MITライセンス</strong> のもとで公開されています。全国の学校・教育委員会・自治体・ご家庭で、無償で自由にご利用・改変・再配布いただけます。',
+    dragStart: '始点',
+    dragEnd: '終点',
+    nextDayPrefix: '翌',
+    sleepIdealMin: 7.5,
+    sleepIdealMax: 9.5,
+    insights: {
+      daySleepGood: (day, lbl, dur) => `【${day}】の睡眠（${lbl}）は ${dur} で、理想的な睡眠時間です。✨`,
+      daySleepShort: (day, lbl, dur) => `【${day}】の睡眠（${lbl}）は ${dur} とやや短めです。早めの就寝を意識しましょう。🌙`,
+      daySleepNone: (day) => `【${day}】に睡眠の予定がありません。就寝時刻を登録しましょう。`,
+      dayExerciseGood: (day, dur) => `【${day}】は ${dur} しっかり運動できました。🏃‍♂️`,
+      dayScreenWarn: (dur) => `スクリーンタイムが ${dur} です。休息や学習とのバランスを意識しましょう。📱`,
+      weekSleepGood: (avg) => `平均睡眠時間が ${avg}時間で、理想的な生活リズムが保てています。✨`,
+      weekSleepShort: (avg) => `平均睡眠時間が ${avg}時間です。睡眠時間がやや不足しているため、就寝時刻を見直しましょう。🌙`,
+      weekExerciseGood: (hrs) => `週あたりの運動時間が ${hrs}時間あり、十分な運動習慣が身についています。🏃‍♂️`,
+      weekExerciseWarn: () => `週あたりの運動時間が少なめです。意識的に体を動かす時間を確保しましょう。⚽`,
+      weekScreenGood: (avg) => `スクリーンタイムを1日平均 ${avg}時間に適切に管理できています。👍`
+    },
+    clearConfirm: 'すべての予定を削除してもよろしいですか？',
+    clearDone: 'すべての予定を削除しました',
+    sampleDone: 'サンプルデータを読み込みました',
+    savedFile: '記録ファイルを保存しました',
+    loadedFile: '記録データを読み込みました',
+    invalidFile: 'ファイルの形式が正しくありません。',
+    readFail: 'ファイルの読み込みに失敗しました。',
+    savedBlock: '予定を保存しました',
+    deletedBlock: '予定を削除しました',
+    copiedDay: (src) => `【${src}】の予定をコピーしました`,
+    urlCopied: 'URLをコピーしました',
+    copyFail: 'コピーに失敗しました',
+    webUrlCopied: '現在の状態のURLをコピーしました。ロイロの「Web」に貼り付けてください',
+    imgDownloaded: '画像を保存しました。ロイロノートに取り込んでください',
+    sharedUrl: 'アプリのURLを共有しました',
+    sharedImg: '画像を共有しました',
+    restoredFromWeb: 'Webカードから予定を復元しました',
+    cacheClearConfirm: 'キャッシュを削除して最新版を再読み込みしますか？（記録した予定は消えません）'
+  }
+};
+
+function getDict() {
+  return I18N[state.audience] || I18N.elementary;
+}
+
+function getCatName(catId) {
+  const dict = getDict();
+  return (dict.categories && dict.categories[catId]) || (CATEGORIES[catId] && CATEGORIES[catId].name) || catId;
+}
+
 // 2. アプリ状態
 let state = {
+  audience: 'elementary', // 'elementary' | 'junior'
   viewMode: 'week', // 'week' | 'day'
   selectedDayIndex: 1, // デフォルト: 月曜日
   activeCategory: 'sleep',
@@ -56,12 +314,14 @@ document.addEventListener('DOMContentLoaded', () => {
   setupTouchAndZoomGuards();
   setupPWAAndFullscreen();
 
+  initAudience();
   initUI();
   const restoredFromUrl = loadData();
+  applyAudienceUI();
   switchViewMode(state.viewMode, state.selectedDayIndex);
   setupEventListeners();
   if (restoredFromUrl) {
-    showToast('Webカードから 予定をひらいたよ！');
+    showToast(getDict().restoredFromWeb);
   }
 });
 
@@ -243,11 +503,12 @@ function setupPWAAndFullscreen() {
       const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
       const label = fsBtn.querySelector('span');
       const icon = fsBtn.querySelector('i');
+      const dict = getDict();
       if (isFs) {
-        if (label) label.textContent = 'もとにもどす';
+        if (label) label.textContent = dict.btnExitFullscreen;
         if (icon) icon.className = 'fa-solid fa-compress';
       } else {
-        if (label) label.textContent = 'ぜんがめん';
+        if (label) label.textContent = dict.btnFullscreen;
         if (icon) icon.className = 'fa-solid fa-expand';
       }
     };
@@ -308,10 +569,32 @@ function setupPWAAndFullscreen() {
 }
 
 // --------------------------------------------------------------------------
-// UI初期描画
+// 使用者（小学校・中学校）判別とUI文言の動的切り替え
 // --------------------------------------------------------------------------
-function initUI() {
+function initAudience() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const modeParam = (params.get('mode') || params.get('school') || params.get('audience') || '').toLowerCase();
+    if (modeParam === 'junior' || modeParam === 'jhs' || modeParam === 'middle') {
+      state.audience = 'junior';
+      localStorage.setItem(STORAGE_KEY_AUDIENCE, 'junior');
+    } else if (modeParam === 'elementary' || modeParam === 'es') {
+      state.audience = 'elementary';
+      localStorage.setItem(STORAGE_KEY_AUDIENCE, 'elementary');
+    } else {
+      const saved = localStorage.getItem(STORAGE_KEY_AUDIENCE);
+      if (saved === 'junior' || saved === 'elementary') {
+        state.audience = saved;
+      }
+    }
+  } catch (e) {}
+  const sel = document.getElementById('audience-select');
+  if (sel) sel.value = state.audience;
+}
+
+function renderCategoryPills() {
   const pillsContainer = document.getElementById('category-pills');
+  if (!pillsContainer) return;
   pillsContainer.innerHTML = '';
   Object.values(CATEGORIES).forEach(cat => {
     const pill = document.createElement('button');
@@ -319,7 +602,7 @@ function initUI() {
     pill.className = `cat-pill ${cat.id === state.activeCategory ? 'active' : ''}`;
     pill.style.backgroundColor = cat.color;
     pill.style.color = '#fff';
-    pill.innerHTML = `<i class="fa-solid ${cat.icon}"></i> ${cat.name}`;
+    pill.innerHTML = `<i class="fa-solid ${cat.icon}"></i> ${getCatName(cat.id)}`;
     pill.addEventListener('click', () => {
       state.activeCategory = cat.id;
       document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active'));
@@ -327,6 +610,150 @@ function initUI() {
     });
     pillsContainer.appendChild(pill);
   });
+}
+
+function populateModalCategorySelect() {
+  const catSelect = document.getElementById('modal-category-select');
+  if (!catSelect) return;
+  const currentVal = catSelect.value;
+  catSelect.innerHTML = '';
+  Object.values(CATEGORIES).forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = getCatName(c.id);
+    catSelect.appendChild(opt);
+  });
+  if (currentVal && CATEGORIES[currentVal]) {
+    catSelect.value = currentVal;
+  }
+}
+
+function applyAudienceUI() {
+  const dict = getDict();
+  document.title = dict.pageTitle;
+
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+  const setHtml = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  };
+
+  setText('orientation-lock-title', dict.orientationTitle);
+  setText('orientation-lock-desc', dict.orientationDesc);
+  setText('orientation-lock-sub', dict.orientationSub);
+
+  setText('app-subtitle', dict.subtitle);
+  setText('label-btn-io', dict.btnIo);
+  setHtml('label-audience', `<i class="fa-solid fa-school"></i> ${dict.audiencePrefix}`);
+  setText('label-btn-share', dict.btnShare);
+
+  setText('label-menu-qr-title', dict.menuQrTitle);
+  setText('label-menu-qr-sub', dict.menuQrSub);
+  setText('label-menu-web-title', dict.menuWebTitle);
+  setText('label-menu-web-sub', dict.menuWebSub);
+  setText('label-menu-img-title', dict.menuImgTitle);
+  setText('label-menu-img-sub', dict.menuImgSub);
+  setText('label-menu-pwa-title', dict.menuPwaTitle);
+  setText('label-menu-pwa-sub', dict.menuPwaSub);
+
+  setText('label-btn-sample', dict.btnSample);
+  setText('label-btn-clear', dict.btnClear);
+
+  const fsBtn = document.getElementById('btn-menu-fullscreen');
+  if (fsBtn) {
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    setText('label-btn-fullscreen', isFs ? dict.btnExitFullscreen : dict.btnFullscreen);
+  }
+
+  const infoBtn = document.getElementById('btn-license-info');
+  if (infoBtn) {
+    infoBtn.title = dict.licenseModalTitle;
+  }
+
+  setText('tab-week-label', dict.tabWeek);
+  setText('label-btn-copy-day', dict.btnCopyDay);
+  setHtml('label-snap', `<i class="fa-solid fa-magnet"></i> ${dict.labelSnap}`);
+  setHtml('label-categories', `<i class="fa-solid fa-paint-brush"></i> ${dict.labelCategories}`);
+  setText('label-day-header', dict.labelDayHeader);
+
+  const snapSel = document.getElementById('snap-setting');
+  if (snapSel) {
+    Array.from(snapSel.options).forEach(opt => {
+      const v = opt.value;
+      if (dict.snapOptions[v]) opt.textContent = dict.snapOptions[v];
+    });
+  }
+
+  setHtml('label-sleep-mode', `<i class="fa-solid fa-moon"></i> ${dict.labelSleepMode}`);
+  const sleepSel = document.getElementById('sleep-calc-mode-select');
+  if (sleepSel) {
+    const optM = sleepSel.querySelector('option[value="morning_wake"]');
+    const optN = sleepSel.querySelector('option[value="night_start"]');
+    if (optM) optM.textContent = dict.sleepMorningOpt;
+    if (optN) optN.textContent = dict.sleepNightOpt;
+  }
+
+  document.querySelectorAll('.day-badge').forEach(badge => {
+    badge.title = dict.dayBadgeTitle;
+  });
+
+  // モーダル文言更新
+  setHtml('io-modal-title', `<i class="fa-solid fa-floppy-disk"></i> ${dict.ioModalTitle}`);
+  setText('io-modal-lead', dict.ioModalLead);
+  setText('label-btn-export', dict.btnExport);
+  setText('label-btn-import', dict.btnImport);
+  setText('io-modal-cancel-btn', dict.btnClose);
+
+  setHtml('edit-modal-title', `<i class="fa-solid fa-pen-to-square"></i> ${dict.editModalTitle}`);
+  setText('label-edit-cat', dict.editCat);
+  setText('label-edit-start', dict.editStart);
+  setText('label-edit-end', dict.editEnd);
+  setText('label-edit-note', dict.editNote);
+  const noteInput = document.getElementById('modal-note');
+  if (noteInput) noteInput.placeholder = dict.editNotePlaceholder;
+  setText('label-edit-delete', dict.editDelete);
+  setText('modal-cancel-btn', dict.editCancel);
+  setText('modal-save-btn', dict.editSave);
+
+  setHtml('copy-modal-title', `<i class="fa-solid fa-copy"></i> ${dict.copyModalTitle}`);
+  setText('label-copy-source', dict.copySource);
+  setText('copy-modal-cancel-btn', dict.editCancel);
+  setText('label-copy-exec', dict.copyExec);
+
+  setHtml('qr-modal-title', `<i class="fa-solid fa-qrcode"></i> ${dict.qrModalTitle}`);
+  setText('qr-modal-lead', dict.qrModalLead);
+  setText('label-qr-copy', dict.qrCopyUrl);
+
+  setHtml('web-modal-title', `<i class="fa-solid fa-address-card"></i> ${dict.webModalTitle}`);
+  setText('web-modal-lead', dict.webModalLead);
+  setHtml('web-step-1', dict.webStep1);
+  setHtml('web-step-2', dict.webStep2);
+  setText('label-web-share', dict.webShareBtn);
+  setText('label-web-copy', dict.webCopyBtn);
+  setText('label-web-open', dict.webOpenBtn);
+
+  setHtml('img-modal-title', `<i class="fa-solid fa-image"></i> ${dict.imgModalTitle}`);
+  setText('img-modal-lead', dict.imgModalLead);
+  setText('label-img-share', dict.imgShareBtn);
+  setText('label-img-download', dict.imgDownloadBtn);
+
+  setHtml('license-modal-title', `<i class="fa-solid fa-circle-info"></i> ${dict.licenseModalTitle}`);
+  setHtml('license-intro-text', dict.licenseIntroHtml);
+  setText('license-modal-ok-btn', dict.btnClose);
+
+  renderCategoryPills();
+  populateModalCategorySelect();
+  renderAll();
+}
+
+// --------------------------------------------------------------------------
+// UI初期描画
+// --------------------------------------------------------------------------
+function initUI() {
+  renderCategoryPills();
 
   const ticksContainer = document.getElementById('timeline-ticks');
   ticksContainer.innerHTML = '';
@@ -347,7 +774,7 @@ function initUI() {
 
     const badgeCol = document.createElement('div');
     badgeCol.className = 'day-badge-col';
-    badgeCol.innerHTML = `<span class="day-badge ${day.badgeClass}" title="タップで1日だけ大きくひらく">${day.name}</span>`;
+    badgeCol.innerHTML = `<span class="day-badge ${day.badgeClass}" title="${getDict().dayBadgeTitle}">${day.name}</span>`;
     badgeCol.addEventListener('click', () => {
       switchViewMode('day', index);
     });
@@ -484,6 +911,7 @@ function findOverlappingBlockIds(renderedSegments) {
 }
 
 function renderBlocks() {
+  const dict = getDict();
   document.querySelectorAll('.timeline-track').forEach(track => {
     track.querySelectorAll('.activity-block').forEach(b => b.remove());
   });
@@ -517,7 +945,7 @@ function renderBlocks() {
     let timeText = '';
     if (seg.isSegment) {
       if (seg.part === 'night') {
-        timeText = `${formatHour(block.startHour)}〜翌${formatHour(block.endHour - 24)}`;
+        timeText = `${formatHour(block.startHour)}〜${dict.nextDayPrefix}${formatHour(block.endHour - 24)}`;
       } else {
         timeText = `〜${formatHour(block.endHour - 24)}`;
       }
@@ -528,7 +956,7 @@ function renderBlocks() {
     blockEl.innerHTML = `
       <div class="block-handle handle-left" data-action="resize-left"></div>
       <div class="block-content">
-        <span class="block-title"><i class="fa-solid ${cat.icon}"></i> ${cat.name}</span>
+        <span class="block-title"><i class="fa-solid ${cat.icon}"></i> ${getCatName(cat.id)}</span>
         <span class="block-time-range">(${timeText})</span>
       </div>
       <div class="block-handle handle-right" data-action="resize-right"></div>
@@ -542,7 +970,7 @@ function renderBlocks() {
     alertContainer.innerHTML = `
       <div class="overlap-alert-box">
         <i class="fa-solid fa-triangle-exclamation"></i>
-        <span>⚠️ 同じ時間に 予定がかさなっているよ！ かさなった時間は 2回かぞえないよ。</span>
+        <span>${dict.overlapAlert}</span>
       </div>
     `;
   } else {
@@ -625,41 +1053,44 @@ function computeStatsData() {
 }
 
 function buildInsightMessages(categoryTotals, isDayMode, dayName) {
+  const dict = getDict();
   const sleepHours = isDayMode ? categoryTotals.sleep : categoryTotals.sleep / 7;
   const exerciseHours = categoryTotals.exercise;
   const screenHours = isDayMode ? categoryTotals.play : categoryTotals.play / 7;
   const insights = [];
+  const minSleep = dict.sleepIdealMin;
+  const maxSleep = dict.sleepIdealMax;
 
   if (isDayMode) {
     const sleepLabel = state.sleepCalcMode === 'morning_wake'
-      ? '前の日から今朝までのすいみん'
-      : '今晩から次の日の朝までのすいみん';
-    if (sleepHours >= 7.5 && sleepHours <= 10.5) {
-      insights.push({ type: 'good', text: `【${dayName}】のすいみん（${sleepLabel}）は ${formatDurationHours(sleepHours)} で、元気いっぱいだね！✨` });
-    } else if (sleepHours < 7.5 && sleepHours > 0) {
-      insights.push({ type: 'warn', text: `【${dayName}】のすいみん（${sleepLabel}）が ${formatDurationHours(sleepHours)} と少し短めだよ。早めにねよう！🌙` });
+      ? dict.sleepMorningOpt.replace(/^🌅\s*/, '')
+      : dict.sleepNightOpt.replace(/^🌙\s*/, '');
+    if (sleepHours >= minSleep && sleepHours <= maxSleep) {
+      insights.push({ type: 'good', text: dict.insights.daySleepGood(dayName, sleepLabel, formatDurationHours(sleepHours)) });
+    } else if (sleepHours < minSleep && sleepHours > 0) {
+      insights.push({ type: 'warn', text: dict.insights.daySleepShort(dayName, sleepLabel, formatDurationHours(sleepHours)) });
     } else if (sleepHours === 0) {
-      insights.push({ type: 'warn', text: `【${dayName}】に すいみんの予定がないよ。ねる時間を入れてみよう！` });
+      insights.push({ type: 'warn', text: dict.insights.daySleepNone(dayName) });
     }
     if (exerciseHours >= 1) {
-      insights.push({ type: 'good', text: `【${dayName}】は ${formatDurationHours(exerciseHours)} しっかり体を動かせたね！🏃‍♂️` });
+      insights.push({ type: 'good', text: dict.insights.dayExerciseGood(dayName, formatDurationHours(exerciseHours)) });
     }
     if (screenHours > 2.5) {
-      insights.push({ type: 'warn', text: `スクリーンタイムが ${formatDurationHours(screenHours)} だよ。目をやすめる時間もつくろう！📱` });
+      insights.push({ type: 'warn', text: dict.insights.dayScreenWarn(formatDurationHours(screenHours)) });
     }
   } else {
-    if (sleepHours >= 7.5 && sleepHours <= 10.5) {
-      insights.push({ type: 'good', text: `ねる時間が 1日平均 ${sleepHours.toFixed(1)}時間で、とってもよい生活リズムだよ！✨` });
-    } else if (sleepHours < 7.5) {
-      insights.push({ type: 'warn', text: `ねる時間が 1日平均 ${sleepHours.toFixed(1)}時間だよ。元気のために もう少し早くねてみよう！🌙` });
+    if (sleepHours >= minSleep && sleepHours <= maxSleep) {
+      insights.push({ type: 'good', text: dict.insights.weekSleepGood(sleepHours.toFixed(1)) });
+    } else if (sleepHours < minSleep) {
+      insights.push({ type: 'warn', text: dict.insights.weekSleepShort(sleepHours.toFixed(1)) });
     }
     if (exerciseHours >= 3) {
-      insights.push({ type: 'good', text: `運動が1しゅうかんで ${exerciseHours.toFixed(1)}時間！ 体を動かすいい習慣だね🏃‍♂️` });
+      insights.push({ type: 'good', text: dict.insights.weekExerciseGood(exerciseHours.toFixed(1)) });
     } else {
-      insights.push({ type: 'warn', text: `運動の時間が 少なめだよ。外であそんだり 体を動かしてみよう！⚽` });
+      insights.push({ type: 'warn', text: dict.insights.weekExerciseWarn() });
     }
     if (screenHours <= 2.0) {
-      insights.push({ type: 'good', text: `スクリーンタイムを 1日平均 ${screenHours.toFixed(1)}時間に 上手にコントロールできているよ！👍` });
+      insights.push({ type: 'good', text: dict.insights.weekScreenGood(screenHours.toFixed(1)) });
     }
   }
 
@@ -667,6 +1098,7 @@ function buildInsightMessages(categoryTotals, isDayMode, dayName) {
 }
 
 function renderStats() {
+  const dict = getDict();
   const statsGrid = document.getElementById('stats-grid');
   const sectionTitle = document.getElementById('stats-section-title');
   statsGrid.innerHTML = '';
@@ -674,9 +1106,9 @@ function renderStats() {
   const { isDayMode, selectedDay, categoryTotals } = computeStatsData();
 
   if (isDayMode) {
-    sectionTitle.innerHTML = `<i class="fa-solid fa-calendar-day"></i> 【${selectedDay.name}】の ふりかえり`;
+    sectionTitle.innerHTML = `<i class="fa-solid fa-calendar-day"></i> ${dict.statsDayTitle(selectedDay.name)}`;
   } else {
-    sectionTitle.innerHTML = `<i class="fa-solid fa-trophy"></i> 1しゅうかんの ふりかえり`;
+    sectionTitle.innerHTML = `<i class="fa-solid fa-trophy"></i> ${dict.statsWeekTitle}`;
   }
 
   Object.values(CATEGORIES).forEach(cat => {
@@ -686,23 +1118,23 @@ function renderStats() {
     card.style.borderLeftColor = cat.color;
 
     if (isDayMode) {
-      let subtext = `${selectedDay.name}の ごうけい`;
+      let subtext = dict.dayTotalSub(selectedDay.name);
       if (cat.id === 'sleep') {
         subtext = state.sleepCalcMode === 'morning_wake'
-          ? '🌅 前の日から今朝まで'
-          : '🌙 今晩から次の朝まで';
+          ? dict.sleepMorningSub
+          : dict.sleepNightSub;
       }
       card.innerHTML = `
-        <span class="cat-name"><i class="fa-solid ${cat.icon}"></i> ${cat.name}</span>
+        <span class="cat-name"><i class="fa-solid ${cat.icon}"></i> ${getCatName(cat.id)}</span>
         <span class="total-hours">${formatDurationHours(hours)}</span>
         <span class="avg-hours">${subtext}</span>
       `;
     } else {
       const avgHours = (hours / 7).toFixed(1);
       card.innerHTML = `
-        <span class="cat-name"><i class="fa-solid ${cat.icon}"></i> ${cat.name}</span>
+        <span class="cat-name"><i class="fa-solid ${cat.icon}"></i> ${getCatName(cat.id)}</span>
         <span class="total-hours">${formatDurationHours(hours)}</span>
-        <span class="avg-hours">1日へいきん: 約${avgHours}時間</span>
+        <span class="avg-hours">${dict.avgLabel(avgHours)}</span>
       `;
     }
     statsGrid.appendChild(card);
@@ -770,16 +1202,37 @@ function setupEventListeners() {
     ioModal.classList.remove('open');
   });
 
+  const audienceSelect = document.getElementById('audience-select');
+  if (audienceSelect) {
+    audienceSelect.addEventListener('change', (e) => {
+      state.audience = e.target.value === 'junior' ? 'junior' : 'elementary';
+      localStorage.setItem(STORAGE_KEY_AUDIENCE, state.audience);
+      applyAudienceUI();
+      showToast(state.audience === 'junior' ? '中学校モードに切り替えました' : '小学校モードにきりかえたよ！');
+    });
+  }
+
+  // ライセンス・アプリ情報モーダル
+  const licenseModal = document.getElementById('license-modal');
+  document.getElementById('btn-license-info').addEventListener('click', () => {
+    licenseModal.classList.add('open');
+  });
+  document.getElementById('license-modal-close-btn').addEventListener('click', () => licenseModal.classList.remove('open'));
+  document.getElementById('license-modal-ok-btn').addEventListener('click', () => licenseModal.classList.remove('open'));
+  licenseModal.addEventListener('click', (e) => {
+    if (e.target === licenseModal) licenseModal.classList.remove('open');
+  });
+
   document.getElementById('btn-sample-data').addEventListener('click', () => {
     loadSampleData();
-    showToast('サンプルの予定を入れたよ！');
+    showToast(getDict().sampleDone);
   });
   document.getElementById('btn-clear-all').addEventListener('click', clearAllData);
 
   const versionBadge = document.getElementById('version-badge');
   if (versionBadge) {
     versionBadge.addEventListener('click', () => {
-      if (confirm('キャッシュを消して さいしん版によみこみなおしますか？（きろくした予定は消えません）')) {
+      if (confirm(getDict().cacheClearConfirm)) {
         forceClearCacheAndReload();
       }
     });
@@ -995,10 +1448,16 @@ function removeDragTooltips() {
 // --------------------------------------------------------------------------
 const CAT_KEYS = ['sleep', 'meal', 'study', 'play', 'exercise'];
 
-function getCleanAppUrl() {
+function getCleanAppUrl(includeAudienceForQR = false) {
   const url = new URL(window.location.href);
   url.searchParams.delete('nocache');
   url.searchParams.delete('s');
+  url.searchParams.delete('mode');
+  url.searchParams.delete('school');
+  url.searchParams.delete('audience');
+  if (includeAudienceForQR && state.audience === 'junior') {
+    url.searchParams.set('mode', 'junior');
+  }
   url.hash = '';
   return url.toString();
 }
@@ -1026,6 +1485,7 @@ function decodeBase64Url(b64) {
 function buildShareStateUrl() {
   const compact = {
     v: 1,
+    a: state.audience === 'junior' ? 1 : 0,
     m: state.viewMode === 'day' ? 1 : 0,
     d: state.selectedDayIndex,
     c: state.sleepCalcMode === 'night_start' ? 1 : 0,
@@ -1040,7 +1500,7 @@ function buildShareStateUrl() {
       ])
   };
   const encoded = encodeBase64Url(JSON.stringify(compact));
-  const url = new URL(getCleanAppUrl());
+  const url = new URL(getCleanAppUrl(false));
   url.searchParams.set('s', encoded);
   return url.toString();
 }
@@ -1069,6 +1529,12 @@ function tryRestoreStateFromUrl() {
       .filter(Boolean);
 
     state.blocks = restoredBlocks;
+    if (parsed.a === 1 || parsed.a === 0) {
+      state.audience = parsed.a === 1 ? 'junior' : 'elementary';
+      const audSelect = document.getElementById('audience-select');
+      if (audSelect) audSelect.value = state.audience;
+      localStorage.setItem(STORAGE_KEY_AUDIENCE, state.audience);
+    }
     state.viewMode = parsed.m === 1 ? 'day' : 'week';
     state.selectedDayIndex = Math.max(0, Math.min(6, Number(parsed.d) || 1));
     state.sleepCalcMode = parsed.c === 1 ? 'night_start' : 'morning_wake';
@@ -1135,7 +1601,7 @@ function setupMenuBarEvents() {
   const qrModal = document.getElementById('qr-modal');
   document.getElementById('btn-menu-qr').addEventListener('click', () => {
     closeShareMenu();
-    const appUrl = getCleanAppUrl();
+    const appUrl = getCleanAppUrl(true);
     const canvas = document.getElementById('qr-canvas');
     if (window.RizumuQR) {
       window.RizumuQR.renderToCanvas(canvas, appUrl, 240);
@@ -1145,8 +1611,8 @@ function setupMenuBarEvents() {
   });
   document.getElementById('qr-modal-close-btn').addEventListener('click', () => qrModal.classList.remove('open'));
   document.getElementById('btn-qr-copy-url').addEventListener('click', async () => {
-    const ok = await copyTextToClipboard(getCleanAppUrl());
-    showToast(ok ? 'URLを コピーしたよ！' : 'コピーできなかったよ');
+    const ok = await copyTextToClipboard(getCleanAppUrl(true));
+    showToast(ok ? getDict().urlCopied : getDict().copyFail);
   });
 
   // 2. Webカードにする（今の状態をURLに込めて共有画面へ遷移）
@@ -1163,7 +1629,7 @@ function setupMenuBarEvents() {
         navigator.share({ url: shareUrl })
           .then(() => {
             loiloWebModal.classList.remove('open');
-            showToast('アプリの URLを 共有したよ！');
+            showToast(getDict().sharedUrl);
           })
           .catch((err) => {
             if (err && err.name === 'AbortError') return;
@@ -1198,7 +1664,7 @@ function setupMenuBarEvents() {
     const shareUrl = buildShareStateUrl();
     document.getElementById('loilo-web-url-text').textContent = shareUrl;
     const ok = await copyTextToClipboard(shareUrl);
-    showToast(ok ? 'いまの状態のURLをコピーしたよ！ロイロの「Web」にはってね' : 'コピーできなかったよ');
+    showToast(ok ? getDict().webUrlCopied : getDict().copyFail);
   });
 
   // 3. 画像をロイロに送る（今の状態を画像化して共有画面へ遷移）
@@ -1228,7 +1694,7 @@ function setupMenuBarEvents() {
       navigator.share({ files: [file] })
         .then(() => {
           loiloImgModal.classList.remove('open');
-          showToast('画像を 共有したよ！');
+          showToast(getDict().sharedImg);
         })
         .catch((err) => {
           if (err && err.name === 'AbortError') return;
@@ -1245,11 +1711,11 @@ function setupMenuBarEvents() {
     navigator.share({ files: [state.latestResultFile] })
       .then(() => {
         loiloImgModal.classList.remove('open');
-        showToast('画像を 共有したよ！');
+        showToast(getDict().sharedImg);
       })
       .catch((err) => {
         if (err && err.name === 'AbortError') return;
-        showToast('下の「画像をほぞんする」を使ってね');
+        showToast(getDict().imgDownloaded);
       });
   });
 
@@ -1261,7 +1727,7 @@ function setupMenuBarEvents() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    showToast('画像をほぞんしたよ！ロイロに入れてね');
+    showToast(getDict().imgDownloaded);
   });
 
   document.getElementById('loilo-img-modal-close-btn').addEventListener('click', () => loiloImgModal.classList.remove('open'));
@@ -1304,10 +1770,11 @@ function createResultImageSync() {
   ctx.fillStyle = '#4f46e5';
   ctx.fillRect(0, 0, W, 92);
 
+  const dict = getDict();
   const now = new Date();
   const dateStr = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`;
   const { isDayMode, selectedDay, categoryTotals } = computeStatsData();
-  const modeLabel = isDayMode ? `【${selectedDay.name}】の けっか` : '1しゅうかんの けっか';
+  const modeLabel = isDayMode ? dict.canvasDayTitle(selectedDay.name) : dict.canvasWeekTitle;
 
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 36px sans-serif';
@@ -1316,7 +1783,7 @@ function createResultImageSync() {
   ctx.font = 'bold 22px sans-serif';
   ctx.textAlign = 'right';
   ctx.fillStyle = '#e0e7ff';
-  ctx.fillText(`つくった日: ${dateStr}`, W - 36, 56);
+  ctx.fillText(`${dict.canvasCreatedLabel}: ${dateStr}`, W - 36, 56);
   ctx.textAlign = 'left';
 
   // タイムラインカード
@@ -1427,7 +1894,7 @@ function createResultImageSync() {
       ctx.font = `bold ${isDayMode ? 22 : 15}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const label = bw > 140 ? `${cat.name} (${timeText})` : bw > 55 ? cat.name : '';
+      const label = bw > 140 ? `${getCatName(cat.id)} (${timeText})` : bw > 55 ? getCatName(cat.id) : '';
       if (label) {
         ctx.fillText(label, bx + bw / 2, by + bh / 2);
       }
@@ -1471,7 +1938,7 @@ function createResultImageSync() {
 
     ctx.fillStyle = '#475569';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(cat.name, sx + 20, sy + 34);
+    ctx.fillText(getCatName(cat.id), sx + 20, sy + 34);
 
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 30px sans-serif';
@@ -1479,9 +1946,9 @@ function createResultImageSync() {
 
     ctx.fillStyle = '#64748b';
     ctx.font = 'bold 16px sans-serif';
-    let sub = isDayMode ? `${selectedDay.name}の ごうけい` : `1日へいきん 約${(hours / 7).toFixed(1)}時間`;
+    let sub = isDayMode ? dict.dayTotalSub(selectedDay.name) : dict.canvasAvgLabel((hours / 7).toFixed(1));
     if (isDayMode && cat.id === 'sleep') {
-      sub = state.sleepCalcMode === 'morning_wake' ? '前の日から今朝まで' : '今晩から次の朝まで';
+      sub = state.sleepCalcMode === 'morning_wake' ? dict.canvasSleepMorningSub : dict.canvasSleepNightSub;
     }
     ctx.fillText(sub, sx + 20, sy + 104);
   });
@@ -1582,7 +2049,7 @@ function setupCopyModalEvents() {
 
   btnOpen.addEventListener('click', () => {
     const targetDay = DAYS[state.selectedDayIndex];
-    targetLabel.textContent = `【${targetDay.name}】に ほかのようびの 予定をコピーするよ。`;
+    targetLabel.textContent = getDict().copyLead(targetDay.name);
 
     selectSource.innerHTML = '';
     DAYS.forEach((d, idx) => {
@@ -1621,7 +2088,7 @@ function setupCopyModalEvents() {
     saveData();
     renderAll();
     modal.classList.remove('open');
-    showToast(`【${DAYS[sourceDayIndex].name}】から コピーしたよ！`);
+    showToast(getDict().copiedDay(DAYS[sourceDayIndex].name));
   });
 }
 
@@ -1673,7 +2140,7 @@ function exportDataToFile() {
   document.body.appendChild(downloadAnchor);
   downloadAnchor.click();
   downloadAnchor.remove();
-  showToast('きろくファイルを ほぞんしたよ！');
+  showToast(getDict().savedFile);
 }
 
 function importDataFromFile(e) {
@@ -1688,12 +2155,12 @@ function importDataFromFile(e) {
         state.blocks = normalizeImportedBlocks(parsed.blocks);
         saveData();
         renderAll();
-        showToast('きろくを よみこんだよ！');
+        showToast(getDict().loadedFile);
       } else {
-        alert('ファイルのなかみが 正しくないよ。');
+        alert(getDict().invalidFile);
       }
     } catch (err) {
-      alert('ファイルを よみこめなかったよ。');
+      alert(getDict().readFail);
     } finally {
       e.target.value = '';
     }
@@ -1706,14 +2173,7 @@ function importDataFromFile(e) {
 // --------------------------------------------------------------------------
 function setupModalEvents() {
   const catSelect = document.getElementById('modal-category-select');
-
-  catSelect.innerHTML = '';
-  Object.values(CATEGORIES).forEach(c => {
-    const opt = document.createElement('option');
-    opt.value = c.id;
-    opt.textContent = c.name;
-    catSelect.appendChild(opt);
-  });
+  populateModalCategorySelect();
 
   document.getElementById('modal-close-btn').addEventListener('click', closeEditModal);
   document.getElementById('modal-cancel-btn').addEventListener('click', closeEditModal);
@@ -1734,7 +2194,7 @@ function setupModalEvents() {
 
       saveData();
       renderAll();
-      showToast('きろくしたよ！');
+      showToast(getDict().savedBlock);
     }
     closeEditModal();
   });
@@ -1745,7 +2205,7 @@ function setupModalEvents() {
     saveData();
     renderAll();
     closeEditModal();
-    showToast('予定を 消したよ！');
+    showToast(getDict().deletedBlock);
   });
 }
 
@@ -1801,11 +2261,12 @@ function loadData() {
 }
 
 function clearAllData() {
-  if (confirm('すべての予定を 消してもいいですか？')) {
+  const dict = getDict();
+  if (confirm(dict.clearConfirm)) {
     state.blocks = [];
     saveData();
     renderAll();
-    showToast('ぜんぶ消したよ！');
+    showToast(dict.clearDone);
   }
 }
 
