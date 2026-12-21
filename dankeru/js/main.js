@@ -6,13 +6,13 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261221-01';
-import { parse } from './engine/parser.js?v=20261221-01';
-import { createInterpreter } from './engine/interpreter.js?v=20261221-01';
-import { DnclError } from './engine/errors.js?v=20261221-01';
-import { getSamples } from './samples.js?v=20261221-01';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261221-01';
-import { evaluateChapter } from './evaluator.js?v=20261221-01';
+import { tokenize } from './engine/lexer.js?v=20261221-02';
+import { parse } from './engine/parser.js?v=20261221-02';
+import { createInterpreter } from './engine/interpreter.js?v=20261221-02';
+import { DnclError } from './engine/errors.js?v=20261221-02';
+import { getSamples } from './samples.js?v=20261221-02';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261221-02';
+import { evaluateChapter } from './evaluator.js?v=20261221-02';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
@@ -67,6 +67,13 @@ const btnInstallPwa = document.getElementById('btn-install-pwa');
 const btnSettings = document.getElementById('btn-settings');
 
 const consoleOutput = document.getElementById('console-output');
+const consoleInputBar = document.getElementById('console-input-bar');
+const consoleInputPrompt = document.getElementById('console-input-prompt');
+const consoleInputField = document.getElementById('console-input-field');
+const btnConsoleInputSend = document.getElementById('btn-console-input-send');
+const btnToggleKeypad = document.getElementById('btn-toggle-keypad');
+const virtualKeypad = document.getElementById('virtual-keypad');
+
 const dunkelCard = document.getElementById('dunkel-card');
 const dunkelMsg = document.getElementById('dunkel-msg');
 const dunkelHint = document.getElementById('dunkel-hint');
@@ -156,6 +163,15 @@ let errorHighlightLine = null;
 let lastOutputCount = 0;
 let deferredInstallPrompt = null;
 let swRegistration = null;
+
+// 非同期実行・対話入力・キー入力状態
+let activeRunId = 0;
+let pendingTimerId = null;
+let pendingInputResolve = null;
+let pendingStepInputValue = undefined;
+let isWaitingStepInput = false;
+const keyQueue = [];
+let vkeyHoldInterval = null;
 
 // ==========================================================================
 // 0. ストレージ & モード判定ヘルパー
@@ -304,7 +320,7 @@ function setupViewportAndTouchGuards() {
   document.addEventListener(
     'touchend',
     (e) => {
-      if (e.target === codeEditor || e.target.tagName === 'SELECT') return;
+      if (e.target === codeEditor || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
       const now = Date.now();
       if (now - lastTouchEnd <= 300) {
         e.preventDefault();
@@ -503,6 +519,9 @@ const HL_BUILTINS = new Set([
   '整数',
   '実数',
   '文字列',
+  '文字',
+  '数字',
+  '数値',
   '乱数',
   'コンソールを消去する',
   '行桁を指定する',
@@ -512,6 +531,9 @@ const HL_BUILTINS = new Set([
   '左から取り出す',
   '右から取り出す',
   '取り出す',
+  '入力する',
+  'キー入力',
+  '待つ',
 ]);
 
 const EDITOR_FULLWIDTH_MAP = {
@@ -1212,10 +1234,96 @@ function isMobileTabLayout() {
 }
 
 // ==========================================================================
-// 5. 実行制御（一括実行 / 答え合わせ / 1行ずつ / 停止）
+// 5. 実行制御（非同期一括実行 / 対話入力 / 答え合わせ / 1行ずつ / 停止）
 // ==========================================================================
 
+function cancelPendingAsync() {
+  activeRunId += 1;
+  if (pendingTimerId !== null) {
+    clearTimeout(pendingTimerId);
+    pendingTimerId = null;
+  }
+  if (vkeyHoldInterval !== null) {
+    clearInterval(vkeyHoldInterval);
+    vkeyHoldInterval = null;
+  }
+  pendingInputResolve = null;
+  pendingStepInputValue = undefined;
+  isWaitingStepInput = false;
+  consoleInputBar.classList.add('hidden');
+  consoleInputField.value = '';
+  btnRun.disabled = false;
+  btnStep.disabled = false;
+  keyQueue.length = 0;
+}
+
+function pushKeyToQueue(keyName) {
+  if (!keyName) return;
+  if (keyQueue.length >= 32) keyQueue.shift();
+  keyQueue.push(keyName);
+}
+
+function consumeKeyFromQueue() {
+  return keyQueue.length > 0 ? keyQueue.shift() : '';
+}
+
+function showConsoleInputBox(promptText) {
+  consoleInputPrompt.textContent = promptText || '入力：';
+  consoleInputField.value = '';
+  consoleInputBar.classList.remove('hidden');
+  if (isMobileTabLayout()) {
+    switchMobileTab('output');
+  }
+  setTimeout(() => consoleInputField.focus(), 20);
+}
+
+function submitConsoleInput() {
+  const val = consoleInputField.value;
+  consoleInputBar.classList.add('hidden');
+  consoleInputField.value = '';
+
+  if (isWaitingStepInput) {
+    isWaitingStepInput = false;
+    pendingStepInputValue = val;
+    btnStep.disabled = false;
+    btnRun.disabled = false;
+    stepOnce();
+    return;
+  }
+
+  if (pendingInputResolve) {
+    const resolve = pendingInputResolve;
+    pendingInputResolve = null;
+    resolve(val);
+  }
+}
+
+function waitForConsoleInput(promptText, runId) {
+  return new Promise((resolve) => {
+    if (runId !== activeRunId) {
+      resolve('');
+      return;
+    }
+    pendingInputResolve = resolve;
+    showConsoleInputBox(promptText);
+  });
+}
+
+function waitForMs(ms, runId) {
+  return new Promise((resolve) => {
+    if (runId !== activeRunId) {
+      resolve(false);
+      return;
+    }
+    pendingTimerId = setTimeout(() => {
+      pendingTimerId = null;
+      resolve(runId === activeRunId);
+    }, ms);
+  });
+}
+
 function resetExecutionState(keepOutput = false) {
+  cancelPendingAsync();
   stepGenerator = null;
   currentHighlightLine = null;
   errorHighlightLine = null;
@@ -1230,6 +1338,7 @@ function resetExecutionState(keepOutput = false) {
 }
 
 function handleDnclError(err, countAsTutorialFail = false) {
+  cancelPendingAsync();
   const line = err instanceof DnclError ? err.line : 1;
   const msg = err instanceof DnclError ? err.message : `エラーが発生しました：${err.message}`;
   const hint = err instanceof DnclError ? err.hint : '';
@@ -1267,53 +1376,133 @@ function prepareGenerator() {
 
   const tokens = tokenize(code);
   const ast = parse(tokens);
-  return createInterpreter(ast, { indexBase: getEffectiveIndexBase(), maxSteps: 10000 });
+  return createInterpreter(ast, {
+    indexBase: getEffectiveIndexBase(),
+    maxSteps: 10000,
+    consumeKey: consumeKeyFromQueue,
+    onKeyUsed: () => {
+      virtualKeypad.classList.remove('hidden');
+    },
+  });
 }
 
-function runAll() {
+function finishSuccessfulRun(finalPayload) {
+  stepGenerator = null;
+  currentHighlightLine = null;
+  stepIndicator.classList.add('hidden');
+  btnStop.disabled = true;
+  btnRun.disabled = false;
+  btnStep.disabled = false;
+  btnRunLabel.textContent = '実行';
+
+  if (finalPayload) {
+    renderConsole(finalPayload.output, finalPayload.richLines, finalPayload.consoleBg);
+    renderWatchTable(finalPayload.variables);
+    const baseMsg =
+      finalPayload.output.length > 0
+        ? `実行が完了しました！（${finalPayload.steps} ステップ）`
+        : `エラーなく完了しました！（画面に表示するには「表示する(...)」を使います）`;
+    const extra = isTutorialMode()
+      ? ' 問題が解けたと思ったら「✅ 答え合わせ」を押してみよう！'
+      : '';
+    setDunkelState('success', baseMsg + extra);
+  }
+
+  renderEditorOverlay();
+  if (isMobileTabLayout()) {
+    switchMobileTab('output');
+  }
+}
+
+async function runAll() {
+  if (pendingInputResolve) {
+    consoleInputField.focus();
+    return;
+  }
   errorHighlightLine = null;
+  const runId = ++activeRunId;
 
   try {
     if (!stepGenerator) {
       renderConsole([]);
       renderWatchTable([]);
+      keyQueue.length = 0;
       stepGenerator = prepareGenerator();
       if (!stepGenerator) return;
     }
 
-    let res = stepGenerator.next();
-    let finalPayload = res.value;
-    while (!res.done) {
-      finalPayload = res.value;
-      res = stepGenerator.next();
-    }
-    finalPayload = res.value || finalPayload;
+    btnStop.disabled = false;
+    btnStep.disabled = true;
+    btnRun.disabled = true;
+    btnRunLabel.textContent = '実行中';
 
-    stepGenerator = null;
-    currentHighlightLine = null;
-    stepIndicator.classList.add('hidden');
-    btnStop.disabled = true;
-    btnRunLabel.textContent = '実行';
+    let nextInputVal = undefined;
+    let lastPayload = null;
 
-    if (finalPayload) {
-      renderConsole(finalPayload.output, finalPayload.richLines, finalPayload.consoleBg);
-      renderWatchTable(finalPayload.variables);
-      const baseMsg =
-        finalPayload.output.length > 0
-          ? `実行が完了しました！（${finalPayload.steps} ステップ）`
-          : `エラーなく完了しました！（画面に表示するには「表示する(...)」を使います）`;
-      const extra = isTutorialMode()
-        ? ' 問題が解けたと思ったら「✅ 答え合わせ」を押してみよう！'
-        : '';
-      setDunkelState('success', baseMsg + extra);
-    }
+    while (runId === activeRunId && stepGenerator) {
+      const sliceStart = performance.now();
+      let sliceSteps = 0;
+      let yieldedToWait = false;
 
-    renderEditorOverlay();
-    if (isMobileTabLayout()) {
-      switchMobileTab('output');
+      while (sliceSteps < 250 && performance.now() - sliceStart < 12) {
+        const res = stepGenerator.next(nextInputVal);
+        nextInputVal = undefined;
+        sliceSteps += 1;
+
+        if (res.done) {
+          if (runId !== activeRunId) return;
+          finishSuccessfulRun(res.value || lastPayload);
+          return;
+        }
+
+        lastPayload = res.value;
+        if (lastPayload && lastPayload.waitInput) {
+          renderConsole(lastPayload.output, lastPayload.richLines, lastPayload.consoleBg);
+          renderWatchTable(lastPayload.variables);
+          if (lastPayload.line) {
+            currentHighlightLine = lastPayload.line;
+            stepIndicator.textContent = `${lastPayload.line}行目`;
+            stepIndicator.classList.remove('hidden');
+            renderEditorOverlay();
+          }
+          setDunkelState('running', lastPayload.narration);
+
+          nextInputVal = await waitForConsoleInput(lastPayload.waitInput.prompt, runId);
+          if (runId !== activeRunId) return;
+          yieldedToWait = true;
+          break;
+        }
+
+        if (lastPayload && lastPayload.waitMs !== undefined) {
+          renderConsole(lastPayload.output, lastPayload.richLines, lastPayload.consoleBg);
+          renderWatchTable(lastPayload.variables);
+          if (lastPayload.line) {
+            currentHighlightLine = lastPayload.line;
+            stepIndicator.textContent = `${lastPayload.line}行目`;
+            stepIndicator.classList.remove('hidden');
+            renderEditorOverlay();
+          }
+          setDunkelState('running', lastPayload.narration);
+
+          const ok = await waitForMs(lastPayload.waitMs, runId);
+          if (!ok || runId !== activeRunId) return;
+          yieldedToWait = true;
+          break;
+        }
+      }
+
+      if (!yieldedToWait && lastPayload) {
+        renderConsole(lastPayload.output, lastPayload.richLines, lastPayload.consoleBg);
+        renderWatchTable(lastPayload.variables);
+        setDunkelState('running', 'プログラムを実行しています...（止める場合は「⏹ 停止」）');
+        const ok = await waitForMs(0, runId);
+        if (!ok || runId !== activeRunId) return;
+      }
     }
   } catch (err) {
-    handleDnclError(err, true);
+    if (runId === activeRunId) {
+      handleDnclError(err, true);
+    }
   }
 }
 
@@ -1367,19 +1556,26 @@ function checkTutorialAnswer() {
 }
 
 function stepOnce() {
+  if (isWaitingStepInput) {
+    consoleInputField.focus();
+    return;
+  }
   errorHighlightLine = null;
 
   try {
     if (!stepGenerator) {
       renderConsole([]);
       renderWatchTable([]);
+      keyQueue.length = 0;
       stepGenerator = prepareGenerator();
       if (!stepGenerator) return;
       btnStop.disabled = false;
       btnRunLabel.textContent = '再開';
     }
 
-    const res = stepGenerator.next();
+    const inputVal = pendingStepInputValue;
+    pendingStepInputValue = undefined;
+    const res = stepGenerator.next(inputVal);
     const payload = res.value;
 
     if (res.done) {
@@ -1387,6 +1583,7 @@ function stepOnce() {
       currentHighlightLine = null;
       stepIndicator.classList.add('hidden');
       btnStop.disabled = true;
+      btnRun.disabled = false;
       btnRunLabel.textContent = '実行';
       if (payload) {
         renderConsole(payload.output, payload.richLines, payload.consoleBg);
@@ -1408,6 +1605,13 @@ function stepOnce() {
     renderWatchTable(payload.variables);
     setDunkelState('running', payload.narration);
     renderEditorOverlay();
+
+    if (payload.waitInput) {
+      isWaitingStepInput = true;
+      btnStep.disabled = true;
+      btnRun.disabled = true;
+      showConsoleInputBox(payload.waitInput.prompt);
+    }
   } catch (err) {
     handleDnclError(err, true);
   }
@@ -1964,6 +2168,76 @@ function init() {
   });
 
   btnClearOutput.addEventListener('click', () => renderConsole([]));
+
+  // 対話型入力バー & 仮想キーパッド & 物理キーボード取得
+  btnConsoleInputSend.addEventListener('click', submitConsoleInput);
+  consoleInputField.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      submitConsoleInput();
+    }
+  });
+
+  btnToggleKeypad.addEventListener('click', () => {
+    virtualKeypad.classList.toggle('hidden');
+  });
+
+  const stopVkeyRepeat = () => {
+    if (vkeyHoldInterval !== null) {
+      clearInterval(vkeyHoldInterval);
+      vkeyHoldInterval = null;
+    }
+    virtualKeypad.querySelectorAll('.vkey-btn.is-pressed').forEach((b) => b.classList.remove('is-pressed'));
+  };
+
+  virtualKeypad.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('.vkey-btn');
+    if (!btn) return;
+    e.preventDefault();
+    stopVkeyRepeat();
+    const k = btn.dataset.vkey;
+    btn.classList.add('is-pressed');
+    pushKeyToQueue(k);
+    vkeyHoldInterval = setInterval(() => pushKeyToQueue(k), 120);
+  });
+  window.addEventListener('pointerup', stopVkeyRepeat);
+  window.addEventListener('pointercancel', stopVkeyRepeat);
+
+  window.addEventListener('keydown', (e) => {
+    if (stepGenerator === null) return;
+    const active = document.activeElement;
+    if (
+      active === codeEditor ||
+      active === consoleInputField ||
+      active === saveTitleInput ||
+      active === modeSelect
+    ) {
+      return;
+    }
+    const keyMap = {
+      ArrowLeft: '←',
+      ArrowUp: '↑',
+      ArrowDown: '↓',
+      ArrowRight: '→',
+    };
+    if (Object.prototype.hasOwnProperty.call(keyMap, e.key)) {
+      e.preventDefault();
+      pushKeyToQueue(keyMap[e.key]);
+      return;
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      pushKeyToQueue(' ');
+      return;
+    }
+    if (e.key === 'Enter') {
+      pushKeyToQueue('Enter');
+      return;
+    }
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      pushKeyToQueue(e.key);
+    }
+  });
 
   btnClear.addEventListener('click', () => openModal(confirmModal));
   btnConfirmCancel.addEventListener('click', () => closeModal(confirmModal));

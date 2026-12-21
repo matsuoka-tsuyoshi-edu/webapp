@@ -6,9 +6,10 @@
  * - 全角/半角・空白ゆらぎを吸収した柔軟な出力判定
  */
 
-import { tokenize } from './engine/lexer.js?v=20261221-01';
-import { parse } from './engine/parser.js?v=20261221-01';
-import { createInterpreter } from './engine/interpreter.js?v=20261221-01';
+import { tokenize } from './engine/lexer.js?v=20261221-02';
+import { parse } from './engine/parser.js?v=20261221-02';
+import { createInterpreter } from './engine/interpreter.js?v=20261221-02';
+import { DnclError } from './engine/errors.js?v=20261221-02';
 
 /**
  * 比較用に文字列の空白や全角記号をゆるやかに正規化する
@@ -41,6 +42,13 @@ export function runHeadless(code, options = {}) {
   let lastVal = res.value;
   while (!res.done) {
     lastVal = res.value;
+    if (lastVal && lastVal.waitInput) {
+      throw new DnclError(
+        'チュートリアルの答え合わせでは「入力する()」は使えません。',
+        lastVal.line || 1,
+        'runtime'
+      );
+    }
     res = gen.next();
   }
   return res.value || lastVal;

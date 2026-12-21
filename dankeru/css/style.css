@@ -1559,3 +1559,94 @@ body {
 .save-text-input:focus {
   border-color: #3b82f6;
 }
+
+/* 対話型コンソール入力バー & 仮想キーパッド */
+.console-input-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #eff6ff;
+  border-top: 2px solid #3b82f6;
+}
+
+.console-input-prompt {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #1e3a8a;
+  white-space: nowrap;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.console-input-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1.5px solid #93c5fd;
+  border-radius: 8px;
+  font-family: var(--editor-font);
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.console-input-field:focus {
+  border-color: #2563eb;
+}
+
+.btn-input-send {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 0.82rem;
+}
+
+.virtual-keypad {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 8px;
+  background: #1e293b;
+  border-top: 1px solid #334155;
+}
+
+.vkey-btn {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 4px 9px;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  background: #334155;
+  color: #f8fafc;
+  font-family: var(--ui-font);
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 2px 0 #0f172a;
+}
+
+.vkey-btn:active,
+.vkey-btn.is-pressed {
+  transform: translateY(1px);
+  background: #4f46e5;
+  box-shadow: none;
+}
+
+.vkey-wide {
+  padding: 4px 12px;
+}
+
+.vkey-stop-key {
+  background: #475569;
+  color: #fde68a;
+}

@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261221-01">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261221-01">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261221-01">
-  <link rel="stylesheet" href="./css/style.css?v=20261221-01">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261221-02">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261221-02">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261221-02">
+  <link rel="stylesheet" href="./css/style.css?v=20261221-02">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261221-01" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261221-01" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261221-02" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261221-02" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -205,11 +205,33 @@
         <section class="pane pane-output" aria-label="実行結果">
           <div class="pane-head">
             <span class="pane-title">🖥 実行結果（コンソール）</span>
-            <button type="button" id="btn-clear-output" class="mini-btn" title="コンソール出力を消去する">出力クリア</button>
+            <div class="pane-head-right">
+              <button type="button" id="btn-toggle-keypad" class="mini-btn" title="画面上の仮想キーパッドを表示/非表示">🎮 キー</button>
+              <button type="button" id="btn-clear-output" class="mini-btn" title="コンソール出力を消去する">出力クリア</button>
+            </div>
           </div>
 
           <div class="console-area allow-touch-scroll" id="console-output" aria-live="polite">
             <div class="console-empty">「▶ 実行」を押すと、ここに実行結果が表示されます。</div>
+          </div>
+
+          <!-- 対話型入力バー (入力する() 実行時に表示) -->
+          <div class="console-input-bar hidden" id="console-input-bar">
+            <span class="console-input-prompt" id="console-input-prompt">入力：</span>
+            <input type="text" id="console-input-field" class="console-input-field" autocomplete="off" placeholder="値を入力して Enter / 送信">
+            <button type="button" id="btn-console-input-send" class="btn btn-run btn-input-send">送信</button>
+          </div>
+
+          <!-- タブレット・スマホ用 仮想キーパッド (キー入力 実行時やトグルで表示) -->
+          <div class="virtual-keypad hidden" id="virtual-keypad" role="group" aria-label="仮想キーパッド">
+            <button type="button" class="vkey-btn" data-vkey="←">←</button>
+            <button type="button" class="vkey-btn" data-vkey="↑">↑</button>
+            <button type="button" class="vkey-btn" data-vkey="↓">↓</button>
+            <button type="button" class="vkey-btn" data-vkey="→">→</button>
+            <button type="button" class="vkey-btn vkey-wide" data-vkey=" ">スペース</button>
+            <button type="button" class="vkey-btn" data-vkey="a">A</button>
+            <button type="button" class="vkey-btn" data-vkey="b">B</button>
+            <button type="button" class="vkey-btn vkey-stop-key" data-vkey="q">Q</button>
           </div>
         </section>
 
@@ -241,8 +263,8 @@
         <!-- 右下ペイン：だんけるのガイド（一番下に配置） -->
         <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
           <picture>
-            <source srcset="./assets/dunkel-icon.webp?v=20261221-01" type="image/webp">
-            <img src="./assets/dunkel-icon.png?v=20261221-01" alt="だんける" class="dunkel-avatar">
+            <source srcset="./assets/dunkel-icon.webp?v=20261221-02" type="image/webp">
+            <img src="./assets/dunkel-icon.png?v=20261221-02" alt="だんける" class="dunkel-avatar">
           </picture>
           <div class="dunkel-bubble">
             <div class="dunkel-name-row">
@@ -391,11 +413,13 @@
         </div>
 
         <div class="setting-block">
-          <h3>✨ DNCL拡張機能（コンソール制御・文字列・拡張ループ）</h3>
+          <h3>✨ DNCL拡張機能（コンソール制御・入力・文字列・拡張ループ）</h3>
           <ul class="help-list">
-            <li><strong>コンソールを消去する()</strong> / <strong>行桁を指定する(行, 桁)</strong>：画面を消したり、指定した位置に出力できます。</li>
-            <li><strong>コンソールの背景(色)</strong> / <strong>文字の色(文字色[, 背景色])</strong>：0:黒 1:青 2:赤 3:紫 4:緑 5:水色 6:黄 7:白。第2引数省略時はコンソール背景色（初期値 0:黒）になります。</li>
-            <li><strong>文字数(s)</strong> / <strong>左から取り出す(s, n)</strong> / <strong>右から取り出す(s, n)</strong> / <strong>取り出す(s, 位置, n)</strong>：文字列の長さ取得と切り出し（<code>取り出す</code> の位置は 0始まり/1始まり設定と連動）。</li>
+            <li><strong>入力する(変数)</strong> / <strong>入力する("質問")</strong>：実行中に値を入力できます。通常の数字は自動で数値に、<code>"007"</code> 等の先頭0付きや文字は文字列になります（<code>入力する(v, "文字")</code> で強制文字列）。</li>
+            <li><strong>文字(x)</strong> / <strong>数字(x)</strong>：数値を文字に、文字の数字を数値へ変換します。</li>
+            <li><strong>キー入力</strong> / <strong>キー入力()</strong> / <strong>待つ(ミリ秒)</strong>：押されたキー（<code>← ↑ ↓ →</code> や文字）を取得し、ゲームや対話アプリを作れます。</li>
+            <li><strong>コンソールを消去する()</strong> / <strong>行桁を指定する(行, 桁)</strong> / <strong>コンソールの背景(色)</strong> / <strong>文字の色(文字色[, 背景色])</strong>：0:黒 1:青 2:赤 3:紫 4:緑 5:水色 6:黄 7:白。</li>
+            <li><strong>文字数(s)</strong> / <strong>左から取り出す(s, n)</strong> / <strong>右から取り出す(s, n)</strong> / <strong>取り出す(s, 位置, n)</strong>：文字列の長さ取得と切り出し（<code>取り出す</code> の位置は 0始まり/1始まり連動）。</li>
             <li><strong>くり返す 条件 まで:</strong> / <strong>x が 0 の間くり返す:</strong> / <strong>&lt;&gt;</strong>（異なる）：拡張ループと不等号比較。</li>
           </ul>
         </div>
@@ -459,6 +483,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261221-01"></script>
+  <script type="module" src="./js/main.js?v=20261221-02"></script>
 </body>
 </html>

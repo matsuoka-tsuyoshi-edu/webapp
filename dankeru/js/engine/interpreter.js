@@ -7,7 +7,7 @@
  * - 小学校高学年向けのやさしい実行トレースメッセージを生成
  */
 
-import { DnclError } from './errors.js?v=20261221-01';
+import { DnclError } from './errors.js?v=20261221-02';
 
 const DEFAULT_MAX_STEPS = 10000;
 const DEFAULT_MAX_CALL_DEPTH = 200;
@@ -103,6 +103,40 @@ function deepCloneIfArray(val) {
   return val;
 }
 
+function normalizeFullwidthNumberText(str) {
+  return String(str)
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xff10 + 0x30))
+    .replace(/[－−]/g, '-')
+    .replace(/．/g, '.')
+    .replace(/\u3000/g, ' ')
+    .trim();
+}
+
+/**
+ * 入力文字列を自動判定して数値または文字列へ変換する
+ * - 通常数値（0, 14, -25, 3.14, 全角数値）は数値へ変換
+ * - 007 や 090... など 0 から始まる複数桁の数字列や一般文字列は文字列として保持
+ */
+export function parseSmartInput(rawStr, mode = 'auto') {
+  const s = rawStr === undefined || rawStr === null ? '' : String(rawStr);
+  if (mode === '文字' || mode === 'string') {
+    return s;
+  }
+  const norm = normalizeFullwidthNumberText(s);
+  if (norm === '') {
+    return mode === 'number' ? NaN : '';
+  }
+  if (mode === 'number') {
+    const n = Number(norm);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(norm)) {
+    const n = Number(norm);
+    if (Number.isFinite(n)) return n;
+  }
+  return s;
+}
+
 function valuesEqual(a, b) {
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
@@ -131,6 +165,8 @@ export function* createInterpreter(ast, options = {}) {
   const indexBase = options.indexBase === 1 ? 1 : 0;
   const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS;
   const maxCallDepth = options.maxCallDepth ?? DEFAULT_MAX_CALL_DEPTH;
+  const consumeKey = typeof options.consumeKey === 'function' ? options.consumeKey : () => '';
+  const onKeyUsed = typeof options.onKeyUsed === 'function' ? options.onKeyUsed : () => {};
 
   const globalEnv = new Environment(null, false);
   const functions = new Map();
@@ -143,8 +179,10 @@ export function* createInterpreter(ast, options = {}) {
   let cursorRow = 0;
   let cursorCol = 0;
   let lastPrintedText = null;
+  let lastInputNarration = null;
 
   let steps = 0;
+  let consecutiveSteps = 0;
   let callDepth = 0;
   let lastLine = 1;
 
@@ -227,9 +265,10 @@ export function* createInterpreter(ast, options = {}) {
   function countStep(line) {
     lastLine = line || lastLine;
     steps += 1;
-    if (steps > maxSteps) {
+    consecutiveSteps += 1;
+    if (consecutiveSteps > maxSteps) {
       throw new DnclError(
-        `繰り返しが ${maxSteps.toLocaleString()} 回を超えて停止しました（無限ループの可能性があります）。`,
+        `くり返しが ${maxSteps.toLocaleString()} 回を超えて停止しました（無限ループの可能性があります）。`,
         lastLine,
         'limit',
         'カウンタを増減させる処理や、繰り返しの終了条件を見直してください。'
@@ -367,6 +406,12 @@ export function* createInterpreter(ast, options = {}) {
       }
 
       case 'Identifier': {
+        if (node.name === 'キー入力' && !env.has('キー入力')) {
+          onKeyUsed();
+          const k = consumeKey() || '';
+          if (k !== '') consecutiveSteps = 0;
+          return k;
+        }
         if (!env.has(node.name)) {
           throw new DnclError(
             `${node.line}行目：変数「${node.name}」はまだ定義されていません。`,
@@ -588,12 +633,115 @@ export function* createInterpreter(ast, options = {}) {
   }
 
   function* evalCall(node, env) {
+    const name = node.callee;
+
+    // 入力する(...) は変数参照（左辺）を受け取る可能性があるため引数評価より先に処理
+    if (name === '入力する') {
+      if (node.args.length > 2) {
+        throw new DnclError(
+          `${node.line}行目：「入力する」の引数は2つまでです（例：入力する(変数) または 入力する(変数, "文字")）。`,
+          node.line,
+          'runtime'
+        );
+      }
+
+      let mode = 'auto';
+      let promptText = '';
+      const firstArg = node.args[0];
+
+      if (node.args.length === 2) {
+        const secondVal = yield* evalExpr(node.args[1], env);
+        if (secondVal === '文字' || secondVal === '数値' || secondVal === '自動') {
+          mode = secondVal === '自動' ? 'auto' : secondVal === '数値' ? 'number' : '文字';
+        } else {
+          promptText = formatForOutput(secondVal);
+        }
+      }
+
+      if (!firstArg || firstArg.type === 'StringLiteral') {
+        if (firstArg && firstArg.type === 'StringLiteral') {
+          promptText = firstArg.value;
+        }
+        const payload = makeStepPayload(
+          node.line,
+          'wait_input',
+          promptText ? `${promptText}（入力待ち）` : '入力を待っています...',
+          env
+        );
+        payload.waitInput = {
+          prompt: promptText || '値を入力して「送信」を押してください',
+          mode,
+          varName: null,
+        };
+        const rawVal = yield payload;
+        consecutiveSteps = 0;
+        const val = parseSmartInput(rawVal, mode);
+        if (mode === 'number' && Number.isNaN(val)) {
+          throw new DnclError(
+            `${node.line}行目：「${rawVal}」は数値として読み取れませんでした。`,
+            node.line,
+            'runtime'
+          );
+        }
+        lastInputNarration = `${formatForWatch(val)} を入力しました。`;
+        return val;
+      }
+
+      if (firstArg.type === 'Identifier' || firstArg.type === 'IndexExpr') {
+        const targetName =
+          firstArg.type === 'Identifier' ? firstArg.name : getRootIdentName(firstArg);
+        const payload = makeStepPayload(
+          node.line,
+          'wait_input',
+          `「${targetName}」への入力を待っています...`,
+          env
+        );
+        payload.waitInput = {
+          prompt: promptText || `「${targetName}」に入れる値を入力してください`,
+          mode,
+          varName: targetName,
+        };
+        const rawVal = yield payload;
+        consecutiveSteps = 0;
+        const val = parseSmartInput(rawVal, mode);
+        if (mode === 'number' && Number.isNaN(val)) {
+          throw new DnclError(
+            `${node.line}行目：「${rawVal}」は数値として読み取れませんでした。`,
+            node.line,
+            'runtime'
+          );
+        }
+
+        if (firstArg.type === 'Identifier') {
+          env.set(firstArg.name, val);
+        } else {
+          const targetObj = yield* evalExpr(firstArg.object, env);
+          const rawIdx = yield* evalExpr(firstArg.index, env);
+          if (!Array.isArray(targetObj)) {
+            throw new DnclError(
+              `${node.line}行目：「${targetName}」は配列ではないため要素に代入できません。`,
+              node.line,
+              'runtime'
+            );
+          }
+          const jsIdx = resolveIndex(targetObj, targetName, rawIdx, node.line);
+          targetObj[jsIdx] = val;
+        }
+        lastInputNarration = `「${targetName}」に ${formatForWatch(val)} を入力しました。`;
+        return val;
+      }
+
+      throw new DnclError(
+        `${node.line}行目：「入力する( )」には変数名またはメッセージを指定してください。`,
+        node.line,
+        'runtime'
+      );
+    }
+
     const args = [];
     for (const argExpr of node.args) {
       args.push(yield* evalExpr(argExpr, env));
     }
-
-    const name = node.callee;
 
     // 組込み関数
     if (name === '表示する') {
@@ -765,8 +913,11 @@ export function* createInterpreter(ast, options = {}) {
       const v = args[0];
       if (typeof v === 'number') return Math.trunc(v);
       if (typeof v === 'boolean') return v ? 1 : 0;
-      if (typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) {
-        return Math.trunc(Number(v));
+      if (typeof v === 'string') {
+        const norm = normalizeFullwidthNumberText(v);
+        if (norm !== '' && !Number.isNaN(Number(norm))) {
+          return Math.trunc(Number(norm));
+        }
       }
       throw new DnclError(
         `${node.line}行目：「${v}」は整数に変換できません。`,
@@ -775,10 +926,10 @@ export function* createInterpreter(ast, options = {}) {
       );
     }
 
-    if (name === '実数') {
+    if (name === '実数' || name === '数字' || name === '数値') {
       if (args.length !== 1) {
         throw new DnclError(
-          `${node.line}行目：「実数( )」の引数は1つだけ指定してください。`,
+          `${node.line}行目：「${name}( )」の引数は1つだけ指定してください。`,
           node.line,
           'runtime'
         );
@@ -786,25 +937,58 @@ export function* createInterpreter(ast, options = {}) {
       const v = args[0];
       if (typeof v === 'number') return v;
       if (typeof v === 'boolean') return v ? 1 : 0;
-      if (typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) {
-        return Number(v);
+      if (typeof v === 'string') {
+        const norm = normalizeFullwidthNumberText(v);
+        if (norm !== '' && !Number.isNaN(Number(norm)) && Number.isFinite(Number(norm))) {
+          return Number(norm);
+        }
       }
       throw new DnclError(
-        `${node.line}行目：「${v}」は実数に変換できません。`,
+        `${node.line}行目：「${v}」は数値に変換できません。`,
         node.line,
         'runtime'
       );
     }
 
-    if (name === '文字列') {
+    if (name === '文字列' || name === '文字') {
       if (args.length !== 1) {
         throw new DnclError(
-          `${node.line}行目：「文字列( )」の引数は1つだけ指定してください。`,
+          `${node.line}行目：「${name}( )」の引数は1つだけ指定してください。`,
           node.line,
           'runtime'
         );
       }
       return formatForOutput(args[0]);
+    }
+
+    if (name === 'キー入力') {
+      if (args.length !== 0) {
+        throw new DnclError(
+          `${node.line}行目：「キー入力()」に引数は不要です。`,
+          node.line,
+          'runtime'
+        );
+      }
+      onKeyUsed();
+      const k = consumeKey() || '';
+      if (k !== '') consecutiveSteps = 0;
+      return k;
+    }
+
+    if (name === '待つ') {
+      if (args.length !== 1) {
+        throw new DnclError(
+          `${node.line}行目：「待つ(ミリ秒)」には待つ時間（例：1000 で1秒）を指定してください。`,
+          node.line,
+          'runtime'
+        );
+      }
+      const ms = ensureIntInRange(args[0], 0, 60000, node.line, '待ち時間(ミリ秒)');
+      const payload = makeStepPayload(node.line, 'wait_ms', `${ms} ミリ秒待っています...`, env);
+      payload.waitMs = ms;
+      yield payload;
+      consecutiveSteps = 0;
+      return null;
     }
 
     if (name === '乱数') {
@@ -935,12 +1119,15 @@ export function* createInterpreter(ast, options = {}) {
 
       case 'ExprStmt': {
         lastPrintedText = null;
+        lastInputNarration = null;
         yield* evalExpr(stmt.expr, env);
         const newLine = lastPrintedText;
         const msg =
-          newLine !== null
-            ? `「${newLine}」を画面に出力しました。`
-            : `${stmt.line}行目を実行しました。`;
+          lastInputNarration !== null
+            ? lastInputNarration
+            : newLine !== null
+              ? `「${newLine}」を画面に出力しました。`
+              : `${stmt.line}行目を実行しました。`;
         yield makeStepPayload(stmt.line, 'exec', msg, env, [], newLine);
         return null;
       }
