@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261221-03">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261221-03">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261221-03">
-  <link rel="stylesheet" href="./css/style.css?v=20261221-03">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261222-01">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261222-01">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261222-01">
+  <link rel="stylesheet" href="./css/style.css?v=20261222-01">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261221-03" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261221-03" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261222-01" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261222-01" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -201,16 +201,16 @@
 
       <!-- 右ペイン群 -->
       <div class="right-column">
-        <!-- 右上ペイン：実行結果（コンソール / グラフィック切替） -->
-        <section class="pane pane-output" aria-label="実行結果">
+        <!-- 右上ペイン：実行結果（コンソール常時表示 / ドック時はグラフィックとタブ切替） -->
+        <section class="pane pane-output" id="pane-output" aria-label="実行結果">
           <div class="pane-head">
-            <div class="output-view-tabs" role="tablist" aria-label="出力表示切替">
+            <div class="output-view-tabs" id="output-view-tabs" role="tablist" aria-label="出力表示切替">
               <button type="button" id="btn-view-console" class="output-view-btn is-active" role="tab" aria-selected="true">🖥 コンソール</button>
-              <button type="button" id="btn-view-graphic" class="output-view-btn" role="tab" aria-selected="false">🎨 グラフィック</button>
+              <button type="button" id="btn-view-graphic" class="output-view-btn hidden" role="tab" aria-selected="false">🎨 グラフィック</button>
             </div>
             <div class="pane-head-right">
-              <button type="button" id="btn-upload-image" class="mini-btn" title="手元の画像ファイルを読み込んでグラフィック・スプライトに使う">🖼️ 画像</button>
-              <input type="file" id="image-upload-input" accept="image/*" multiple class="hidden" aria-label="画像ファイルを登録">
+              <button type="button" id="btn-open-gfx-window" class="mini-btn mini-btn-gfx" title="グラフィック別ウィンドウを開く/前面へ出す">🎨 別窓</button>
+              <button type="button" id="btn-undock-gfx" class="mini-btn hidden" title="グラフィックを移動可能な別ウィンドウに戻す">🪟 別窓化</button>
               <button type="button" id="btn-toggle-keypad" class="mini-btn" title="画面上の仮想キーパッドを表示/非表示">🎮 キー</button>
               <button type="button" id="btn-clear-output" class="mini-btn" title="コンソールとグラフィックを消去する">クリア</button>
             </div>
@@ -220,11 +220,8 @@
             <div class="console-empty">「▶ 実行」を押すと、ここに実行結果が表示されます。</div>
           </div>
 
-          <!-- グラフィック表示エリア (480×360) -->
-          <div class="graphic-stage hidden" id="graphic-stage">
-            <canvas id="graphic-canvas" width="480" height="360" aria-label="グラフィック描画画面"></canvas>
-            <div class="graphic-assets-bar hidden" id="graphic-assets-bar"></div>
-          </div>
+          <!-- ドックモード時のグラフィック格納先 -->
+          <div class="graphic-dock-host hidden" id="graphic-dock-host"></div>
 
           <!-- 対話型入力バー (入力する() 実行時に表示) -->
           <div class="console-input-bar hidden" id="console-input-bar">
@@ -233,21 +230,8 @@
             <button type="button" id="btn-console-input-send" class="btn btn-run btn-input-send">送信</button>
           </div>
 
-          <!-- タブレット・スマホ用 ダイヤモンド十字キー＆仮想キーパッド -->
-          <div class="virtual-keypad hidden" id="virtual-keypad" role="group" aria-label="仮想キーパッド">
-            <div class="vkey-dpad" aria-label="十字キー">
-              <button type="button" class="vkey-btn vkey-up" data-vkey="↑" aria-label="上">↑</button>
-              <button type="button" class="vkey-btn vkey-left" data-vkey="←" aria-label="左">←</button>
-              <button type="button" class="vkey-btn vkey-down" data-vkey="↓" aria-label="下">↓</button>
-              <button type="button" class="vkey-btn vkey-right" data-vkey="→" aria-label="右">→</button>
-            </div>
-            <div class="vkey-actions" aria-label="アクションキー">
-              <button type="button" class="vkey-btn" data-vkey="a">A</button>
-              <button type="button" class="vkey-btn" data-vkey="b">B</button>
-              <button type="button" class="vkey-btn vkey-wide" data-vkey=" ">スペース</button>
-              <button type="button" class="vkey-btn vkey-stop-key" data-vkey="q">Q</button>
-            </div>
-          </div>
+          <!-- コンソール単体キー入力時の仮想キーパッド退避先 -->
+          <div class="console-keypad-host" id="console-keypad-host"></div>
         </section>
 
         <!-- 右中ペイン：ウォッチ（変数の値） -->
@@ -278,8 +262,8 @@
         <!-- 右下ペイン：だんけるのガイド（一番下に配置） -->
         <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
           <picture>
-            <source srcset="./assets/dunkel-icon.webp?v=20261221-03" type="image/webp">
-            <img src="./assets/dunkel-icon.png?v=20261221-03" alt="だんける" class="dunkel-avatar">
+            <source srcset="./assets/dunkel-icon.webp?v=20261222-01" type="image/webp">
+            <img src="./assets/dunkel-icon.png?v=20261222-01" alt="だんける" class="dunkel-avatar">
           </picture>
           <div class="dunkel-bubble">
             <div class="dunkel-name-row">
@@ -478,6 +462,60 @@
     </div>
   </div>
 
+  <!-- グラフィック別ウィンドウ（アプリ内フローティング・ドラッグ移動/リサイズ/ドック切替） -->
+  <div class="gfx-window hidden" id="graphic-window" role="region" aria-label="グラフィックウィンドウ" data-size="std">
+    <div class="gfx-win-titlebar" id="graphic-win-titlebar">
+      <div class="gfx-win-title-group">
+        <span class="gfx-win-title">🎨 グラフィック</span>
+        <span class="gfx-win-res">480×360</span>
+      </div>
+      <div class="gfx-win-actions">
+        <button type="button" id="btn-gfx-keypad" class="gfx-win-btn" title="ウィンドウ内の仮想キーパッドを表示/非表示">🎮 キー</button>
+        <button type="button" id="btn-gfx-size" class="gfx-win-btn gfx-win-size-btn" title="ウィンドウサイズを切替（標準 / 大 / 最大）">⤢ 標準</button>
+        <button type="button" id="btn-gfx-dock" class="gfx-win-btn" title="右上の枠内（ドック）にしまう">📌 ドック</button>
+        <button type="button" id="btn-gfx-minimize" class="gfx-win-btn gfx-win-icon-btn" title="最小化">＿</button>
+        <button type="button" id="btn-gfx-close" class="gfx-win-btn gfx-win-icon-btn gfx-win-close-btn" title="閉じる（描画内容は保持）">✕</button>
+      </div>
+    </div>
+
+    <div class="gfx-win-body" id="graphic-win-body">
+      <!-- 単一DOMのグラフィックステージ（別窓 ↔ ドック間を移動して描画状態を完全保持） -->
+      <div class="graphic-stage" id="graphic-stage">
+        <div class="graphic-canvas-wrap">
+          <canvas id="graphic-canvas" width="480" height="360" aria-label="グラフィック描画画面"></canvas>
+        </div>
+        <div class="graphic-assets-bar" id="graphic-assets-bar">
+          <button type="button" id="btn-upload-image" class="graphic-upload-btn" title="手元の画像ファイルを読み込んでグラフィック・スプライトに使う">🖼️ 画像追加</button>
+          <input type="file" id="image-upload-input" accept="image/*" multiple class="hidden" aria-label="画像ファイルを登録">
+          <div class="graphic-chips-list" id="graphic-chips-list"></div>
+        </div>
+        <!-- タブレット・スマホ用 ダイヤモンド十字キー＆仮想キーパッド（基本は別窓内に内蔵） -->
+        <div class="virtual-keypad hidden" id="virtual-keypad" role="group" aria-label="仮想キーパッド">
+          <div class="vkey-dpad" aria-label="十字キー">
+            <button type="button" class="vkey-btn vkey-up" data-vkey="↑" aria-label="上">↑</button>
+            <button type="button" class="vkey-btn vkey-left" data-vkey="←" aria-label="左">←</button>
+            <button type="button" class="vkey-btn vkey-down" data-vkey="↓" aria-label="下">↓</button>
+            <button type="button" class="vkey-btn vkey-right" data-vkey="→" aria-label="右">→</button>
+          </div>
+          <div class="vkey-actions" aria-label="アクションキー">
+            <button type="button" class="vkey-btn" data-vkey="a">A</button>
+            <button type="button" class="vkey-btn" data-vkey="b">B</button>
+            <button type="button" class="vkey-btn vkey-wide" data-vkey=" ">スペース</button>
+            <button type="button" class="vkey-btn vkey-stop-key" data-vkey="q">Q</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gfx-win-resize" id="graphic-win-resize" aria-hidden="true" title="ドラッグしてサイズ変更"></div>
+  </div>
+
+  <!-- グラフィック別ウィンドウ最小化バー -->
+  <div class="gfx-min-bar hidden" id="graphic-min-bar">
+    <button type="button" id="btn-gfx-restore" class="gfx-min-restore">🎨 グラフィックを表示</button>
+    <button type="button" id="btn-gfx-min-close" class="gfx-min-close" aria-label="閉じる">✕</button>
+  </div>
+
   <!-- iPad全画面ガイドモーダル -->
   <div class="modal-backdrop hidden" id="ios-fs-modal" role="dialog" aria-modal="true" aria-labelledby="ios-fs-title">
     <div class="modal-card modal-card-sm">
@@ -499,6 +537,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261221-03"></script>
+  <script type="module" src="./js/main.js?v=20261222-01"></script>
 </body>
 </html>

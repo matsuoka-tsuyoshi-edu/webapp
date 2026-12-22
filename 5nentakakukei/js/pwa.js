@@ -13,14 +13,21 @@ window.TakakukeiApp.initPWA = function (options) {
   document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
   document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
 
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches.length > 1) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
   let lastTouchEnd = 0;
   document.addEventListener('touchend', (e) => {
     const now = Date.now();
-    if (now - lastTouchEnd <= 280) {
-      // Blockly操作・入力欄・ボタン連打以外でのダブルタップズームを防ぐ
-      const inBlockly = e.target && e.target.closest && e.target.closest('#blocklyDiv');
-      const isInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
-      if (!inBlockly && !isInput) {
+    if (now - lastTouchEnd <= 450) {
+      // ボタン等のダブルタップ拡大は CSS の touch-action: manipulation で防止（click発火を妨げない）
+      // それ以外の余白等での連続タップのみ preventDefault で拡大を抑止
+      const t = e.target;
+      const inInteractive = t && t.closest && t.closest('button, a, label, input, textarea, select, #blocklyDiv, .blocklyWidgetDiv, .blocklyDropDownDiv');
+      if (!inInteractive) {
         e.preventDefault();
       }
     }

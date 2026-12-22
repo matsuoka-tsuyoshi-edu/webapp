@@ -1708,39 +1708,100 @@ body {
   color: #fef3c7;
 }
 
+.graphic-dock-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.console-keypad-host {
+  flex: 0 0 auto;
+}
+
+.mini-btn-gfx {
+  background: #1e293b;
+  border-color: #334155;
+  color: #fef3c7;
+}
+
+.mini-btn-gfx.is-open {
+  background: #4f46e5;
+  border-color: #4338ca;
+  color: #ffffff;
+}
+
 .graphic-stage {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px;
   background: #020617;
   overflow: hidden;
 }
 
-#graphic-canvas {
+.graphic-canvas-wrap {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  overflow: hidden;
+}
+
+#graphic-canvas {
   max-width: 100%;
   max-height: 100%;
+  width: auto;
+  height: auto;
   aspect-ratio: 4 / 3;
   object-fit: contain;
   border-radius: 8px;
   border: 1px solid #334155;
   background: #090d16;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
 .graphic-assets-bar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+  background: #0f172a;
+  border-top: 1px solid #1e293b;
   font-size: 0.7rem;
   color: #cbd5e1;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.graphic-chips-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.graphic-upload-btn {
+  flex: 0 0 auto;
+  border: 1px solid #475569;
+  border-radius: 7px;
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 2px 7px;
+  font-family: var(--ui-font);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.graphic-upload-btn:active {
+  background: #334155;
 }
 
 .graphic-asset-chip {
@@ -1750,4 +1811,229 @@ body {
   border: 1px solid #475569;
   color: #fde68a;
   font-weight: 700;
+  font-size: 0.69rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.graphic-asset-chip:active {
+  background: #334155;
+}
+
+/* ==========================================================================
+   アプリ内フローティング グラフィック別ウィンドウ
+   ========================================================================== */
+
+.gfx-window {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  border: 2px solid #475569;
+  border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  min-width: 300px;
+  min-height: 240px;
+}
+
+.gfx-window.is-dragging {
+  box-shadow: 0 24px 56px rgba(2, 6, 23, 0.7), 0 0 0 2px #6366f1;
+  user-select: none;
+}
+
+.gfx-win-titlebar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border-bottom: 1px solid #334155;
+  color: #f8fafc;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gfx-window.is-dragging .gfx-win-titlebar {
+  cursor: grabbing;
+}
+
+.gfx-win-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gfx-win-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.gfx-win-res {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #94a3b8;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.gfx-win-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.gfx-win-btn {
+  border: 1px solid #475569;
+  border-radius: 7px;
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 3px 7px;
+  font-family: var(--ui-font);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.gfx-win-btn:hover {
+  background: #334155;
+}
+
+.gfx-win-btn.is-active {
+  background: #4f46e5;
+  border-color: #6366f1;
+  color: #ffffff;
+}
+
+.gfx-win-icon-btn {
+  min-width: 26px;
+  padding: 3px 5px;
+  text-align: center;
+}
+
+.gfx-win-close-btn:hover {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.gfx-win-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gfx-window .virtual-keypad {
+  border-top: 1px solid #334155;
+  padding: 5px 10px;
+}
+
+.gfx-win-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 5;
+}
+
+.gfx-win-resize::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 11px;
+  height: 11px;
+  background: linear-gradient(
+    135deg,
+    transparent 0%,
+    transparent 42%,
+    #94a3b8 42%,
+    #94a3b8 54%,
+    transparent 54%,
+    transparent 74%,
+    #94a3b8 74%,
+    #94a3b8 86%,
+    transparent 86%
+  );
+  border-radius: 1px;
+}
+
+.gfx-min-bar {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 2px solid #4f46e5;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.45);
+  overflow: hidden;
+}
+
+.gfx-min-restore {
+  border: none;
+  background: transparent;
+  color: #fef3c7;
+  padding: 7px 12px 7px 14px;
+  font-family: var(--ui-font);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gfx-min-close {
+  border: none;
+  border-left: 1px solid #334155;
+  background: transparent;
+  color: #cbd5e1;
+  padding: 7px 11px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* スマホ縦向き（<=720px）：別窓を全幅シート表示にして見やすく操作しやすく */
+@media (max-width: 720px) {
+  .gfx-window {
+    left: 6px !important;
+    right: 6px !important;
+    top: 56px !important;
+    bottom: 8px !important;
+    width: auto !important;
+    height: auto !important;
+    border-radius: 12px;
+    min-width: 0;
+  }
+  .gfx-win-titlebar {
+    cursor: default;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .gfx-win-res,
+  .gfx-win-size-btn,
+  .gfx-win-resize {
+    display: none;
+  }
 }

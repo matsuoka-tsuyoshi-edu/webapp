@@ -6,14 +6,14 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261221-03';
-import { parse } from './engine/parser.js?v=20261221-03';
-import { createInterpreter } from './engine/interpreter.js?v=20261221-03';
-import { DnclError } from './engine/errors.js?v=20261221-03';
-import { GraphicsEngine } from './graphics.js?v=20261221-03';
-import { getSamples } from './samples.js?v=20261221-03';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261221-03';
-import { evaluateChapter } from './evaluator.js?v=20261221-03';
+import { tokenize } from './engine/lexer.js?v=20261222-01';
+import { parse } from './engine/parser.js?v=20261222-01';
+import { createInterpreter } from './engine/interpreter.js?v=20261222-01';
+import { DnclError } from './engine/errors.js?v=20261222-01';
+import { GraphicsEngine } from './graphics.js?v=20261222-01';
+import { getSamples } from './samples.js?v=20261222-01';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261222-01';
+import { evaluateChapter } from './evaluator.js?v=20261222-01';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
@@ -22,6 +22,7 @@ const LS_SAVED_CODES = 'dunkel_saved_codes';
 const LS_LAST_FREE = 'dunkel_last_free_mode';
 const LS_LAST_TUTORIAL = 'dunkel_last_tutorial_chapter';
 const LS_FREE_BASE = 'dunkel_free_index_base';
+const LS_GFX_MODE = 'dunkel_gfx_display_mode';
 
 // ---- DOM 参照 ----
 const codeEditor = document.getElementById('code-editor');
@@ -77,11 +78,29 @@ const virtualKeypad = document.getElementById('virtual-keypad');
 
 const btnViewConsole = document.getElementById('btn-view-console');
 const btnViewGraphic = document.getElementById('btn-view-graphic');
+const btnOpenGfxWindow = document.getElementById('btn-open-gfx-window');
+const btnUndockGfx = document.getElementById('btn-undock-gfx');
+const graphicDockHost = document.getElementById('graphic-dock-host');
+const consoleKeypadHost = document.getElementById('console-keypad-host');
+
+const graphicWindow = document.getElementById('graphic-window');
+const graphicWinTitlebar = document.getElementById('graphic-win-titlebar');
+const graphicWinBody = document.getElementById('graphic-win-body');
+const graphicWinResize = document.getElementById('graphic-win-resize');
+const btnGfxKeypad = document.getElementById('btn-gfx-keypad');
+const btnGfxSize = document.getElementById('btn-gfx-size');
+const btnGfxDock = document.getElementById('btn-gfx-dock');
+const btnGfxMinimize = document.getElementById('btn-gfx-minimize');
+const btnGfxClose = document.getElementById('btn-gfx-close');
+const graphicMinBar = document.getElementById('graphic-min-bar');
+const btnGfxRestore = document.getElementById('btn-gfx-restore');
+const btnGfxMinClose = document.getElementById('btn-gfx-min-close');
+
 const btnUploadImage = document.getElementById('btn-upload-image');
 const imageUploadInput = document.getElementById('image-upload-input');
 const graphicStage = document.getElementById('graphic-stage');
 const graphicCanvas = document.getElementById('graphic-canvas');
-const graphicAssetsBar = document.getElementById('graphic-assets-bar');
+const graphicChipsList = document.getElementById('graphic-chips-list');
 
 const dunkelCard = document.getElementById('dunkel-card');
 const dunkelMsg = document.getElementById('dunkel-msg');
@@ -184,11 +203,20 @@ let vkeyHoldInterval = null;
 
 let currentOutputView = 'console';
 let userHidKeypad = false;
+let gfxDisplayMode = loadStorageJson(LS_GFX_MODE, 'window') === 'dock' ? 'dock' : 'window';
+let gfxWindowOpen = false;
+let gfxWindowMinimized = false;
+let gfxWindowSize = 'std';
+let gfxWindowRect = null;
 const gfxEngine = new GraphicsEngine(graphicCanvas, {
   onActivated: () => {
-    switchOutputView('graphic');
-    if (isMobileTabLayout()) {
-      switchMobileTab('output');
+    if (gfxDisplayMode === 'dock') {
+      switchOutputView('graphic');
+      if (isMobileTabLayout()) {
+        switchMobileTab('output');
+      }
+    } else {
+      openGraphicWindow();
     }
   },
 });
@@ -246,7 +274,10 @@ function updateAppHeight() {
 
 function setupViewportAndTouchGuards() {
   updateAppHeight();
-  window.addEventListener('resize', updateAppHeight);
+  window.addEventListener('resize', () => {
+    updateAppHeight();
+    clampGraphicWindowRect();
+  });
   window.addEventListener('orientationchange', () => {
     setTimeout(updateAppHeight, 120);
     setTimeout(updateAppHeight, 350);
@@ -1309,7 +1340,236 @@ function consumeKeyFromQueue() {
   return keyQueue.length > 0 ? keyQueue.shift() : '';
 }
 
+function getViewportBounds() {
+  const vw = window.innerWidth;
+  const vh = window.visualViewport ? Math.floor(window.visualViewport.height) : window.innerHeight;
+  return { vw, vh, minTop: 52, pad: 8 };
+}
+
+function updateGfxSizeButtonLabel() {
+  if (!btnGfxSize) return;
+  const labels = {
+    std: '⤢ 標準',
+    large: '⤢ 大',
+    max: '⤡ 最大',
+    custom: '⤢ 自由',
+  };
+  btnGfxSize.textContent = labels[gfxWindowSize] || '⤢ 標準';
+  graphicWindow.dataset.size = gfxWindowSize;
+}
+
+function writeGfxWindowRect(rect) {
+  gfxWindowRect = rect;
+  graphicWindow.style.left = `${Math.round(rect.left)}px`;
+  graphicWindow.style.top = `${Math.round(rect.top)}px`;
+  graphicWindow.style.width = `${Math.round(rect.width)}px`;
+  graphicWindow.style.height = `${Math.round(rect.height)}px`;
+}
+
+function clampGraphicWindowRect() {
+  if (!gfxWindowRect || isMobileTabLayout()) return;
+  const { vw, vh, minTop, pad } = getViewportBounds();
+  if (gfxWindowSize === 'max') {
+    writeGfxWindowRect({
+      left: pad,
+      top: minTop,
+      width: Math.max(320, vw - pad * 2),
+      height: Math.max(240, vh - minTop - pad),
+    });
+    return;
+  }
+  const maxW = Math.max(300, vw - pad * 2);
+  const maxH = Math.max(240, vh - minTop - pad);
+  const width = Math.min(maxW, Math.max(300, gfxWindowRect.width));
+  const height = Math.min(maxH, Math.max(240, gfxWindowRect.height));
+  const left = Math.min(vw - width - pad, Math.max(pad, gfxWindowRect.left));
+  const top = Math.min(vh - height - pad, Math.max(minTop, gfxWindowRect.top));
+  writeGfxWindowRect({ left, top, width, height });
+}
+
+function applyGraphicSizePreset(preset, resetPos = false) {
+  gfxWindowSize = preset;
+  updateGfxSizeButtonLabel();
+  if (isMobileTabLayout()) return;
+
+  const { vw, vh, minTop, pad } = getViewportBounds();
+  const keypadVisible = !virtualKeypad.classList.contains('hidden');
+  const maxW = Math.max(320, vw - pad * 2);
+  const maxH = Math.max(240, vh - minTop - pad);
+
+  if (preset === 'max') {
+    writeGfxWindowRect({ left: pad, top: minTop, width: maxW, height: maxH });
+    return;
+  }
+
+  let width;
+  let height;
+  if (preset === 'large') {
+    width = Math.min(maxW, 680);
+    height = Math.min(maxH, keypadVisible ? 660 : 580);
+  } else {
+    width = Math.min(maxW, 520);
+    height = Math.min(maxH, keypadVisible ? 550 : 460);
+  }
+
+  let left;
+  let top;
+  if (resetPos || !gfxWindowRect) {
+    // 広い画面では左寄りに配置し、右側のコンソール・ウォッチと重ならず同時確認できるようにする
+    left = vw >= 960 ? 18 : Math.round((vw - width) / 2);
+    top = Math.max(minTop, Math.round((vh - height + minTop) * 0.45));
+  } else {
+    left = gfxWindowRect.left;
+    top = gfxWindowRect.top;
+  }
+  gfxWindowRect = { left, top, width, height };
+  clampGraphicWindowRect();
+}
+
+function ensureGfxWindowFitsKeypad() {
+  if (gfxDisplayMode !== 'window' || !gfxWindowOpen || gfxWindowMinimized || isMobileTabLayout()) return;
+  if (gfxWindowSize === 'max' || !gfxWindowRect) return;
+  const minNeededH = !virtualKeypad.classList.contains('hidden') ? 520 : 420;
+  if (gfxWindowRect.height < minNeededH) {
+    const { vh, minTop, pad } = getViewportBounds();
+    gfxWindowRect.height = Math.min(vh - minTop - pad, minNeededH);
+    clampGraphicWindowRect();
+  }
+}
+
+function syncKeypadHost() {
+  const inGraphicWindow =
+    (gfxDisplayMode === 'window' && gfxWindowOpen && !gfxWindowMinimized) ||
+    (gfxDisplayMode === 'dock' && currentOutputView === 'graphic');
+  const targetParent = inGraphicWindow ? graphicStage : consoleKeypadHost;
+  if (virtualKeypad.parentElement !== targetParent) {
+    targetParent.appendChild(virtualKeypad);
+  }
+  const visible = !virtualKeypad.classList.contains('hidden');
+  btnToggleKeypad.classList.toggle('is-active', visible);
+  btnGfxKeypad.classList.toggle('is-active', visible);
+}
+
+function toggleKeypadVisibility() {
+  const nowHidden = virtualKeypad.classList.toggle('hidden');
+  userHidKeypad = nowHidden;
+  syncKeypadHost();
+  if (!nowHidden) {
+    ensureGfxWindowFitsKeypad();
+  }
+}
+
+function openGraphicWindow() {
+  if (gfxDisplayMode === 'dock') {
+    switchOutputView('graphic');
+    if (isMobileTabLayout()) {
+      switchMobileTab('output');
+    }
+    return;
+  }
+  gfxWindowOpen = true;
+  gfxWindowMinimized = false;
+  graphicMinBar.classList.add('hidden');
+  graphicWindow.classList.remove('hidden');
+  btnOpenGfxWindow.classList.add('is-open');
+
+  // iPad / タブレット横向きで別窓を開いたときは、内蔵ひし形十字キーを自動表示
+  if (
+    !userHidKeypad &&
+    (navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches) &&
+    window.innerWidth >= 768
+  ) {
+    virtualKeypad.classList.remove('hidden');
+  }
+
+  if (!gfxWindowRect) {
+    applyGraphicSizePreset('std', true);
+  } else {
+    clampGraphicWindowRect();
+    ensureGfxWindowFitsKeypad();
+  }
+  syncKeypadHost();
+  gfxEngine.renderFrame();
+}
+
+function minimizeGraphicWindow() {
+  if (!gfxWindowOpen) return;
+  gfxWindowMinimized = true;
+  graphicWindow.classList.add('hidden');
+  graphicMinBar.classList.remove('hidden');
+  syncKeypadHost();
+}
+
+function closeGraphicWindow() {
+  gfxWindowOpen = false;
+  gfxWindowMinimized = false;
+  graphicWindow.classList.add('hidden');
+  graphicMinBar.classList.add('hidden');
+  btnOpenGfxWindow.classList.remove('is-open');
+  syncKeypadHost();
+}
+
+function applyGraphicDisplayMode(mode, { openIfNeeded = false } = {}) {
+  gfxDisplayMode = mode === 'dock' ? 'dock' : 'window';
+  saveStorageJson(LS_GFX_MODE, gfxDisplayMode);
+
+  if (gfxDisplayMode === 'dock') {
+    graphicWindow.classList.add('hidden');
+    graphicMinBar.classList.add('hidden');
+    btnOpenGfxWindow.classList.add('hidden');
+    btnOpenGfxWindow.classList.remove('is-open');
+    btnViewGraphic.classList.remove('hidden');
+    btnUndockGfx.classList.remove('hidden');
+    graphicDockHost.appendChild(graphicStage);
+
+    if (openIfNeeded || gfxWindowOpen) {
+      switchOutputView('graphic');
+    } else {
+      switchOutputView(currentOutputView);
+    }
+    gfxWindowOpen = false;
+    gfxWindowMinimized = false;
+  } else {
+    btnViewGraphic.classList.add('hidden');
+    btnUndockGfx.classList.add('hidden');
+    btnOpenGfxWindow.classList.remove('hidden');
+    graphicDockHost.classList.add('hidden');
+    graphicWinBody.appendChild(graphicStage);
+
+    // 別窓モード時はコンソールを常に表示したままにする
+    currentOutputView = 'console';
+    consoleOutput.classList.remove('hidden');
+    btnViewConsole.classList.add('is-active');
+    btnViewConsole.setAttribute('aria-pressed', 'true');
+    btnViewGraphic.classList.remove('is-active');
+    btnViewGraphic.setAttribute('aria-pressed', 'false');
+
+    if (openIfNeeded) {
+      openGraphicWindow();
+    } else {
+      graphicWindow.classList.add('hidden');
+      graphicMinBar.classList.add('hidden');
+    }
+  }
+  syncKeypadHost();
+  gfxEngine.renderFrame();
+}
+
 function switchOutputView(view) {
+  if (gfxDisplayMode !== 'dock') {
+    // 別窓モードではコンソールを常時表示し、グラフィックは別窓を開閉する
+    consoleOutput.classList.remove('hidden');
+    graphicDockHost.classList.add('hidden');
+    currentOutputView = 'console';
+    btnViewConsole.classList.add('is-active');
+    btnViewConsole.setAttribute('aria-pressed', 'true');
+    if (view === 'graphic') {
+      openGraphicWindow();
+    }
+    syncKeypadHost();
+    return;
+  }
+
   const isGraphic = view === 'graphic';
   currentOutputView = isGraphic ? 'graphic' : 'console';
   btnViewConsole.classList.toggle('is-active', !isGraphic);
@@ -1318,7 +1578,7 @@ function switchOutputView(view) {
   btnViewGraphic.setAttribute('aria-pressed', String(isGraphic));
 
   consoleOutput.classList.toggle('hidden', isGraphic);
-  graphicStage.classList.toggle('hidden', !isGraphic);
+  graphicDockHost.classList.toggle('hidden', !isGraphic);
 
   // iPad / タブレット横向きでグラフィック表示時はキー入力用キーパッドを表示
   if (
@@ -1329,18 +1589,17 @@ function switchOutputView(view) {
   ) {
     virtualKeypad.classList.remove('hidden');
   }
+  syncKeypadHost();
+  if (isGraphic) {
+    gfxEngine.renderFrame();
+  }
 }
 
 function renderGraphicAssetChips() {
-  if (!graphicAssetsBar) return;
+  if (!graphicChipsList) return;
   const presets = ['dunkel', 'ほし', 'ボール', 'ロケット', 'ハート', 'コイン', 'おばけ', 'りんご'];
   const customs = gfxEngine.getCustomAssetNames();
-  graphicAssetsBar.innerHTML = '';
-  graphicAssetsBar.classList.remove('hidden');
-
-  const label = document.createElement('span');
-  label.textContent = '使える画像:';
-  graphicAssetsBar.appendChild(label);
+  graphicChipsList.innerHTML = '';
 
   const appendChip = (name, isCustom = false) => {
     const chip = document.createElement('button');
@@ -1351,16 +1610,100 @@ function renderGraphicAssetChips() {
     chip.addEventListener('click', () => {
       insertSnippet(`"${name}"`);
     });
-    graphicAssetsBar.appendChild(chip);
+    graphicChipsList.appendChild(chip);
   };
 
   presets.forEach((n) => appendChip(n, false));
   customs.forEach((n) => appendChip(n, true));
 }
 
+function setupGraphicWindowInteractions() {
+  let dragState = null;
+
+  graphicWinTitlebar.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    if (isMobileTabLayout() || gfxWindowSize === 'max' || !gfxWindowRect) return;
+    e.preventDefault();
+    dragState = {
+      type: 'move',
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originLeft: gfxWindowRect.left,
+      originTop: gfxWindowRect.top,
+    };
+    graphicWindow.classList.add('is-dragging');
+    graphicWinTitlebar.setPointerCapture(e.pointerId);
+  });
+
+  graphicWinTitlebar.addEventListener('pointermove', (e) => {
+    if (!dragState || dragState.type !== 'move' || e.pointerId !== dragState.pointerId) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    gfxWindowRect = {
+      ...gfxWindowRect,
+      left: dragState.originLeft + dx,
+      top: dragState.originTop + dy,
+    };
+    clampGraphicWindowRect();
+  });
+
+  const endMove = (e) => {
+    if (!dragState || dragState.type !== 'move') return;
+    if (e && e.pointerId !== undefined && dragState.pointerId !== e.pointerId) return;
+    dragState = null;
+    graphicWindow.classList.remove('is-dragging');
+  };
+  graphicWinTitlebar.addEventListener('pointerup', endMove);
+  graphicWinTitlebar.addEventListener('pointercancel', endMove);
+
+  graphicWinResize.addEventListener('pointerdown', (e) => {
+    if (isMobileTabLayout() || !gfxWindowRect) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragState = {
+      type: 'resize',
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originWidth: gfxWindowRect.width,
+      originHeight: gfxWindowRect.height,
+    };
+    gfxWindowSize = 'custom';
+    updateGfxSizeButtonLabel();
+    graphicWindow.classList.add('is-dragging');
+    graphicWinResize.setPointerCapture(e.pointerId);
+  });
+
+  graphicWinResize.addEventListener('pointermove', (e) => {
+    if (!dragState || dragState.type !== 'resize' || e.pointerId !== dragState.pointerId) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    gfxWindowRect = {
+      ...gfxWindowRect,
+      width: dragState.originWidth + dx,
+      height: dragState.originHeight + dy,
+    };
+    clampGraphicWindowRect();
+  });
+
+  const endResize = (e) => {
+    if (!dragState || dragState.type !== 'resize') return;
+    if (e && e.pointerId !== undefined && dragState.pointerId !== e.pointerId) return;
+    dragState = null;
+    graphicWindow.classList.remove('is-dragging');
+  };
+  graphicWinResize.addEventListener('pointerup', endResize);
+  graphicWinResize.addEventListener('pointercancel', endResize);
+}
+
 function showConsoleInputBox(promptText) {
-  if (currentOutputView !== 'console') {
-    switchOutputView('console');
+  if (gfxDisplayMode === 'dock') {
+    if (currentOutputView !== 'console') {
+      switchOutputView('console');
+    }
+  } else if (isMobileTabLayout() && gfxWindowOpen && !gfxWindowMinimized) {
+    minimizeGraphicWindow();
   }
   consoleInputPrompt.textContent = promptText || '入力：';
   consoleInputField.value = '';
@@ -1478,6 +1821,8 @@ function prepareGenerator() {
     onKeyUsed: () => {
       if (!userHidKeypad) {
         virtualKeypad.classList.remove('hidden');
+        syncKeypadHost();
+        ensureGfxWindowFitsKeypad();
       }
     },
     gfx: gfxEngine,
@@ -2275,6 +2620,26 @@ function init() {
   btnViewConsole.addEventListener('click', () => switchOutputView('console'));
   btnViewGraphic.addEventListener('click', () => switchOutputView('graphic'));
 
+  btnOpenGfxWindow.addEventListener('click', () => {
+    if (gfxWindowOpen && !gfxWindowMinimized) {
+      minimizeGraphicWindow();
+    } else {
+      openGraphicWindow();
+    }
+  });
+  btnUndockGfx.addEventListener('click', () => applyGraphicDisplayMode('window', { openIfNeeded: true }));
+  btnGfxDock.addEventListener('click', () => applyGraphicDisplayMode('dock', { openIfNeeded: true }));
+  btnGfxMinimize.addEventListener('click', minimizeGraphicWindow);
+  btnGfxClose.addEventListener('click', closeGraphicWindow);
+  btnGfxRestore.addEventListener('click', openGraphicWindow);
+  btnGfxMinClose.addEventListener('click', closeGraphicWindow);
+  btnGfxSize.addEventListener('click', () => {
+    const nextOrder = { std: 'large', large: 'max', max: 'std', custom: 'std' };
+    applyGraphicSizePreset(nextOrder[gfxWindowSize] || 'std', false);
+  });
+  btnGfxKeypad.addEventListener('click', toggleKeypadVisibility);
+  setupGraphicWindowInteractions();
+
   btnUploadImage.addEventListener('click', () => {
     imageUploadInput.value = '';
     imageUploadInput.click();
@@ -2288,7 +2653,11 @@ function init() {
       try {
         await gfxEngine.registerCustomImage(assetName, String(reader.result));
         renderGraphicAssetChips();
-        switchOutputView('graphic');
+        if (gfxDisplayMode === 'dock') {
+          switchOutputView('graphic');
+        } else {
+          openGraphicWindow();
+        }
         setDunkelState(
           'success',
           `画像「${assetName}」を読み込みました！ 画像を表示("${assetName}", 0, 0) や スプライト作成(1, "${assetName}") で使えます。`
@@ -2300,6 +2669,7 @@ function init() {
     reader.readAsDataURL(file);
   });
   renderGraphicAssetChips();
+  applyGraphicDisplayMode(gfxDisplayMode, { openIfNeeded: false });
 
   // 対話型入力バー & 仮想キーパッド & 物理キーボード取得
   btnConsoleInputSend.addEventListener('click', submitConsoleInput);
@@ -2310,10 +2680,7 @@ function init() {
     }
   });
 
-  btnToggleKeypad.addEventListener('click', () => {
-    const nowHidden = virtualKeypad.classList.toggle('hidden');
-    userHidKeypad = nowHidden;
-  });
+  btnToggleKeypad.addEventListener('click', toggleKeypadVisibility);
 
   const stopVkeyRepeat = () => {
     if (vkeyHoldInterval !== null) {
