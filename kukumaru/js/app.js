@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.4.0-20261222';
+  var APP_VERSION = '1.4.1-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -315,7 +315,7 @@
     function renderCooldownChips(list, maxCd) {
       var items = list || [];
       var cdLabel = maxCd || 2;
-      var key = cdLabel + '|' + items.map(function (x) { return x.key + ':' + x.remaining; }).join(',');
+      var key = cdLabel + '|' + items.map(function (x) { return x.key + ':' + x.label + ':' + x.remaining; }).join(',');
       if (key === lastCooldownKey) return;
       lastCooldownKey = key;
       if (!cooldownChips) return;

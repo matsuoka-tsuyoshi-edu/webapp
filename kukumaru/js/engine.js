@@ -183,7 +183,7 @@
 
     this.grid = [];
     this.selected = [];
-    this.cooldownQueue = []; // Recent pair keys (max COOLDOWN_COUNT)
+    this.cooldownQueue = []; // Recent { key, label } entries (max per-difficulty cooldownCount)
 
     this.particles = [];
     this.floaters = [];
@@ -357,7 +357,13 @@
 
   KukuEngine.prototype.getCooldownRemaining = function (a, b) {
     var key = makePairKey(a, b);
-    var idx = this.cooldownQueue.indexOf(key);
+    var idx = -1;
+    for (var i = 0; i < this.cooldownQueue.length; i++) {
+      if (this.cooldownQueue[i].key === key) {
+        idx = i;
+        break;
+      }
+    }
     if (idx === -1) return 0;
     var rem = this.getCooldownCount() - (this.cooldownQueue.length - 1 - idx);
     return rem > 0 ? rem : 0;
@@ -368,12 +374,12 @@
     var len = this.cooldownQueue.length;
     var maxCd = this.getCooldownCount();
     for (var i = len - 1; i >= 0; i--) {
-      var key = this.cooldownQueue[i];
+      var entry = this.cooldownQueue[i];
       var rem = maxCd - (len - 1 - i);
       if (rem > 0) {
         out.push({
-          key: key,
-          label: key.replace('x', '×'),
+          key: entry.key,
+          label: entry.label,
           remaining: rem
         });
       }
@@ -1014,9 +1020,12 @@
     this.idleTimer = 0;
     this.manualHintTimer = 0;
 
-    // Push into cooldown queue (max per-difficulty cooldownCount: easy/challenge=2, hard=3)
+    // Push into cooldown queue (normalized key for rule check, actual tapped order for display)
     var pKey = makePairKey(ev.a, ev.b);
-    this.cooldownQueue.push(pKey);
+    this.cooldownQueue.push({
+      key: pKey,
+      label: ev.a + '×' + ev.b
+    });
     var maxCd = this.getCooldownCount();
     while (this.cooldownQueue.length > maxCd) {
       this.cooldownQueue.shift();
