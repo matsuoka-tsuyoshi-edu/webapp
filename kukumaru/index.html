@@ -7,8 +7,8 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
 
-  <title>くくまる！ — くるくる3段九九パズル</title>
-  <meta name="description" content="どうぶつ・たべもの・おはなの可愛いキャラで九九を消す、爽快1分タイムアタック型パズル『くくまる！』。大きい数字ほどサイズも大きく！PC Chrome・iPad Safari・Android Chrome対応。">
+  <title>くくまる！ — ツンツン九九パズル</title>
+  <meta name="description" content="どうぶつ・たべもの・おはなの可愛いキャラを3つツンツンして九九を消す、学習タイムアタックパズル『くくまる！』。やさしい・チャレンジ・ハードの3難易度、1・2・3分対応。PC Chrome・iPad Safari・Android Chrome対応。">
   <meta name="theme-color" content="#FFB547">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,14 +16,14 @@
   <meta name="apple-mobile-web-app-title" content="くくまる！">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="manifest.webmanifest?v=1.1.0-20261222">
-  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=1.1.0-20261222">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=1.1.0-20261222">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=1.1.0-20261222">
-  <link rel="stylesheet" href="styles.css?v=1.1.0-20261222">
+  <link rel="manifest" href="manifest.webmanifest?v=1.2.0-20261222">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=1.2.0-20261222">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=1.2.0-20261222">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=1.2.0-20261222">
+  <link rel="stylesheet" href="styles.css?v=1.2.0-20261222">
 </head>
 <body>
-  <div id="app" class="app-shell" data-screen="title">
+  <div id="app" class="app-shell" data-screen="title" data-difficulty="easy">
     <!-- Decorative floating background circles (CSS only, lightweight) -->
     <div class="bg-decor" aria-hidden="true">
       <span class="bg-blob bg-blob-1"></span>
@@ -81,10 +81,10 @@
           </div>
         </div>
 
-        <!-- Today's 3 Hero Target Dans (always visible while playing) -->
-        <div class="target-dans-bar" id="target-dans-bar" aria-label="きょうの主役3つの段">
-          <span class="target-dans-label">きょうの段</span>
-          <div class="target-dans-icons">
+        <!-- Today's Target Dans (1 for easy, 2 for challenge, 3 for hard) -->
+        <div class="target-dans-bar" id="target-dans-bar" aria-label="きょうの主役の段">
+          <span class="target-dans-label" id="target-dans-label">きょうの段</span>
+          <div class="target-dans-icons" id="target-dans-icons">
             <canvas id="hud-dan-0" class="dan-mini-canvas" width="80" height="80"></canvas>
             <canvas id="hud-dan-1" class="dan-mini-canvas" width="80" height="80"></canvas>
             <canvas id="hud-dan-2" class="dan-mini-canvas" width="80" height="80"></canvas>
@@ -92,9 +92,12 @@
           <span class="target-dans-note">からスタート！</span>
         </div>
 
-        <!-- Live Equation Preview -->
-        <div class="equation-bar" id="equation-bar" aria-live="polite">
-          <span class="equation-placeholder">どこでも3こツンツンしよう！</span>
+        <!-- Resting (Cooldown) Kuku Pairs -->
+        <div class="cooldown-bar" id="cooldown-bar" aria-live="polite">
+          <span class="cooldown-label">おやすみ中</span>
+          <div class="cooldown-chips" id="cooldown-chips">
+            <span class="cooldown-empty">3回べつをけすと復活</span>
+          </div>
         </div>
 
         <!-- Action Buttons (shown inside side panel on landscape, bottom bar on portrait) -->
@@ -136,7 +139,19 @@
 
       <!-- Main Canvas Stage -->
       <main class="board-stage">
-        <div class="board-frame" id="board-frame">
+        <!-- Big Equation Display right above the board -->
+        <div class="top-equation-bar" id="top-equation-bar" aria-live="polite">
+          <div class="eq-slots">
+            <span class="eq-slot eq-slot-hero" id="eq-slot-first">?</span>
+            <span class="eq-op">×</span>
+            <span class="eq-slot" id="eq-slot-factor">?</span>
+            <span class="eq-op">=</span>
+            <span class="eq-slot eq-slot-prod" id="eq-slot-prod">?</span>
+          </div>
+          <div class="eq-hint" id="eq-hint">主役のキャラから3こツンツン！</div>
+        </div>
+
+        <div class="board-frame" id="board-frame" data-difficulty="easy">
           <canvas id="game-canvas" aria-label="くくまる！ ゲーム盤面"></canvas>
 
           <!-- Fever Banner Overlay inside board -->
@@ -147,35 +162,72 @@
           <section id="overlay-title" class="overlay-card" aria-label="タイトル画面">
             <canvas id="logo-canvas" class="logo-canvas" width="280" height="84" aria-hidden="true"></canvas>
             <h1 class="game-logo">くくまる！</h1>
-            <p class="game-subtitle">くるくる3段！どうぶつ＆フルーツ九九パズル</p>
+            <p class="game-subtitle">どうぶつ＆フルーツ ツンツン九九パズル</p>
 
-            <div class="mode-switch" role="group" aria-label="あそび方モード切替">
-              <button type="button" class="mode-btn is-active" data-mode="tap" aria-pressed="true">ツンツン（おすすめ）</button>
-              <button type="button" class="mode-btn" data-mode="trace" aria-pressed="false">なぞり（かけ算サンド）</button>
+            <!-- Time setting -->
+            <div class="setting-row" role="group" aria-label="じかんをえらぶ">
+              <span class="setting-label">じかん</span>
+              <div class="seg-group">
+                <button type="button" class="seg-btn is-active" data-time="1">1分</button>
+                <button type="button" class="seg-btn" data-time="2">2分</button>
+                <button type="button" class="seg-btn" data-time="3">3分</button>
+              </div>
             </div>
 
-            <div class="rule-pills" id="rule-pills">
-              <div class="rule-pill">どこでも<strong>3こツンツン</strong>で即消し</div>
-              <div class="rule-pill"><strong>順不同OK</strong>（12→3→4も可）</div>
-              <div class="rule-pill">大きい数ほど<strong>大きいキャラ</strong>！</div>
+            <!-- Difficulty setting -->
+            <div class="setting-row" role="group" aria-label="むずかしさをえらぶ">
+              <span class="setting-label">レベル</span>
+              <div class="seg-group">
+                <button type="button" class="seg-btn is-active" data-difficulty="easy">やさしい</button>
+                <button type="button" class="seg-btn" data-difficulty="challenge">チャレンジ</button>
+                <button type="button" class="seg-btn" data-difficulty="hard">ハード</button>
+              </div>
             </div>
 
-            <div class="best-pill">ベストスコア: <strong id="title-best">0</strong></div>
+            <!-- Easy: pick single dan (2..9) -->
+            <div class="sub-setting" id="sub-easy">
+              <span class="sub-setting-label">れんしゅうする段（4×5）</span>
+              <div class="dan-picker" role="group" aria-label="段をえらぶ">
+                <button type="button" class="dan-pick-btn is-active" data-easy-dan="2">2</button>
+                <button type="button" class="dan-pick-btn" data-easy-dan="3">3</button>
+                <button type="button" class="dan-pick-btn" data-easy-dan="4">4</button>
+                <button type="button" class="dan-pick-btn" data-easy-dan="5">5</button>
+                <button type="button" class="dan-pick-btn" data-easy-dan="6">6</button>
+                <button type="button" class="dan-pick-btn" data-easy-dan="7">7</button>
+                <button type="button" class="dan-pick-btn" data-easy-dan="8">8</button>
+                <button type="button" class="dan-pick-btn" data-easy-dan="9">9</button>
+              </div>
+            </div>
+
+            <!-- Challenge: pick group (2..5 or 6..9) -->
+            <div class="sub-setting hidden" id="sub-challenge">
+              <span class="sub-setting-label">ランダム2段のグループ（4×5）</span>
+              <div class="seg-group seg-group-wide" role="group" aria-label="チャレンジのグループ">
+                <button type="button" class="seg-btn is-active" data-group="low">2〜5のだん</button>
+                <button type="button" class="seg-btn" data-group="high">6〜9のだん</button>
+              </div>
+            </div>
+
+            <!-- Hard info -->
+            <div class="sub-setting hidden" id="sub-hard">
+              <span class="sub-setting-label">2〜9の全段から3段ルーレット！（6×6）</span>
+            </div>
+
+            <div class="best-pill">ベスト（<span id="title-best-label">やさしい・1分</span>）: <strong id="title-best">0</strong></div>
 
             <div class="overlay-btn-row">
-              <button id="btn-start" class="primary-btn" type="button">
-                スタート！
-              </button>
+              <button id="btn-start" class="primary-btn" type="button">スタート！</button>
+              <button id="btn-tutorial" class="secondary-btn tut-launch-btn" type="button">あそびかた体験</button>
             </div>
             <div class="overlay-links">
-              <a href="manual/index.html?v=1.1.0-20261222" class="text-link">あそびかた（オンラインマニュアル）</a>
+              <a href="manual/index.html?v=1.2.0-20261222" class="text-link">オンラインマニュアル</a>
             </div>
           </section>
 
-          <!-- 3-Reel Vertical Scrolling Character Roulette Overlay -->
+          <!-- Vertical Scrolling Character Roulette Overlay (Challenge: 2 reels / Hard: 3 reels) -->
           <section id="overlay-roulette" class="overlay-card roulette-overlay hidden" aria-label="きょうの段ルーレット">
-            <h2 class="roulette-title">きょうの3つの段は…？</h2>
-            <p class="roulette-sub">このキャラからスタートしよう！（主役どうしは<strong>W主役+100点！</strong>）</p>
+            <h2 class="roulette-title" id="roulette-title">きょうの段は…？</h2>
+            <p class="roulette-sub">このキャラからスタート！（主役どうしは<strong>W主役+100点！</strong>）</p>
             <div class="roulette-reels">
               <div class="reel-slot" id="reel-slot-0">
                 <div class="reel-window">
@@ -198,14 +250,47 @@
             </div>
             <div class="roulette-skip-hint" id="roulette-skip-hint">タップでストップ！</div>
             <div class="overlay-btn-row roulette-actions hidden" id="roulette-actions">
-              <button id="btn-roulette-go" class="primary-btn" type="button">この3つでスタート！</button>
+              <button id="btn-roulette-go" class="primary-btn" type="button">この段でスタート！</button>
+            </div>
+          </section>
+
+          <!-- Interactive Chick Tutorial Overlay -->
+          <section id="overlay-tutorial" class="overlay-card tutorial-overlay hidden" aria-label="チュートリアル">
+            <div class="tut-top-row">
+              <div class="tut-step-dots" id="tut-step-dots" aria-hidden="true"></div>
+              <button id="tut-btn-skip" class="tut-skip-btn" type="button">スキップ</button>
+            </div>
+
+            <div class="tut-guide-row">
+              <canvas id="tut-chick-canvas" class="tut-chick-canvas" width="84" height="84" aria-hidden="true"></canvas>
+              <div class="tut-speech" id="tut-speech" role="status" aria-live="polite"></div>
+            </div>
+
+            <div class="tut-eq-bar" aria-live="polite">
+              <span class="eq-slot eq-slot-hero" id="tut-eq-first">?</span>
+              <span class="eq-op">×</span>
+              <span class="eq-slot" id="tut-eq-factor">?</span>
+              <span class="eq-op">=</span>
+              <span class="eq-slot eq-slot-prod" id="tut-eq-prod">?</span>
+            </div>
+
+            <div class="tut-cooldown-badge hidden" id="tut-cooldown-badge">
+              おやすみ中：<strong>2×3</strong>（あと3回べつをけしてね）
+            </div>
+
+            <div class="tut-board" id="tut-board" aria-label="れんしゅう盤面"></div>
+
+            <div class="overlay-btn-row tut-actions">
+              <button id="tut-btn-next" class="primary-btn hidden" type="button">やってみる！</button>
+              <button id="tut-btn-play" class="primary-btn hidden" type="button">さっそくあそぶ！</button>
+              <button id="tut-btn-title" class="secondary-btn hidden" type="button">タイトルへ</button>
             </div>
           </section>
 
           <!-- Result Overlay -->
           <section id="overlay-result" class="overlay-card hidden" aria-label="リザルト画面">
             <div class="result-rank-wrap">
-              <div class="result-rank-label">ランク</div>
+              <div class="result-rank-label" id="res-meta-label">やさしい・1分</div>
               <div class="result-rank" id="res-rank">A</div>
             </div>
             <h2 class="result-title">タイムアップ！</h2>
@@ -301,7 +386,7 @@
       </div>
     </div>
 
-    <!-- Non-blocking toast message (e.g. iOS fullscreen tip, cache clear notice) -->
+    <!-- Non-blocking toast message -->
     <div id="global-toast" class="global-toast hidden" role="status" aria-live="polite"></div>
 
     <!-- License / Info Modal -->
@@ -313,8 +398,8 @@
         </div>
         <div class="modal-body">
           <p class="modal-meta">
-            <strong>くくまる！</strong>（くるくる3段九九パズル）<br>
-            Version: <span id="app-version">1.1.0-20261222</span>
+            <strong>くくまる！</strong>（ツンツン九九パズル）<br>
+            Version: <span id="app-version">1.2.0-20261222</span>
           </p>
 
           <h3>ライセンス（MIT License）</h3>
@@ -347,7 +432,7 @@ SOFTWARE.</pre>
 
           <h3>マニュアル・キャッシュ更新</h3>
           <div class="modal-actions">
-            <a href="manual/index.html?v=1.1.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
+            <a href="manual/index.html?v=1.2.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
             <button id="btn-clear-cache" class="secondary-btn" type="button">キャッシュを削除して再読込</button>
           </div>
           <p class="modal-note">
@@ -359,10 +444,11 @@ SOFTWARE.</pre>
   </div>
 
   <!-- Classic deferred scripts (compatible with both http/https and file://) -->
-  <script src="js/audio.js?v=1.1.0-20261222" defer></script>
-  <script src="js/qrcode.js?v=1.1.0-20261222" defer></script>
-  <script src="js/engine.js?v=1.1.0-20261222" defer></script>
-  <script src="js/renderer.js?v=1.1.0-20261222" defer></script>
-  <script src="js/app.js?v=1.1.0-20261222" defer></script>
+  <script src="js/audio.js?v=1.2.0-20261222" defer></script>
+  <script src="js/qrcode.js?v=1.2.0-20261222" defer></script>
+  <script src="js/engine.js?v=1.2.0-20261222" defer></script>
+  <script src="js/renderer.js?v=1.2.0-20261222" defer></script>
+  <script src="js/tutorial.js?v=1.2.0-20261222" defer></script>
+  <script src="js/app.js?v=1.2.0-20261222" defer></script>
 </body>
 </html>

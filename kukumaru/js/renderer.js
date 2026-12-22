@@ -668,11 +668,13 @@
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
 
-    // Extra breathing room so giant watermelon/lion characters never clip edges
+    // Extra breathing room so giant watermelon/lion/bunny characters never clip edges
     var cols = this.engine.cols;
     var rows = this.engine.rows;
-    var padX = Math.max(14, Math.min(28, w * 0.04));
-    var padY = Math.max(16, Math.min(30, h * 0.045));
+    var padRatioX = cols <= 4 ? 0.06 : 0.04;
+    var padRatioY = rows <= 5 ? 0.06 : 0.045;
+    var padX = Math.max(cols <= 4 ? 18 : 14, Math.min(34, w * padRatioX));
+    var padY = Math.max(rows <= 5 ? 20 : 16, Math.min(36, h * padRatioY));
     var availW = w - padX * 2;
     var availH = h - padY * 2;
 
@@ -938,6 +940,7 @@
     var nonSelected = [];
     var showcaseDraw = [];
     for (var r = 0; r < eng.rows; r++) {
+      if (!eng.grid[r]) continue;
       for (var c = 0; c < eng.cols; c++) {
         var b = eng.grid[r][c];
         if (!b || selectedIds[b.id]) continue;

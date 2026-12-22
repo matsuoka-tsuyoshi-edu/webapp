@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <title>くくまる！ — オンラインマニュアル</title>
   <link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
-  <link rel="stylesheet" href="style.css?v=1.1.0-20261222">
+  <link rel="stylesheet" href="style.css?v=1.2.0-20261222">
 </head>
 <body>
   <header class="site-header">
@@ -17,84 +17,93 @@
         <span class="badge">×</span>
         <div>
           <h1>くくまる！ オンラインマニュアル</h1>
-          <p class="subtitle">くるくる3段！どうぶつ＆フルーツ九九パズル（Version 1.1.0）</p>
+          <p class="subtitle">どうぶつ＆フルーツ ツンツン九九パズル（Version 1.2.0）</p>
         </div>
       </div>
-      <a class="back-btn" href="../index.html?v=1.1.0-20261222">ゲームにもどる</a>
+      <a class="back-btn" href="../index.html?v=1.2.0-20261222">ゲームにもどる</a>
     </div>
   </header>
 
   <main class="container">
     <nav class="toc" aria-label="目次">
       <a href="#rules">基本ルール</a>
-      <a href="#balls">ボールの種類</a>
+      <a href="#levels">じかんとレベル</a>
+      <a href="#cooldown">おやすみルール</a>
+      <a href="#balls">キャラの種類</a>
       <a href="#controls">操作方法</a>
       <a href="#gimmicks">フィーバー・ボーナス</a>
-      <a href="#tips">高得点のコツ</a>
       <a href="#devices">スマホ・iPad・PCでの使い方</a>
       <a href="#license">ライセンス・更新</a>
     </nav>
 
     <section id="rules" class="card">
-      <h2>1. 基本ルール</h2>
+      <h2>1. 基本ルール（ツンツン九九）</h2>
       <p>
-        制限時間 <strong>60秒</strong> のあいだに、盤面にあるかわいいキャラクター（どうぶつ・たべもの・おはな）から <strong>3つ1組の九九</strong> を成立させてサクサク消していく爽快脳トレ・学習パズルです。
+        制限時間（<strong>1分 / 2分 / 3分</strong>）のあいだに、盤面にあるかわいいキャラクター（どうぶつ・たべもの・おはな）から <strong>3つ1組の九九</strong> をツンツン（タップ）して消していく学習パズルです。
       </p>
       <div class="callout">
-        <strong>毎ゲーム「きょうの3つの段ルーレット」！</strong><br>
-        ゲームを始めると3匹のキャラクタールーレットが上から下へクルクル回り、今回の主役となる <strong>3つの段</strong>（<code>2〜5</code>から1〜2個＋<code>6〜9</code>から1〜2個）が決まります！しっかり確認して<strong>「この3つでスタート！」</strong>ボタンを押すとゲームが始まります。<br>
-        <strong>ツンツンモード・なぞりモードのどちらも、最初の1個はかならず主役の3つの段からスタート</strong>します（盤面では金色のキラキラ枠と星マークが目印）。
-      </div>
-      <div class="callout">
-        <strong>2つのあそび方モード（タイトル画面で切替）</strong><br>
-        <strong>① ツンツンモード（おすすめ）</strong>：最初の1個を主役の段から選び、残り2個は盤面のどこからでもタップして即消去（2・3個目は順不同OK）！<br>
-        <strong>② なぞりモード（かけ算サンド）</strong>：最初の1個（◯）を主役の段から選び、隣接するキャラクターを <strong>3〜4個（最大4個）</strong> なぞって <strong>◯ × △ ＝ ▢</strong> が成立すればOK！4個なぞったときは間の1個も巻き込んで消去できます。
+        <strong>はじめてのときは「あそびかた体験（チュートリアル）」！</strong><br>
+        タイトル画面の <strong>「あそびかた体験」</strong> ボタンから、<strong>2のひよこ</strong> が吹き出しでやさしく案内しながら、実際にタップして消す練習ができます。
       </div>
       <ul>
-        <li><strong>かけ算サンドの例</strong>：
-          <ul>
-            <li><code>3 → 4 → 12</code>（3こ・ぴったり消し）：<code>3×4=12</code> で成立！</li>
-            <li><code>3 → 5 → 4 → 12</code>（4こ・サンド消し）：<code>3×4=12</code> で成立＆間の <code>5</code> も巻き込み消去（<strong>+60点ボーナス！</strong>）</li>
-            <li><code>12 → 3 → 4</code>（逆順）：最初×間≠最後 のため不成立！<code>◯ × △ = ▢</code> の向きでなぞります。</li>
-          </ul>
-        </li>
-        <li><strong>小学2年生の九九専用</strong>：かける数・かけられる数はどちらも <code>2〜9</code> のみで成立します（<code>27×2=54</code> や <code>12×3=36</code> のような九九以外の式は出題・判定されません）。</li>
-        <li><strong>0.5秒の式みせタイム</strong>：成立すると、式に使う3つ（<code>◯</code>・<code>×</code>・<code>=</code>）が明るく強調され、サンドされたおまけのキャラは<strong>灰色で薄め</strong>になり、約0.5秒あいだ式がしっかり見えてから消去されます。ヒント表示中も同じように強調＆灰色表示されるので、どの九九なのか一目で分かります！</li>
-        <li>なぞっている最中は、上の式バーに <code>3 × 4 = 12（あと1〜2こ）</code> や <code>あと1こ！</code> のガイドが表示されます（1つ戻すバックトラックにも対応）。</li>
-        <li>ツンツンモードでは、選んだキャラクターを再タップで解除できます。不成立時は赤くフラッシュして自動で解除されます。</li>
+        <li><strong>最初の1個目は「主役の段」から</strong>：盤面では金色のキラキラ枠と星マークが目印です。残り2個（かける数とこたえ）は、盤面のどこからでも順不同で選べます。</li>
+        <li><strong>上の大きな計算式</strong>：選ぶたびに盤面すぐ上の <code>◯ × △ = ▢</code> に数字が入り、<code>あと「6」をツンツン！</code> などのガイドも表示されます。</li>
+        <li><strong>再タップで解除</strong>：まちがえて選んだキャラは、もう一度タップすると解除できます。</li>
+        <li><strong>小学2年生の九九専用</strong>：かける数・かけられる数はどちらも <code>2〜9</code> のみで成立します（やさしいの2の段では <code>2×2=4</code> も登場します）。</li>
+        <li><strong>0.5秒の式みせタイム</strong>：成立すると、式に使う3つ（<code>◯</code>・<code>×</code>・<code>=</code>）が明るく強調され、式がしっかり見えてから弾けて補充されます。</li>
+      </ul>
+    </section>
+
+    <section id="levels" class="card">
+      <h2>2. じかんと3つのレベル</h2>
+      <p>タイトル画面で、<strong>じかん（1分 / 2分 / 3分）</strong> と <strong>レベル（やさしい / チャレンジ / ハード）</strong> を自由に選べます。ベストスコアはレベル・設定・時間ごとに保存されます。</p>
+      <table>
+        <thead>
+          <tr><th>レベル</th><th>盤面サイズ</th><th>出てくる段</th><th>特徴</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>やさしい</strong></td><td><code>4 × 5</code>（20こ・大きめ縦長）</td><td><code>2〜9</code> から <strong>1段を指定</strong></td><td>1つの段に集中して基礎をしっかり練習！すぐスタートします。</td></tr>
+          <tr><td><strong>チャレンジ</strong></td><td><code>4 × 5</code>（20こ・大きめ縦長）</td><td><strong>2〜5</strong> または <strong>6〜9</strong> からランダム2段</td><td>グループを選んで2段ルーレット！W主役ボーナスも狙えます。</td></tr>
+          <tr><td><strong>ハード</strong></td><td><code>6 × 6</code>（36こ）</td><td><code>2〜9</code> 全域からランダム3段</td><td>歯ごたえ満点の3段ルーレット！</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="cooldown" class="card">
+      <h2>3. 同じ九九の「おやすみ」ルール</h2>
+      <p>
+        同じ九九ばかり連続して消せないように、消した九九（例：<code>2×3</code> と <code>3×2</code> は同じ扱い）は <strong>「おやすみ中」</strong> になります。
+      </p>
+      <ul>
+        <li><strong>べつの九九を 3回</strong> 消すと復活して、また使えるようになります。</li>
+        <li>いまおやすみ中の九九は、画面左（縦向きは上部）の <strong>「おやすみ中」</strong> バッジでいつでも確認できます。</li>
       </ul>
     </section>
 
     <section id="balls" class="card">
-      <h2>2. キャラクターたち（スイカ風サイズ変化）</h2>
-      <p>
-        問題用・答え用に分けるのをやめ、<strong>すべてのブロックをかわいいキャラクターに統一</strong>しました。数字が大きくなるほどサイズも大きくなります！
-      </p>
+      <h2>4. キャラクターたち（スイカ風サイズ変化）</h2>
+      <p>数字が大きくなるほどサイズも大きくなる、かわいい統一キャラクターです。</p>
       <div class="grid-2">
         <div class="mini-card">
           <h3>ちいさい なかま（<code>2</code> 〜 <code>9</code>）</h3>
-          <p><code>2</code> ひよこ・<code>3</code> いちご・<code>4</code> さくら・<code>5</code> みかん・<code>6</code> かえる・<code>7</code> うさぎ・<code>8</code> りんご・<code>9</code> ねこ。小さい数字同士でも <code>2×3=6</code> や <code>3×3=9</code> などのかけ算が成立します！</p>
+          <p><code>2</code> ひよこ・<code>3</code> いちご・<code>4</code> さくら・<code>5</code> みかん・<code>6</code> かえる・<code>7</code> うさぎ・<code>8</code> りんご・<code>9</code> ねこ</p>
         </div>
         <div class="mini-card mini-gold">
           <h3>おおきい なかま（<code>10</code> 〜 <code>81</code>）</h3>
-          <p><code>10〜18</code> くま・<code>20〜32</code> もも・<code>35〜49</code> ひまわり・<code>50〜64</code> ライオン・そして最大 <code>72〜81</code> は王冠つきの <strong>すいか</strong>！</p>
+          <p><code>10〜18</code> くま・<code>20〜32</code> もも・<code>35〜49</code> ひまわり・<code>50〜64</code> ライオン・<code>72〜81</code> 王冠つき <strong>すいか</strong></p>
         </div>
       </div>
-      <p class="note">
-        ※ 盤面が手詰まりにならないよう、内部では九九の積になりやすい数字（約35%）とその約数が出やすい詰み防止アルゴリズムでバランスを調整しています。
-      </p>
     </section>
 
     <section id="controls" class="card">
-      <h2>3. 操作方法</h2>
+      <h2>5. 操作方法</h2>
       <table>
         <thead>
           <tr><th>操作</th><th>PC（Chrome）</th><th>iPad / スマホ</th></tr>
         </thead>
         <tbody>
-          <tr><td>キャラを消す（ツンツン）</td><td>好きな3つをクリック</td><td>好きな3つをタップ</td></tr>
-          <tr><td>選択を戻す（ツンツン）</td><td>選んだキャラを再クリック</td><td>選んだキャラを再タップ</td></tr>
-          <tr><td>キャラを消す（なぞりモード）</td><td>左ドラッグで ◯→…→▢（3〜4こ）をなぞる</td><td>指で ◯→…→▢（3〜4こ）をなぞる</td></tr>
+          <tr><td>キャラを消す</td><td>好きな3つをクリック</td><td>好きな3つをタップ</td></tr>
+          <tr><td>選択を戻す</td><td>選んだキャラを再クリック</td><td>選んだキャラを再タップ</td></tr>
           <tr><td>シャッフル（風車ボタン）</td><td>丸い風車ボタン / <code>Space</code> キー</td><td>丸い風車ボタンをタップ</td></tr>
           <tr><td>ヒント</td><td>「ヒント」ボタン / <code>H</code> キー</td><td>「ヒント」ボタンをタップ</td></tr>
           <tr><td>サウンドON/OFF</td><td>右上のスピーカー / <code>M</code> キー</td><td>右上のスピーカーをタップ</td></tr>
@@ -102,43 +111,21 @@
           <tr><td>開始・再挑戦</td><td>ボタン / <code>Enter</code> キー</td><td>ボタンをタップ</td></tr>
         </tbody>
       </table>
-      <p class="note">
-        ※ 約6秒あいだ操作が止まると、消せる組み合わせの1つが金色に点滅してさりげなくヒントを表示します。
-      </p>
+      <p class="note">※ 約6秒あいだ操作が止まると、おやすみ中でない組み合わせが金色に点滅してヒントを表示します。</p>
     </section>
 
     <section id="gimmicks" class="card">
-      <h2>4. フィーバー＆ボーナス</h2>
+      <h2>6. フィーバー＆ボーナス</h2>
       <ul>
-        <li><strong>コンボボーナス</strong>：連続で消していくとコンボ数が増え、基本点に <code>+20 × (コンボ数 - 1)</code> が加算されます（最大15段階）。</li>
-        <li><strong>★W主役ボーナス（+100点）</strong>：ルーレットで選ばれた <strong>主役の段どうし</strong>（例：主役が <code>7・4・9</code> のときの <code>7×4=28</code> や <code>4×9=36</code> や <code>7×7=49</code>）を消すと、基本点に <strong>+100点</strong> が加算されます！（難問×2・フィーバー×3 の倍率もかかります！）</li>
-        <li><strong>巻き込みボーナス（かけ算サンド）</strong>：なぞりモードで4個なぞり、間の余分なキャラを一緒に巻き込んで消すと基本点に <strong>+60点</strong> が加算されます（難問×2・フィーバー×3 の倍率もかかります！）。</li>
-        <li><strong>高難易度ボーナス（×2）</strong>：<code>6×6=36</code> や <code>7×8=56</code>、<code>8×9=72</code> など、<strong>6〜9の段同士の組み合わせ</strong>を消すとスコアが <strong>2倍</strong> になり、派手な星エフェクトが出ます。</li>
-        <li><strong>フィーバータイム（×3 ＋ 5秒延長）</strong>：ツンツンモードは6回（なぞりモードは5回）消すとゲージが満タンになり、10秒間のフィーバーに突入します。フィーバー中はスコアが <strong>3倍</strong> になり、残り時間が <strong>+5秒</strong> 延長されます。</li>
-        <li><strong>自動シャッフル</strong>：万が一消せる組み合わせが0個になった場合、自動でシャッフルされます。</li>
+        <li><strong>コンボボーナス</strong>：連続で消していくと基本点に <code>+20 × (コンボ数 - 1)</code> が加算されます（最大15段階）。</li>
+        <li><strong>★W主役ボーナス（+100点）</strong>：チャレンジ・ハードで、ルーレットで選ばれた <strong>主役の段どうし</strong> を消すと基本点に <strong>+100点</strong>（難問×2・フィーバー×3の倍率対象）！</li>
+        <li><strong>高難易度ボーナス（×2）</strong>：<code>6〜9</code> の段同士の組み合わせはスコアが <strong>2倍</strong> になります。</li>
+        <li><strong>フィーバータイム（×3 ＋ 5秒延長）</strong>：5〜6回消すとゲージが満タンになり、10秒間スコア <strong>3倍</strong> ＋ 残り時間 <strong>+5秒</strong>！</li>
       </ul>
-      <h3>スコアランクの目安（ツンツンモード）</h3>
-      <div class="ranks">
-        <span class="rank-pill"><strong>S</strong> 6,000〜</span>
-        <span class="rank-pill"><strong>A</strong> 3,800〜</span>
-        <span class="rank-pill"><strong>B</strong> 2,200〜</span>
-        <span class="rank-pill"><strong>C</strong> 1,100〜</span>
-        <span class="rank-pill"><strong>D</strong> 〜1,099</span>
-      </div>
-    </section>
-
-    <section id="tips" class="card">
-      <h2>5. 高得点のコツ</h2>
-      <ol>
-        <li>大きいキャラクター（<strong>くま・もも・ひまわり・ライオン・すいか</strong>）は目立つので、まずはそこから約数を探すと素早く消せます。</li>
-        <li><code>7×8=56</code> や <code>6×9=54</code> など6〜9の段はスコア2倍。フィーバー中に消せると一気に <strong>6倍</strong> になります！</li>
-        <li>なぞりモード（かけ算サンド）では、じゃまなキャラを1つ巻き込む<strong>4こなぞり</strong>を狙うと盤面が大きく動いて高得点が出ます。</li>
-        <li>見つけにくいときは無理に粘らず、すぐ<strong>シャッフル</strong>や<strong>ヒント</strong>を使いましょう。</li>
-      </ol>
     </section>
 
     <section id="devices" class="card">
-      <h2>6. 全画面表示・インストール（PC / iPad / Android / iPhone）</h2>
+      <h2>7. 全画面表示・インストール（PC / iPad / Android / iPhone）</h2>
       <h3>PC（Chrome）</h3>
       <ul>
         <li>右上の「全画面アイコン」で全画面表示できます（<code>Esc</code> で解除）。</li>
@@ -150,20 +137,14 @@
       </ul>
       <h3>iPad / iPhone（Safari）</h3>
       <ul>
-        <li>Safariの下部または上部にある「共有」ボタン → <strong>「ホーム画面に追加」</strong> を選び、ホーム画面の「くくまる！」アイコンから起動すると、アドレスバーのない全画面アプリとして遊べます。</li>
+        <li>「共有」ボタン → <strong>「ホーム画面に追加」</strong> を選び、ホーム画面の「くくまる！」アイコンから起動すると全画面表示で遊べます。</li>
       </ul>
-      <p class="note">
-        縦向き・横向きのどちらでも自動的に見やすいレイアウトに切り替わります。また、ゲーム操作以外のスクロールやピンチイン・ピンチアウトによる画面崩れを防止しています。
-      </p>
     </section>
 
     <section id="license" class="card">
-      <h2>7. ライセンス・最新版への更新</h2>
+      <h2>8. ライセンス・最新版への更新</h2>
       <p>
-        本アプリは <strong>MIT License</strong> のもとで公開されています。ゲーム画面右下の丸囲み <code>i</code>（ⓘ）ボタンをタップすると、著作権表示・ライセンス全文・キャッシュ削除＆最新版への更新ボタンを確認できます。
-      </p>
-      <p class="note">
-        タイトル画面右下の <code>i</code>（ⓘ）ボタンの隣にある小さな <strong>QRアイコン</strong> から、現在開いているURLのQRコードを表示してスマホ・タブレットですぐ開くこともできます（完全オフライン生成・外部送信なし）。
+        本アプリは <strong>MIT License</strong> のもとで公開されています。ゲーム画面右下の丸囲み <code>i</code>（ⓘ）ボタンから著作権表示・ライセンス全文・キャッシュ削除＆最新版への更新を確認できます。
       </p>
       <p class="note">
         外部ライブラリ・外部フォント・外部画像ファイルは一切使用していません（HTML5 / CSS3 / Vanilla JavaScript + Web Audio API のみで構成）。

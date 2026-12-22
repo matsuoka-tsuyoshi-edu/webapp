@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.1.0-20261222';
+  var APP_VERSION = '1.2.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -19,24 +19,36 @@
     var cardCombo = $('card-combo');
     var hudBest = $('hud-best');
     var titleBest = $('title-best');
-    var rulePills = $('rule-pills');
-    var modeButtons = document.querySelectorAll('[data-mode]');
+    var titleBestLabel = $('title-best-label');
 
     var feverBox = $('fever-box');
     var feverBadge = $('fever-badge');
     var feverTrack = $('fever-track');
     var feverFill = $('fever-fill');
-    var equationBar = $('equation-bar');
+
+    var targetDansLabel = $('target-dans-label');
+    var cooldownChips = $('cooldown-chips');
+
+    var topEqBar = $('top-equation-bar');
+    var eqSlotFirst = $('eq-slot-first');
+    var eqSlotFactor = $('eq-slot-factor');
+    var eqSlotProd = $('eq-slot-prod');
+    var eqHint = $('eq-hint');
 
     var overlayTitle = $('overlay-title');
     var overlayRoulette = $('overlay-roulette');
     var overlayResult = $('overlay-result');
+    var rouletteTitle = $('roulette-title');
     var rouletteActions = $('roulette-actions');
     var rouletteSkipHint = $('roulette-skip-hint');
     var btnRouletteGo = $('btn-roulette-go');
     var feverToast = $('fever-toast');
     var bonusToast = $('bonus-toast');
     var globalToast = $('global-toast');
+
+    var subEasy = $('sub-easy');
+    var subChallenge = $('sub-challenge');
+    var subHard = $('sub-hard');
 
     var modalInfo = $('modal-info');
     var btnInfo = $('btn-info');
@@ -62,18 +74,30 @@
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(function () {
         globalToast.classList.add('hidden');
-      }, durationMs || 3400);
+      }, durationMs || 3000);
     }
 
     function flashBoardToast(el, text) {
       el.textContent = text;
       el.classList.add('hidden');
-      void el.offsetWidth; // Restart CSS animation
+      void el.offsetWidth;
       el.classList.remove('hidden');
       setTimeout(function () {
         el.classList.add('hidden');
       }, 980);
     }
+
+    function formatBestSettingLabel(eng) {
+      var diff = eng.difficultyLabel || (eng.difficulty === 'easy' ? 'やさしい' : (eng.difficulty === 'challenge' ? 'チャレンジ' : 'ハード'));
+      if (eng.difficulty === 'easy') {
+        diff += '(' + eng.easyDan + 'のだん)';
+      } else if (eng.difficulty === 'challenge') {
+        diff += '(' + (eng.challengeGroup === 'high' ? '6〜9' : '2〜5') + ')';
+      }
+      return diff + '・' + eng.durationMin + '分';
+    }
+
+    var renderer = null;
 
     var engine = new global.KukuTsumu.KukuEngine(sound, {
       onPhaseChange: function (phase) {
@@ -82,6 +106,21 @@
         overlayResult.classList.toggle('hidden', phase !== 'result');
         if (phase !== 'playing') {
           boardFrame.classList.remove('is-fever');
+        }
+        if (renderer) {
+          global.requestAnimationFrame(function () {
+            renderer.resize();
+          });
+        }
+      },
+      onBoardConfigChange: function (cfg) {
+        appEl.setAttribute('data-difficulty', cfg.id);
+        boardFrame.setAttribute('data-difficulty', cfg.id);
+        if (renderer) {
+          renderer.resize();
+          global.requestAnimationFrame(function () {
+            renderer.resize();
+          });
         }
       },
       onHUD: function (h) {
@@ -96,8 +135,13 @@
 
         hudBest.textContent = h.bestScore.toLocaleString('ja-JP');
         titleBest.textContent = h.bestScore.toLocaleString('ja-JP');
+        titleBestLabel.textContent = formatBestSettingLabel(h);
+
+        appEl.setAttribute('data-difficulty', h.difficulty);
+        boardFrame.setAttribute('data-difficulty', h.difficulty);
 
         if (h.targetDans) renderHudTargetDans(h.targetDans);
+        renderCooldownChips(h.cooldownList);
 
         feverBox.classList.toggle('is-fever', h.isFever);
         feverBadge.classList.toggle('hidden', !h.isFever);
@@ -106,18 +150,21 @@
         feverTrack.setAttribute('aria-valuenow', String(Math.round(h.feverPct)));
       },
       onEquation: function (preview) {
-        equationBar.className = 'equation-bar';
-        if (preview.state === 'idle') {
-          var hintMsg = engine.mode === 'tap'
-            ? 'どこでも3こツンツンしよう！'
-            : '◯ × △ = ▢（3〜4こ）をなぞろう！';
-          equationBar.innerHTML = '<span class="equation-placeholder">' + hintMsg + '</span>';
-        } else {
-          equationBar.textContent = preview.text;
-          if (preview.state === 'valid') equationBar.classList.add('is-valid');
-          else if (preview.state === 'hard') equationBar.classList.add('is-hard');
-          else if (preview.state === 'invalid') equationBar.classList.add('is-invalid');
-        }
+        topEqBar.className = 'top-equation-bar';
+        if (preview.state === 'valid') topEqBar.classList.add('is-valid');
+        else if (preview.state === 'hard') topEqBar.classList.add('is-hard');
+        else if (preview.state === 'invalid') topEqBar.classList.add('is-invalid');
+        else if (preview.state === 'cooldown') topEqBar.classList.add('is-cooldown');
+
+        var slots = preview.slots || { first: '?', factor: '?', prod: '?' };
+        eqSlotFirst.textContent = slots.first;
+        eqSlotFactor.textContent = slots.factor;
+        eqSlotProd.textContent = slots.prod;
+        eqSlotFirst.classList.toggle('is-filled', slots.first !== '?');
+        eqSlotFactor.classList.toggle('is-filled', slots.factor !== '?');
+        eqSlotProd.classList.toggle('is-filled', slots.prod !== '?');
+
+        eqHint.textContent = preview.hint || '主役のキャラから3こツンツン！';
       },
       onFeverToast: function (text) {
         flashBoardToast(feverToast, text);
@@ -128,7 +175,11 @@
       onNeedTargetDan: function (dans) {
         showGlobalToast('まず ' + dans.join('・') + ' からえらんでね！', 1800);
       },
+      onCooldownBlocked: function (ev, rem) {
+        showGlobalToast(ev.a + '×' + ev.b + ' はおやすみ中！あと' + rem + '回べつをけしてね', 2200);
+      },
       onResult: function (res) {
+        $('res-meta-label').textContent = res.difficultyLabel + '・' + res.durationMin + '分';
         $('res-rank').textContent = res.rank;
         $('res-score').textContent = res.score.toLocaleString('ja-JP');
         $('res-new-best').classList.toggle('hidden', !res.newBest);
@@ -155,7 +206,17 @@
       }
     });
 
-    var renderer = new global.KukuTsumu.KukuRenderer(canvas, engine);
+    renderer = new global.KukuTsumu.KukuRenderer(canvas, engine);
+    appEl.setAttribute('data-difficulty', engine.difficulty);
+    boardFrame.setAttribute('data-difficulty', engine.difficulty);
+
+    var tutorial = global.KukuTsumu.TutorialController
+      ? new global.KukuTsumu.TutorialController(sound, {
+          onStartGame: function () {
+            launchGameFlow();
+          }
+        })
+      : null;
 
     // Draw adorable Suika-style character showcase on the title logo canvas
     function renderTitleLogo() {
@@ -171,7 +232,6 @@
       lctx.clearRect(0, 0, lw, lh);
 
       var drawIcon = global.KukuTsumu.drawCharacterIcon;
-      // Show size progression: 3 (strawberry) x 4 (sakura) = 12 (bear) + tiny peek of 81 (watermelon)
       drawIcon(lctx, 3, 42, 48, 22);
       drawIcon(lctx, 4, 114, 46, 25);
       drawIcon(lctx, 12, 192, 44, 29);
@@ -190,7 +250,7 @@
     }
     renderTitleLogo();
 
-    // Render today's 3 hero target dans inside HUD bar
+    // Render target dans inside HUD bar (1 / 2 / 3 large characters)
     var lastRenderedDansKey = '';
     function drawCharOnCanvas(cv, val, cssSize) {
       if (!cv || !global.KukuTsumu.drawCharacterIcon) return;
@@ -204,23 +264,108 @@
     }
 
     function renderHudTargetDans(dans) {
-      var key = (dans || []).join(',');
+      var list = dans || [];
+      var key = list.join(',');
       if (key === lastRenderedDansKey) return;
       lastRenderedDansKey = key;
+
+      targetDansLabel.textContent = list.length === 1 ? 'えらんだ段' : 'きょうの段';
       for (var di = 0; di < 3; di++) {
         var cv = $('hud-dan-' + di);
-        if (cv && dans[di] !== undefined) {
-          drawCharOnCanvas(cv, dans[di], 80);
+        if (!cv) continue;
+        if (di < list.length) {
+          cv.classList.remove('hidden');
+          drawCharOnCanvas(cv, list[di], 80);
+        } else {
+          cv.classList.add('hidden');
         }
       }
     }
 
-    // 3-Reel Vertical Scrolling Character Roulette (rolls TOP -> BOTTOM like a real drum!)
-    // Waits for explicit confirmation ("この3つでスタート！") before starting the 60s timer.
+    // Render resting cooldown chips in HUD
+    var lastCooldownKey = '';
+    function renderCooldownChips(list) {
+      var items = list || [];
+      var key = items.map(function (x) { return x.key + ':' + x.remaining; }).join(',');
+      if (key === lastCooldownKey) return;
+      lastCooldownKey = key;
+      if (!cooldownChips) return;
+      if (items.length === 0) {
+        cooldownChips.innerHTML = '<span class="cooldown-empty">3回べつをけすと復活</span>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < items.length; i++) {
+        html += '<span class="cooldown-chip">' + items[i].label + '<small>あと' + items[i].remaining + '</small></span>';
+      }
+      cooldownChips.innerHTML = html;
+    }
+
+    // Settings UI sync (time, difficulty, easy dan, challenge group)
+    function syncSettingsUI() {
+      var timeBtns = document.querySelectorAll('[data-time]');
+      for (var i = 0; i < timeBtns.length; i++) {
+        var tv = parseInt(timeBtns[i].getAttribute('data-time'), 10);
+        timeBtns[i].classList.toggle('is-active', tv === engine.durationMin);
+      }
+
+      var diffBtns = document.querySelectorAll('[data-difficulty]');
+      for (var d = 0; d < diffBtns.length; d++) {
+        if (!diffBtns[d].matches('.seg-btn')) continue;
+        diffBtns[d].classList.toggle('is-active', diffBtns[d].getAttribute('data-difficulty') === engine.difficulty);
+      }
+
+      subEasy.classList.toggle('hidden', engine.difficulty !== 'easy');
+      subChallenge.classList.toggle('hidden', engine.difficulty !== 'challenge');
+      subHard.classList.toggle('hidden', engine.difficulty !== 'hard');
+
+      var danBtns = document.querySelectorAll('[data-easy-dan]');
+      for (var e = 0; e < danBtns.length; e++) {
+        var dv = parseInt(danBtns[e].getAttribute('data-easy-dan'), 10);
+        danBtns[e].classList.toggle('is-active', dv === engine.easyDan);
+      }
+
+      var grpBtns = document.querySelectorAll('[data-group]');
+      for (var g = 0; g < grpBtns.length; g++) {
+        grpBtns[g].classList.toggle('is-active', grpBtns[g].getAttribute('data-group') === engine.challengeGroup);
+      }
+    }
+
+    var timeBtnsInit = document.querySelectorAll('[data-time]');
+    for (var ti = 0; ti < timeBtnsInit.length; ti++) {
+      timeBtnsInit[ti].addEventListener('click', function () {
+        engine.applySettings({ durationMin: parseInt(this.getAttribute('data-time'), 10) });
+        syncSettingsUI();
+      });
+    }
+    var diffBtnsInit = document.querySelectorAll('.seg-btn[data-difficulty]');
+    for (var di = 0; di < diffBtnsInit.length; di++) {
+      diffBtnsInit[di].addEventListener('click', function () {
+        engine.applySettings({ difficulty: this.getAttribute('data-difficulty') });
+        syncSettingsUI();
+      });
+    }
+    var danBtnsInit = document.querySelectorAll('[data-easy-dan]');
+    for (var ei = 0; ei < danBtnsInit.length; ei++) {
+      danBtnsInit[ei].addEventListener('click', function () {
+        engine.applySettings({ easyDan: parseInt(this.getAttribute('data-easy-dan'), 10) });
+        syncSettingsUI();
+      });
+    }
+    var grpBtnsInit = document.querySelectorAll('[data-group]');
+    for (var gi = 0; gi < grpBtnsInit.length; gi++) {
+      grpBtnsInit[gi].addEventListener('click', function () {
+        engine.applySettings({ challengeGroup: this.getAttribute('data-group') });
+        syncSettingsUI();
+      });
+    }
+    syncSettingsUI();
+
+    // Vertical Scrolling Character Roulette (Challenge: 2 reels / Hard: 3 reels)
     var rouletteState = null;
 
-    function drawReelFrame(cv, offsetPos) {
-      if (!cv || !global.KukuTsumu.drawCharacterIcon) return;
+    function drawReelFrame(cv, pool, offsetPos) {
+      if (!cv || !global.KukuTsumu.drawCharacterIcon || !pool || pool.length === 0) return;
       var cssW = 90;
       var cssH = 122;
       var dpr = Math.min(2.5, global.devicePixelRatio || 1);
@@ -236,13 +381,13 @@
 
       var cellH = 86;
       var centerY = cssH * 0.52;
+      var len = pool.length;
       var baseIdx = Math.floor(offsetPos);
-      var frac = offsetPos - baseIdx; // 0..1: as offsetPos increases, icons move DOWNWARD (top -> bottom)!
+      var frac = offsetPos - baseIdx;
 
-      // Draw neighbor icons above, center, and below so scroll wraps seamlessly
       for (var k = -1; k <= 1; k++) {
-        var idx = ((baseIdx - k) % 8 + 8) % 8; // value = 2..9
-        var val = 2 + idx;
+        var idx = ((baseIdx - k) % len + len) % len;
+        var val = pool[idx];
         var y = centerY + (k + frac) * cellH;
         if (y < -48 || y > cssH + 48) continue;
         var dist = Math.abs(y - centerY) / cellH;
@@ -274,9 +419,10 @@
       cancelRouletteAnim();
       var st = rouletteState;
       st.ready = true;
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < st.count; i++) {
         st.locked[i] = true;
-        drawReelFrame(st.canvases[i], st.targets[i] - 2);
+        var tIdx = st.pool.indexOf(st.targets[i]);
+        drawReelFrame(st.canvases[i], st.pool, tIdx >= 0 ? tIdx : 0);
         st.labels[i].textContent = st.targets[i] + 'のだん';
         st.slots[i].classList.add('is-locked');
       }
@@ -291,17 +437,37 @@
       rouletteState = null;
       overlayRoulette.classList.add('hidden');
       rouletteActions.classList.add('hidden');
+      lastRenderedDansKey = '';
       renderHudTargetDans(targets);
       engine.startGame(targets);
     }
 
-    function launchRouletteAndStart() {
+    function launchGameFlow() {
       sound.unlock();
       cancelRouletteAnim();
 
-      var targets = global.KukuTsumu.rollBalancedTargetDans
-        ? global.KukuTsumu.rollBalancedTargetDans()
-        : [3, 6, 8];
+      // Easy mode: fixed single dan, jump right into the game!
+      if (engine.difficulty === 'easy') {
+        var single = [engine.easyDan];
+        lastRenderedDansKey = '';
+        renderHudTargetDans(single);
+        engine.startGame(single);
+        return;
+      }
+
+      var isChallenge = engine.difficulty === 'challenge';
+      var pool = isChallenge
+        ? (engine.challengeGroup === 'high' ? [6, 7, 8, 9] : [2, 3, 4, 5])
+        : [2, 3, 4, 5, 6, 7, 8, 9];
+      var targets = isChallenge
+        ? global.KukuTsumu.rollGroupTargetDans(engine.challengeGroup)
+        : global.KukuTsumu.rollBalancedTargetDans();
+      var count = targets.length;
+
+      rouletteTitle.textContent = isChallenge
+        ? ('きょうの2つの段は…？（' + (engine.challengeGroup === 'high' ? '6〜9' : '2〜5') + '）')
+        : 'きょうの3つの段は…？';
+      btnRouletteGo.textContent = 'この' + count + 'つでスタート！';
 
       overlayTitle.classList.add('hidden');
       overlayResult.classList.add('hidden');
@@ -313,20 +479,28 @@
       var canvases = [$('reel-canvas-0'), $('reel-canvas-1'), $('reel-canvas-2')];
       var labels = [$('reel-label-0'), $('reel-label-1'), $('reel-label-2')];
 
-      var durations = [950, 1400, 1850]; // Sequential lock times (ms)
-      var starts = [Math.random() * 8, Math.random() * 8, Math.random() * 8];
+      for (var vis = 0; vis < 3; vis++) {
+        slots[vis].classList.toggle('hidden', vis >= count);
+      }
+
+      var durations = count === 2 ? [950, 1450] : [950, 1400, 1850];
+      var pLen = pool.length;
+      var starts = [];
       var targetOffsets = [];
-      for (var s = 0; s < 3; s++) {
+      for (var s = 0; s < count; s++) {
+        var stPos = Math.random() * pLen;
+        starts.push(stPos);
         slots[s].classList.remove('is-locked');
         labels[s].textContent = '?のだん';
-        // Spin several full cycles downward (positive delta) and land exactly on (targets[s] - 2)
-        var tMod = targets[s] - 2;
-        var baseEnd = Math.ceil(starts[s] / 8) * 8 + tMod + (s + 2) * 8;
+        var tMod = Math.max(0, pool.indexOf(targets[s]));
+        var baseEnd = Math.ceil(stPos / pLen) * pLen + tMod + (s + 2) * pLen;
         targetOffsets.push(baseEnd);
-        drawReelFrame(canvases[s], starts[s]);
+        drawReelFrame(canvases[s], pool, stPos);
       }
 
       var state = {
+        count: count,
+        pool: pool,
         targets: targets,
         slots: slots,
         canvases: canvases,
@@ -343,18 +517,18 @@
         var elapsed = now - state.startTime;
         var allDone = true;
 
-        for (var i = 0; i < 3; i++) {
+        for (var i = 0; i < count; i++) {
           var dur = durations[i];
           if (elapsed < dur) {
             allDone = false;
             var t = Math.min(1, elapsed / dur);
-            // Fast cruise scrolling downward, then smooth overshoot stop!
             var eased = easeOutBackTiny(t);
             var pos = starts[i] + (targetOffsets[i] - starts[i]) * eased;
-            drawReelFrame(canvases[i], pos);
+            drawReelFrame(canvases[i], pool, pos);
           } else if (!state.locked[i]) {
             state.locked[i] = true;
-            drawReelFrame(canvases[i], targets[i] - 2);
+            var tIdx = Math.max(0, pool.indexOf(targets[i]));
+            drawReelFrame(canvases[i], pool, tIdx);
             labels[i].textContent = targets[i] + 'のだん';
             slots[i].classList.add('is-locked');
             sound.playReelStop(i);
@@ -374,7 +548,6 @@
       state.rafId = global.requestAnimationFrame(tick);
     }
 
-    // Tapping anywhere on the roulette while spinning snaps to stop; after stopping, buttons confirm!
     overlayRoulette.addEventListener('click', function (e) {
       if (!rouletteState) return;
       if (e.target && e.target.closest && e.target.closest('.roulette-actions')) return;
@@ -385,37 +558,6 @@
     btnRouletteGo.addEventListener('click', function () {
       confirmRouletteStart();
     });
-
-    function syncModeUI() {
-      var mode = engine.mode;
-      for (var mi = 0; mi < modeButtons.length; mi++) {
-        var btn = modeButtons[mi];
-        var active = btn.getAttribute('data-mode') === mode;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      }
-      if (rulePills) {
-          if (mode === 'tap') {
-          rulePills.innerHTML =
-            '<div class="rule-pill">ルーレットの<strong>3つの段</strong>から開始！</div>' +
-            '<div class="rule-pill">どこでも<strong>3こツンツン</strong>で即消し</div>' +
-            '<div class="rule-pill">主役どうしは<strong>W主役+100点！</strong></div>';
-        } else {
-          rulePills.innerHTML =
-            '<div class="rule-pill">ルーレットの<strong>3つの段</strong>から開始！</div>' +
-            '<div class="rule-pill"><strong>◯→…→▢</strong>（最大4こ）で巻き込み消し</div>' +
-            '<div class="rule-pill">主役どうし<strong>+100点</strong> / 巻き込み<strong>+60点</strong></div>';
-        }
-      }
-    }
-    for (var mb = 0; mb < modeButtons.length; mb++) {
-      modeButtons[mb].addEventListener('click', function () {
-        var nextMode = this.getAttribute('data-mode');
-        engine.setMode(nextMode);
-        syncModeUI();
-      });
-    }
-    syncModeUI();
 
     engine.emitHUD();
     engine.emitEquation();
@@ -475,48 +617,23 @@
       ro.observe(boardFrame);
     }
 
-    // Pointer Events for smooth PC mouse + iPad/Android/iPhone touch tracing
-    var activePointerId = null;
-    function getCanvasPoint(e) {
-      var rect = canvas.getBoundingClientRect();
-      return {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top
-      };
-    }
-
+    // Pointer Events for crisp PC click & touch tap
     canvas.addEventListener('pointerdown', function (e) {
       if (!modalInfo.classList.contains('hidden') || !modalQr.classList.contains('hidden')) return;
+      if (tutorial && tutorial.active) return;
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
       e.preventDefault();
-      if (activePointerId !== null) return;
-      activePointerId = e.pointerId;
-      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
-      var pt = getCanvasPoint(e);
-      engine.onPointerDown(pt.x, pt.y);
+      var rect = canvas.getBoundingClientRect();
+      engine.onPointerDown(e.clientX - rect.left, e.clientY - rect.top);
     }, { passive: false });
-
-    canvas.addEventListener('pointermove', function (e) {
-      if (activePointerId !== e.pointerId) return;
-      e.preventDefault();
-      var pt = getCanvasPoint(e);
-      engine.onPointerMove(pt.x, pt.y);
-    }, { passive: false });
-
-    function finishPointer(e) {
-      if (activePointerId !== e.pointerId) return;
-      e.preventDefault();
-      activePointerId = null;
-      try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
-      engine.onPointerUp();
-    }
-    canvas.addEventListener('pointerup', finishPointer, { passive: false });
-    canvas.addEventListener('pointercancel', finishPointer, { passive: false });
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-    // Action buttons (Start, Retry, Shuffle, Hint, Restart, To Title)
-    $('btn-start').addEventListener('click', launchRouletteAndStart);
-    $('btn-retry').addEventListener('click', launchRouletteAndStart);
+    // Action buttons
+    $('btn-start').addEventListener('click', launchGameFlow);
+    $('btn-retry').addEventListener('click', launchGameFlow);
+    $('btn-tutorial').addEventListener('click', function () {
+      if (tutorial) tutorial.open();
+    });
     $('btn-to-title').addEventListener('click', function () {
       if (rouletteState) {
         cancelRouletteAnim();
@@ -548,10 +665,10 @@
         if (act === 'shuffle') {
           spinPinwheels();
           engine.shuffleBoard(false);
-        }
-        else if (act === 'hint') engine.triggerHint();
-        else if (act === 'restart') {
-          launchRouletteAndStart();
+        } else if (act === 'hint') {
+          engine.triggerHint();
+        } else if (act === 'restart') {
+          launchGameFlow();
         }
       });
     }
@@ -564,7 +681,6 @@
     // Info / MIT License Modal
     function openInfoModal() {
       modalInfo.classList.remove('hidden');
-      engine.onPointerUp();
     }
     function closeInfoModal() {
       modalInfo.classList.add('hidden');
@@ -575,7 +691,7 @@
       if (e.target === modalInfo) closeInfoModal();
     });
 
-    // QR Code Share Modal (pure Vanilla JS, zero external dependencies)
+    // QR Code Share Modal
     function getShareUrl() {
       try {
         var u = new URL(global.location.href);
@@ -594,11 +710,10 @@
         try {
           global.KukuTsumu.QRCode.drawToCanvas(qrCanvas, shareUrl, 224);
         } catch (err) {
-          showGlobalToast('QRコードの生成に失敗しました（URLが長すぎる可能性があります）。');
+          showGlobalToast('QRコードの生成に失敗しました。');
         }
       }
       modalQr.classList.remove('hidden');
-      engine.onPointerUp();
     }
     function closeQrModal() {
       modalQr.classList.add('hidden');
@@ -621,41 +736,45 @@
       }
     });
 
-    // Keyboard shortcuts (PC convenience)
+    // Keyboard shortcuts
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (!modalQr.classList.contains('hidden')) closeQrModal();
         if (!modalInfo.classList.contains('hidden')) closeInfoModal();
+        if (tutorial && tutorial.active) tutorial.close();
         return;
       }
       if (!modalInfo.classList.contains('hidden') || !modalQr.classList.contains('hidden')) return;
+      if (tutorial && tutorial.active) return;
+
       if (e.code === 'Space') {
         e.preventDefault();
         if (rouletteState) {
           if (rouletteState.ready) confirmRouletteStart();
           else revealRouletteConfirm();
-        }
-        else if (engine.phase === 'playing') {
+        } else if (engine.phase === 'playing') {
           spinPinwheels();
           engine.shuffleBoard(false);
+        } else {
+          launchGameFlow();
         }
-        else launchRouletteAndStart();
       } else if (e.key === 'Enter' && engine.phase !== 'playing') {
         e.preventDefault();
         if (rouletteState) {
           if (rouletteState.ready) confirmRouletteStart();
           else revealRouletteConfirm();
+        } else {
+          launchGameFlow();
         }
-        else launchRouletteAndStart();
       } else if ((e.key === 'h' || e.key === 'H') && engine.phase === 'playing') {
         engine.triggerHint();
-      } else if ((e.key === 'm' || e.key === 'M')) {
+      } else if (e.key === 'm' || e.key === 'M') {
         sound.toggleMute();
         syncSoundIcon();
       }
     });
 
-    // Fullscreen toggle (Chrome / Android / supported browsers + iOS Safari guidance)
+    // Fullscreen toggle
     function isFullscreen() {
       return !!(document.fullscreenElement || document.webkitFullscreenElement);
     }
@@ -689,7 +808,7 @@
       }
     });
 
-    // PWA Install prompt (Chrome / Android Chrome)
+    // PWA Install prompt
     var deferredInstallPrompt = null;
     global.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
@@ -736,7 +855,6 @@
       e.preventDefault();
     });
 
-    // Double-tap zoom prevention on non-modal UI
     var lastTouchEnd = 0;
     document.addEventListener('touchend', function (e) {
       var now = Date.now();
@@ -746,7 +864,7 @@
       lastTouchEnd = now;
     }, { passive: false });
 
-    // Strict cache clearing helper & Service Worker registration (only on http/https)
+    // Strict cache clearing helper & Service Worker registration
     function clearCachesAndReload() {
       var tasks = [];
       if ('caches' in global) {
