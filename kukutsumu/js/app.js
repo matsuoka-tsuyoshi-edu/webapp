@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '0.8.0-20261222';
+  var APP_VERSION = '0.9.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -34,7 +34,6 @@
     var rouletteActions = $('roulette-actions');
     var rouletteSkipHint = $('roulette-skip-hint');
     var btnRouletteGo = $('btn-roulette-go');
-    var btnRouletteReroll = $('btn-roulette-reroll');
     var feverToast = $('fever-toast');
     var bonusToast = $('bonus-toast');
     var globalToast = $('global-toast');
@@ -386,9 +385,6 @@
     btnRouletteGo.addEventListener('click', function () {
       confirmRouletteStart();
     });
-    btnRouletteReroll.addEventListener('click', function () {
-      launchRouletteAndStart();
-    });
 
     function syncModeUI() {
       var mode = engine.mode;
@@ -444,21 +440,34 @@
     }
     global.requestAnimationFrame(loop);
 
-    // Responsive resize & orientation handling
+    // Responsive resize, orientation & mobile visualViewport fitting
     var resizeTimer = null;
+    function applyViewportHeight() {
+      var h = (global.visualViewport && global.visualViewport.height)
+        ? Math.round(global.visualViewport.height)
+        : global.innerHeight;
+      document.documentElement.style.setProperty('--vh', (h * 0.01) + 'px');
+      document.documentElement.style.setProperty('--app-h', h + 'px');
+    }
     function scheduleResize() {
-      document.documentElement.style.setProperty('--vh', (global.innerHeight * 0.01) + 'px');
+      applyViewportHeight();
       renderer.resize();
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
+        applyViewportHeight();
         renderer.resize();
       }, 120);
     }
+    applyViewportHeight();
     global.addEventListener('resize', scheduleResize, { passive: true });
     global.addEventListener('orientationchange', function () {
       setTimeout(scheduleResize, 120);
       setTimeout(scheduleResize, 320);
     }, { passive: true });
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', scheduleResize, { passive: true });
+      global.visualViewport.addEventListener('scroll', applyViewportHeight, { passive: true });
+    }
     if (global.ResizeObserver) {
       var ro = new global.ResizeObserver(function () {
         renderer.resize();

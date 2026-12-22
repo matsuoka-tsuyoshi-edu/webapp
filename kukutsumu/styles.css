@@ -66,7 +66,8 @@ button, a {
   position: relative;
   width: 100%;
   height: 100%;
-  height: 100dvh;
+  height: var(--app-h, 100dvh);
+  max-height: 100%;
   padding:
     calc(6px + var(--safe-top))
     calc(8px + var(--safe-right))
@@ -75,6 +76,25 @@ button, a {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Hide shuffle / hint / restart outside active gameplay so title & result fit cleanly on every phone */
+.app-shell:not([data-screen="playing"]) .bottom-bar,
+.app-shell:not([data-screen="playing"]) .desktop-actions {
+  display: none !important;
+}
+
+/* Slim top HUD on title/result screens in portrait mode so overlays never get squeezed or clipped */
+@media (orientation: portrait), (max-width: 619px) {
+  .app-shell[data-screen="title"] .hud-stats,
+  .app-shell[data-screen="title"] .fever-box,
+  .app-shell[data-screen="title"] .equation-bar,
+  .app-shell[data-screen="result"] .hud-stats,
+  .app-shell[data-screen="result"] .fever-box,
+  .app-shell[data-screen="result"] .equation-bar,
+  .app-shell[data-screen="result"] .target-dans-bar {
+    display: none !important;
+  }
 }
 
 /* Decorative background blobs */
@@ -783,25 +803,28 @@ button, a {
   position: absolute;
   inset: 0;
   z-index: 12;
-  background: rgba(255, 250, 238, 0.91);
+  background: rgba(255, 250, 238, 0.92);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 16px;
+  justify-content: safe center;
+  gap: clamp(6px, 1.5vh, 11px);
+  padding: clamp(10px, 2.2vh, 18px) 14px;
   text-align: center;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   touch-action: pan-y;
 }
 
 .logo-canvas {
-  width: min(290px, 84vw);
+  width: min(260px, 76vw);
   height: auto;
   aspect-ratio: 280 / 84;
   display: block;
+  flex-shrink: 0;
 }
 
 .logo-cluster {
@@ -1526,7 +1549,7 @@ button, a {
 
 /* Narrow phone portrait tweak */
 @media (max-width: 380px) {
-  .hud-panel { padding: 5px 8px; }
+  .hud-panel { padding: 4px 7px; gap: 4px; }
   .stat-value { font-size: 18px; }
   .action-btn { padding: 8px 8px; font-size: 12px; gap: 4px; }
   .action-btn svg { width: 15px; height: 15px; }
@@ -1536,6 +1559,36 @@ button, a {
   .pinwheel-btn-sm { width: 82px; height: 82px; padding: 4px; }
   .bottom-sub-stack { gap: 6px; }
   .bottom-sub-stack .btn-sub { padding: 9px 10px; font-size: 13px; }
+}
+
+/* Short portrait phones (e.g. iPhone SE / Android Chrome with address bar visible) */
+@media (orientation: portrait) and (max-height: 700px) {
+  .app-shell {
+    padding:
+      calc(4px + var(--safe-top))
+      calc(6px + var(--safe-right))
+      calc(5px + var(--safe-bottom))
+      calc(6px + var(--safe-left));
+  }
+  .game-layout { gap: 4px; }
+  .hud-panel { padding: 4px 8px; gap: 3px; border-radius: 16px; }
+  .hud-title { font-size: 14px; }
+  .hud-title-badge { width: 21px; height: 21px; font-size: 13px; }
+  .icon-btn { width: 30px; height: 30px; }
+  .stat-card { padding: 2px 4px; }
+  .stat-value { font-size: 17px; }
+  .fever-track { height: 7px; }
+  .target-dans-bar { padding: 2px 6px; }
+  .dan-mini-canvas { width: 26px; height: 26px; }
+  .equation-bar { min-height: 24px; font-size: 12px; }
+  .pinwheel-btn-sm { width: 78px; height: 78px; padding: 4px; }
+  .bottom-sub-stack { gap: 5px; }
+  .bottom-sub-stack .btn-sub { padding: 7px 10px; font-size: 13px; }
+  .game-logo { font-size: 30px; }
+  .primary-btn { padding: 11px 30px; font-size: 16px; }
+  .rule-pill { padding: 4px 9px; font-size: 11px; }
+  .mode-btn { padding: 5px 10px; font-size: 11px; }
+  .logo-canvas { width: min(220px, 68vw); }
 }
 
 /* Touch devices hide keyboard hint */
