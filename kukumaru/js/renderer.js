@@ -1036,7 +1036,7 @@
         }
         var pillY = Math.max(rBase * 1.1, scy - rBase * 1.25);
         var txt = shEv.text
-          + (shEv.isHeroPair ? ' ★W主役!' : '')
+          + (shEv.isHeroPair ? ' ★Wしゅやく!' : '')
           + (!shEv.isHeroPair && shEv.wrappedCount > 0 ? ' ★サンド!' : '');
         ctx.save();
         var fs = Math.max(15, Math.round(rBase * 0.66));

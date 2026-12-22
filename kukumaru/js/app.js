@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.3.0-20261222';
+  var APP_VERSION = '1.3.2-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -88,7 +88,7 @@
     }
 
     function formatBestSettingLabel(eng) {
-      var diff = eng.difficultyLabel || (eng.difficulty === 'easy' ? 'やさしい' : (eng.difficulty === 'challenge' ? 'チャレンジ' : 'ハード'));
+      var diff = eng.difficultyLabel || (eng.difficulty === 'easy' ? 'じっくり' : (eng.difficulty === 'challenge' ? 'チャレンジ' : 'ハード'));
       if (eng.difficulty === 'easy') {
         diff += '(' + eng.easyDan + 'のだん)';
       } else if (eng.difficulty === 'challenge') {
@@ -164,7 +164,7 @@
         eqSlotFactor.classList.toggle('is-filled', slots.factor !== '?');
         eqSlotProd.classList.toggle('is-filled', slots.prod !== '?');
 
-        eqHint.textContent = preview.hint || '主役のキャラから3こツンツン！';
+        eqHint.textContent = preview.hint || '①しゅやく → ②かける数 → ③こたえ！';
       },
       onFeverToast: function (text) {
         flashBoardToast(feverToast, text);
@@ -272,7 +272,7 @@
       if (key === lastRenderedDansKey) return;
       lastRenderedDansKey = key;
 
-      targetDansLabel.textContent = list.length === 1 ? 'えらんだ段' : 'きょうの段';
+      targetDansLabel.textContent = list.length === 1 ? 'えらんだだん' : 'きょうのだん';
       for (var di = 0; di < 3; di++) {
         var cv = $('hud-dan-' + di);
         if (!cv) continue;
@@ -295,7 +295,7 @@
       lastCooldownKey = key;
       if (!cooldownChips) return;
       if (items.length === 0) {
-        cooldownChips.innerHTML = '<span class="cooldown-empty">' + cdLabel + '回べつをけすと復活</span>';
+        cooldownChips.innerHTML = '<span class="cooldown-empty">' + cdLabel + '回けすとふっかつ</span>';
         return;
       }
       var html = '';
@@ -469,8 +469,8 @@
       var count = targets.length;
 
       rouletteTitle.textContent = isChallenge
-        ? ('きょうの2つの段は…？（' + (engine.challengeGroup === 'high' ? '6〜9' : '2〜5') + '）')
-        : 'きょうの3つの段は…？';
+        ? ('きょうの2つのだんは…？（' + (engine.challengeGroup === 'high' ? '6〜9' : '2〜5') + '）')
+        : 'きょうの3つのだんは…？';
       btnRouletteGo.textContent = 'この' + count + 'つでスタート！';
 
       overlayTitle.classList.add('hidden');

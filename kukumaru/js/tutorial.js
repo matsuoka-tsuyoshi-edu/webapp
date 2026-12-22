@@ -144,7 +144,7 @@
     if (this.cooldownBadge) this.cooldownBadge.classList.add('hidden');
 
     if (stepNum === 0) {
-      this.speechEl.innerHTML = 'ぴよっ！ぼくは <strong>「2」のひよこ</strong> だよ！<br>いっしょに九九を消してみよう！';
+      this.speechEl.innerHTML = 'ぴよっ！ぼくは <strong>「2」のひよこ</strong> だよ！<br>いっしょに九九をけしてみよう！';
       this.updateEquation('?', '?', '?', '');
       if (this.btnNext) {
         this.btnNext.textContent = 'やってみる！';
@@ -152,7 +152,7 @@
       }
     } else if (stepNum === 1) {
       this.selectedIds = [];
-      this.speechEl.innerHTML = 'まずは <strong>① かけられる数（主役の「2」）</strong> を<br>ツンツン（タップ）してみよう！';
+      this.speechEl.innerHTML = 'まずは <strong>① かけられる数（しゅやくの「2」）</strong> を<br>ツンツン（タップ）してみよう！';
       this.updateEquation('?', '?', '?', '');
     } else if (stepNum === 2) {
       this.speechEl.innerHTML = 'いいね！つぎは <strong>② かける数「3」</strong> を<br>ツンツンしよう！';
@@ -162,7 +162,7 @@
       this.updateEquation('2', '3', '?', '');
     } else if (stepNum === 4) {
       this.selectedIds = [];
-      this.speechEl.innerHTML = 'やった〜！きえたね！<br><strong>おなじ九九はしばらく「おやすみ」</strong>！（やさしい・チャレンジは2回、ハードは3回）<br>こんどは <strong>2 → 4 → 8</strong> をけしてみよう！';
+      this.speechEl.innerHTML = 'やった〜！きえたね！<br><strong>おなじ九九はしばらく「おやすみ」</strong>！（じっくり・チャレンジは2回、ハードは3回）<br>こんどは <strong>2 → 4 → 8</strong> をけしてみよう！';
       this.updateEquation('?', '?', '?', '');
       if (this.cooldownBadge) {
         this.cooldownBadge.classList.remove('hidden');
@@ -301,7 +301,7 @@
         } else {
           this.updateEquation(String(vals[0]), String(vals[1]), String(vals[2]), 'invalid');
           this.sound && this.sound.playInvalid();
-          this.speechEl.innerHTML = 'おしい！<strong>「2」と「4」と「8」</strong> を<br>えらぶと <strong>2×4=8</strong> で消えるよ！';
+          this.speechEl.innerHTML = 'おしい！<strong>「2」と「4」と「8」</strong> を<br>えらぶと <strong>2×4=8</strong> できえるよ！';
           this.bounceChick();
           var self3 = this;
           setTimeout(function () {

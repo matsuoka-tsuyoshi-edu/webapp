@@ -4,7 +4,7 @@
   var DIFFICULTY_CONFIGS = {
     easy: {
       id: 'easy',
-      label: 'やさしい',
+      label: 'じっくり',
       cols: 4,
       rows: 5,
       danCount: 1,
@@ -846,7 +846,7 @@
     this.addFloater(
       this.layout.width * 0.5,
       this.layout.height * 0.5,
-      isAuto ? '自動シャッフル!' : 'シャッフル!',
+      isAuto ? 'じどうシャッフル!' : 'シャッフル!',
       '#e07b00',
       this.layout.radius * 0.95
     );
@@ -1056,7 +1056,7 @@
     }
 
     var labelText = ev.text
-      + (isHeroPair ? (' ★W主役+' + (heroBonus * mult)) : '')
+      + (isHeroPair ? (' ★Wしゅやく+' + (heroBonus * mult)) : '')
       + (ev.isHard ? ' ×2' : '');
 
     this.clearShowcases.push({
@@ -1075,7 +1075,7 @@
       values: balls.map(function (b) { return b.value; }),
       text: labelText,
       slots: { first: String(ev.a), factor: String(ev.b), prod: String(ev.product) },
-      hint: isHeroPair ? ('★W主役 +' + (heroBonus * mult) + '!') : (ev.isHard ? '難問 ×2!' : 'せいかい！ +' + gained),
+      hint: isHeroPair ? ('★Wしゅやく +' + (heroBonus * mult) + '!') : (ev.isHard ? 'むずかしい ×2!' : 'せいかい！ +' + gained),
       matches: [],
       ballGroupMap: {},
       wrappedIds: {},
@@ -1084,11 +1084,11 @@
 
     if (this.cb.onBonusToast) {
       if (isHeroPair && ev.isHard) {
-        this.cb.onBonusToast('W主役+' + (heroBonus * mult) + ' & 難問×2!');
+        this.cb.onBonusToast('Wしゅやく+' + (heroBonus * mult) + ' & むずかしい×2!');
       } else if (isHeroPair) {
-        this.cb.onBonusToast('★W主役ボーナス +' + (heroBonus * mult) + '!');
+        this.cb.onBonusToast('★Wしゅやくボーナス +' + (heroBonus * mult) + '!');
       } else if (ev.isHard) {
-        this.cb.onBonusToast('難問 ×2! ' + ev.text);
+        this.cb.onBonusToast('むずかしい ×2! ' + ev.text);
       }
     }
 
@@ -1104,7 +1104,7 @@
         feverTriggered = true;
         this.lastTickSec = 6;
         this.triggerShake(0.32, 8);
-        if (this.cb.onFeverToast) this.cb.onFeverToast('FEVER ×3! +5秒!');
+        if (this.cb.onFeverToast) this.cb.onFeverToast('FEVER ×3! +5びょう!');
       }
     }
 
@@ -1427,7 +1427,7 @@
         values: [],
         text: '',
         slots: { first: '?', factor: '?', prod: '?' },
-        hint: '①主役 → ②かける数 → ③こたえ！',
+        hint: '①しゅやく → ②かける数 → ③こたえ！',
         matches: [],
         ballGroupMap: {},
         wrappedIds: {},
@@ -1500,13 +1500,13 @@
           eqIds: ev.eqIds
         };
       }
-      var tapLabel = ev.text + (ev.isHeroPair ? ' ★W主役+' + HERO_PAIR_BONUS : '') + (ev.isHard ? ' ×2' : (!ev.isHeroPair ? ' ✓' : ''));
+      var tapLabel = ev.text + (ev.isHeroPair ? ' ★Wしゅやく+' + HERO_PAIR_BONUS : '') + (ev.isHard ? ' ×2' : (!ev.isHeroPair ? ' ✓' : ''));
       return {
         state: (ev.isHard || ev.isHeroPair) ? 'hard' : 'valid',
         values: vals,
         text: tapLabel,
         slots: { first: String(ev.a), factor: String(ev.b), prod: String(ev.product) },
-        hint: ev.isHeroPair ? '★W主役ボーナス！' : (ev.isHard ? '難問 ×2!' : 'せいかい！'),
+        hint: ev.isHeroPair ? '★Wしゅやくボーナス！' : (ev.isHard ? 'むずかしい ×2!' : 'せいかい！'),
         matches: [{ indices: [0, 1, 2], balls: this.selected, eval: ev }],
         ballGroupMap: {},
         wrappedIds: {},
