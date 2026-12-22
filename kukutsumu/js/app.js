@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '0.7.0-20261222';
+  var APP_VERSION = '0.8.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -31,7 +31,10 @@
     var overlayTitle = $('overlay-title');
     var overlayRoulette = $('overlay-roulette');
     var overlayResult = $('overlay-result');
-    var rouletteGo = $('roulette-go');
+    var rouletteActions = $('roulette-actions');
+    var rouletteSkipHint = $('roulette-skip-hint');
+    var btnRouletteGo = $('btn-roulette-go');
+    var btnRouletteReroll = $('btn-roulette-reroll');
     var feverToast = $('fever-toast');
     var bonusToast = $('bonus-toast');
     var globalToast = $('global-toast');
@@ -213,88 +216,178 @@
       }
     }
 
-    // 3-Reel Character Roulette (~1.6s, skippable on click/tap/Space)
+    // 3-Reel Vertical Scrolling Character Roulette (rolls TOP -> BOTTOM like a real drum!)
+    // Waits for explicit confirmation ("この3つでスタート！") before starting the 60s timer.
     var rouletteState = null;
-    function finishRouletteNow() {
+
+    function drawReelFrame(cv, offsetPos) {
+      if (!cv || !global.KukuTsumu.drawCharacterIcon) return;
+      var cssW = 90;
+      var cssH = 122;
+      var dpr = Math.min(2.5, global.devicePixelRatio || 1);
+      var targetW = Math.round(cssW * dpr);
+      var targetH = Math.round(cssH * dpr);
+      if (cv.width !== targetW || cv.height !== targetH) {
+        cv.width = targetW;
+        cv.height = targetH;
+      }
+      var ctx = cv.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssW, cssH);
+
+      var cellH = 86;
+      var centerY = cssH * 0.52;
+      var baseIdx = Math.floor(offsetPos);
+      var frac = offsetPos - baseIdx; // 0..1: as offsetPos increases, icons move DOWNWARD (top -> bottom)!
+
+      // Draw neighbor icons above, center, and below so scroll wraps seamlessly
+      for (var k = -1; k <= 1; k++) {
+        var idx = ((baseIdx - k) % 8 + 8) % 8; // value = 2..9
+        var val = 2 + idx;
+        var y = centerY + (k + frac) * cellH;
+        if (y < -48 || y > cssH + 48) continue;
+        var dist = Math.abs(y - centerY) / cellH;
+        var alpha = Math.max(0.18, 1 - dist * 0.72);
+        var scale = Math.max(0.76, 1 - dist * 0.22);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        global.KukuTsumu.drawCharacterIcon(ctx, val, cssW * 0.5, y, 31 * scale);
+        ctx.restore();
+      }
+    }
+
+    function easeOutBackTiny(t) {
+      var c1 = 1.05;
+      var c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function cancelRouletteAnim() {
       if (!rouletteState) return;
+      if (rouletteState.rafId) {
+        global.cancelAnimationFrame(rouletteState.rafId);
+        rouletteState.rafId = null;
+      }
+    }
+
+    function revealRouletteConfirm() {
+      if (!rouletteState) return;
+      cancelRouletteAnim();
       var st = rouletteState;
+      st.ready = true;
+      for (var i = 0; i < 3; i++) {
+        st.locked[i] = true;
+        drawReelFrame(st.canvases[i], st.targets[i] - 2);
+        st.labels[i].textContent = st.targets[i] + 'のだん';
+        st.slots[i].classList.add('is-locked');
+      }
+      rouletteSkipHint.classList.add('hidden');
+      rouletteActions.classList.remove('hidden');
+    }
+
+    function confirmRouletteStart() {
+      if (!rouletteState) return;
+      var targets = rouletteState.targets;
+      cancelRouletteAnim();
       rouletteState = null;
-      if (st.intervalId) clearInterval(st.intervalId);
-      for (var t = 0; t < st.timers.length; t++) clearTimeout(st.timers[t]);
       overlayRoulette.classList.add('hidden');
-      rouletteGo.classList.add('hidden');
-      renderHudTargetDans(st.targets);
-      engine.startGame(st.targets);
+      rouletteActions.classList.add('hidden');
+      renderHudTargetDans(targets);
+      engine.startGame(targets);
     }
 
     function launchRouletteAndStart() {
       sound.unlock();
-      if (rouletteState) {
-        finishRouletteNow();
-        return;
-      }
+      cancelRouletteAnim();
+
       var targets = global.KukuTsumu.rollBalancedTargetDans
         ? global.KukuTsumu.rollBalancedTargetDans()
         : [3, 6, 8];
 
-      // Hide title & result overlays while spinning
       overlayTitle.classList.add('hidden');
       overlayResult.classList.add('hidden');
-      rouletteGo.classList.add('hidden');
+      rouletteActions.classList.add('hidden');
+      rouletteSkipHint.classList.remove('hidden');
       overlayRoulette.classList.remove('hidden');
 
       var slots = [$('reel-slot-0'), $('reel-slot-1'), $('reel-slot-2')];
       var canvases = [$('reel-canvas-0'), $('reel-canvas-1'), $('reel-canvas-2')];
       var labels = [$('reel-label-0'), $('reel-label-1'), $('reel-label-2')];
-      var locked = [false, false, false];
-      var curVals = [2, 5, 8];
 
+      var durations = [950, 1400, 1850]; // Sequential lock times (ms)
+      var starts = [Math.random() * 8, Math.random() * 8, Math.random() * 8];
+      var targetOffsets = [];
       for (var s = 0; s < 3; s++) {
         slots[s].classList.remove('is-locked');
         labels[s].textContent = '?のだん';
-        drawCharOnCanvas(canvases[s], curVals[s], 84);
+        // Spin several full cycles downward (positive delta) and land exactly on (targets[s] - 2)
+        var tMod = targets[s] - 2;
+        var baseEnd = Math.ceil(starts[s] / 8) * 8 + tMod + (s + 2) * 8;
+        targetOffsets.push(baseEnd);
+        drawReelFrame(canvases[s], starts[s]);
       }
 
       var state = {
         targets: targets,
-        intervalId: null,
-        timers: []
+        slots: slots,
+        canvases: canvases,
+        labels: labels,
+        locked: [false, false, false],
+        ready: false,
+        startTime: performance.now(),
+        rafId: null
       };
       rouletteState = state;
 
-      state.intervalId = setInterval(function () {
+      function tick(now) {
+        if (rouletteState !== state) return;
+        var elapsed = now - state.startTime;
+        var allDone = true;
+
         for (var i = 0; i < 3; i++) {
-          if (locked[i]) continue;
-          curVals[i] = 2 + Math.floor(Math.random() * 8);
-          drawCharOnCanvas(canvases[i], curVals[i], 84);
+          var dur = durations[i];
+          if (elapsed < dur) {
+            allDone = false;
+            var t = Math.min(1, elapsed / dur);
+            // Fast cruise scrolling downward, then smooth overshoot stop!
+            var eased = easeOutBackTiny(t);
+            var pos = starts[i] + (targetOffsets[i] - starts[i]) * eased;
+            drawReelFrame(canvases[i], pos);
+          } else if (!state.locked[i]) {
+            state.locked[i] = true;
+            drawReelFrame(canvases[i], targets[i] - 2);
+            labels[i].textContent = targets[i] + 'のだん';
+            slots[i].classList.add('is-locked');
+            sound.playReelStop(i);
+          }
         }
-      }, 68);
 
-      [520, 960, 1400].forEach(function (delay, idx) {
-        state.timers.push(setTimeout(function () {
-          if (!rouletteState) return;
-          locked[idx] = true;
-          drawCharOnCanvas(canvases[idx], targets[idx], 84);
-          labels[idx].textContent = targets[idx] + 'のだん';
-          slots[idx].classList.add('is-locked');
-          sound.playReelStop(idx);
-        }, delay));
-      });
-
-      state.timers.push(setTimeout(function () {
-        if (!rouletteState) return;
-        if (state.intervalId) clearInterval(state.intervalId);
-        rouletteGo.classList.remove('hidden');
-        sound.playRouletteGo();
-      }, 1520));
-
-      state.timers.push(setTimeout(function () {
-        finishRouletteNow();
-      }, 2150));
+        if (allDone) {
+          state.ready = true;
+          state.rafId = null;
+          rouletteSkipHint.classList.add('hidden');
+          rouletteActions.classList.remove('hidden');
+          sound.playRouletteGo();
+          return;
+        }
+        state.rafId = global.requestAnimationFrame(tick);
+      }
+      state.rafId = global.requestAnimationFrame(tick);
     }
 
-    overlayRoulette.addEventListener('click', function () {
-      finishRouletteNow();
+    // Tapping anywhere on the roulette while spinning snaps to stop; after stopping, buttons confirm!
+    overlayRoulette.addEventListener('click', function (e) {
+      if (!rouletteState) return;
+      if (e.target && e.target.closest && e.target.closest('.roulette-actions')) return;
+      if (!rouletteState.ready) {
+        revealRouletteConfirm();
+      }
+    });
+    btnRouletteGo.addEventListener('click', function () {
+      confirmRouletteStart();
+    });
+    btnRouletteReroll.addEventListener('click', function () {
+      launchRouletteAndStart();
     });
 
     function syncModeUI() {
@@ -417,10 +510,10 @@
     $('btn-retry').addEventListener('click', launchRouletteAndStart);
     $('btn-to-title').addEventListener('click', function () {
       if (rouletteState) {
-        clearInterval(rouletteState.intervalId);
-        for (var rt = 0; rt < rouletteState.timers.length; rt++) clearTimeout(rouletteState.timers[rt]);
+        cancelRouletteAnim();
         rouletteState = null;
         overlayRoulette.classList.add('hidden');
+        rouletteActions.classList.add('hidden');
       }
       engine.toTitle();
     });
@@ -529,7 +622,10 @@
       if (!modalInfo.classList.contains('hidden') || !modalQr.classList.contains('hidden')) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (rouletteState) finishRouletteNow();
+        if (rouletteState) {
+          if (rouletteState.ready) confirmRouletteStart();
+          else revealRouletteConfirm();
+        }
         else if (engine.phase === 'playing') {
           spinPinwheels();
           engine.shuffleBoard(false);
@@ -537,7 +633,10 @@
         else launchRouletteAndStart();
       } else if (e.key === 'Enter' && engine.phase !== 'playing') {
         e.preventDefault();
-        if (rouletteState) finishRouletteNow();
+        if (rouletteState) {
+          if (rouletteState.ready) confirmRouletteStart();
+          else revealRouletteConfirm();
+        }
         else launchRouletteAndStart();
       } else if ((e.key === 'h' || e.key === 'H') && engine.phase === 'playing') {
         engine.triggerHint();

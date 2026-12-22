@@ -16,11 +16,11 @@
   <meta name="apple-mobile-web-app-title" content="くくツンツン">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="manifest.webmanifest?v=0.7.0-20261222">
-  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=0.7.0-20261222">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.7.0-20261222">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=0.7.0-20261222">
-  <link rel="stylesheet" href="styles.css?v=0.7.0-20261222">
+  <link rel="manifest" href="manifest.webmanifest?v=0.8.0-20261222">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=0.8.0-20261222">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.8.0-20261222">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=0.8.0-20261222">
+  <link rel="stylesheet" href="styles.css?v=0.8.0-20261222">
 </head>
 <body>
   <div id="app" class="app-shell" data-screen="title">
@@ -168,30 +168,39 @@
               </button>
             </div>
             <div class="overlay-links">
-              <a href="manual/index.html?v=0.7.0-20261222" class="text-link">あそびかた（オンラインマニュアル）</a>
+              <a href="manual/index.html?v=0.8.0-20261222" class="text-link">あそびかた（オンラインマニュアル）</a>
             </div>
           </section>
 
-          <!-- 3-Reel Character Roulette Overlay -->
+          <!-- 3-Reel Vertical Scrolling Character Roulette Overlay -->
           <section id="overlay-roulette" class="overlay-card roulette-overlay hidden" aria-label="きょうの段ルーレット">
             <h2 class="roulette-title">きょうの3つの段は…？</h2>
             <p class="roulette-sub">このキャラからスタートしよう！（主役どうしは<strong>W主役+100点！</strong>）</p>
             <div class="roulette-reels">
               <div class="reel-slot" id="reel-slot-0">
-                <canvas id="reel-canvas-0" class="reel-canvas" width="96" height="96"></canvas>
+                <div class="reel-window">
+                  <canvas id="reel-canvas-0" class="reel-canvas" width="90" height="122"></canvas>
+                </div>
                 <span class="reel-dan-text" id="reel-label-0">?</span>
               </div>
               <div class="reel-slot" id="reel-slot-1">
-                <canvas id="reel-canvas-1" class="reel-canvas" width="96" height="96"></canvas>
+                <div class="reel-window">
+                  <canvas id="reel-canvas-1" class="reel-canvas" width="90" height="122"></canvas>
+                </div>
                 <span class="reel-dan-text" id="reel-label-1">?</span>
               </div>
               <div class="reel-slot" id="reel-slot-2">
-                <canvas id="reel-canvas-2" class="reel-canvas" width="96" height="96"></canvas>
+                <div class="reel-window">
+                  <canvas id="reel-canvas-2" class="reel-canvas" width="90" height="122"></canvas>
+                </div>
                 <span class="reel-dan-text" id="reel-label-2">?</span>
               </div>
             </div>
-            <div class="roulette-go hidden" id="roulette-go">スタート！</div>
-            <div class="roulette-skip-hint">タップですぐスタート</div>
+            <div class="roulette-skip-hint" id="roulette-skip-hint">タップでストップ！</div>
+            <div class="overlay-btn-row roulette-actions hidden" id="roulette-actions">
+              <button id="btn-roulette-go" class="primary-btn" type="button">この3つでスタート！</button>
+              <button id="btn-roulette-reroll" class="secondary-btn" type="button">まわしなおす</button>
+            </div>
           </section>
 
           <!-- Result Overlay -->
@@ -226,30 +235,35 @@
 
       <!-- Bottom Action Bar (portrait / small screens) -->
       <footer class="bottom-bar mobile-actions">
-        <button class="pinwheel-btn pinwheel-btn-sm" data-action="shuffle" type="button" title="シャッフル" aria-label="シャッフル">
-          <svg class="pinwheel-svg" viewBox="0 0 64 64" aria-hidden="true">
-            <g class="pinwheel-blades">
-              <path d="M32 32 L32 8 Q46 10 48 24 Z" fill="#FF6B81" stroke="#C84358" stroke-width="1.5" stroke-linejoin="round"/>
-              <path d="M32 32 L48 24 L32 20 Z" fill="#FFA4B4"/>
-              <path d="M32 32 L56 32 Q54 46 40 48 Z" fill="#FFD23F" stroke="#C6910A" stroke-width="1.5" stroke-linejoin="round"/>
-              <path d="M32 32 L40 48 L44 32 Z" fill="#FFE990"/>
-              <path d="M32 32 L32 56 Q18 54 16 40 Z" fill="#4CD48B" stroke="#228D54" stroke-width="1.5" stroke-linejoin="round"/>
-              <path d="M32 32 L16 40 L32 44 Z" fill="#92EDBC"/>
-              <path d="M32 32 L8 32 Q10 18 24 16 Z" fill="#53B8F8" stroke="#247BB5" stroke-width="1.5" stroke-linejoin="round"/>
-              <path d="M32 32 L24 16 L20 32 Z" fill="#9ED9FD"/>
-            </g>
-            <circle cx="32" cy="32" r="5.5" fill="#FFF3C8" stroke="#A66A20" stroke-width="1.8"/>
-            <circle cx="30.5" cy="30.5" r="1.6" fill="#FFFFFF" opacity="0.88"/>
-          </svg>
-        </button>
-        <button class="action-btn btn-sub" data-action="hint" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.7.5 1.2 1.3 1.4 2.1h4.2c.2-.8.7-1.6 1.4-2.1A6 6 0 0012 3z"/></svg>
-          <span>ヒント</span>
-        </button>
-        <button class="action-btn btn-sub" data-action="restart" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-          <span>やり直し</span>
-        </button>
+        <div class="pinwheel-wrap pinwheel-wrap-sm">
+          <button class="pinwheel-btn pinwheel-btn-sm" data-action="shuffle" type="button" title="シャッフル" aria-label="シャッフル">
+            <svg class="pinwheel-svg" viewBox="0 0 64 64" aria-hidden="true">
+              <g class="pinwheel-blades">
+                <path d="M32 32 L32 8 Q46 10 48 24 Z" fill="#FF6B81" stroke="#C84358" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M32 32 L48 24 L32 20 Z" fill="#FFA4B4"/>
+                <path d="M32 32 L56 32 Q54 46 40 48 Z" fill="#FFD23F" stroke="#C6910A" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M32 32 L40 48 L44 32 Z" fill="#FFE990"/>
+                <path d="M32 32 L32 56 Q18 54 16 40 Z" fill="#4CD48B" stroke="#228D54" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M32 32 L16 40 L32 44 Z" fill="#92EDBC"/>
+                <path d="M32 32 L8 32 Q10 18 24 16 Z" fill="#53B8F8" stroke="#247BB5" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M32 32 L24 16 L20 32 Z" fill="#9ED9FD"/>
+              </g>
+              <circle cx="32" cy="32" r="5.5" fill="#FFF3C8" stroke="#A66A20" stroke-width="1.8"/>
+              <circle cx="30.5" cy="30.5" r="1.6" fill="#FFFFFF" opacity="0.88"/>
+            </svg>
+          </button>
+          <span class="pinwheel-caption pinwheel-caption-sm">シャッフル</span>
+        </div>
+        <div class="bottom-sub-stack">
+          <button class="action-btn btn-sub" data-action="hint" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.7.5 1.2 1.3 1.4 2.1h4.2c.2-.8.7-1.6 1.4-2.1A6 6 0 0012 3z"/></svg>
+            <span>ヒント</span>
+          </button>
+          <button class="action-btn btn-sub" data-action="restart" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>やり直し</span>
+          </button>
+        </div>
       </footer>
     </div>
 
@@ -301,7 +315,7 @@
         <div class="modal-body">
           <p class="modal-meta">
             <strong>くくツンツン</strong>（プロトタイプ / 旧仮称：くくツム）<br>
-            Version: <span id="app-version">0.7.0-20261222</span>
+            Version: <span id="app-version">0.8.0-20261222</span>
           </p>
 
           <h3>ライセンス（MIT License）</h3>
@@ -334,7 +348,7 @@ SOFTWARE.</pre>
 
           <h3>マニュアル・キャッシュ更新</h3>
           <div class="modal-actions">
-            <a href="manual/index.html?v=0.7.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
+            <a href="manual/index.html?v=0.8.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
             <button id="btn-clear-cache" class="secondary-btn" type="button">キャッシュを削除して再読込</button>
           </div>
           <p class="modal-note">
@@ -346,10 +360,10 @@ SOFTWARE.</pre>
   </div>
 
   <!-- Classic deferred scripts (compatible with both http/https and file://) -->
-  <script src="js/audio.js?v=0.7.0-20261222" defer></script>
-  <script src="js/qrcode.js?v=0.7.0-20261222" defer></script>
-  <script src="js/engine.js?v=0.7.0-20261222" defer></script>
-  <script src="js/renderer.js?v=0.7.0-20261222" defer></script>
-  <script src="js/app.js?v=0.7.0-20261222" defer></script>
+  <script src="js/audio.js?v=0.8.0-20261222" defer></script>
+  <script src="js/qrcode.js?v=0.8.0-20261222" defer></script>
+  <script src="js/engine.js?v=0.8.0-20261222" defer></script>
+  <script src="js/renderer.js?v=0.8.0-20261222" defer></script>
+  <script src="js/app.js?v=0.8.0-20261222" defer></script>
 </body>
 </html>

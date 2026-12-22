@@ -411,14 +411,24 @@ button, a {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  width: clamp(84px, 23vw, 114px);
-  padding: 10px 6px 8px;
+  gap: 5px;
+  width: clamp(88px, 24vw, 118px);
+  padding: 8px 6px 8px;
   border-radius: 20px;
   background: linear-gradient(180deg, #fffdf6 0%, #fff1d4 100%);
   border: 3px solid #e6bc80;
   box-shadow: inset 0 3px 8px rgba(170, 118, 42, 0.14), 0 6px 16px rgba(120, 78, 28, 0.15);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.reel-window {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f7ead1 0%, #ffffff 28%, #ffffff 72%, #f7ead1 100%);
+  border: 1.5px solid rgba(196, 148, 78, 0.35);
+  box-shadow: inset 0 6px 10px rgba(120, 78, 28, 0.14), inset 0 -6px 10px rgba(120, 78, 28, 0.14);
 }
 
 .reel-slot.is-locked {
@@ -434,9 +444,13 @@ button, a {
 }
 
 .reel-canvas {
-  width: clamp(64px, 17vw, 84px);
-  height: clamp(64px, 17vw, 84px);
+  width: 100%;
+  height: clamp(104px, 24vw, 124px);
   display: block;
+}
+
+.roulette-actions {
+  margin-top: 6px;
 }
 
 .reel-dan-text {
@@ -619,13 +633,13 @@ button, a {
 
 .pinwheel-btn {
   position: relative;
-  width: 72px;
-  height: 72px;
+  width: clamp(98px, 16vh, 134px);
+  height: clamp(98px, 16vh, 134px);
   border-radius: 50%;
-  border: 3px solid #e6bc80;
+  border: 4px solid #e6bc80;
   background: radial-gradient(circle at 32% 28%, #ffffff 0%, #fff7e2 72%, #ffe7b8 100%);
-  box-shadow: 0 4px 0 #c99752, 0 8px 18px rgba(130, 86, 36, 0.22);
-  padding: 5px;
+  box-shadow: 0 5px 0 #c99752, 0 10px 22px rgba(130, 86, 36, 0.24);
+  padding: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -639,16 +653,26 @@ button, a {
 }
 
 .pinwheel-btn:active {
-  transform: translateY(2px) scale(0.95);
-  box-shadow: 0 2px 0 #c99752, 0 4px 10px rgba(130, 86, 36, 0.20);
+  transform: translateY(3px) scale(0.95);
+  box-shadow: 0 2px 0 #c99752, 0 5px 12px rgba(130, 86, 36, 0.20);
 }
 
 .pinwheel-btn-sm {
-  width: 52px;
-  height: 52px;
-  padding: 3px;
-  border-width: 2.5px;
-  box-shadow: 0 3px 0 #c99752, 0 5px 12px rgba(130, 86, 36, 0.18);
+  width: 92px;
+  height: 92px;
+  padding: 5px;
+  border-width: 3px;
+  box-shadow: 0 4px 0 #c99752, 0 6px 14px rgba(130, 86, 36, 0.20);
+}
+
+.pinwheel-wrap-sm {
+  gap: 2px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.pinwheel-caption-sm {
+  font-size: 10px;
 }
 
 .pinwheel-svg {
@@ -694,17 +718,23 @@ button, a {
 .bottom-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
   padding-right: 38px; /* Reserve space for subtle info button */
 }
 
-.bottom-bar .pinwheel-btn-sm {
-  flex: 0 0 52px;
+.bottom-sub-stack {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
-.bottom-bar .btn-sub {
-  flex: 1;
+.bottom-sub-stack .btn-sub {
+  width: 100%;
+  padding: 11px 12px;
+  font-size: 14px;
 }
 
 .desktop-actions {
@@ -1489,7 +1519,7 @@ button, a {
 
   .equation-bar { min-height: 28px; font-size: 13px; }
   .action-btn { padding: 6px 8px; font-size: 12px; }
-  .pinwheel-btn { width: 54px; height: 54px; padding: 3px; }
+  .pinwheel-btn { width: 76px; height: 76px; padding: 4px; }
   .pinwheel-caption { font-size: 10px; }
   .btn-shuffle kbd { display: none; }
 }
@@ -1502,7 +1532,10 @@ button, a {
   .action-btn svg { width: 15px; height: 15px; }
   .info-fab { width: 26px; height: 26px; font-size: 14px; }
   .qr-fab { width: 26px; height: 26px; right: calc(40px + var(--safe-right)); }
-  .bottom-bar { padding-right: 32px; gap: 6px; }
+  .bottom-bar { padding-right: 32px; gap: 8px; }
+  .pinwheel-btn-sm { width: 82px; height: 82px; padding: 4px; }
+  .bottom-sub-stack { gap: 6px; }
+  .bottom-sub-stack .btn-sub { padding: 9px 10px; font-size: 13px; }
 }
 
 /* Touch devices hide keyboard hint */
