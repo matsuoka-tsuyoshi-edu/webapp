@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '0.3.0-20261222';
+  var APP_VERSION = '0.4.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -97,7 +97,7 @@
         if (preview.state === 'idle') {
           var hintMsg = engine.mode === 'tap'
             ? 'どこでも3こツンツンしよう！'
-            : 'なぞって連続3この九九を見つけよう！';
+            : '◯ × △ = ▢（3〜4こ）をなぞろう！';
           equationBar.innerHTML = '<span class="equation-placeholder">' + hintMsg + '</span>';
         } else {
           equationBar.textContent = preview.text;
@@ -190,9 +190,9 @@
             '<div class="rule-pill">大きい数ほど<strong>大きいキャラ</strong>！</div>';
         } else {
           rulePills.innerHTML =
-            '<div class="rule-pill">隣接マスを<strong>自由になぞろう</strong></div>' +
-            '<div class="rule-pill">中の<strong>連続3こ成立</strong>をまとめて消去</div>' +
-            '<div class="rule-pill">複数成立で<strong>れんぞくボーナス</strong>！</div>';
+            '<div class="rule-pill"><strong>◯ → … → ▢</strong>（最大4こ）をなぞる</div>' +
+            '<div class="rule-pill">最初×中＝最後で<strong>間の子も巻き込み！</strong></div>' +
+            '<div class="rule-pill">巻き込み<strong>+60点</strong> / 6〜9同士<strong>×2</strong></div>';
         }
       }
     }

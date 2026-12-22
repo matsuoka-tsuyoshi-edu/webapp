@@ -820,29 +820,28 @@
         }
         ctx.stroke();
 
-        ctx.strokeStyle = preview.matches && preview.matches.length > 0
-          ? 'rgba(130, 148, 170, 0.55)'
-          : (preview.state === 'invalid' ? '#e85568' : '#38a3f1');
-        ctx.lineWidth = rBase * 0.24;
+        ctx.strokeStyle = preview.state === 'valid'
+          ? '#22b573'
+          : (preview.state === 'hard' ? '#f5a623' : (preview.state === 'invalid' ? '#e85568' : '#38a3f1'));
+        ctx.lineWidth = preview.matches && preview.matches.length > 0 ? rBase * 0.34 : rBase * 0.28;
         ctx.stroke();
 
-        // Highlight each matched contiguous triple with its own vibrant glow!
+        // Extra bright outer halo when a 3- or 4-cell sandwich is locked in!
         if (preview.matches && preview.matches.length > 0) {
-          for (var mi = 0; mi < preview.matches.length; mi++) {
-            var match = preview.matches[mi];
-            var mc = match.eval.isHard ? '#f5a623' : GROUP_COLORS[mi % GROUP_COLORS.length];
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-            ctx.lineWidth = rBase * 0.60;
-            ctx.beginPath();
-            ctx.moveTo(match.balls[0].x, match.balls[0].y);
-            ctx.lineTo(match.balls[1].x, match.balls[1].y);
-            ctx.lineTo(match.balls[2].x, match.balls[2].y);
-            ctx.stroke();
-
-            ctx.strokeStyle = mc;
-            ctx.lineWidth = rBase * 0.34;
-            ctx.stroke();
+          var match0 = preview.matches[0];
+          var mc = match0.eval.isHard ? '#f5a623' : '#22b573';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+          ctx.lineWidth = rBase * 0.60;
+          ctx.beginPath();
+          for (var mp = 0; mp < match0.balls.length; mp++) {
+            if (mp === 0) ctx.moveTo(match0.balls[mp].x, match0.balls[mp].y);
+            else ctx.lineTo(match0.balls[mp].x, match0.balls[mp].y);
           }
+          ctx.stroke();
+
+          ctx.strokeStyle = mc;
+          ctx.lineWidth = rBase * 0.34;
+          ctx.stroke();
         }
       }
       ctx.restore();
@@ -871,15 +870,11 @@
       var ballLineColor = lineColor;
       var isUnmatchedInTrace = false;
 
-      if (eng.mode === 'trace' && isSel && eng.selected.length >= 3) {
-        if (groupMap[ball.id] !== undefined) {
-          var gIdx = groupMap[ball.id];
-          var gMatch = preview.matches && preview.matches[gIdx];
-          ballLineColor = (gMatch && gMatch.eval.isHard) ? '#f5a623' : GROUP_COLORS[gIdx % GROUP_COLORS.length];
-        } else if (preview.matches && preview.matches.length > 0) {
-          ballLineColor = '#94a3b8';
-          isUnmatchedInTrace = true;
-        }
+      if (eng.mode === 'trace' && isSel && preview.wrappedIds && preview.wrappedIds[ball.id]) {
+        // Highlight wrapped bystander ball in warm golden-orange!
+        ballLineColor = '#f59e0b';
+      } else if (eng.mode === 'trace' && isSel && eng.selected.length >= 3 && preview.matches && preview.matches.length > 0) {
+        ballLineColor = preview.state === 'hard' ? '#f5a623' : '#22b573';
       }
 
       this.drawBall(
@@ -918,9 +913,10 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(bm.pts[0].x, bm.pts[0].y);
-      ctx.lineTo(bm.pts[1].x, bm.pts[1].y);
-      ctx.lineTo(bm.pts[2].x, bm.pts[2].y);
+      for (var bmP = 0; bmP < bm.pts.length; bmP++) {
+        if (bmP === 0) ctx.moveTo(bm.pts[bmP].x, bm.pts[bmP].y);
+        else ctx.lineTo(bm.pts[bmP].x, bm.pts[bmP].y);
+      }
       ctx.closePath();
       ctx.fillStyle = bm.isHard ? 'rgba(255, 224, 90, 0.24)' : 'rgba(56, 214, 145, 0.18)';
       ctx.fill();

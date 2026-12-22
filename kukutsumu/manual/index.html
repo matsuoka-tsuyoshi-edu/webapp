@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <title>くくツンツン — オンラインマニュアル</title>
   <link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
-  <link rel="stylesheet" href="style.css?v=0.3.0-20261222">
+  <link rel="stylesheet" href="style.css?v=0.4.0-20261222">
 </head>
 <body>
   <header class="site-header">
@@ -17,10 +17,10 @@
         <span class="badge">×</span>
         <div>
           <h1>くくツンツン オンラインマニュアル</h1>
-          <p class="subtitle">どうぶつ＆フルーツとおはなの1分九九パズル（Version 0.3.0 / 旧仮称：くくツム）</p>
+          <p class="subtitle">どうぶつ＆フルーツとおはなの1分九九パズル（Version 0.4.0 / 旧仮称：くくツム）</p>
         </div>
       </div>
-      <a class="back-btn" href="../index.html?v=0.3.0-20261222">ゲームにもどる</a>
+      <a class="back-btn" href="../index.html?v=0.4.0-20261222">ゲームにもどる</a>
     </div>
   </header>
 
@@ -42,19 +42,19 @@
       </p>
       <div class="callout">
         <strong>2つのあそび方モード（タイトル画面で切替）</strong><br>
-        <strong>① ツンツンモード（おすすめ）</strong>：隣り合っていなくても、盤面のどこからでも好きな3つをタップして即消去！<br>
-        <strong>② なぞりモード（れんぞく消し対応）</strong>：隣接するキャラクターを最大18個まで自由になぞると、<strong>なぞった順の中で連続して並んでいる3つ組（重複なし）</strong>をすべてまとめて消去できます！<br>
-        どちらのモードも<strong>順不同・逆算OK</strong>（例：<code>3 → 4 → 12</code>、<code>12 → 3 → 4</code>、<code>3 → 12 → 4</code>）です。
+        <strong>① ツンツンモード（おすすめ）</strong>：隣り合っていなくても、盤面のどこからでも好きな3つをタップして即消去（順不同・逆算OK）！<br>
+        <strong>② なぞりモード（かけ算サンド）</strong>：隣接するキャラクターを <strong>3〜4個（最大4個）</strong> なぞり、<strong>最初（◯）× 間にある1つ（△）＝ 最後（▢）</strong> が成立すればOK！<br>
+        4個なぞったときは、もう1つの「はさまれたキャラ」も一緒に巻き込んでドカンと消せます！
       </div>
       <ul>
-        <li><strong>なぞりモードのルール例</strong>：
+        <li><strong>かけ算サンドの例</strong>：
           <ul>
-            <li><code>3 → 4 → 12 → 4 → 5 → 20</code> → <code>3×4=12</code> と <code>4×5=20</code> の<strong>2れんチェイン！</strong></li>
-            <li><code>3 → 4 → 12 → 7 → 4 → 5 → 20</code> → 間の <code>7</code> は残したまま、成立した2組だけ消去！</li>
-            <li><code>3 → 3 → 4 → 12 → 3 → 9</code> → <code>3×4=12</code> のみ成立（離れた <code>3</code> と <code>3・9</code> は連続していないため不成立）。</li>
+            <li><code>3 → 4 → 12</code>（3こ・ぴったり消し）：<code>3×4=12</code> で成立！</li>
+            <li><code>3 → 5 → 4 → 12</code>（4こ・サンド消し）：<code>3×4=12</code> で成立＆間の <code>5</code> も巻き込み消去（<strong>+60点ボーナス！</strong>）</li>
+            <li><code>12 → 3 → 4</code>（逆順）：最初×間≠最後 のため不成立！<code>◯ × △ = ▢</code> の向きでなぞります。</li>
           </ul>
         </li>
-        <li>なぞっている最中は、成立する3つ組ごとに色付きのラインで光ってプレビュー表示されます（1つ戻すバックトラックにも対応）。</li>
+        <li>なぞっている最中は、上の式バーに <code>3 × 4 = 12（あと1〜2こ）</code> や <code>あと1こ！</code> のガイドが表示されます（1つ戻すバックトラックにも対応）。</li>
         <li>ツンツンモードでは、選んだキャラクターを再タップで解除できます。不成立時は赤くフラッシュして自動で解除されます。</li>
       </ul>
     </section>
@@ -88,7 +88,7 @@
         <tbody>
           <tr><td>キャラを消す（ツンツン）</td><td>好きな3つをクリック</td><td>好きな3つをタップ</td></tr>
           <tr><td>選択を戻す（ツンツン）</td><td>選んだキャラを再クリック</td><td>選んだキャラを再タップ</td></tr>
-          <tr><td>キャラを消す（なぞりモード）</td><td>左ドラッグで隣接マスを自由になぞる</td><td>指で隣接マスを自由になぞる</td></tr>
+          <tr><td>キャラを消す（なぞりモード）</td><td>左ドラッグで ◯→…→▢（3〜4こ）をなぞる</td><td>指で ◯→…→▢（3〜4こ）をなぞる</td></tr>
           <tr><td>シャッフル</td><td>「シャッフル」ボタン / <code>Space</code> キー</td><td>「シャッフル」ボタンをタップ</td></tr>
           <tr><td>ヒント</td><td>「ヒント」ボタン / <code>H</code> キー</td><td>「ヒント」ボタンをタップ</td></tr>
           <tr><td>サウンドON/OFF</td><td>右上のスピーカー / <code>M</code> キー</td><td>右上のスピーカーをタップ</td></tr>
@@ -105,7 +105,7 @@
       <h2>4. フィーバー＆ボーナス</h2>
       <ul>
         <li><strong>コンボボーナス</strong>：連続で消していくとコンボ数が増え、基本点に <code>+20 × (コンボ数 - 1)</code> が加算されます（最大15段階）。</li>
-        <li><strong>なぞりチェインボーナス</strong>：なぞりモードで1回の操作に2組以上同時に成立させると、2組で <strong>×1.25</strong>、3組で <strong>×1.5</strong>…とチェイン倍率がかかります！</li>
+        <li><strong>巻き込みボーナス（かけ算サンド）</strong>：なぞりモードで4個なぞり、間の余分なキャラを一緒に巻き込んで消すと基本点に <strong>+60点</strong> が加算されます（難問×2・フィーバー×3 の倍率もかかります！）。</li>
         <li><strong>高難易度ボーナス（×2）</strong>：<code>6×6=36</code> や <code>7×8=56</code>、<code>8×9=72</code> など、<strong>6〜9の段同士の組み合わせ</strong>を消すとスコアが <strong>2倍</strong> になり、派手な星エフェクトが出ます。</li>
         <li><strong>フィーバータイム（×3 ＋ 5秒延長）</strong>：ツンツンモードは6回（なぞりモードは5回）消すとゲージが満タンになり、10秒間のフィーバーに突入します。フィーバー中はスコアが <strong>3倍</strong> になり、残り時間が <strong>+5秒</strong> 延長されます。</li>
         <li><strong>自動シャッフル</strong>：万が一消せる組み合わせが0個になった場合、自動でシャッフルされます。</li>
@@ -125,7 +125,7 @@
       <ol>
         <li>大きいキャラクター（<strong>くま・もも・ひまわり・ライオン・すいか</strong>）は目立つので、まずはそこから約数を探すと素早く消せます。</li>
         <li><code>7×8=56</code> や <code>6×9=54</code> など6〜9の段はスコア2倍。フィーバー中に消せると一気に <strong>6倍</strong> になります！</li>
-        <li>なぞりモードでは、成立した3つ組を続けてなぞる「<strong>れんぞくチェイン</strong>」を狙うと高得点が出ます。</li>
+        <li>なぞりモード（かけ算サンド）では、じゃまなキャラを1つ巻き込む<strong>4こなぞり</strong>を狙うと盤面が大きく動いて高得点が出ます。</li>
         <li>見つけにくいときは無理に粘らず、すぐ<strong>シャッフル</strong>や<strong>ヒント</strong>を使いましょう。</li>
       </ol>
     </section>

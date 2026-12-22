@@ -11,7 +11,8 @@
   var ANSWER_RATIO = 0.35;     // Target 30–40% product balls (internal balance)
   var COMBO_WINDOW = 6.5;      // Seconds before combo resets
   var HINT_IDLE_TIME = 6.0;    // Subtle auto hint if idle
-  var MAX_TRACE_LEN = 18;      // Max balls in a single free-trace chain
+  var MAX_TRACE_LEN = 4;       // Sandwich trace: 3 or 4 balls (◯ × ... × △ = ▢)
+  var SANDWICH_WRAP_BONUS = 60; // Extra base points per wrapped bystander ball
   var BEST_STORAGE_KEY = 'kukutsumu_best_score';
   var BEST_TRACE_STORAGE_KEY = 'kukutsumu_best_score_trace';
   var MODE_STORAGE_KEY = 'kukutsumu_play_mode';
@@ -160,6 +161,57 @@
     };
   }
 
+  /**
+   * かけ算サンド判定（なぞりモード専用）
+   * 3個または4個のなぞり列で、最初(◯) × 間にある1つ(△) = 最後(▢) を判定する。
+   * - 3個: [◯, △, ▢] -> ◯ × △ = ▢（ぴったり消し）
+   * - 4個: [◯, m1, m2, ▢] -> ◯ × m1 = ▢ または ◯ × m2 = ▢（残りの1つは巻き込み消し！）
+   */
+  function evaluateSandwich(balls) {
+    var n = balls ? balls.length : 0;
+    if (n !== 3 && n !== 4) {
+      return { valid: false, a: 0, b: 0, product: 0, isHard: false, text: '', eqIds: {}, wrappedIds: {}, wrappedCount: 0, factorIndex: -1 };
+    }
+    var first = balls[0];
+    var last = balls[n - 1];
+    var mIndices = n === 3 ? [1] : [1, 2];
+
+    for (var i = 0; i < mIndices.length; i++) {
+      var mi = mIndices[i];
+      var mid = balls[mi];
+      if (first.value * mid.value === last.value) {
+        var lo = Math.min(first.value, mid.value);
+        var hi = Math.max(first.value, mid.value);
+        var isHard = (lo >= 6 && hi >= 6);
+        var eqIds = {};
+        eqIds[first.id] = 'first';
+        eqIds[mid.id] = 'factor';
+        eqIds[last.id] = 'last';
+        var wrappedIds = {};
+        var wrappedCount = 0;
+        for (var j = 1; j < n - 1; j++) {
+          if (j !== mi) {
+            wrappedIds[balls[j].id] = true;
+            wrappedCount++;
+          }
+        }
+        return {
+          valid: true,
+          a: first.value,
+          b: mid.value,
+          product: last.value,
+          isHard: isHard,
+          text: first.value + ' × ' + mid.value + ' = ' + last.value,
+          eqIds: eqIds,
+          wrappedIds: wrappedIds,
+          wrappedCount: wrappedCount,
+          factorIndex: mi
+        };
+      }
+    }
+    return { valid: false, a: 0, b: 0, product: 0, isHard: false, text: '', eqIds: {}, wrappedIds: {}, wrappedCount: 0, factorIndex: -1 };
+  }
+
   function getNeighbors(r, c) {
     var deltas = (r % 2 === 0)
       ? [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]]
@@ -190,10 +242,10 @@
 
   function getRank(score, mode) {
     if (mode === 'trace') {
-      if (score >= 4500) return 'S';
-      if (score >= 2800) return 'A';
-      if (score >= 1600) return 'B';
-      if (score >= 800) return 'C';
+      if (score >= 3500) return 'S';
+      if (score >= 2200) return 'A';
+      if (score >= 1200) return 'B';
+      if (score >= 600) return 'C';
       return 'D';
     }
     if (score >= 6000) return 'S';
@@ -460,7 +512,7 @@
       }
     }
 
-    this.ensurePlayable(4);
+    this.ensurePlayable(this.mode === 'trace' ? 8 : 4);
     if (instant) {
       for (var r3 = 0; r3 < ROWS; r3++) {
         for (var c3 = 0; c3 < COLS; c3++) {
@@ -509,25 +561,63 @@
     }
 
     var seenKeys = {};
+    // 1) Exact 3-cell paths: first × mid = last
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
         var a = this.grid[r][c];
-        if (!a) continue;
+        if (!a || a.value > 9) continue;
         var n1 = getNeighbors(r, c);
         for (var i2 = 0; i2 < n1.length; i2++) {
           var b = this.grid[n1[i2].r][n1[i2].c];
           if (!b || b.id === a.id) continue;
+          var target3 = a.value * b.value;
+          if (target3 > 81) continue;
           var n2 = getNeighbors(b.r, b.c);
           for (var j2 = 0; j2 < n2.length; j2++) {
             var ch = this.grid[n2[j2].r][n2[j2].c];
             if (!ch || ch.id === a.id || ch.id === b.id) continue;
-            var ev = evaluateTriple(a.value, b.value, ch.value);
-            if (ev.valid) {
-              var ids = [a.id, b.id, ch.id].sort(function (x, y) { return x - y; }).join('-');
+            if (ch.value === target3) {
+              var ids = a.id + '-' + b.id + '-' + ch.id;
               if (!seenKeys[ids]) {
                 seenKeys[ids] = true;
-                results.push({ balls: [a, b, ch], eval: ev });
+                var ev3 = evaluateSandwich([a, b, ch]);
+                results.push({ balls: [a, b, ch], eval: ev3 });
                 if (results.length >= maxItems) return results;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2) 4-cell sandwich paths: first × (m1 or m2) = last
+    for (var r4 = 0; r4 < ROWS; r4++) {
+      for (var c4 = 0; c4 < COLS; c4++) {
+        var s0 = this.grid[r4][c4];
+        if (!s0 || s0.value > 9) continue;
+        var nb1 = getNeighbors(r4, c4);
+        for (var x1 = 0; x1 < nb1.length; x1++) {
+          var m1 = this.grid[nb1[x1].r][nb1[x1].c];
+          if (!m1 || m1.id === s0.id) continue;
+          var nb2 = getNeighbors(m1.r, m1.c);
+          for (var x2 = 0; x2 < nb2.length; x2++) {
+            var m2 = this.grid[nb2[x2].r][nb2[x2].c];
+            if (!m2 || m2.id === s0.id || m2.id === m1.id) continue;
+            var p1 = s0.value * m1.value;
+            var p2 = s0.value * m2.value;
+            if (p1 > 81 && p2 > 81) continue;
+            var nb3 = getNeighbors(m2.r, m2.c);
+            for (var x3 = 0; x3 < nb3.length; x3++) {
+              var s3 = this.grid[nb3[x3].r][nb3[x3].c];
+              if (!s3 || s3.id === s0.id || s3.id === m1.id || s3.id === m2.id) continue;
+              if (s3.value === p1 || s3.value === p2) {
+                var key4 = s0.id + '-' + m1.id + '-' + m2.id + '-' + s3.id;
+                if (!seenKeys[key4]) {
+                  seenKeys[key4] = true;
+                  var ev4 = evaluateSandwich([s0, m1, m2, s3]);
+                  results.push({ balls: [s0, m1, m2, s3], eval: ev4 });
+                  if (results.length >= maxItems) return results;
+                }
               }
             }
           }
@@ -539,7 +629,7 @@
 
   KukuEngine.prototype.ensurePlayable = function (minCount) {
     var guard = 0;
-    while (guard < 8) {
+    while (guard < 14) {
       var list = this.findAllValidTriples(Math.max(minCount, 6));
       if (list.length >= minCount) return list;
 
@@ -589,11 +679,20 @@
         { kind: 'factor', value: pair[1] },
         { kind: 'answer', value: pair[2] }
       ];
-      for (var k = order.length - 1; k > 0; k--) {
-        var idx = randInt(0, k);
-        var tmp = order[k];
-        order[k] = order[idx];
-        order[idx] = tmp;
+      if (this.mode === 'trace') {
+        // Keep product at the end (◯ × △ = ▢), optionally swap the two factors
+        if (Math.random() < 0.5) {
+          var swTmp = order[0];
+          order[0] = order[1];
+          order[1] = swTmp;
+        }
+      } else {
+        for (var k = order.length - 1; k > 0; k--) {
+          var idx = randInt(0, k);
+          var tmp = order[k];
+          order[k] = order[idx];
+          order[idx] = tmp;
+        }
       }
       for (var t = 0; t < 3; t++) {
         cells[t].kind = order[t].kind;
@@ -727,7 +826,7 @@
       }
     }
 
-    this.ensurePlayable(4);
+    this.ensurePlayable(this.mode === 'trace' ? 8 : 4);
     this.sound && this.sound.playShuffle();
     this.addFloater(
       this.layout.width * 0.5,
@@ -856,7 +955,7 @@
       return;
     }
 
-    // Trace mode (free adjacent chain trace: clears any contiguous valid triples inside!)
+    // Trace mode (かけ算サンド: 3 or 4 adjacent cells, ◯ × △ = ▢)
     this.pointerActive = true;
     this.pointerPos.x = x;
     this.pointerPos.y = y;
@@ -898,9 +997,9 @@
       var dp = Math.hypot(x - prev.x, y - prev.y);
       if (dp <= prevHitR) {
         this.selected.pop();
-        var backRes = findContiguousValidMatches(this.selected);
-        this.lastTraceMatchCount = backRes.matches.length;
-        this.sound && this.sound.playSelect(Math.min(2, this.selected.length - 1), false);
+        var backEv = evaluateSandwich(this.selected);
+        this.lastTraceMatchCount = backEv.valid ? 1 : 0;
+        this.sound && this.sound.playSelect(Math.min(2, this.selected.length - 1), backEv.valid);
         this.emitEquation();
         return;
       }
@@ -923,14 +1022,13 @@
     cand.scaleX = 1.20;
     cand.scaleY = 0.84;
 
-    var chainRes = findContiguousValidMatches(this.selected);
-    var newMatchCount = chainRes.matches.length;
-    var foundNewMatch = newMatchCount > this.lastTraceMatchCount;
-    this.lastTraceMatchCount = newMatchCount;
-    if (foundNewMatch) {
-      this.addTapRipple(cand.x, cand.y, '#22b573');
+    var swEv = evaluateSandwich(this.selected);
+    var newlyValid = swEv.valid && this.lastTraceMatchCount === 0;
+    this.lastTraceMatchCount = swEv.valid ? 1 : 0;
+    if (newlyValid) {
+      this.addTapRipple(cand.x, cand.y, swEv.isHard ? '#f5a623' : '#22b573');
     }
-    this.sound && this.sound.playSelect(Math.min(2, this.selected.length - 1), foundNewMatch);
+    this.sound && this.sound.playSelect(Math.min(2, this.selected.length - 1), swEv.valid);
     this.emitEquation();
   };
 
@@ -945,10 +1043,10 @@
       return;
     }
 
-    if (this.selected.length >= 3) {
-      var chainRes = findContiguousValidMatches(this.selected);
-      if (chainRes.matches.length > 0) {
-        this.resolveMatches(chainRes.matches);
+    if (this.selected.length === 3 || this.selected.length === 4) {
+      var swEv = evaluateSandwich(this.selected);
+      if (swEv.valid) {
+        this.resolveMatches([{ balls: this.selected.slice(), eval: swEv }]);
       } else {
         this.sound && this.sound.playInvalid();
         for (var i = 0; i < this.selected.length; i++) {
@@ -998,7 +1096,8 @@
       this.comboTimer = COMBO_WINDOW;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
-      var base = 100 + Math.min(this.combo - 1, 15) * 20;
+      var wrappedBonus = (ev.wrappedCount || 0) * SANDWICH_WRAP_BONUS;
+      var base = 100 + Math.min(this.combo - 1, 15) * 20 + wrappedBonus;
       var mult = 1;
       if (ev.isHard) {
         mult *= 2;
@@ -1015,16 +1114,23 @@
       // Record history
       this.history.push({ text: ev.a + '×' + ev.b + '=' + ev.product, isHard: ev.isHard });
 
-      // Centroid for floating callouts & shockwaves
-      var cx = (balls[0].x + balls[1].x + balls[2].x) / 3;
-      var cy = (balls[0].y + balls[1].y + balls[2].y) / 3;
+      // Centroid for floating callouts & shockwaves (supports 3 or 4 balls!)
+      var cx = 0;
+      var cy = 0;
+      for (var ci = 0; ci < balls.length; ci++) {
+        cx += balls[ci].x;
+        cy += balls[ci].y;
+      }
+      cx /= balls.length;
+      cy /= balls.length;
       sumCx += cx;
       sumCy += cy;
 
       // Burst particles
       for (var i = 0; i < balls.length; i++) {
         var b = balls[i];
-        var count = ev.isHard ? 14 : 9;
+        var isWrapped = !!(ev.wrappedIds && ev.wrappedIds[b.id]);
+        var count = ev.isHard ? 14 : (isWrapped ? 12 : 9);
         for (var p = 0; p < count; p++) {
           var ang = (Math.PI * 2 * p) / count + (Math.random() - 0.5) * 0.4;
           var spd = this.layout.radius * (3.2 + Math.random() * 4.8);
@@ -1033,27 +1139,27 @@
             y: b.y,
             vx: Math.cos(ang) * spd,
             vy: Math.sin(ang) * spd - 60,
-            size: 3.5 + Math.random() * (ev.isHard ? 5.5 : 3.5),
-            color: (ev.isHard || b.value >= 20) ? (p % 2 === 0 ? '#ffd83b' : '#ff9820') : colors[p % colors.length],
+            size: 3.5 + Math.random() * (ev.isHard || isWrapped ? 5.2 : 3.5),
+            color: isWrapped ? '#ff9f43' : ((ev.isHard || b.value >= 20) ? (p % 2 === 0 ? '#ffd83b' : '#ff9820') : colors[p % colors.length]),
             life: 0.45 + Math.random() * 0.35,
             maxLife: 0.8,
-            star: ev.isHard || b.value >= 20 || (p % 3 === 0)
+            star: ev.isHard || isWrapped || b.value >= 20 || (p % 3 === 0)
           });
         }
         this.grid[b.r][b.c] = null;
       }
 
-      // Snap beam flash linking the 3 cleared balls (decoupled from grid for zero input lag!)
+      // Snap beam flash linking all cleared balls (supports 3-node triangle or 4-node sandwich!)
+      var beamPts = [];
+      for (var bp = 0; bp < balls.length; bp++) {
+        beamPts.push({ x: balls[bp].x, y: balls[bp].y, value: balls[bp].value });
+      }
       this.clearBeams.push({
-        pts: [
-          { x: balls[0].x, y: balls[0].y, value: balls[0].value },
-          { x: balls[1].x, y: balls[1].y, value: balls[1].value },
-          { x: balls[2].x, y: balls[2].y, value: balls[2].value }
-        ],
-        color: ev.isHard ? '#ffb703' : (inFever ? '#ff5d8f' : (m % 2 === 1 ? '#38bdf8' : '#22b573')),
-        isHard: ev.isHard,
-        life: 0.32 + m * 0.05,
-        maxLife: 0.32 + m * 0.05
+        pts: beamPts,
+        color: ev.isHard ? '#ffb703' : (inFever ? '#ff5d8f' : (ev.wrappedCount > 0 ? '#f59e0b' : (m % 2 === 1 ? '#38bdf8' : '#22b573'))),
+        isHard: ev.isHard || ev.wrappedCount > 0,
+        life: 0.34 + m * 0.05,
+        maxLife: 0.34 + m * 0.05
       });
 
       // Shockwave ring
@@ -1061,21 +1167,28 @@
         x: cx,
         y: cy,
         r: this.layout.radius * 0.8,
-        maxR: this.layout.radius * (ev.isHard ? 4.2 : 2.9),
-        color: ev.isHard ? '#ffb703' : (inFever ? '#ff5d8f' : '#22b573'),
-        life: ev.isHard ? 0.48 : 0.34,
-        maxLife: ev.isHard ? 0.48 : 0.34
+        maxR: this.layout.radius * (ev.isHard ? 4.2 : (ev.wrappedCount > 0 ? 3.5 : 2.9)),
+        color: ev.isHard ? '#ffb703' : (inFever ? '#ff5d8f' : (ev.wrappedCount > 0 ? '#f59e0b' : '#22b573')),
+        life: ev.isHard ? 0.48 : 0.36,
+        maxLife: ev.isHard ? 0.48 : 0.36
       });
 
       // Per-match formula callout
-      this.addFloater(cx, cy - 8, ev.text, ev.isHard ? '#b85c00' : '#0f7348', this.layout.radius * 0.62);
+      var formulaLabel = ev.wrappedCount > 0 ? (ev.text + ' ★サンド!') : ev.text;
+      this.addFloater(cx, cy - 10, formulaLabel, ev.isHard ? '#b85c00' : (ev.wrappedCount > 0 ? '#c25e00' : '#0f7348'), this.layout.radius * 0.62);
       if (chainCount === 1) {
-        this.addFloater(cx, cy + 16, '+' + gained, inFever ? '#e03e75' : (ev.isHard ? '#e07b00' : '#1b76c2'), this.layout.radius * 0.78);
+        this.addFloater(cx, cy + 16, '+' + gained, inFever ? '#e03e75' : (ev.isHard || ev.wrappedCount > 0 ? '#e07b00' : '#1b76c2'), this.layout.radius * 0.80);
       }
 
       // Bonus notification
-      if (ev.isHard && this.cb.onBonusToast && chainCount === 1) {
-        this.cb.onBonusToast('難問 ×2! ' + ev.text);
+      if (chainCount === 1 && this.cb.onBonusToast) {
+        if (ev.isHard && ev.wrappedCount > 0) {
+          this.cb.onBonusToast('難問×2 ＋ 巻き込み! ' + ev.text);
+        } else if (ev.isHard) {
+          this.cb.onBonusToast('難問 ×2! ' + ev.text);
+        } else if (ev.wrappedCount > 0) {
+          this.cb.onBonusToast('かけ算サンド! 巻き込み +' + (wrappedBonus * mult));
+        }
       }
 
       // Fever charge (only charges outside fever)
@@ -1348,46 +1461,86 @@
 
   KukuEngine.prototype.getSelectionPreview = function () {
     if (this.selected.length === 0) {
-      return { state: 'idle', values: [], text: '', matches: [], ballGroupMap: {} };
+      return { state: 'idle', values: [], text: '', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
     }
     var vals = this.selected.map(function (b) { return b.value; });
-    if (this.selected.length < 3) {
-      return { state: 'selecting', values: vals, text: vals.join(' · '), matches: [], ballGroupMap: {} };
-    }
 
     if (this.mode === 'trace') {
-      var res = findContiguousValidMatches(this.selected);
-      if (res.matches.length > 0) {
-        var anyHard = res.matches.some(function (m) { return m.eval.isHard; });
-        var eqTexts = res.matches.map(function (m) {
-          return m.eval.a + '×' + m.eval.b + '=' + m.eval.product;
-        });
-        var text = res.matches.length >= 2
-          ? res.matches.length + 'れん! ' + eqTexts.join(' / ')
-          : res.matches[0].eval.text + (res.matches[0].eval.isHard ? ' ★×2' : ' ✓');
-        if (res.unmatchedCount > 0 && res.matches.length === 1) {
-          text += '（+' + res.unmatchedCount + 'そのまま）';
+      var v0 = vals[0];
+      if (this.selected.length === 1) {
+        return { state: 'selecting', values: vals, text: v0 + ' × ? = ?', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
+      }
+      if (this.selected.length === 2) {
+        var prod2 = v0 * vals[1];
+        var hint2 = (v0 <= 9 && vals[1] <= 9 && prod2 <= 81)
+          ? (v0 + ' × ' + vals[1] + ' = ' + prod2 + '（あと1〜2こ）')
+          : (v0 + ' × ' + vals[1] + ' → あと1〜2こ');
+        return { state: 'selecting', values: vals, text: hint2, matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
+      }
+
+      var sw = evaluateSandwich(this.selected);
+      if (sw.valid) {
+        var label = sw.text;
+        if (sw.wrappedCount > 0) {
+          label += ' ★巻き込み+' + SANDWICH_WRAP_BONUS;
+        }
+        if (sw.isHard) {
+          label += ' ×2';
+        } else if (sw.wrappedCount === 0) {
+          label += ' ✓';
         }
         return {
-          state: anyHard ? 'hard' : 'valid',
+          state: sw.isHard ? 'hard' : 'valid',
           values: vals,
-          text: text,
-          matches: res.matches,
-          ballGroupMap: res.ballGroupMap,
-          unmatchedCount: res.unmatchedCount
+          text: label,
+          matches: [{ balls: this.selected, eval: sw }],
+          ballGroupMap: {},
+          wrappedIds: sw.wrappedIds,
+          eqIds: sw.eqIds
         };
       }
-      var disp = vals.length > 6 ? ('…' + vals.slice(-6).join(' · ')) : vals.join(' · ');
+
+      if (this.selected.length === 3) {
+        // Still allow 4th ball to complete the sandwich!
+        var cands = [];
+        if (v0 * vals[1] <= 81) cands.push(v0 + '×' + vals[1] + '=' + (v0 * vals[1]));
+        if (vals[2] !== vals[1] && v0 * vals[2] <= 81) cands.push(v0 + '×' + vals[2] + '=' + (v0 * vals[2]));
+        if (cands.length > 0) {
+          return {
+            state: 'selecting',
+            values: vals,
+            text: 'あと1こ！ ' + cands.join(' / '),
+            matches: [],
+            ballGroupMap: {},
+            wrappedIds: {},
+            eqIds: {}
+          };
+        }
+        return {
+          state: 'invalid',
+          values: vals,
+          text: v0 + ' × ? ≠ ' + vals[2] + ' ✗',
+          matches: [],
+          ballGroupMap: {},
+          wrappedIds: {},
+          eqIds: {}
+        };
+      }
+
       return {
-        state: this.selected.length === 3 ? 'invalid' : 'selecting',
+        state: 'invalid',
         values: vals,
-        text: this.selected.length === 3 ? (disp + ' ✗') : (disp + '（つづけてなぞろう）'),
+        text: v0 + ' × ? ≠ ' + vals[vals.length - 1] + ' ✗',
         matches: [],
         ballGroupMap: {},
-        unmatchedCount: vals.length
+        wrappedIds: {},
+        eqIds: {}
       };
     }
 
+    if (this.selected.length < 3) {
+      return { state: 'selecting', values: vals, text: vals.join(' · '), matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
+    }
     var ev = evaluateTriple(vals[0], vals[1], vals[2]);
     if (ev.valid) {
       return {
@@ -1395,10 +1548,12 @@
         values: vals,
         text: ev.text + (ev.isHard ? ' ★×2' : ' ✓'),
         matches: [{ indices: [0, 1, 2], balls: this.selected, eval: ev }],
-        ballGroupMap: {}
+        ballGroupMap: {},
+        wrappedIds: {},
+        eqIds: {}
       };
     }
-    return { state: 'invalid', values: vals, text: vals.join(' · ') + ' ✗', matches: [], ballGroupMap: {} };
+    return { state: 'invalid', values: vals, text: vals.join(' · ') + ' ✗', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
   };
 
   KukuEngine.prototype.emitEquation = function () {
@@ -1429,6 +1584,7 @@
   global.KukuTsumu = global.KukuTsumu || {};
   global.KukuTsumu.KukuEngine = KukuEngine;
   global.KukuTsumu.evaluateTriple = evaluateTriple;
+  global.KukuTsumu.evaluateSandwich = evaluateSandwich;
   global.KukuTsumu.findContiguousValidMatches = findContiguousValidMatches;
   global.KukuTsumu.getBallScale = getBallScale;
   global.KukuTsumu.COLS = COLS;
