@@ -335,6 +335,132 @@ button, a {
 }
 
 /* Equation preview bar */
+.target-dans-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #fff8dc 0%, #fffdf4 50%, #fff8dc 100%);
+  border: 1.5px solid rgba(245, 166, 35, 0.45);
+  box-shadow: 0 2px 6px rgba(200, 130, 20, 0.10);
+}
+
+.app-shell[data-screen="title"] .target-dans-bar {
+  display: none;
+}
+
+.target-dans-label {
+  font-size: 10px;
+  font-weight: 900;
+  color: #a35c06;
+  white-space: nowrap;
+}
+
+.target-dans-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dan-mini-canvas {
+  width: 30px;
+  height: 30px;
+  display: block;
+}
+
+.target-dans-note {
+  font-size: 10px;
+  font-weight: 800;
+  color: #8c5d26;
+  white-space: nowrap;
+}
+
+/* 3-Reel Character Roulette Overlay */
+.roulette-overlay {
+  z-index: 15;
+  cursor: pointer;
+}
+
+.roulette-title {
+  margin: 0;
+  font-size: clamp(22px, 5.5vw, 30px);
+  font-weight: 900;
+  color: #8f4714;
+  text-shadow: 0 2px 0 #fff;
+}
+
+.roulette-sub {
+  margin: 0;
+  font-size: clamp(11.5px, 2.8vw, 13.5px);
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.roulette-reels {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 18px);
+  margin: 8px 0 4px;
+}
+
+.reel-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: clamp(84px, 23vw, 114px);
+  padding: 10px 6px 8px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fffdf6 0%, #fff1d4 100%);
+  border: 3px solid #e6bc80;
+  box-shadow: inset 0 3px 8px rgba(170, 118, 42, 0.14), 0 6px 16px rgba(120, 78, 28, 0.15);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.reel-slot.is-locked {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 4px rgba(255, 210, 63, 0.45), 0 8px 20px rgba(210, 130, 10, 0.28);
+  animation: reelPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes reelPop {
+  0% { transform: scale(0.88); }
+  55% { transform: scale(1.10); }
+  100% { transform: scale(1.0); }
+}
+
+.reel-canvas {
+  width: clamp(64px, 17vw, 84px);
+  height: clamp(64px, 17vw, 84px);
+  display: block;
+}
+
+.reel-dan-text {
+  font-size: 12px;
+  font-weight: 900;
+  color: #8f4714;
+  white-space: nowrap;
+}
+
+.roulette-go {
+  font-size: clamp(24px, 6vw, 34px);
+  font-weight: 900;
+  color: #e86114;
+  text-shadow: 0 3px 0 #fff, 0 5px 14px rgba(232, 97, 20, 0.28);
+  animation: reelPop 0.35s ease;
+}
+
+.roulette-skip-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  opacity: 0.78;
+}
+
 .equation-bar {
   display: flex;
   align-items: center;
@@ -1276,6 +1402,22 @@ button, a {
     height: 12px;
   }
 
+  .target-dans-bar {
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 8px;
+    border-radius: 14px;
+  }
+
+  .target-dans-label {
+    font-size: 11px;
+  }
+
+  .dan-mini-canvas {
+    width: 38px;
+    height: 38px;
+  }
+
   .equation-bar {
     min-height: 40px;
     font-size: 16px;
@@ -1325,6 +1467,26 @@ button, a {
   }
   .stat-time .stat-value { font-size: 22px; }
   .stat-value { font-size: 19px; }
+  .target-dans-bar {
+    flex-direction: row;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 999px;
+  }
+
+  .target-dans-label {
+    font-size: 9px;
+  }
+
+  .target-dans-note {
+    display: none;
+  }
+
+  .dan-mini-canvas {
+    width: 26px;
+    height: 26px;
+  }
+
   .equation-bar { min-height: 28px; font-size: 13px; }
   .action-btn { padding: 6px 8px; font-size: 12px; }
   .pinwheel-btn { width: 54px; height: 54px; padding: 3px; }

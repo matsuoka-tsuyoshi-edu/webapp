@@ -998,6 +998,8 @@
         else if (hRole === 'last') badgeText = '=';
       }
 
+      var isHeroStart = eng.phase === 'playing' && eng.selected.length === 0 && eng.isTargetDan && eng.isTargetDan(ball.value) && !isSel && !isShowcaseEq && !isShowcaseWrap && !isHintEq && !isHintWrap;
+
       this.drawBall(
         ctx,
         ball,
@@ -1008,7 +1010,8 @@
         ballLineColor,
         eng.elapsed,
         grayDim,
-        hasShowcase && !isShowcaseEq && !isShowcaseWrap && !isSel
+        hasShowcase && !isShowcaseEq && !isShowcaseWrap && !isSel,
+        isHeroStart
       );
     }
 
@@ -1029,7 +1032,9 @@
           scy /= sCount;
         }
         var pillY = Math.max(rBase * 1.1, scy - rBase * 1.25);
-        var txt = shEv.text + (shEv.wrappedCount > 0 ? ' ★サンド!' : '');
+        var txt = shEv.text
+          + (shEv.isHeroPair ? ' ★W主役!' : '')
+          + (!shEv.isHeroPair && shEv.wrappedCount > 0 ? ' ★サンド!' : '');
         ctx.save();
         var fs = Math.max(15, Math.round(rBase * 0.66));
         ctx.font = '900 ' + fs + 'px "Hiragino Maru Gothic ProN", "Yu Gothic UI", system-ui, sans-serif';
@@ -1054,7 +1059,7 @@
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = shEv.isHard ? '#a35600' : '#0f7348';
+        ctx.fillStyle = (shEv.isHard || shEv.isHeroPair) ? '#a35600' : '#0f7348';
         ctx.fillText(txt, px + pw * 0.5, py + ph * 0.5 + 1);
         ctx.restore();
       }
@@ -1161,7 +1166,7 @@
     ctx.restore();
   };
 
-  KukuRenderer.prototype.drawBall = function (ctx, ball, r, isSel, badgeText, isHint, lineColor, elapsed, grayDim, bgDim) {
+  KukuRenderer.prototype.drawBall = function (ctx, ball, r, isSel, badgeText, isHint, lineColor, elapsed, grayDim, bgDim, isHeroStart) {
     // Gentle idle breathe
     var idleBob = Math.sin(elapsed * 2.4 + ball.phase) * r * 0.025;
     var sx = ball.scaleX * ball.spawnScale * (isSel ? (grayDim ? 0.94 : 1.09) : 1);
@@ -1177,6 +1182,19 @@
     ctx.translate(ball.x, ball.y + idleBob);
     ctx.rotate(ball.rot);
     ctx.scale(sx, sy);
+
+    // Subtle golden sparkle halo on hero target dans when ready to start!
+    if (isHeroStart && !bgDim) {
+      var spAlpha = 0.42 + 0.25 * Math.sin(elapsed * 4.5 + ball.phase);
+      ctx.save();
+      ctx.globalAlpha = spAlpha;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = Math.max(2.4, r * 0.11);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Selection / Showcase glow ring
     if (isSel && !grayDim) {
@@ -1235,6 +1253,18 @@
     drawNumberLabel(ctx, ball.value, r);
 
     ctx.globalAlpha = 1;
+
+    // Small cute sparkle dot on top-left of hero start balls (when selecting 1st ball)
+    if (isHeroStart && !bgDim) {
+      ctx.save();
+      ctx.fillStyle = '#FFD23F';
+      ctx.strokeStyle = '#B86E08';
+      ctx.lineWidth = 1.2;
+      drawStar(ctx, -r * 0.68, -r * 0.68, Math.max(5, r * 0.22), Math.max(2.5, r * 0.10), 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Small crisp role/step badge (◯, ×, = or 1, 2, 3) when emphasized
     if (badgeText && !grayDim) {

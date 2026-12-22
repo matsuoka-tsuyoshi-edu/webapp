@@ -139,6 +139,22 @@
     this.playTone(523.25, 0.42, 'sine', 0.18, 0.32);
   };
 
+  SoundManager.prototype.playReelStop = function (index) {
+    this.unlock();
+    var notes = [523.25, 659.25, 783.99];
+    var f = notes[Math.min(index || 0, 2)] || 523.25;
+    this.playTone(f, 0.12, 'triangle', 0.16, 0);
+    this.playTone(f * 1.5, 0.16, 'sine', 0.10, 0.03);
+  };
+
+  SoundManager.prototype.playRouletteGo = function () {
+    this.unlock();
+    this.playTone(523.25, 0.12, 'triangle', 0.14, 0);
+    this.playTone(659.25, 0.12, 'triangle', 0.14, 0.06);
+    this.playTone(783.99, 0.14, 'triangle', 0.15, 0.12);
+    this.playTone(1046.5, 0.24, 'sine', 0.16, 0.18);
+  };
+
   global.KukuTsumu = global.KukuTsumu || {};
   global.KukuTsumu.SoundManager = SoundManager;
 })(window);

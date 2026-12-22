@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '0.6.0-20261222';
+  var APP_VERSION = '0.7.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -29,7 +29,9 @@
     var equationBar = $('equation-bar');
 
     var overlayTitle = $('overlay-title');
+    var overlayRoulette = $('overlay-roulette');
     var overlayResult = $('overlay-result');
+    var rouletteGo = $('roulette-go');
     var feverToast = $('fever-toast');
     var bonusToast = $('bonus-toast');
     var globalToast = $('global-toast');
@@ -93,6 +95,8 @@
         hudBest.textContent = h.bestScore.toLocaleString('ja-JP');
         titleBest.textContent = h.bestScore.toLocaleString('ja-JP');
 
+        if (h.targetDans) renderHudTargetDans(h.targetDans);
+
         feverBox.classList.toggle('is-fever', h.isFever);
         feverBadge.classList.toggle('hidden', !h.isFever);
         boardFrame.classList.toggle('is-fever', engine.phase === 'playing' && h.isFever);
@@ -119,14 +123,17 @@
       onBonusToast: function (text) {
         flashBoardToast(bonusToast, text);
       },
+      onNeedTargetDan: function (dans) {
+        showGlobalToast('まず ' + dans.join('・') + ' からえらんでね！', 1800);
+      },
       onResult: function (res) {
         $('res-rank').textContent = res.rank;
         $('res-score').textContent = res.score.toLocaleString('ja-JP');
         $('res-new-best').classList.toggle('hidden', !res.newBest);
         $('res-clears').textContent = String(res.clears);
         $('res-max-combo').textContent = String(res.maxCombo);
-        $('res-hard').textContent = String(res.hardCount);
-        $('res-fever').textContent = String(res.feverCount);
+        $('res-hero').textContent = String(res.heroPairCount || 0);
+        $('res-hard-fever').textContent = res.hardCount + ' / ' + res.feverCount;
 
         var histEl = $('res-history');
         var histWrap = $('res-history-wrap');
@@ -181,6 +188,115 @@
     }
     renderTitleLogo();
 
+    // Render today's 3 hero target dans inside HUD bar
+    var lastRenderedDansKey = '';
+    function drawCharOnCanvas(cv, val, cssSize) {
+      if (!cv || !global.KukuTsumu.drawCharacterIcon) return;
+      var dpr = Math.min(2.5, global.devicePixelRatio || 1);
+      cv.width = Math.round(cssSize * dpr);
+      cv.height = Math.round(cssSize * dpr);
+      var cx = cv.getContext('2d');
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx.clearRect(0, 0, cssSize, cssSize);
+      global.KukuTsumu.drawCharacterIcon(cx, val, cssSize * 0.5, cssSize * 0.54, cssSize * 0.36);
+    }
+
+    function renderHudTargetDans(dans) {
+      var key = (dans || []).join(',');
+      if (key === lastRenderedDansKey) return;
+      lastRenderedDansKey = key;
+      for (var di = 0; di < 3; di++) {
+        var cv = $('hud-dan-' + di);
+        if (cv && dans[di] !== undefined) {
+          drawCharOnCanvas(cv, dans[di], 40);
+        }
+      }
+    }
+
+    // 3-Reel Character Roulette (~1.6s, skippable on click/tap/Space)
+    var rouletteState = null;
+    function finishRouletteNow() {
+      if (!rouletteState) return;
+      var st = rouletteState;
+      rouletteState = null;
+      if (st.intervalId) clearInterval(st.intervalId);
+      for (var t = 0; t < st.timers.length; t++) clearTimeout(st.timers[t]);
+      overlayRoulette.classList.add('hidden');
+      rouletteGo.classList.add('hidden');
+      renderHudTargetDans(st.targets);
+      engine.startGame(st.targets);
+    }
+
+    function launchRouletteAndStart() {
+      sound.unlock();
+      if (rouletteState) {
+        finishRouletteNow();
+        return;
+      }
+      var targets = global.KukuTsumu.rollBalancedTargetDans
+        ? global.KukuTsumu.rollBalancedTargetDans()
+        : [3, 6, 8];
+
+      // Hide title & result overlays while spinning
+      overlayTitle.classList.add('hidden');
+      overlayResult.classList.add('hidden');
+      rouletteGo.classList.add('hidden');
+      overlayRoulette.classList.remove('hidden');
+
+      var slots = [$('reel-slot-0'), $('reel-slot-1'), $('reel-slot-2')];
+      var canvases = [$('reel-canvas-0'), $('reel-canvas-1'), $('reel-canvas-2')];
+      var labels = [$('reel-label-0'), $('reel-label-1'), $('reel-label-2')];
+      var locked = [false, false, false];
+      var curVals = [2, 5, 8];
+
+      for (var s = 0; s < 3; s++) {
+        slots[s].classList.remove('is-locked');
+        labels[s].textContent = '?のだん';
+        drawCharOnCanvas(canvases[s], curVals[s], 84);
+      }
+
+      var state = {
+        targets: targets,
+        intervalId: null,
+        timers: []
+      };
+      rouletteState = state;
+
+      state.intervalId = setInterval(function () {
+        for (var i = 0; i < 3; i++) {
+          if (locked[i]) continue;
+          curVals[i] = 2 + Math.floor(Math.random() * 8);
+          drawCharOnCanvas(canvases[i], curVals[i], 84);
+        }
+      }, 68);
+
+      [520, 960, 1400].forEach(function (delay, idx) {
+        state.timers.push(setTimeout(function () {
+          if (!rouletteState) return;
+          locked[idx] = true;
+          drawCharOnCanvas(canvases[idx], targets[idx], 84);
+          labels[idx].textContent = targets[idx] + 'のだん';
+          slots[idx].classList.add('is-locked');
+          sound.playReelStop(idx);
+        }, delay));
+      });
+
+      state.timers.push(setTimeout(function () {
+        if (!rouletteState) return;
+        if (state.intervalId) clearInterval(state.intervalId);
+        rouletteGo.classList.remove('hidden');
+        sound.playRouletteGo();
+      }, 1520));
+
+      state.timers.push(setTimeout(function () {
+        finishRouletteNow();
+      }, 2150));
+    }
+
+    overlayRoulette.addEventListener('click', function () {
+      finishRouletteNow();
+    });
+
     function syncModeUI() {
       var mode = engine.mode;
       for (var mi = 0; mi < modeButtons.length; mi++) {
@@ -190,16 +306,16 @@
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       }
       if (rulePills) {
-        if (mode === 'tap') {
+          if (mode === 'tap') {
           rulePills.innerHTML =
+            '<div class="rule-pill">ルーレットの<strong>3つの段</strong>から開始！</div>' +
             '<div class="rule-pill">どこでも<strong>3こツンツン</strong>で即消し</div>' +
-            '<div class="rule-pill"><strong>順不同OK</strong>（12→3→4も可）</div>' +
-            '<div class="rule-pill">大きい数ほど<strong>大きいキャラ</strong>！</div>';
+            '<div class="rule-pill">主役どうしは<strong>W主役+100点！</strong></div>';
         } else {
           rulePills.innerHTML =
-            '<div class="rule-pill"><strong>◯ → … → ▢</strong>（最大4こ）をなぞる</div>' +
-            '<div class="rule-pill">最初×中＝最後で<strong>間の子も巻き込み！</strong></div>' +
-            '<div class="rule-pill">巻き込み<strong>+60点</strong> / 6〜9同士<strong>×2</strong></div>';
+            '<div class="rule-pill">ルーレットの<strong>3つの段</strong>から開始！</div>' +
+            '<div class="rule-pill"><strong>◯→…→▢</strong>（最大4こ）で巻き込み消し</div>' +
+            '<div class="rule-pill">主役どうし<strong>+100点</strong> / 巻き込み<strong>+60点</strong></div>';
         }
       }
     }
@@ -297,9 +413,17 @@
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
     // Action buttons (Start, Retry, Shuffle, Hint, Restart, To Title)
-    $('btn-start').addEventListener('click', function () { engine.startGame(); });
-    $('btn-retry').addEventListener('click', function () { engine.startGame(); });
-    $('btn-to-title').addEventListener('click', function () { engine.toTitle(); });
+    $('btn-start').addEventListener('click', launchRouletteAndStart);
+    $('btn-retry').addEventListener('click', launchRouletteAndStart);
+    $('btn-to-title').addEventListener('click', function () {
+      if (rouletteState) {
+        clearInterval(rouletteState.intervalId);
+        for (var rt = 0; rt < rouletteState.timers.length; rt++) clearTimeout(rouletteState.timers[rt]);
+        rouletteState = null;
+        overlayRoulette.classList.add('hidden');
+      }
+      engine.toTitle();
+    });
 
     function spinPinwheels() {
       var pins = document.querySelectorAll('.pinwheel-btn');
@@ -325,7 +449,7 @@
         }
         else if (act === 'hint') engine.triggerHint();
         else if (act === 'restart') {
-          engine.startGame();
+          launchRouletteAndStart();
         }
       });
     }
@@ -405,14 +529,16 @@
       if (!modalInfo.classList.contains('hidden') || !modalQr.classList.contains('hidden')) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (engine.phase === 'playing') {
+        if (rouletteState) finishRouletteNow();
+        else if (engine.phase === 'playing') {
           spinPinwheels();
           engine.shuffleBoard(false);
         }
-        else engine.startGame();
+        else launchRouletteAndStart();
       } else if (e.key === 'Enter' && engine.phase !== 'playing') {
         e.preventDefault();
-        engine.startGame();
+        if (rouletteState) finishRouletteNow();
+        else launchRouletteAndStart();
       } else if ((e.key === 'h' || e.key === 'H') && engine.phase === 'playing') {
         engine.triggerHint();
       } else if ((e.key === 'm' || e.key === 'M')) {

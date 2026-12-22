@@ -13,8 +13,76 @@
   var HINT_IDLE_TIME = 6.0;    // Subtle auto hint if idle
   var MAX_TRACE_LEN = 4;       // Sandwich trace: 3 or 4 balls (◯ × ... × △ = ▢)
   var SANDWICH_WRAP_BONUS = 60; // Extra base points per wrapped bystander ball
+  var HERO_PAIR_BONUS = 100;   // Extra base points when BOTH factors are target hero dans (W主役)
   var SHOWCASE_DURATION = 0.52; // Seconds to hold & spotlight matched formula before popping
   var BEST_STORAGE_KEY = 'kukutsumu_best_score';
+
+  /**
+   * バランスよく3つの主役段を抽選（2〜5から1〜2個 ＋ 6〜9から1〜2個、重複なし）
+   */
+  function rollBalancedTargetDans() {
+    var easy = [2, 3, 4, 5];
+    var hard = [6, 7, 8, 9];
+    function shuffle(arr) {
+      for (var i = arr.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = arr[i];
+        arr[i] = arr[j];
+        arr[j] = t;
+      }
+      return arr;
+    }
+    shuffle(easy);
+    shuffle(hard);
+    var easyCount = Math.random() < 0.5 ? 2 : 1;
+    var hardCount = 3 - easyCount;
+    var out = easy.slice(0, easyCount).concat(hard.slice(0, hardCount));
+    return shuffle(out);
+  }
+
+  /**
+   * ツンツンモード専用: 1個目(◯)を主役の段にして、残り2つで ◯×△=▢（順不同）が成立するか判定
+   */
+  function evaluateTapFromHero(balls, targetDans) {
+    if (!balls || balls.length !== 3) {
+      return { valid: false, a: 0, b: 0, product: 0, isHard: false, isHeroPair: false, text: '', eqIds: {}, wrappedIds: {}, wrappedCount: 0 };
+    }
+    var b0 = balls[0];
+    if (targetDans && targetDans.indexOf(b0.value) === -1) {
+      return { valid: false, a: 0, b: 0, product: 0, isHard: false, isHeroPair: false, text: '', eqIds: {}, wrappedIds: {}, wrappedCount: 0 };
+    }
+    var candidates = [
+      [balls[1], balls[2]],
+      [balls[2], balls[1]]
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      var fac = candidates[i][0];
+      var prod = candidates[i][1];
+      if (isKukuPair(b0.value, fac.value) && b0.value * fac.value === prod.value) {
+        var lo = Math.min(b0.value, fac.value);
+        var hi = Math.max(b0.value, fac.value);
+        var isHard = (lo >= 6 && hi >= 6);
+        var isHeroPair = !!(targetDans && targetDans.indexOf(fac.value) !== -1);
+        var eqIds = {};
+        eqIds[b0.id] = 'first';
+        eqIds[fac.id] = 'factor';
+        eqIds[prod.id] = 'last';
+        return {
+          valid: true,
+          a: b0.value,
+          b: fac.value,
+          product: prod.value,
+          isHard: isHard,
+          isHeroPair: isHeroPair,
+          text: b0.value + ' × ' + fac.value + ' = ' + prod.value,
+          eqIds: eqIds,
+          wrappedIds: {},
+          wrappedCount: 0
+        };
+      }
+    }
+    return { valid: false, a: 0, b: 0, product: 0, isHard: false, isHeroPair: false, text: '', eqIds: {}, wrappedIds: {}, wrappedCount: 0 };
+  }
 
   /**
    * 小学2年生の九九ルール: かける数・かけられる数はどちらも 2〜9 に限定する
@@ -272,6 +340,7 @@
     this.nextBallId = 1;
 
     this.mode = this.loadMode(); // 'tap' (ツンツン) | 'trace' (なぞり)
+    this.targetDans = rollBalancedTargetDans(); // 今回の主役の3つの段
     this.grid = [];
     this.selected = []; // array of ball refs
     this.pointerActive = false;
@@ -298,6 +367,7 @@
     this.comboTimer = 0;
     this.clears = 0;
     this.hardCount = 0;
+    this.heroPairCount = 0;
     this.feverCount = 0;
     this.feverCharge = 0;
     this.feverTimer = 0;
@@ -423,13 +493,29 @@
     };
   };
 
+  KukuEngine.prototype.isTargetDan = function (v) {
+    return this.targetDans && this.targetDans.indexOf(v) !== -1;
+  };
+
+  KukuEngine.prototype.setTargetDans = function (dans) {
+    if (dans && dans.length === 3) {
+      this.targetDans = dans.slice();
+    } else {
+      this.targetDans = rollBalancedTargetDans();
+    }
+  };
+
   KukuEngine.prototype.getBoardStats = function () {
     var total = 0;
     var answers = 0;
+    var heroes = 0;
+    var others = 0;
     var factors = [];
     var answerValues = [];
+    var heroCounts = {};
     var factorCounts = {};
     for (var d = 2; d <= 9; d++) factorCounts[d] = 0;
+    for (var hd = 0; hd < this.targetDans.length; hd++) heroCounts[this.targetDans[hd]] = 0;
 
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
@@ -442,72 +528,103 @@
         } else {
           factors.push(b.value);
           factorCounts[b.value] = (factorCounts[b.value] || 0) + 1;
+          if (this.isTargetDan(b.value)) {
+            heroes++;
+            heroCounts[b.value] = (heroCounts[b.value] || 0) + 1;
+          } else {
+            others++;
+          }
         }
       }
     }
     return {
       total: total,
       answers: answers,
+      heroes: heroes,
+      others: others,
       factors: factors,
       answerValues: answerValues,
+      heroCounts: heroCounts,
       factorCounts: factorCounts
     };
   };
 
   KukuEngine.prototype.pickBallSpec = function () {
     var stats = this.getBoardStats();
-    var targetAnswers = Math.round(COLS * ROWS * ANSWER_RATIO);
-    var answerProb = ANSWER_RATIO;
-    if (stats.answers < targetAnswers - 2) answerProb = 0.62;
-    else if (stats.answers > targetAnswers + 2) answerProb = 0.14;
-    else if (stats.total > 0) {
-      var curRatio = stats.answers / stats.total;
-      if (curRatio < 0.30) answerProb = 0.55;
-      else if (curRatio > 0.40) answerProb = 0.18;
+    var targetTotal = COLS * ROWS;
+    var targetHeroes = Math.round(targetTotal * 0.38);  // ~14 hero start balls
+    var targetAnswers = Math.round(targetTotal * 0.32); // ~12 product balls
+    var targetOthers = targetTotal - targetHeroes - targetAnswers; // ~10 partner balls
+
+    var dHero = Math.max(0.2, targetHeroes - stats.heroes);
+    var dAns = Math.max(0.2, targetAnswers - stats.answers);
+    var dOther = Math.max(0.2, targetOthers - stats.others);
+    var sumD = dHero + dAns + dOther;
+    var roll = Math.random() * sumD;
+
+    var dans = this.targetDans;
+
+    if (roll < dHero) {
+      // Spawn one of the 3 hero target dans, balancing evenly across the 3
+      var wSum = 0;
+      var ws = [];
+      for (var i = 0; i < dans.length; i++) {
+        var w = 1 / (1 + (stats.heroCounts[dans[i]] || 0) * 0.55);
+        ws.push(w);
+        wSum += w;
+      }
+      var rPick = Math.random() * wSum;
+      var acc = 0;
+      for (var j = 0; j < dans.length; j++) {
+        acc += ws[j];
+        if (rPick <= acc) return { kind: 'factor', value: dans[j] };
+      }
+      return { kind: 'factor', value: dans[0] };
     }
 
-    var isAnswer = Math.random() < answerProb;
-    if (isAnswer) {
-      // Answer assist: 60% chance to form a product from two existing factor balls
-      if (stats.factors.length >= 2 && Math.random() < 0.60) {
-        var f1 = stats.factors[randInt(0, stats.factors.length - 1)];
-        var f2 = stats.factors[randInt(0, stats.factors.length - 1)];
-        var prod = f1 * f2;
-        if (prod >= 6) {
-          return { kind: 'answer', value: prod };
+    if (roll < dHero + dAns) {
+      // Spawn a product strictly belonging to one of the 3 target dans (d * k, k in 2..9)
+      if (stats.factors.length >= 1 && Math.random() < 0.68) {
+        var hd = dans[randInt(0, dans.length - 1)];
+        var partner = stats.factors[randInt(0, stats.factors.length - 1)];
+        if (isKukuPair(hd, partner)) {
+          return { kind: 'answer', value: hd * partner };
         }
       }
-      var pair = VALID_PAIRS[randInt(0, VALID_PAIRS.length - 1)];
-      return { kind: 'answer', value: pair[2] };
-    } else {
-      // Divisor assist: 72% chance to pick a divisor of an active answer ball
-      if (stats.answerValues.length > 0 && Math.random() < 0.72) {
-        var weights = {};
-        var sumW = 0;
-        for (var i = 0; i < stats.answerValues.length; i++) {
-          var divs = getDivisors2to9(stats.answerValues[i]);
-          for (var j = 0; j < divs.length; j++) {
-            var dv = divs[j];
-            // Dampen over-represented numbers
-            var damp = 1 / (1 + Math.max(0, (stats.factorCounts[dv] || 0) - 3) * 0.45);
-            weights[dv] = (weights[dv] || 0) + damp;
-          }
-        }
-        var keys = Object.keys(weights);
-        for (var k = 0; k < keys.length; k++) sumW += weights[keys[k]];
-        if (sumW > 0) {
-          var pick = Math.random() * sumW;
-          var acc = 0;
-          for (var m = 0; m < keys.length; m++) {
-            acc += weights[keys[m]];
-            if (pick <= acc) {
-              return { kind: 'factor', value: parseInt(keys[m], 10) };
-            }
-          }
-        }
-      }
-      return { kind: 'factor', value: randInt(2, 9) };
+      var hd2 = dans[randInt(0, dans.length - 1)];
+      var k2 = randInt(2, 9);
+      return { kind: 'answer', value: hd2 * k2 };
     }
+
+    // Spawn a partner factor (2..9, preferring divisors of active answers)
+    var nonHeroes = [];
+    for (var f = 2; f <= 9; f++) {
+      if (!this.isTargetDan(f)) nonHeroes.push(f);
+    }
+    if (stats.answerValues.length > 0 && Math.random() < 0.72) {
+      var weights = {};
+      var sumW = 0;
+      for (var ai = 0; ai < stats.answerValues.length; ai++) {
+        var divs = getDivisors2to9(stats.answerValues[ai]);
+        for (var di = 0; di < divs.length; di++) {
+          var dv = divs[di];
+          if (this.isTargetDan(dv)) continue;
+          var damp = 1 / (1 + Math.max(0, (stats.factorCounts[dv] || 0) - 2) * 0.5);
+          weights[dv] = (weights[dv] || 0) + damp;
+        }
+      }
+      var keys = Object.keys(weights);
+      for (var ki = 0; ki < keys.length; ki++) sumW += weights[keys[ki]];
+      if (sumW > 0) {
+        var pick = Math.random() * sumW;
+        var pAcc = 0;
+        for (var m = 0; m < keys.length; m++) {
+          pAcc += weights[keys[m]];
+          if (pick <= pAcc) return { kind: 'factor', value: parseInt(keys[m], 10) };
+        }
+      }
+    }
+    return { kind: 'factor', value: nonHeroes[randInt(0, nonHeroes.length - 1)] || randInt(2, 9) };
   };
 
   KukuEngine.prototype.initBoard = function (instant) {
@@ -524,7 +641,7 @@
       }
     }
 
-    this.ensurePlayable(this.mode === 'trace' ? 8 : 4);
+    this.ensurePlayable(this.mode === 'trace' ? 8 : 6);
     if (instant) {
       for (var r3 = 0; r3 < ROWS; r3++) {
         for (var c3 = 0; c3 < COLS; c3++) {
@@ -553,17 +670,19 @@
         }
       }
       var n = flat.length;
-      for (var i = 0; i < n - 2; i++) {
+      for (var i = 0; i < n; i++) {
         var ba = flat[i];
-        for (var j = i + 1; j < n - 1; j++) {
+        if (!this.isTargetDan(ba.value)) continue;
+        for (var j = 0; j < n; j++) {
+          if (j === i) continue;
           var bb = flat[j];
-          for (var k = j + 1; k < n; k++) {
+          if (!isKukuPair(ba.value, bb.value)) continue;
+          var prodAB = ba.value * bb.value;
+          for (var k = 0; k < n; k++) {
+            if (k === i || k === j) continue;
             var bc = flat[k];
-            var ok1 = isKukuPair(ba.value, bb.value) && ba.value * bb.value === bc.value;
-            var ok2 = isKukuPair(ba.value, bc.value) && ba.value * bc.value === bb.value;
-            var ok3 = isKukuPair(bb.value, bc.value) && bb.value * bc.value === ba.value;
-            if (ok1 || ok2 || ok3) {
-              var evTap = evaluateTriple(ba.value, bb.value, bc.value);
+            if (bc.value === prodAB) {
+              var evTap = evaluateTapFromHero([ba, bb, bc], this.targetDans);
               if (evTap.valid) {
                 results.push({ balls: [ba, bb, bc], eval: evTap });
                 if (results.length >= maxItems) return results;
@@ -576,11 +695,11 @@
     }
 
     var seenKeys = {};
-    // 1) Exact 3-cell paths: first(2..9) × mid(2..9) = last
+    // 1) Exact 3-cell paths: first(targetDan) × mid(2..9) = last
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
         var a = this.grid[r][c];
-        if (!a || a.clearing || a.value < 2 || a.value > 9) continue;
+        if (!a || a.clearing || !this.isTargetDan(a.value)) continue;
         var n1 = getNeighbors(r, c);
         for (var i2 = 0; i2 < n1.length; i2++) {
           var b = this.grid[n1[i2].r][n1[i2].c];
@@ -595,6 +714,7 @@
               if (!seenKeys[ids]) {
                 seenKeys[ids] = true;
                 var ev3 = evaluateSandwich([a, b, ch]);
+                ev3.isHeroPair = this.isTargetDan(b.value);
                 results.push({ balls: [a, b, ch], eval: ev3 });
                 if (results.length >= maxItems) return results;
               }
@@ -604,11 +724,11 @@
       }
     }
 
-    // 2) 4-cell sandwich paths: first(2..9) × (m1 or m2 in 2..9) = last
+    // 2) 4-cell sandwich paths: first(targetDan) × (m1 or m2 in 2..9) = last
     for (var r4 = 0; r4 < ROWS; r4++) {
       for (var c4 = 0; c4 < COLS; c4++) {
         var s0 = this.grid[r4][c4];
-        if (!s0 || s0.clearing || s0.value < 2 || s0.value > 9) continue;
+        if (!s0 || s0.clearing || !this.isTargetDan(s0.value)) continue;
         var nb1 = getNeighbors(r4, c4);
         for (var x1 = 0; x1 < nb1.length; x1++) {
           var m1 = this.grid[nb1[x1].r][nb1[x1].c];
@@ -629,6 +749,7 @@
                 if (!seenKeys[key4]) {
                   seenKeys[key4] = true;
                   var ev4 = evaluateSandwich([s0, m1, m2, s3]);
+                  ev4.isHeroPair = this.isTargetDan(ev4.b);
                   results.push({ balls: [s0, m1, m2, s3], eval: ev4 });
                   if (results.length >= maxItems) return results;
                 }
@@ -687,26 +808,18 @@
         continue;
       }
 
-      var pair = VALID_PAIRS[randInt(0, VALID_PAIRS.length - 1)];
+      var heroVal = this.targetDans[randInt(0, this.targetDans.length - 1)];
+      var partnerVal = randInt(2, 9);
       var order = [
-        { kind: 'factor', value: pair[0] },
-        { kind: 'factor', value: pair[1] },
-        { kind: 'answer', value: pair[2] }
+        { kind: 'factor', value: heroVal },
+        { kind: 'factor', value: partnerVal },
+        { kind: 'answer', value: heroVal * partnerVal }
       ];
-      if (this.mode === 'trace') {
-        // Keep product at the end (◯ × △ = ▢), optionally swap the two factors
-        if (Math.random() < 0.5) {
-          var swTmp = order[0];
-          order[0] = order[1];
-          order[1] = swTmp;
-        }
-      } else {
-        for (var k = order.length - 1; k > 0; k--) {
-          var idx = randInt(0, k);
-          var tmp = order[k];
-          order[k] = order[idx];
-          order[idx] = tmp;
-        }
+      if (this.mode === 'tap' && Math.random() < 0.45) {
+        // Keep hero at slot 0; allow swapping partner and answer in tap mode
+        var tp = order[1];
+        order[1] = order[2];
+        order[2] = tp;
       }
       for (var t = 0; t < 3; t++) {
         cells[t].kind = order[t].kind;
@@ -717,7 +830,12 @@
     return this.findAllValidTriples(12);
   };
 
-  KukuEngine.prototype.startGame = function () {
+  KukuEngine.prototype.startGame = function (presetDans) {
+    if (presetDans && presetDans.length === 3) {
+      this.targetDans = presetDans.slice();
+    } else {
+      this.targetDans = rollBalancedTargetDans();
+    }
     this.phase = 'playing';
     this.timeLeft = TOTAL_TIME;
     this.score = 0;
@@ -727,6 +845,7 @@
     this.comboTimer = 0;
     this.clears = 0;
     this.hardCount = 0;
+    this.heroPairCount = 0;
     this.feverCount = 0;
     this.feverCharge = 0;
     this.feverTimer = 0;
@@ -799,6 +918,8 @@
         maxCombo: this.maxCombo,
         hardCount: this.hardCount,
         feverCount: this.feverCount,
+        heroPairCount: this.heroPairCount,
+        targetDans: this.targetDans.slice(),
         history: this.history.slice(-18),
         mode: this.mode
       });
@@ -862,7 +983,7 @@
       }
     }
 
-    this.ensurePlayable(this.mode === 'trace' ? 8 : 4);
+    this.ensurePlayable(this.mode === 'trace' ? 8 : 6);
     this.sound && this.sound.playShuffle();
     this.addFloater(
       this.layout.width * 0.5,
@@ -959,10 +1080,19 @@
         return;
       }
 
+      if (this.selected.length === 0 && !this.isTargetDan(tapped.value)) {
+        tapped.errorFlash = 0.28;
+        tapped.scaleX = 1.12;
+        tapped.scaleY = 0.88;
+        this.sound && this.sound.playInvalid();
+        if (this.cb.onNeedTargetDan) this.cb.onNeedTargetDan(this.targetDans);
+        return;
+      }
+
       this.selected.push(tapped);
       tapped.scaleX = 1.26;
       tapped.scaleY = 0.80;
-      this.addTapRipple(tapped.x, tapped.y, tapped.kind === 'answer' ? '#f5a623' : '#38a3f1');
+      this.addTapRipple(tapped.x, tapped.y, this.isTargetDan(tapped.value) ? '#f5a623' : '#38a3f1');
 
       if (this.selected.length < 3) {
         this.sound && this.sound.playSelect(this.selected.length - 1, false);
@@ -970,11 +1100,11 @@
         return;
       }
 
-      // 3rd ball tapped -> evaluate & auto-clear immediately!
+      // 3rd ball tapped -> evaluate & start 0.52s showcase!
       var b0 = this.selected[0];
       var b1 = this.selected[1];
       var b2 = this.selected[2];
-      var evTap = evaluateTriple(b0.value, b1.value, b2.value);
+      var evTap = evaluateTapFromHero([b0, b1, b2], this.targetDans);
       if (evTap.valid) {
         this.resolveMatch([b0, b1, b2], evTap);
         this.emitEquation();
@@ -999,6 +1129,15 @@
     this.lastTraceMatchCount = 0;
     var b = this.findBallAt(x, y, 1.18);
     if (b) {
+      if (!this.isTargetDan(b.value)) {
+        b.errorFlash = 0.28;
+        b.scaleX = 1.12;
+        b.scaleY = 0.88;
+        this.pointerActive = false;
+        this.sound && this.sound.playInvalid();
+        if (this.cb.onNeedTargetDan) this.cb.onNeedTargetDan(this.targetDans);
+        return;
+      }
       this.selected = [b];
       b.scaleX = 1.22;
       b.scaleY = 0.84;
@@ -1016,7 +1155,7 @@
 
     if (this.selected.length === 0) {
       var startBall = this.findBallAt(x, y, 1.12);
-      if (startBall) {
+      if (startBall && this.isTargetDan(startBall.value)) {
         this.selected = [startBall];
         this.lastTraceMatchCount = 0;
         startBall.scaleX = 1.2;
@@ -1129,8 +1268,13 @@
       this.comboTimer = COMBO_WINDOW;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
+      var isHeroPair = !!(ev.isHeroPair || (this.isTargetDan(ev.a) && this.isTargetDan(ev.b)));
+      ev.isHeroPair = isHeroPair;
+      var heroBonus = isHeroPair ? HERO_PAIR_BONUS : 0;
+      if (isHeroPair) this.heroPairCount++;
+
       var wrappedBonus = (ev.wrappedCount || 0) * SANDWICH_WRAP_BONUS;
-      var base = 100 + Math.min(this.combo - 1, 15) * 20 + wrappedBonus;
+      var base = 100 + Math.min(this.combo - 1, 15) * 20 + wrappedBonus + heroBonus;
       var mult = 1;
       if (ev.isHard) {
         mult *= 2;
@@ -1144,7 +1288,7 @@
       this.score += gained;
 
       // Record history
-      this.history.push({ text: ev.a + '×' + ev.b + '=' + ev.product, isHard: ev.isHard });
+      this.history.push({ text: ev.a + '×' + ev.b + '=' + ev.product, isHard: ev.isHard || isHeroPair });
 
       // Mark balls as clearing and hold a 0.52s learning showcase before popping!
       for (var i = 0; i < balls.length; i++) {
@@ -1153,7 +1297,10 @@
         balls[i].scaleY = (ev.wrappedIds && ev.wrappedIds[balls[i].id]) ? 0.94 : 1.15;
       }
 
-      var labelText = ev.text + (ev.wrappedCount > 0 ? (' ★巻き込み+' + (wrappedBonus * mult)) : '') + (ev.isHard ? ' ×2' : '');
+      var labelText = ev.text
+        + (isHeroPair ? (' ★W主役+' + (heroBonus * mult)) : '')
+        + (ev.wrappedCount > 0 ? (' 巻き込み+' + (wrappedBonus * mult)) : '')
+        + (ev.isHard ? ' ×2' : '');
       this.clearShowcases.push({
         balls: balls.slice(),
         eval: ev,
@@ -1163,11 +1310,11 @@
         timer: SHOWCASE_DURATION,
         maxTimer: SHOWCASE_DURATION,
         label: labelText,
-        color: ev.isHard ? '#f5a623' : (inFever ? '#ff5d8f' : '#22b573')
+        color: (ev.isHard || isHeroPair) ? '#f5a623' : (inFever ? '#ff5d8f' : '#22b573')
       });
 
       this.lastShowcasePreview = {
-        state: ev.isHard ? 'hard' : 'valid',
+        state: (ev.isHard || isHeroPair) ? 'hard' : 'valid',
         values: balls.map(function (b) { return b.value; }),
         text: labelText,
         matches: [],
@@ -1178,7 +1325,11 @@
 
       // Bonus notification
       if (chainCount === 1 && this.cb.onBonusToast) {
-        if (ev.isHard && ev.wrappedCount > 0) {
+        if (isHeroPair && ev.isHard) {
+          this.cb.onBonusToast('W主役+' + (heroBonus * mult) + ' & 難問×2!');
+        } else if (isHeroPair) {
+          this.cb.onBonusToast('★W主役ボーナス +' + (heroBonus * mult) + '!');
+        } else if (ev.isHard && ev.wrappedCount > 0) {
           this.cb.onBonusToast('難問×2 ＋ 巻き込み! ' + ev.text);
         } else if (ev.isHard) {
           this.cb.onBonusToast('難問 ×2! ' + ev.text);
@@ -1555,17 +1706,22 @@
 
       var sw = evaluateSandwich(this.selected);
       if (sw.valid) {
+        var swHeroPair = this.isTargetDan(sw.a) && this.isTargetDan(sw.b);
+        sw.isHeroPair = swHeroPair;
         var label = sw.text;
+        if (swHeroPair) {
+          label += ' ★W主役+' + HERO_PAIR_BONUS;
+        }
         if (sw.wrappedCount > 0) {
-          label += ' ★巻き込み+' + SANDWICH_WRAP_BONUS;
+          label += ' 巻き込み+' + SANDWICH_WRAP_BONUS;
         }
         if (sw.isHard) {
           label += ' ×2';
-        } else if (sw.wrappedCount === 0) {
+        } else if (!swHeroPair && sw.wrappedCount === 0) {
           label += ' ✓';
         }
         return {
-          state: sw.isHard ? 'hard' : 'valid',
+          state: (sw.isHard || swHeroPair) ? 'hard' : 'valid',
           values: vals,
           text: label,
           matches: [{ balls: this.selected, eval: sw }],
@@ -1613,19 +1769,32 @@
       };
     }
 
-    if (this.selected.length < 3) {
+    if (this.selected.length === 1) {
+      return { state: 'selecting', values: vals, text: vals[0] + ' × ? = ?', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
+    }
+    if (this.selected.length === 2) {
+      var tv0 = vals[0];
+      var tv1 = vals[1];
+      if (isKukuPair(tv0, tv1)) {
+        return { state: 'selecting', values: vals, text: tv0 + ' × ' + tv1 + ' = ' + (tv0 * tv1) + '（あと「' + (tv0 * tv1) + '」！）', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
+      }
+      if (tv1 % tv0 === 0 && isKukuPair(tv0, tv1 / tv0)) {
+        var q = tv1 / tv0;
+        return { state: 'selecting', values: vals, text: tv0 + ' × ? = ' + tv1 + '（あと「' + q + '」！）', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
+      }
       return { state: 'selecting', values: vals, text: vals.join(' · '), matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
     }
-    var ev = evaluateTriple(vals[0], vals[1], vals[2]);
+    var ev = evaluateTapFromHero(this.selected, this.targetDans);
     if (ev.valid) {
+      var tapLabel = ev.text + (ev.isHeroPair ? ' ★W主役+' + HERO_PAIR_BONUS : '') + (ev.isHard ? ' ×2' : (!ev.isHeroPair ? ' ✓' : ''));
       return {
-        state: ev.isHard ? 'hard' : 'valid',
+        state: (ev.isHard || ev.isHeroPair) ? 'hard' : 'valid',
         values: vals,
-        text: ev.text + (ev.isHard ? ' ★×2' : ' ✓'),
+        text: tapLabel,
         matches: [{ indices: [0, 1, 2], balls: this.selected, eval: ev }],
         ballGroupMap: {},
         wrappedIds: {},
-        eqIds: {}
+        eqIds: ev.eqIds
       };
     }
     return { state: 'invalid', values: vals, text: vals.join(' · ') + ' ✗', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
@@ -1652,7 +1821,8 @@
       feverPct: feverPct,
       feverTimer: this.feverTimer,
       bonusTimeFlash: this.bonusTimeFlash > 0,
-      mode: this.mode
+      mode: this.mode,
+      targetDans: this.targetDans
     });
   };
 
@@ -1662,6 +1832,9 @@
   global.KukuTsumu.evaluateSandwich = evaluateSandwich;
   global.KukuTsumu.findContiguousValidMatches = findContiguousValidMatches;
   global.KukuTsumu.getBallScale = getBallScale;
+  global.KukuTsumu.rollBalancedTargetDans = rollBalancedTargetDans;
+  global.KukuTsumu.evaluateTapFromHero = evaluateTapFromHero;
+  global.KukuTsumu.HERO_PAIR_BONUS = HERO_PAIR_BONUS;
   global.KukuTsumu.COLS = COLS;
   global.KukuTsumu.ROWS = ROWS;
 })(window);
