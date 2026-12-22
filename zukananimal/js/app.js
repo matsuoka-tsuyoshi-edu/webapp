@@ -2,15 +2,15 @@
  * app.js — 『ふういん！ ずかんどうぶつ』 メインアプリコントローラ
  */
 
-import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261222.1';
-import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261222.1';
-import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261222.1';
-import { generateQuestion } from './math/generator.js?v=20261222.1';
-import { getPartnerMaxHp, getPartnerAtk, getExpForNextLevel, calcSealExp, applyExpGain, calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261222.1';
-import { encodePassword, decodePassword, formatPasswordDisplay, getDeviceTag, KANA_TABLE } from './engine/password.js?v=20261222.1';
-import { drawQRToCanvas } from './engine/qrcode.js?v=20261222.1';
-import { sound } from './engine/sound.js?v=20261222.1';
-import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261222.1';
+import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261222.2';
+import { WORLDS, GRID_COLS, GRID_ROWS, MIRROR_WORLD_ID, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261222.2';
+import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261222.2';
+import { generateQuestion } from './math/generator.js?v=20261222.2';
+import { getPartnerMaxHp, getPartnerAtk, getExpForNextLevel, calcSealExp, applyExpGain, calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261222.2';
+import { encodePassword, encodeMirrorPassword, decodePassword, formatPasswordDisplay, getDeviceTag, KANA_TABLE } from './engine/password.js?v=20261222.2';
+import { drawQRToCanvas } from './engine/qrcode.js?v=20261222.2';
+import { sound } from './engine/sound.js?v=20261222.2';
+import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261222.2';
 
 const SAVE_KEY = 'zukan_save_v1';
 
@@ -24,9 +24,10 @@ function defaultSave() {
     exp: 0,
     partnerHp: 60,
     unlockedWorld: 1,
+    unlockedMirror: false,
     currentWorldId: 1,
     freeMode: false,
-    sealedIds: [], // number[] (1..30)
+    sealedIds: [], // number[] (1..40)
     history: [],   // { label, answer, wrongCount, worldId, mode, at }
     muted: false,
     inputMode: 'handwriting', // 'handwriting' (default) | 'numpad'
@@ -52,6 +53,10 @@ let toastTimer = null;
 let battle = null;
 let tensPad = null;
 let onesPad = null;
+let mirrorRegenTimer = null;
+let pwShowKind = 'main'; // 'main' | 'mirror'
+const MIRROR_GRACE_MS = 12000;
+const MIRROR_TICK_MS = 2500;
 
 // UIフィルタ状態
 let zukanFilter = 'all';
@@ -114,6 +119,9 @@ function showScreen(screenId) {
   } else {
     stopMapLoop();
   }
+  if (screenId !== 'screen-battle') {
+    stopMirrorRegen();
+  }
 
   updateTopbar();
 }
@@ -125,9 +133,12 @@ function updateTopbar() {
   const hp = Math.max(0, Math.min(maxHp, save.partnerHp));
   const pct = Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)));
 
+  if (save.sealedIds.includes(30)) save.unlockedMirror = true;
+  const totalZukan = save.unlockedMirror ? 40 : 30;
   $('topbar-world').textContent = `W${world.id}：${world.name}`;
   $('topbar-lv').textContent = String(save.level || 1);
   $('topbar-sealed').textContent = String(save.sealedIds.length);
+  $('topbar-total').textContent = String(totalZukan);
   $('topbar-hp-text').textContent = `${hp}/${maxHp}`;
   const fill = $('topbar-hp-fill');
   fill.style.width = `${pct}%`;
@@ -138,7 +149,10 @@ function updateTopbar() {
   $('btn-mute').textContent = icon;
   $('btn-title-mute').textContent = save.muted ? '🔇 おとOFF' : '🔊 おとON';
   $('title-sealed-count').textContent = String(save.sealedIds.length);
+  $('title-total-count').textContent = String(totalZukan);
   $('btn-continue').classList.toggle('hidden', !save.started);
+  $('btn-title-mirror').classList.toggle('hidden', !save.unlockedMirror);
+  $('ztab-mirror').classList.toggle('hidden', !save.unlockedMirror);
 }
 
 // ===== モーダル =====
@@ -297,13 +311,14 @@ function renderPartnerSelect() {
 // ===== 3. ワールド選択（ボスを ふういんすると つぎが かいほう） =====
 function renderWorldSelect() {
   save.freeMode = false;
+  if (save.sealedIds.includes(30)) save.unlockedMirror = true;
   const grid = $('world-grid');
   grid.innerHTML = '';
-  WORLDS.forEach((w) => {
+  WORLDS.filter((w) => !w.hidden || save.unlockedMirror).forEach((w) => {
     const sealedCount = w.animalIds.filter((id) => save.sealedIds.includes(id)).length;
     const bossSealed = save.sealedIds.includes(w.bossId);
     const boss = getAnimalById(w.bossId);
-    const locked = w.id > save.unlockedWorld;
+    const locked = w.mirror ? !save.unlockedMirror : w.id > save.unlockedWorld;
 
     const btn = document.createElement('button');
     btn.className = 'world-card';
@@ -855,11 +870,77 @@ function updateBattleHUD() {
   updateTopbar();
 }
 
+// ===== ミラーワールド敵HPじわじわ回復 =====
+function stopMirrorRegen() {
+  if (mirrorRegenTimer) {
+    clearInterval(mirrorRegenTimer);
+    mirrorRegenTimer = null;
+  }
+}
+
+function startMirrorRegen() {
+  stopMirrorRegen();
+  if (!battle || !battle.enemy.mirror) {
+    $('mirror-regen-wrap').classList.add('hidden');
+    return;
+  }
+  const wrap = $('mirror-regen-wrap');
+  const label = $('mirror-regen-label');
+  const fill = $('mirror-regen-fill');
+  wrap.classList.remove('hidden');
+
+  const startMs = Date.now();
+  let lastHealAt = startMs + MIRROR_GRACE_MS;
+
+  const updateBar = () => {
+    if (!battle || !battle.enemy.mirror || battle.locked || $('battle-quiz-panel').classList.contains('hidden')) {
+      stopMirrorRegen();
+      return;
+    }
+    const elapsed = Date.now() - startMs;
+    if (elapsed < MIRROR_GRACE_MS) {
+      const left = Math.ceil((MIRROR_GRACE_MS - elapsed) / 1000);
+      const pct = Math.max(0, Math.round(((MIRROR_GRACE_MS - elapsed) / MIRROR_GRACE_MS) * 100));
+      label.textContent = `🪞 かいふくまで あと ${left}びょう`;
+      label.classList.remove('active');
+      fill.style.width = `${pct}%`;
+      fill.classList.remove('active');
+    } else {
+      label.textContent = '🪞 かがみの ちからで かいふく中！ はやく とこう！';
+      label.classList.add('active');
+      fill.style.width = '100%';
+      fill.classList.add('active');
+      const now = Date.now();
+      if (now - lastHealAt >= MIRROR_TICK_MS) {
+        lastHealAt = now;
+        if (battle.enemyHp < battle.enemy.maxHp && battle.enemyHp > 0) {
+          const healAmt = battle.enemy.boss ? 4 : 3;
+          battle.enemyHp = Math.min(battle.enemy.maxHp, battle.enemyHp + healAmt);
+          updateBattleHUD();
+          showFxText(`+${healAmt}`, '#a8f0ff');
+        }
+      }
+    }
+  };
+  updateBar();
+  mirrorRegenTimer = setInterval(updateBar, 250);
+}
+
 function showCommandPanel() {
+  stopMirrorRegen();
   $('screen-battle').classList.remove('quiz-active');
   $('battle-cmd-panel').classList.remove('hidden');
   $('battle-quiz-panel').classList.add('hidden');
   $('quiz-hint-box').classList.add('hidden');
+  if (battle && battle.enemy.mirror) {
+    $('mirror-regen-wrap').classList.remove('hidden');
+    $('mirror-regen-label').textContent = '🪞 12びょう たつと HPが じわじわ かいふく！';
+    $('mirror-regen-label').classList.remove('active');
+    $('mirror-regen-fill').style.width = '100%';
+    $('mirror-regen-fill').classList.remove('active');
+  } else {
+    $('mirror-regen-wrap').classList.add('hidden');
+  }
 }
 
 function beginQuestion(mode) {
@@ -871,6 +952,7 @@ function beginQuestion(mode) {
   battle.inputStr = '';
   battle.wrongCount = 0;
   battle.hwConfirmOnce = false;
+  battle.usedKeyboard = false;
 
   $('screen-battle').classList.add('quiz-active');
   $('battle-cmd-panel').classList.add('hidden');
@@ -880,6 +962,7 @@ function beginQuestion(mode) {
   $('quiz-answer-display').textContent = '';
   clearHandwritingPads();
   applyInputModeUI();
+  startMirrorRegen();
 
   const partner = getCurrentPartner();
   const qmt = MATH_TYPES[battle.question.mathType] || MATH_TYPES.add_noc;
@@ -1022,7 +1105,12 @@ function recordHistory(q, wrongCount) {
 function initHandwritingPads() {
   if (!window.DigitPad || tensPad || onesPad) return;
   const onPadUpdate = () => {
-    if (battle) battle.hwConfirmOnce = false;
+    if (battle) {
+      battle.hwConfirmOnce = false;
+      if ((tensPad && tensPad.hasStrokes) || (onesPad && onesPad.hasStrokes)) {
+        battle.usedKeyboard = false;
+      }
+    }
     syncHandwritingAnswerPreview();
   };
   tensPad = new window.DigitPad({
@@ -1081,6 +1169,7 @@ function getComposedHandwritingValue() {
 
 function syncHandwritingAnswerPreview() {
   if (!battle || save.inputMode !== 'handwriting') return;
+  if (battle.usedKeyboard) return; // 外付けキーボード入力中は手書きで上書きしない
   const display = $('quiz-answer-display');
   const res = getComposedHandwritingValue();
   display.classList.remove('wrong');
@@ -1127,8 +1216,8 @@ function setInputMode(mode) {
 function submitAnswer() {
   if (!battle || battle.locked || !battle.question) return;
 
-  // 手書きモード時は提出直前に即認識＆誤認識防止ガード
-  if (save.inputMode === 'handwriting' && tensPad && onesPad) {
+  // 手書きモード時は提出直前に即認識＆誤認識防止ガード（外付けキーボード入力時はそのまま提出！）
+  if (save.inputMode === 'handwriting' && !battle.usedKeyboard && tensPad && onesPad) {
     if (tensPad.hasStrokes && !tensPad.prediction) tensPad.recognizeNow();
     if (onesPad.hasStrokes && !onesPad.prediction) onesPad.recognizeNow();
     // デバウンス中なら確定させる
@@ -1187,6 +1276,7 @@ function submitAnswer() {
     }
 
     // 全正解 → 記録して攻撃発動！
+    stopMirrorRegen();
     recordHistory(q, battle.wrongCount);
     battle.locked = true;
     const partner = getCurrentPartner();
@@ -1222,6 +1312,7 @@ function submitAnswer() {
     battle.wrongCount++;
     battle.inputStr = '';
     battle.hwConfirmOnce = false;
+    battle.usedKeyboard = false;
     clearHandwritingPads();
     $('quiz-answer-display').textContent = '';
     $('quiz-answer-display').classList.add('wrong');
@@ -1296,9 +1387,14 @@ function handleSealSuccess(byZeroHp) {
     save.sealedIds.sort((a, b) => a - b);
   }
   let unlockedNext = false;
-  if (animal.boss && save.unlockedWorld < Math.min(5, animal.world + 1)) {
+  let unlockedMirrorNow = false;
+  if (animal.boss && animal.world < 5 && save.unlockedWorld < Math.min(5, animal.world + 1)) {
     save.unlockedWorld = Math.min(5, animal.world + 1);
     unlockedNext = true;
+  }
+  if (animal.id === 30 && !save.unlockedMirror) {
+    save.unlockedMirror = true;
+    unlockedMirrorNow = true;
   }
   // 勝利ごほうび：EXP獲得＆レベルアップ判定！
   const gain = calcSealExp(animal, battle.isPractice);
@@ -1317,12 +1413,16 @@ function handleSealSuccess(byZeroHp) {
   const lvMsg = lvRes.leveledUp
     ? `<br><b style="color:#ffd942;">★ レベルアップ！ Lv ${lvRes.level}！（HP ぜんかいふく・こうげきUP）</b>`
     : `<br><span style="color:#9ee8ff;">けいけんち +${gain}（つぎまで ${getExpForNextLevel(save.level) - save.exp}）</span>`;
-  const allDone = save.sealedIds.length === 30;
-  const extraMsg = allDone
-    ? '<br><b style="color:#ffd942;">★ ぜん30たい コンプリート！ きみは ずかんマスターだ！！ ★</b>'
-    : unlockedNext
-      ? `<br><b style="color:#84f26b;">ワールド${save.unlockedWorld}が かいほう されたよ！</b>`
-      : '';
+  const mainCount = save.sealedIds.filter((id) => id <= 30).length;
+  const mirrorCount = save.sealedIds.filter((id) => id > 30).length;
+  const all40Done = mainCount === 30 && mirrorCount === 10;
+  const extraMsg = all40Done
+    ? '<br><b style="color:#ffd942;">★★ ぜん40たい かんぜん コンプリート！！ きみは でんせつの ずかんマスターだ！！ ★★</b>'
+    : unlockedMirrorNow
+      ? '<br><b style="color:#a8f0ff;">🪞 かくしワールド「ミラーワールド」が あらわれた！！ レアな10たいが まっているよ！</b>'
+      : unlockedNext
+        ? `<br><b style="color:#84f26b;">ワールド${save.unlockedWorld}が かいほう されたよ！</b>`
+        : '';
 
   openModal(
     `<div class="sprite-box lg">${spriteToSVG(animal.sprite)}</div>
@@ -1338,13 +1438,15 @@ function handleSealSuccess(byZeroHp) {
         },
       },
       {
-        label: unlockedNext ? 'つぎの ワールドへ' : 'マップへ もどる',
-        className: 'retro-btn btn-green',
+        label: unlockedMirrorNow ? '🪞 ミラーワールドへ！' : (unlockedNext ? 'つぎの ワールドへ' : 'マップへ もどる'),
+        className: unlockedMirrorNow ? 'retro-btn btn-mirror' : 'retro-btn btn-green',
         onClick: () => {
+          const goMirror = unlockedMirrorNow;
           const goNext = unlockedNext;
           const nextW = save.unlockedWorld;
           battle = null;
-          if (goNext) enterWorld(nextW);
+          if (goMirror) enterWorld(MIRROR_WORLD_ID);
+          else if (goNext) enterWorld(nextW);
           else showScreen('screen-map');
         },
       },
@@ -1393,11 +1495,17 @@ function openZukan() {
 }
 
 function renderZukan() {
+  if (save.sealedIds.includes(30)) save.unlockedMirror = true;
+  const totalZukan = save.unlockedMirror ? 40 : 30;
   $('zukan-count').textContent = String(save.sealedIds.length);
+  $('zukan-total').textContent = String(totalZukan);
+  $('ztab-mirror').classList.toggle('hidden', !save.unlockedMirror);
   const grid = $('zukan-grid');
   grid.innerHTML = '';
 
-  const list = zukanFilter === 'all' ? ANIMALS : getAnimalsByWorld(Number(zukanFilter));
+  const list = zukanFilter === 'all'
+    ? ANIMALS.filter((a) => !a.mirror || save.unlockedMirror)
+    : getAnimalsByWorld(Number(zukanFilter));
   list.forEach((a) => {
     const sealed = save.sealedIds.includes(a.id);
     const isPartner = save.partnerId === `a_${a.id}`;
@@ -1519,15 +1627,33 @@ function setPasswordTab(mode) {
   $('pw-panel-input').classList.toggle('hidden', show);
 
   if (show) {
-    const code = encodePassword({
-      sealedIds: save.sealedIds,
-      unlockedWorld: save.unlockedWorld,
-      starterId: save.starterId,
-      level: save.level || 1,
-    });
+    $('pw-kind-tabs').classList.toggle('hidden', !save.unlockedMirror);
+    if (!save.unlockedMirror) pwShowKind = 'main';
+    $('pw-kind-main').classList.toggle('active', pwShowKind === 'main');
+    $('pw-kind-mirror').classList.toggle('active', pwShowKind === 'mirror');
     $('pw-device-tag').textContent = getDeviceTag();
-    $('pw-code-display').textContent = formatPasswordDisplay(code);
-    $('pw-meta-text').textContent = `ワールド${save.unlockedWorld}まで ／ Lv ${save.level || 1} ／ ふういん ${save.sealedIds.length}たい`;
+
+    if (pwShowKind === 'mirror' && save.unlockedMirror) {
+      const code = encodeMirrorPassword({
+        sealedIds: save.sealedIds,
+        starterId: save.starterId,
+        level: save.level || 1,
+      });
+      const mCount = save.sealedIds.filter((id) => id > 30).length;
+      $('pw-show-desc').textContent = 'ミラーワールド専用の 12もじ（ミラージュもん）！';
+      $('pw-code-display').textContent = formatPasswordDisplay(code);
+      $('pw-meta-text').textContent = `ミラー かいほう ／ Lv ${save.level || 1} ／ レアふういん ${mCount}/10たい`;
+    } else {
+      const code = encodePassword({
+        sealedIds: save.sealedIds,
+        unlockedWorld: save.unlockedWorld,
+        starterId: save.starterId,
+        level: save.level || 1,
+      });
+      $('pw-show-desc').textContent = 'この 10もじを かきとめて おこう！（おなじ たんまつなら すぐ ふっかつ！）';
+      $('pw-code-display').textContent = formatPasswordDisplay(code);
+      $('pw-meta-text').textContent = `ワールド${save.unlockedWorld}まで ／ Lv ${save.level || 1} ／ ふういん ${save.sealedIds.filter((id) => id <= 30).length}/30たい`;
+    }
   } else {
     renderPwSlots();
   }
@@ -1561,7 +1687,7 @@ function renderGojuonPanel() {
       btn.textContent = ch;
       btn.addEventListener('click', () => {
         sound.click();
-        if (pwInputBuffer.length >= 10) return;
+        if (pwInputBuffer.length >= 12) return;
         pwInputBuffer += ch;
         $('pw-msg').textContent = '';
         renderPwSlots();
@@ -1575,10 +1701,12 @@ function renderGojuonPanel() {
 function renderPwSlots() {
   const el = $('pw-input-slots');
   el.innerHTML = '';
-  for (let i = 0; i < 10; i++) {
+  const slotCount = pwInputBuffer.length > 10 ? 12 : 10;
+  for (let i = 0; i < slotCount; i++) {
     const ch = pwInputBuffer[i] || '';
     const slot = document.createElement('div');
-    slot.className = `pw-slot ${ch ? 'filled' : ''} ${i === 5 ? 'pw-slot-gap' : ''}`;
+    const isGap = slotCount === 12 ? (i === 4 || i === 8) : (i === 5);
+    slot.className = `pw-slot ${ch ? 'filled' : ''} ${isGap ? 'pw-slot-gap' : ''}`;
     slot.textContent = ch;
     el.appendChild(slot);
   }
@@ -1586,12 +1714,16 @@ function renderPwSlots() {
 
 // ===== 他端末じゅもん用 3もん とっぱチャレンジ（kukuquest方式） =====
 function startPasswordChallenge(restoredData) {
-  const targetW = restoredData.unlockedWorld || 1;
+  const targetW = restoredData.isMirror ? 6 : (restoredData.unlockedWorld || 1);
   const questions = [];
   for (let i = 0; i < 3; i++) {
-    const mode = targetW >= 2 ? 'skill' : 'normal';
-    const type = targetW === 1 ? (i === 0 ? 'add_noc' : i === 1 ? 'sub_nob' : 'sakuranbo') : undefined;
-    questions.push(generateQuestion(targetW, mode, type || 'sakuranbo'));
+    if (restoredData.isMirror) {
+      questions.push(generateQuestion(6, 'skill', 'mirror_mix'));
+    } else {
+      const mode = targetW >= 2 ? 'skill' : 'normal';
+      const type = targetW === 1 ? (i === 0 ? 'add_noc' : i === 1 ? 'sub_nob' : 'sakuranbo') : undefined;
+      questions.push(generateQuestion(targetW, mode, type || 'sakuranbo'));
+    }
   }
 
   let idx = 0;
@@ -1677,9 +1809,19 @@ function startPasswordChallenge(restoredData) {
 function applyRestoredPassword(data) {
   sound.sealSuccess();
   save.started = true;
-  save.sealedIds = data.sealedIds;
-  save.unlockedWorld = data.unlockedWorld;
-  save.currentWorldId = data.unlockedWorld;
+  if (data.isMirror) {
+    // ミラー10体をマージ（すでに本編で封印している30体は消さない！）
+    const merged = new Set([...save.sealedIds, ...data.sealedIds]);
+    save.sealedIds = Array.from(merged).sort((a, b) => a - b);
+    save.unlockedWorld = 5;
+    save.unlockedMirror = true;
+    save.currentWorldId = MIRROR_WORLD_ID;
+  } else {
+    save.sealedIds = data.sealedIds;
+    save.unlockedWorld = data.unlockedWorld;
+    if (save.sealedIds.includes(30)) save.unlockedMirror = true;
+    save.currentWorldId = data.unlockedWorld;
+  }
   save.starterId = data.starterId;
   save.partnerId = data.starterId;
   save.level = data.level || 1;
@@ -1687,9 +1829,9 @@ function applyRestoredPassword(data) {
   save.partnerHp = getCurrentPartner().maxHp;
   persistSave();
   openModal(
-    `<h3 class="modal-title">ふっかつ せいこう！</h3>
-     <p class="modal-text">ふういん <b>${save.sealedIds.length}たい</b> ／ Lv <b>${save.level}</b> ／ ワールド<b>${save.unlockedWorld}</b> まで かいほう で ふっかつ したよ！</p>`,
-    [{ label: 'ぼうけんへ！', className: 'retro-btn btn-green', onClick: () => enterWorld(save.currentWorldId) }]
+    `<h3 class="modal-title">${data.isMirror ? 'ミラー ふっかつ せいこう！' : 'ふっかつ せいこう！'}</h3>
+     <p class="modal-text">ふういん <b>${save.sealedIds.length}たい</b> ／ Lv <b>${save.level}</b> ／ ${data.isMirror ? '<b>ミラーワールド</b> かいほう' : `ワールド<b>${save.unlockedWorld}</b> まで かいほう`} で ふっかつ したよ！</p>`,
+    [{ label: 'ぼうけんへ！', className: data.isMirror ? 'retro-btn btn-mirror' : 'retro-btn btn-green', onClick: () => enterWorld(save.currentWorldId) }]
   );
 }
 
@@ -1776,6 +1918,10 @@ function bindEvents() {
     renderPartnerSelect();
     showScreen('screen-partner');
   });
+  $('btn-title-mirror').addEventListener('click', () => {
+    sound.click();
+    enterWorld(MIRROR_WORLD_ID);
+  });
   $('btn-pass-open').addEventListener('click', () => { sound.click(); openPassword('input'); });
   $('btn-title-zukan').addEventListener('click', () => { sound.click(); openZukan(); });
   $('btn-title-log').addEventListener('click', () => { sound.click(); openLog(); });
@@ -1838,15 +1984,24 @@ function bindEvents() {
     } else if (activeScreen === 'screen-battle' && battle && !battle.locked) {
       if (!$('battle-quiz-panel').classList.contains('hidden')) {
         if (/^[0-9]$/.test(e.key)) {
+          if (!battle.usedKeyboard) {
+            battle.usedKeyboard = true;
+            battle.inputStr = '';
+            clearHandwritingPads();
+            battle.usedKeyboard = true;
+          }
           if (battle.inputStr.length < 3) {
             battle.inputStr += e.key;
             $('quiz-answer-display').textContent = battle.inputStr;
+            $('quiz-answer-display').classList.remove('wrong');
             sound.click();
           }
         } else if (e.key === 'Backspace') {
-          battle.inputStr = battle.inputStr.slice(0, -1);
-          $('quiz-answer-display').textContent = battle.inputStr;
-          sound.click();
+          if (battle.usedKeyboard || save.inputMode === 'numpad') {
+            battle.inputStr = battle.inputStr.slice(0, -1);
+            $('quiz-answer-display').textContent = battle.inputStr;
+            sound.click();
+          }
         } else if (e.key === 'Enter') {
           submitAnswer();
         }
@@ -1935,6 +2090,8 @@ function bindEvents() {
   // ふっかつのじゅもん
   $('pw-tab-show').addEventListener('click', () => { sound.click(); setPasswordTab('show'); });
   $('pw-tab-input').addEventListener('click', () => { sound.click(); setPasswordTab('input'); });
+  $('pw-kind-main').addEventListener('click', () => { sound.click(); pwShowKind = 'main'; setPasswordTab('show'); });
+  $('pw-kind-mirror').addEventListener('click', () => { sound.click(); pwShowKind = 'mirror'; setPasswordTab('show'); });
   $('btn-pw-copy').addEventListener('click', async () => {
     sound.click();
     const code = $('pw-code-display').textContent;

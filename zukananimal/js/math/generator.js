@@ -165,6 +165,9 @@ function genByType(type, worldId, mode) {
     case 'add_carry': return genAddCarry(worldId, mode);
     case 'sub_nob': return genSubNoBorrow(worldId, mode);
     case 'sub_borrow': return genSubBorrow(worldId, mode);
+    case 'mirror_mix':
+      // ミラーワールド専用: くり上がりありのたし算 と くり下がりありのひき算 の両方！
+      return Math.random() < 0.5 ? genAddCarry(worldId, mode) : genSubBorrow(worldId, mode);
     case 'mix':
     default:
       return genByType(pick(['sakuranbo', 'add_noc', 'add_carry', 'sub_nob', 'sub_borrow']), worldId, mode);
@@ -179,7 +182,11 @@ function genByType(type, worldId, mode) {
  */
 export function generateQuestion(worldId, mode = 'normal', enemyMathType = 'add_noc') {
   if (mode === 'skill') {
-    // とくぎ: さくらんぼ・くり上がりたし算・くり下がりひき算の3種ミックス！
+    // ミラーワールドのとくぎは「くりありたし・くりありひき」に集中！
+    if (enemyMathType === 'mirror_mix') {
+      return genByType(pick(['add_carry', 'sub_borrow']), worldId, 'skill');
+    }
+    // 通常ワールドのとくぎ: さくらんぼ・くり上がりたし算・くり下がりひき算の3種ミックス！
     const skillType = pick(['sakuranbo', 'add_carry', 'sub_borrow']);
     return genByType(skillType, worldId, 'skill');
   }

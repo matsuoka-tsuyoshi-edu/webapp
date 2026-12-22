@@ -117,7 +117,31 @@ export const WORLDS = [
       bossFloor: '#5c3c29',
     },
   },
+  {
+    id: 6,
+    name: 'ミラーワールド',
+    shortName: 'ミラー',
+    hidden: true,
+    mirror: true,
+    mathLabel: 'くりあり たし・ひき（HPかいふくあり！）',
+    bossId: 40,
+    animalIds: [31, 32, 33, 34, 35, 36, 37, 38, 39, 40],
+    theme: {
+      floor: '#2b3e66',
+      floorAlt: '#334975',
+      accent: '#a8f0ff',
+      wall: '#121b33',
+      wallTop: '#3b4e7d',
+      wallMark: '#d6a4ff',
+      water: '#1d4d73',
+      border: '#99eeff',
+      bg: '#0c1024',
+      bossFloor: '#4d2b66',
+    },
+  },
 ];
+
+export const MIRROR_WORLD_ID = 6;
 
 function shuffle(arr) {
   const out = arr.slice();

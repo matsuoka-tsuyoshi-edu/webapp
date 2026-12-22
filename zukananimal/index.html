@@ -18,10 +18,10 @@
   <meta name="theme-color" content="#0d1226">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="./manifest.json?v=20261222.1">
-  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=20261222.1">
-  <link rel="icon" type="image/png" href="./icons/icon-192.png?v=20261222.1">
-  <link rel="stylesheet" href="./css/style.css?v=20261222.1">
+  <link rel="manifest" href="./manifest.json?v=20261222.2">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=20261222.2">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png?v=20261222.2">
+  <link rel="stylesheet" href="./css/style.css?v=20261222.2">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -33,7 +33,7 @@
       </div>
       <div class="topbar-center">
         <span class="topbar-lv">Lv <b id="topbar-lv">1</b></span>
-        <span class="topbar-stat">カード <b id="topbar-sealed">0</b>/30</span>
+        <span class="topbar-stat">カード <b id="topbar-sealed">0</b>/<span id="topbar-total">30</span></span>
         <span class="topbar-hp">
           HP <b id="topbar-hp-text">60/60</b>
           <span class="hp-bar-mini"><span id="topbar-hp-fill" class="hp-fill"></span></span>
@@ -67,18 +67,19 @@
           <div class="title-buttons">
             <button id="btn-continue" class="retro-btn btn-gold hidden">▶ つづきから</button>
             <button id="btn-start" class="retro-btn btn-green">★ さいしょから</button>
+            <button id="btn-title-mirror" class="retro-btn btn-mirror hidden">🪞 ミラーワールド</button>
             <button id="btn-pass-open" class="retro-btn btn-purple">🔑 ふっかつのじゅもん</button>
           </div>
 
           <div class="title-footer-row">
-            <button id="btn-title-zukan" class="sub-btn">📖 ずかん (<span id="title-sealed-count">0</span>/30)</button>
+            <button id="btn-title-zukan" class="sub-btn">📖 ずかん (<span id="title-sealed-count">0</span>/<span id="title-total-count">30</span>)</button>
             <button id="btn-title-log" class="sub-btn">📝 きろく</button>
             <button id="btn-title-qr" class="sub-btn">📱 QRコード</button>
             <button id="btn-install-pwa" class="sub-btn hidden">📲 アプリに する</button>
             <button id="btn-fullscreen-title" class="sub-btn">⛶ ぜんがめん</button>
             <button id="btn-title-mute" class="sub-btn">🔊 おとON</button>
           </div>
-          <div class="version-tag">ver <span id="app-ver-label">20261222.1</span></div>
+          <div class="version-tag">ver <span id="app-ver-label">20261222.2</span></div>
         </div>
       </section>
 
@@ -179,6 +180,10 @@
                   <span class="hp-label">HP</span>
                   <div class="hp-bar"><div id="enemy-hp-fill" class="hp-fill enemy-fill"></div></div>
                   <span id="enemy-hp-text" class="hp-num">30/30</span>
+                </div>
+                <div id="mirror-regen-wrap" class="mirror-regen-wrap hidden">
+                  <span id="mirror-regen-label" class="mirror-regen-label">🪞 かいふくまで 12びょう</span>
+                  <div class="mirror-regen-bar"><div id="mirror-regen-fill" class="mirror-regen-fill"></div></div>
                 </div>
               </div>
               <div id="enemy-sprite" class="sprite-box lg enemy-sprite"></div>
@@ -315,7 +320,7 @@
       <section id="screen-zukan" class="screen">
         <div class="panel-full retro-box">
           <div class="panel-header-row">
-            <h2 class="panel-title">📖 ずかん（<span id="zukan-count">0</span>/30）</h2>
+            <h2 class="panel-title">📖 ずかん（<span id="zukan-count">0</span>/<span id="zukan-total">30</span>）</h2>
             <div class="filter-tabs">
               <button class="tab-btn active" data-zfilter="all">ぜんぶ</button>
               <button class="tab-btn" data-zfilter="1">1もり</button>
@@ -323,6 +328,7 @@
               <button class="tab-btn" data-zfilter="3">3さば</button>
               <button class="tab-btn" data-zfilter="4">4こお</button>
               <button class="tab-btn" data-zfilter="5">5とう</button>
+              <button class="tab-btn hidden" id="ztab-mirror" data-zfilter="6">🪞6</button>
             </div>
           </div>
           <div id="zukan-grid" class="zukan-grid scrollable"></div>
@@ -362,14 +368,18 @@
 
           <div id="pw-panel-show" class="pw-panel">
             <div class="pw-device-badge">この たんまつID：<b id="pw-device-tag">----</b></div>
-            <p class="pw-desc">この 10もじを かきとめて おこう！（おなじ たんまつなら すぐ ふっかつ！）</p>
+            <div id="pw-kind-tabs" class="pw-tabs hidden">
+              <button id="pw-kind-main" class="tab-btn active">ほんぺん（10もじ）</button>
+              <button id="pw-kind-mirror" class="tab-btn">🪞 ミラー（12もじ）</button>
+            </div>
+            <p class="pw-desc" id="pw-show-desc">この 10もじを かきとめて おこう！（おなじ たんまつなら すぐ ふっかつ！）</p>
             <div id="pw-code-display" class="pw-code-display">あいうえお かきくけこ</div>
             <p class="pw-meta" id="pw-meta-text">ワールド1 / Lv 1 / ふういん 0たい</p>
             <button id="btn-pw-copy" class="retro-btn btn-blue">📋 コピーする</button>
           </div>
 
           <div id="pw-panel-input" class="pw-panel hidden">
-            <p class="pw-desc">五十音パネルを タップして 10もじ いれてね！</p>
+            <p class="pw-desc">五十音パネルを タップして 10もじ（ミラーは 12もじ）いれてね！</p>
             <div id="pw-input-slots" class="pw-input-slots"></div>
             <div id="pw-msg" class="pw-msg"></div>
             <div id="gojuon-grid" class="gojuon-grid"></div>
@@ -399,9 +409,9 @@
   </div>
 
   <!-- 手書き数字認識エンジン（オフライン純JS・ktatsujin由来） -->
-  <script src="./js/engine/mnist-weights.js?v=20261222.1"></script>
-  <script src="./js/engine/mnist.js?v=20261222.1"></script>
-  <script src="./js/engine/handwriting.js?v=20261222.1"></script>
-  <script type="module" src="./js/app.js?v=20261222.1"></script>
+  <script src="./js/engine/mnist-weights.js?v=20261222.2"></script>
+  <script src="./js/engine/mnist.js?v=20261222.2"></script>
+  <script src="./js/engine/handwriting.js?v=20261222.2"></script>
+  <script type="module" src="./js/app.js?v=20261222.2"></script>
 </body>
 </html>
