@@ -1,5 +1,5 @@
 /* Minimal zero-dependency QR Code generator (Model 2, Byte mode, ECC Level M, Versions 1–10)
- * Part of kukutsumu Project (MIT License)
+ * Part of kukumaru Project (MIT License)
  */
 (function (global) {
   'use strict';

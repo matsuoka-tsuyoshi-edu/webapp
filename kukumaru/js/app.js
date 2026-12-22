@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '0.9.0-20261222';
+  var APP_VERSION = '1.0.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -706,7 +706,7 @@
     });
     global.addEventListener('appinstalled', function () {
       btnInstall.classList.add('hidden');
-      showGlobalToast('「くくツンツン」をインストールしました！');
+      showGlobalToast('「くくまる！」をインストールしました！');
     });
 
     // Strict protection against unintended scroll, drag, pinch-zoom, double-tap zoom

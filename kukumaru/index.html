@@ -7,20 +7,20 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
 
-  <title>くくツンツン — タップで九九消しパズル</title>
-  <meta name="description" content="どうぶつ・たべもの・おはなの可愛いキャラで九九を消す、爽快1分タイムアタック型パズル。大きい数字ほどサイズも大きく！PC Chrome・iPad Safari・Android Chrome対応。">
+  <title>くくまる！ — くるくる3段九九パズル</title>
+  <meta name="description" content="どうぶつ・たべもの・おはなの可愛いキャラで九九を消す、爽快1分タイムアタック型パズル『くくまる！』。大きい数字ほどサイズも大きく！PC Chrome・iPad Safari・Android Chrome対応。">
   <meta name="theme-color" content="#FFB547">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="くくツンツン">
+  <meta name="apple-mobile-web-app-title" content="くくまる！">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="manifest.webmanifest?v=0.9.0-20261222">
-  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=0.9.0-20261222">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.9.0-20261222">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=0.9.0-20261222">
-  <link rel="stylesheet" href="styles.css?v=0.9.0-20261222">
+  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-20261222">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=1.0.0-20261222">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=1.0.0-20261222">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=1.0.0-20261222">
+  <link rel="stylesheet" href="styles.css?v=1.0.0-20261222">
 </head>
 <body>
   <div id="app" class="app-shell" data-screen="title">
@@ -38,7 +38,7 @@
         <div class="hud-brand-row">
           <div class="hud-title">
             <span class="hud-title-badge">×</span>
-            <span class="hud-title-text">くくツンツン</span>
+            <span class="hud-title-text">くくまる！</span>
           </div>
           <div class="hud-util-buttons">
             <button id="btn-install" class="icon-btn hidden" type="button" title="アプリをインストール" aria-label="アプリをインストール">
@@ -137,7 +137,7 @@
       <!-- Main Canvas Stage -->
       <main class="board-stage">
         <div class="board-frame" id="board-frame">
-          <canvas id="game-canvas" aria-label="くくツンツン ゲーム盤面"></canvas>
+          <canvas id="game-canvas" aria-label="くくまる！ ゲーム盤面"></canvas>
 
           <!-- Fever Banner Overlay inside board -->
           <div id="fever-toast" class="board-toast hidden" aria-hidden="true">FEVER ×3! +5秒!</div>
@@ -146,8 +146,8 @@
           <!-- Title Overlay -->
           <section id="overlay-title" class="overlay-card" aria-label="タイトル画面">
             <canvas id="logo-canvas" class="logo-canvas" width="280" height="84" aria-hidden="true"></canvas>
-            <h1 class="game-logo">くくツンツン</h1>
-            <p class="game-subtitle">どうぶつ＆フルーツとおはなの1分九九パズル</p>
+            <h1 class="game-logo">くくまる！</h1>
+            <p class="game-subtitle">くるくる3段！どうぶつ＆フルーツ九九パズル</p>
 
             <div class="mode-switch" role="group" aria-label="あそび方モード切替">
               <button type="button" class="mode-btn is-active" data-mode="tap" aria-pressed="true">ツンツン（おすすめ）</button>
@@ -168,7 +168,7 @@
               </button>
             </div>
             <div class="overlay-links">
-              <a href="manual/index.html?v=0.9.0-20261222" class="text-link">あそびかた（オンラインマニュアル）</a>
+              <a href="manual/index.html?v=1.0.0-20261222" class="text-link">あそびかた（オンラインマニュアル）</a>
             </div>
           </section>
 
@@ -308,19 +308,19 @@
     <div id="modal-info" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-info-title">
       <div class="modal-card">
         <div class="modal-header">
-          <h2 id="modal-info-title">くくツンツン — ライセンス・情報</h2>
+          <h2 id="modal-info-title">くくまる！ — ライセンス・情報</h2>
           <button id="btn-info-close" class="modal-close" type="button" aria-label="閉じる">×</button>
         </div>
         <div class="modal-body">
           <p class="modal-meta">
-            <strong>くくツンツン</strong>（プロトタイプ / 旧仮称：くくツム）<br>
-            Version: <span id="app-version">0.9.0-20261222</span>
+            <strong>くくまる！</strong>（くるくる3段九九パズル）<br>
+            Version: <span id="app-version">1.0.0-20261222</span>
           </p>
 
           <h3>ライセンス（MIT License）</h3>
           <pre class="license-text">MIT License
 
-Copyright (c) 2026 kukutsumu Project
+Copyright (c) 2026 kukumaru Project
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -347,7 +347,7 @@ SOFTWARE.</pre>
 
           <h3>マニュアル・キャッシュ更新</h3>
           <div class="modal-actions">
-            <a href="manual/index.html?v=0.9.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
+            <a href="manual/index.html?v=1.0.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
             <button id="btn-clear-cache" class="secondary-btn" type="button">キャッシュを削除して再読込</button>
           </div>
           <p class="modal-note">
@@ -359,10 +359,10 @@ SOFTWARE.</pre>
   </div>
 
   <!-- Classic deferred scripts (compatible with both http/https and file://) -->
-  <script src="js/audio.js?v=0.9.0-20261222" defer></script>
-  <script src="js/qrcode.js?v=0.9.0-20261222" defer></script>
-  <script src="js/engine.js?v=0.9.0-20261222" defer></script>
-  <script src="js/renderer.js?v=0.9.0-20261222" defer></script>
-  <script src="js/app.js?v=0.9.0-20261222" defer></script>
+  <script src="js/audio.js?v=1.0.0-20261222" defer></script>
+  <script src="js/qrcode.js?v=1.0.0-20261222" defer></script>
+  <script src="js/engine.js?v=1.0.0-20261222" defer></script>
+  <script src="js/renderer.js?v=1.0.0-20261222" defer></script>
+  <script src="js/app.js?v=1.0.0-20261222" defer></script>
 </body>
 </html>
