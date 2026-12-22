@@ -167,6 +167,8 @@ body {
   max-width: 210px;
   min-width: 0;
   width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
   outline: none;
@@ -1022,16 +1024,33 @@ body {
    レスポンシブ調整（タブレット横/縦 & スマホ縦）
    ========================================================================== */
 
-@media (max-width: 1080px) {
+@media (max-width: 1120px) {
   .hide-compact {
     display: none;
   }
+  .brand-sub {
+    display: none;
+  }
   .btn {
-    padding: 6px 10px;
-    font-size: 0.82rem;
+    padding: 5px 8px;
+    font-size: 0.78rem;
+    min-height: 36px;
   }
   .sample-label {
     display: none;
+  }
+  .sample-picker-wrap {
+    min-width: 130px;
+    max-width: 210px;
+  }
+  .run-actions .btn-step .btn-lbl,
+  .run-actions .btn-stop .btn-lbl,
+  .run-actions .btn-clear .btn-lbl {
+    display: none;
+  }
+  .run-actions,
+  .utility-actions {
+    gap: 4px;
   }
 }
 
@@ -2081,7 +2100,7 @@ body {
 }
 
 .pane-manual {
-  display: flex;
+  display: none;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
