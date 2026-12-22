@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '0.16.1';
+  const APP_VERSION = '0.16.2';
 
   // ---- State ----
   const state = {
@@ -63,6 +63,12 @@
   const btnLicenseInfo = document.getElementById('btn-license-info');
   const licenseModal = document.getElementById('license-modal');
   const btnLicenseClose = document.getElementById('btn-license-close');
+  const btnQr = document.getElementById('btn-qr');
+  const qrModal = document.getElementById('qr-modal');
+  const qrCodeBox = document.getElementById('qr-code-box');
+  const qrUrlText = document.getElementById('qr-url-text');
+  const btnQrCopy = document.getElementById('btn-qr-copy');
+  const btnQrClose = document.getElementById('btn-qr-close');
 
   const danButtons = Array.from(document.querySelectorAll('.dan-btn'));
   const mixButtons = Array.from(document.querySelectorAll('.mix-btn'));
@@ -1218,6 +1224,7 @@
       const assets = [
         './index.html',
         './style.css',
+        './qrcode.js',
         './mnist-weights.js',
         './mnist.js',
         './handwriting.js',
@@ -1503,10 +1510,111 @@
       });
     }
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && licenseModal && !licenseModal.classList.contains('hidden')) {
-        closeLicenseModal();
+      if (e.key === 'Escape') {
+        if (licenseModal && !licenseModal.classList.contains('hidden')) {
+          closeLicenseModal();
+        }
+        if (qrModal && !qrModal.classList.contains('hidden')) {
+          closeQrModal();
+        }
       }
     });
+
+    // ---- QR Code Share Modal (100% Offline Pure-JS) ----
+    let qrCopyTimer = null;
+
+    function getShareUrl() {
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.search = '';
+        cleanUrl.hash = '';
+        return cleanUrl.toString();
+      }
+      return 'https://matsuoka-tsuyoshi-edu.github.io/webapp/flashkuku/';
+    }
+
+    function openQrModal() {
+      if (!qrModal || !qrCodeBox) return;
+      const shareUrl = getShareUrl();
+      if (window.MiniQR && typeof window.MiniQR.toSvg === 'function') {
+        try {
+          qrCodeBox.innerHTML = window.MiniQR.toSvg(shareUrl, 4);
+        } catch (_) {
+          qrCodeBox.textContent = 'QRコードを作れませんでした';
+        }
+      }
+      if (qrUrlText) {
+        qrUrlText.textContent = shareUrl;
+      }
+      if (btnQrCopy) {
+        btnQrCopy.textContent = '📋 URLをコピー';
+      }
+      qrModal.classList.remove('hidden');
+      playPop();
+    }
+
+    function closeQrModal() {
+      if (qrCopyTimer) {
+        clearTimeout(qrCopyTimer);
+        qrCopyTimer = null;
+      }
+      if (qrModal) {
+        qrModal.classList.add('hidden');
+      }
+    }
+
+    async function copyShareUrl() {
+      const shareUrl = getShareUrl();
+      let copied = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          copied = true;
+        } catch (_) {}
+      }
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = shareUrl;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+      if (btnQrCopy) {
+        if (qrCopyTimer) clearTimeout(qrCopyTimer);
+        btnQrCopy.textContent = copied ? '✅ コピーしたよ！' : 'URLをえらんでコピーしてね';
+        qrCopyTimer = setTimeout(() => {
+          btnQrCopy.textContent = '📋 URLをコピー';
+          qrCopyTimer = null;
+        }, 1800);
+      }
+      playPop();
+    }
+
+    if (btnQr) {
+      btnQr.addEventListener('click', openQrModal);
+    }
+    if (btnQrClose) {
+      btnQrClose.addEventListener('click', () => {
+        closeQrModal();
+        playPop();
+      });
+    }
+    if (btnQrCopy) {
+      btnQrCopy.addEventListener('click', copyShareUrl);
+    }
+    if (qrModal) {
+      qrModal.addEventListener('click', (e) => {
+        if (e.target === qrModal) {
+          closeQrModal();
+          playPop();
+        }
+      });
+    }
   }
 
   // ---- Init ----

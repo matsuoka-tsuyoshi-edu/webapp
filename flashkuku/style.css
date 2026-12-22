@@ -801,6 +801,98 @@ body.is-phone-portrait .license-modal-header h2 {
   white-space: nowrap;
 }
 
+/* QR Code Share Button & Modal */
+.qr-btn-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.qr-modal-card {
+  width: min(400px, 100%);
+  border-color: #93c5fd;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 20px 18px;
+}
+
+.qr-modal-header h2 {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 900;
+  color: var(--primary-dark);
+}
+
+.qr-modal-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-sub);
+  line-height: 1.4;
+}
+
+.qr-code-box {
+  width: min(240px, 60vw, 48dvh);
+  height: min(240px, 60vw, 48dvh);
+  background: #ffffff;
+  border: 3px solid #dbeafe;
+  border-radius: 18px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.qr-code-box svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-url-text {
+  width: 100%;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #334155;
+  word-break: break-all;
+  line-height: 1.4;
+  -webkit-user-select: text;
+  user-select: text;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body.is-phone-landscape .qr-modal-card {
+  width: min(360px, 92vw);
+  padding: 12px 16px 12px;
+  gap: 6px;
+}
+
+body.is-phone-landscape .qr-modal-header h2 {
+  font-size: 1rem;
+}
+
+body.is-phone-landscape .qr-modal-desc {
+  font-size: 0.74rem;
+}
+
+body.is-phone-landscape .qr-code-box {
+  width: min(176px, 46dvh);
+  height: min(176px, 46dvh);
+  padding: 5px;
+  border-radius: 14px;
+}
+
+body.is-phone-landscape .qr-url-text {
+  font-size: 0.66rem;
+  padding: 4px 8px;
+}
+
 /* Countdown Screen */
 .screen-countdown {
   align-items: center;

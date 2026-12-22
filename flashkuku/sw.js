@@ -1,10 +1,11 @@
 /* FlashKuku PWA Service Worker (Redirect-safe Network-first with offline shell fallback) */
-const SW_VERSION = '0.16.1';
+const SW_VERSION = '0.16.2';
 const SHELL_CACHE = `flashkuku-shell-v${SW_VERSION}`;
 const SHELL_ASSETS = [
   './',
   './index.html',
   `./style.css?v=${SW_VERSION}`,
+  `./qrcode.js?v=${SW_VERSION}`,
   `./mnist-weights.js?v=${SW_VERSION}`,
   `./mnist.js?v=${SW_VERSION}`,
   `./handwriting.js?v=${SW_VERSION}`,

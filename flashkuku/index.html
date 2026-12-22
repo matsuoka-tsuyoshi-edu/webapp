@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-app-version="0.16.1">
+<html lang="ja" data-app-version="0.16.2">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -18,7 +18,7 @@
   <script>
     /* Strict Startup Cache Purge (runs before CSS/JS load; preserves active/installing sw.js & current shell cache) */
     (function () {
-      var CURRENT_VER = '0.16.1';
+      var CURRENT_VER = '0.16.2';
       var CURRENT_SHELL = 'flashkuku-shell-v' + CURRENT_VER;
       var INSTALLED_KEY = 'flashkuku_installed_version';
       var GUARD_KEY = 'flashkuku_reloaded_for';
@@ -67,6 +67,7 @@
           var assets = [
             './index.html',
             './style.css',
+            './qrcode.js',
             './mnist-weights.js',
             './mnist.js',
             './handwriting.js',
@@ -84,7 +85,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=0.16.1">
+  <link rel="stylesheet" href="style.css?v=0.16.2">
 </head>
 <body>
   <!-- Install / Fullscreen Guide Modal (for iPhone/iPad Safari & Android Chrome) -->
@@ -111,7 +112,7 @@
           <span class="info-circle-badge" aria-hidden="true">i</span>
           <h2 id="license-modal-title">ライセンス・アプリ情報</h2>
         </div>
-        <span class="version-tag">v0.16.1</span>
+        <span class="version-tag">v0.16.2</span>
       </div>
 
       <div class="license-modal-body scrollable">
@@ -121,7 +122,7 @@
             <span class="license-badge license-badge-mit">MIT License</span>
           </div>
           <p class="license-note">
-            本アプリのソースコード（<code>index.html</code>, <code>style.css</code>, <code>app.js</code>, <code>sw.js</code>, <code>manifest.json</code>, <code>icons/</code>, <code>mnist.js</code>, <code>handwriting.js</code>）は <strong>MIT License</strong> で公開されています。<br>
+            本アプリのソースコード（<code>index.html</code>, <code>style.css</code>, <code>app.js</code>, <code>sw.js</code>, <code>manifest.json</code>, <code>icons/</code>, <code>qrcode.js</code>, <code>mnist.js</code>, <code>handwriting.js</code>）は <strong>MIT License</strong> で公開されています。<br>
             Copyright (c) 2026 matsuoka-tsuyoshi-edu
           </p>
           <details class="license-details">
@@ -180,6 +181,22 @@ SOFTWARE.</pre>
     </div>
   </div>
 
+  <!-- QR Code Share Modal -->
+  <div id="qr-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div class="modal-card qr-modal-card">
+      <div class="qr-modal-header">
+        <h2 id="qr-modal-title">このアプリのQRコード</h2>
+      </div>
+      <p class="qr-modal-desc">スマホやタブレットのカメラで よみとると ひらけるよ！</p>
+      <div id="qr-code-box" class="qr-code-box" aria-label="QRコード"></div>
+      <div id="qr-url-text" class="qr-url-text" aria-label="アプリのURL"></div>
+      <div class="modal-actions">
+        <button id="btn-qr-copy" class="pill-btn pill-btn-secondary" type="button">📋 URLをコピー</button>
+        <button id="btn-qr-close" class="pill-btn pill-btn-primary" type="button">とじる</button>
+      </div>
+    </div>
+  </div>
+
   <div id="app" class="app-shell">
     <!-- Top Header (shown during active quiz/modes) -->
     <header id="top-bar" class="top-bar hidden">
@@ -209,6 +226,12 @@ SOFTWARE.</pre>
           <button id="btn-license-info" class="info-circle-btn" type="button" aria-label="ライセンス・このアプリについて" title="ライセンス・このアプリについて">i</button>
         </div>
         <div class="setup-header-right">
+          <button id="btn-qr" class="pill-btn pill-btn-secondary" type="button" title="このアプリのQRコードを表示">
+            <svg class="qr-btn-icon" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M1 1h5v5H1V1zm1.5 1.5v2h2v-2h-2zM10 1h5v5h-5V1zm1.5 1.5v2h2v-2h-2zM1 10h5v5H1v-5zm1.5 1.5v2h2v-2h-2zM10 10h2v2h-2v-2zm3 0h2v2h-2v-2zm-3 3h2v2h-2v-2zm3 0h2v2h-2v-2zM7.5 1H9v3H7.5V1zm0 4.5H9V9H7.5V5.5zM1 7.5h3V9H1V7.5zm4.5 0H7V9H5.5V7.5zm5 0H15V9h-4.5V7.5z"/>
+            </svg>
+            <span>QRコード</span>
+          </button>
           <button id="btn-fullscreen" class="pill-btn" type="button" title="全画面表示・アプリ化">
             ⛶ 全画面
           </button>
@@ -218,7 +241,7 @@ SOFTWARE.</pre>
           <button id="btn-clear-cache" class="pill-btn" type="button" title="キャッシュを削除して最新版を読み直す">
             🧹 キャッシュ削除
           </button>
-          <span class="version-tag" id="version-tag">v0.16.1</span>
+          <span class="version-tag" id="version-tag">v0.16.2</span>
           <button id="btn-sound-home" class="pill-btn pill-btn-ghost sound-home-btn" type="button" aria-pressed="true">
             <span class="sound-home-icon" aria-hidden="true">🔊</span>
             <span class="sound-home-label">おと ON</span>
@@ -483,9 +506,10 @@ SOFTWARE.</pre>
     </section>
   </div>
 
-  <script src="mnist-weights.js?v=0.16.1" defer></script>
-  <script src="mnist.js?v=0.16.1" defer></script>
-  <script src="handwriting.js?v=0.16.1" defer></script>
-  <script src="app.js?v=0.16.1" defer></script>
+  <script src="qrcode.js?v=0.16.2" defer></script>
+  <script src="mnist-weights.js?v=0.16.2" defer></script>
+  <script src="mnist.js?v=0.16.2" defer></script>
+  <script src="handwriting.js?v=0.16.2" defer></script>
+  <script src="app.js?v=0.16.2" defer></script>
 </body>
 </html>
