@@ -108,6 +108,22 @@ export function calcSealChance(enemyHp, enemyMaxHp, isBoss = false) {
 }
 
 /**
+ * ふういん成功率を1年生にもわかりやすい文章と色で返す
+ */
+export function getSealChanceText(chance) {
+  if (chance >= 85) {
+    return { text: 'ふういん するなら いま！', color: '#ffd942' };
+  }
+  if (chance >= 60) {
+    return { text: 'けっこう ふういん できる！', color: '#84f26b' };
+  }
+  if (chance >= 35) {
+    return { text: 'ふういん できるかも！', color: '#9ee8ff' };
+  }
+  return { text: 'ふういん しにくい', color: '#ffcf99' };
+}
+
+/**
  * カードを投げたときの判定
  */
 export function attemptSeal(enemyHp, enemyMaxHp, isBoss = false) {

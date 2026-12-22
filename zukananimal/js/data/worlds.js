@@ -21,7 +21,7 @@ export const WORLDS = [
     id: 1,
     name: 'はじまりの もり',
     shortName: 'もり',
-    mathLabel: 'たし・ひき（なし）＋さくらんぼ',
+    mathLabel: 'たし1・ひき1・さくらんぼ',
     bossId: 6,
     animalIds: [1, 2, 3, 4, 5, 6],
     theme: {
@@ -41,7 +41,7 @@ export const WORLDS = [
     id: 2,
     name: 'きらきら みずべ',
     shortName: 'みずべ',
-    mathLabel: 'さくらんぼ＋くり上がり たしざん',
+    mathLabel: 'さくらんぼ・たし2 とうじょう！',
     bossId: 12,
     animalIds: [7, 8, 9, 10, 11, 12],
     theme: {
@@ -61,7 +61,7 @@ export const WORLDS = [
     id: 3,
     name: 'ほしぞら さばく',
     shortName: 'さばく',
-    mathLabel: 'くり上がり中心＋さくらんぼ・ひき',
+    mathLabel: 'たし2 ちゅうしん！',
     bossId: 18,
     animalIds: [13, 14, 15, 16, 17, 18],
     theme: {
@@ -81,7 +81,7 @@ export const WORLDS = [
     id: 4,
     name: 'こおりの やま',
     shortName: 'こおり',
-    mathLabel: 'くり下がり とうじょう！ 5しゅ',
+    mathLabel: 'ひき2 とうじょう！ 5しゅ',
     bossId: 24,
     animalIds: [19, 20, 21, 22, 23, 24],
     theme: {
@@ -123,7 +123,7 @@ export const WORLDS = [
     shortName: 'ミラー',
     hidden: true,
     mirror: true,
-    mathLabel: 'くりあり たし・ひき（HPかいふくあり！）',
+    mathLabel: 'たし2・ひき2（かいふくあり！）',
     bossId: 40,
     animalIds: [31, 32, 33, 34, 35, 36, 37, 38, 39, 40],
     theme: {

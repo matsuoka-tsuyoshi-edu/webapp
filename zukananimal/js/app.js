@@ -2,15 +2,15 @@
  * app.js — 『ふういん！ ずかんどうぶつ』 メインアプリコントローラ
  */
 
-import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261222.2';
-import { WORLDS, GRID_COLS, GRID_ROWS, MIRROR_WORLD_ID, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261222.2';
-import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261222.2';
-import { generateQuestion } from './math/generator.js?v=20261222.2';
-import { getPartnerMaxHp, getPartnerAtk, getExpForNextLevel, calcSealExp, applyExpGain, calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261222.2';
-import { encodePassword, encodeMirrorPassword, decodePassword, formatPasswordDisplay, getDeviceTag, KANA_TABLE } from './engine/password.js?v=20261222.2';
-import { drawQRToCanvas } from './engine/qrcode.js?v=20261222.2';
-import { sound } from './engine/sound.js?v=20261222.2';
-import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261222.2';
+import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261222.3';
+import { WORLDS, GRID_COLS, GRID_ROWS, MIRROR_WORLD_ID, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261222.3';
+import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261222.3';
+import { generateQuestion } from './math/generator.js?v=20261222.3';
+import { getPartnerMaxHp, getPartnerAtk, getExpForNextLevel, calcSealExp, applyExpGain, calcPlayerDamage, calcEnemyDamage, calcSealChance, getSealChanceText, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261222.3';
+import { encodePassword, encodeMirrorPassword, decodePassword, formatPasswordDisplay, getDeviceTag, KANA_TABLE } from './engine/password.js?v=20261222.3';
+import { drawQRToCanvas } from './engine/qrcode.js?v=20261222.3';
+import { sound } from './engine/sound.js?v=20261222.3';
+import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261222.3';
 
 const SAVE_KEY = 'zukan_save_v1';
 
@@ -819,8 +819,11 @@ function startBattle(animal, isPractice = false) {
   $('cmd-skill-name').textContent = partner.skillName;
   const normEst = partner.atk + 2;
   const skillEst = Math.round(partner.atk * (partner.skillMult || 1.9)) + 6;
-  $('cmd-attack-pwr').textContent = `(やく${normEst})`;
-  $('cmd-skill-pwr').textContent = `(やく${skillEst}！)`;
+  $('cmd-attack-pwr').textContent = `(だいたい ${normEst})`;
+  $('cmd-skill-pwr').textContent = `(だいたい ${skillEst}！)`;
+  $('cmd-skill-sub').textContent = animal.mirror
+    ? 'たし2・ひき2 ミックス！'
+    : 'さくらんぼ・たし2・ひき2';
   $('enemy-boss-badge').classList.toggle('hidden', !animal.boss);
 
   const catBadge = $('enemy-cat-badge');
@@ -865,7 +868,10 @@ function updateBattleHUD() {
   $('partner-danger-badge').classList.toggle('hidden', pPct > 25);
 
   const chance = calcSealChance(eHp, eMax, battle.enemy.boss);
-  $('seal-chance-text').textContent = `${chance}%`;
+  const sealInfo = getSealChanceText(chance);
+  const sealEl = $('seal-chance-text');
+  sealEl.textContent = sealInfo.text;
+  sealEl.style.color = sealInfo.color;
 
   updateTopbar();
 }
@@ -1461,7 +1467,7 @@ function handleForcedRescue() {
     `<div class="sprite-box md">${spriteToSVG(RESCUE_SPRITE)}</div>
      <h3 class="modal-title danger">いきものきょうかいが とうちゃく！</h3>
      <p class="modal-text">
-       ${partner.name}の HPが 5% いか に なったので、<br>
+       ${partner.name}の HPが とても すくなく なったので、<br>
        <b>いきものきょうかい</b>が あいぼうを きょうせいほご しました。<br>
        つぎは がんばろう！（ふういんした ずかんは そのまま だよ！）
      </p>`,

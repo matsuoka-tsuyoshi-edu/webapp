@@ -136,13 +136,13 @@ export const STARTERS = [
 // 全30体「ずかんどうぶつ」データ
 
 export const MATH_TYPES = {
-  sakuranbo:  { key: 'sakuranbo',  label: 'さくらんぼ',           short: 'さくらんぼ', color: '#ff8fb1' },
-  add_noc:    { key: 'add_noc',    label: 'たしざん（くりなし）', short: 'たし・なし', color: '#6ee084' },
-  add_carry:  { key: 'add_carry',  label: 'たしざん（くりあり）', short: 'たし・あり', color: '#ffb84d' },
-  sub_nob:    { key: 'sub_nob',    label: 'ひきざん（くりなし）', short: 'ひき・なし', color: '#66d2ff' },
-  sub_borrow: { key: 'sub_borrow', label: 'ひきざん（くりあり）', short: 'ひき・あり', color: '#d499ff' },
+  sakuranbo:  { key: 'sakuranbo',  label: 'さくらんぼ けいさん',   short: 'さくらんぼ', color: '#ff8fb1' },
+  add_noc:    { key: 'add_noc',    label: 'たしざん レベル1',      short: 'たし1',     color: '#6ee084' },
+  add_carry:  { key: 'add_carry',  label: 'たしざん レベル2',      short: 'たし2',     color: '#ffb84d' },
+  sub_nob:    { key: 'sub_nob',    label: 'ひきざん レベル1',      short: 'ひき1',     color: '#66d2ff' },
+  sub_borrow: { key: 'sub_borrow', label: 'ひきざん レベル2',      short: 'ひき2',     color: '#d499ff' },
   mix:        { key: 'mix',        label: 'ぜんぶ ミックス',       short: 'ぜんぶ',     color: '#ffd942' },
-  mirror_mix: { key: 'mirror_mix', label: 'くりあり たし・ひき',   short: 'かがみ',     color: '#7ee3ff' },
+  mirror_mix: { key: 'mirror_mix', label: 'たし2・ひき2 ミックス', short: 'かがみ',     color: '#7ee3ff' },
 };
 
 export const ANIMALS = [
