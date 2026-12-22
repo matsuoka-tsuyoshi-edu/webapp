@@ -258,6 +258,7 @@ html, body {
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
+  touch-action: none;
 }
 .mini-btn:active {
   transform: translateY(2px);
@@ -294,7 +295,7 @@ html, body {
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
 }
 .retro-btn:active {
   transform: translateY(3px);
@@ -326,7 +327,7 @@ html, body {
   font-size: 0.85rem;
   font-weight: 800;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
 }
 .sub-btn:active {
   transform: translateY(2px);
@@ -496,9 +497,14 @@ html, body {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  overflow: hidden;
+  position: relative;
 }
 
 .panel-header-row {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -514,10 +520,14 @@ html, body {
 }
 
 .panel-actions {
+  position: relative;
+  z-index: 10;
   flex: 0 0 auto;
   display: flex;
   justify-content: center;
   gap: 10px;
+  padding-top: 2px;
+  background: var(--bg-panel);
 }
 
 /* ===== 2. 相棒選択 ===== */
@@ -783,7 +793,7 @@ html, body {
   font-weight: 900;
   box-shadow: 0 4px 0 rgba(0,0,0,0.45);
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
 }
 .dpad-btn:active {
   transform: translateY(3px);
@@ -1540,7 +1550,7 @@ html, body {
   font-weight: 900;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
 }
 .num-btn:active {
   transform: translateY(2px);
@@ -1572,6 +1582,7 @@ html, body {
   font-size: 0.82rem;
   font-weight: 800;
   cursor: pointer;
+  touch-action: none;
 }
 .tab-btn.active {
   background: var(--gold);
@@ -1581,11 +1592,14 @@ html, body {
 
 .zukan-grid {
   flex: 1 1 auto;
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
   gap: 8px;
   padding: 4px;
   min-height: 0;
+  touch-action: pan-y;
 }
 .zukan-card {
   background: #1d2b54;
@@ -1600,6 +1614,7 @@ html, body {
   color: #fff;
   font-family: inherit;
   cursor: pointer;
+  touch-action: pan-y;
 }
 .zukan-card.sealed {
   border-color: var(--gold);
@@ -1770,7 +1785,7 @@ html, body {
   font-size: 1.25rem;
   font-weight: 900;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
 }
 .kana-empty {
   height: 44px;

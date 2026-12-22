@@ -4,6 +4,19 @@
 
 ---
 
+## v20261222.4（2026-12-22）— iPad Safari ダブルタップ拡大抑止強化＆ずかん「もどる」安定化
+
+### 修正
+- **iPad Safari のダブルタップ拡大（ボタン連打時）を厳格抑止**：
+  - 全ボタンに `touch-action: none` を指定（`.zukan-grid` / `.zukan-card` のみ縦スクロール許可 `touch-action: pan-y`）。
+  - `setupTouchGuards()` で `dblclick`・マルチタッチ `touchstart`・同一ボタン上の連続 `touchend`（350ms以内）も `e.preventDefault()` するよう強化（異なるボタン同士の素早い操作は維持）。
+- **ずかん／きろく／じゅもんの「← もどる」操作を安定化**：
+  - `.panel-actions` に `position: relative; z-index: 10;` を付与し、スクロール領域（`.zukan-grid`）のカードがタップ判定に重ならないように修正。
+  - 画面ごとに専用の戻り先変数（`zukanReturnScreen` / `logReturnScreen` / `pwReturnScreen`）を保持し、どこから開いても確実に元の画面へ戻るように修正。
+- キャッシュ更新用バージョンを `20261222.4` に更新。
+
+---
+
 ## v20261222.3（2026-12-22）— 小学1年生向けにバトル画面の文言をわかりやすく改善
 
 ### 改善

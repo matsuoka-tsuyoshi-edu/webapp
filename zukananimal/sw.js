@@ -6,7 +6,7 @@
  *   2. 授業・配布更新時に古いHTML/JS/CSSが残らないよう、常に network-only (no-store) で最新を取得する
  */
 
-const SW_VERSION = '20261222.3';
+const SW_VERSION = '20261222.4';
 
 self.addEventListener('install', (event) => {
   // 待機せず即座に新しいSWへ切り替え

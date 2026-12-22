@@ -2,15 +2,15 @@
  * app.js — 『ふういん！ ずかんどうぶつ』 メインアプリコントローラ
  */
 
-import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261222.3';
-import { WORLDS, GRID_COLS, GRID_ROWS, MIRROR_WORLD_ID, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261222.3';
-import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261222.3';
-import { generateQuestion } from './math/generator.js?v=20261222.3';
-import { getPartnerMaxHp, getPartnerAtk, getExpForNextLevel, calcSealExp, applyExpGain, calcPlayerDamage, calcEnemyDamage, calcSealChance, getSealChanceText, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261222.3';
-import { encodePassword, encodeMirrorPassword, decodePassword, formatPasswordDisplay, getDeviceTag, KANA_TABLE } from './engine/password.js?v=20261222.3';
-import { drawQRToCanvas } from './engine/qrcode.js?v=20261222.3';
-import { sound } from './engine/sound.js?v=20261222.3';
-import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261222.3';
+import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261222.4';
+import { WORLDS, GRID_COLS, GRID_ROWS, MIRROR_WORLD_ID, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261222.4';
+import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261222.4';
+import { generateQuestion } from './math/generator.js?v=20261222.4';
+import { getPartnerMaxHp, getPartnerAtk, getExpForNextLevel, calcSealExp, applyExpGain, calcPlayerDamage, calcEnemyDamage, calcSealChance, getSealChanceText, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261222.4';
+import { encodePassword, encodeMirrorPassword, decodePassword, formatPasswordDisplay, getDeviceTag, KANA_TABLE } from './engine/password.js?v=20261222.4';
+import { drawQRToCanvas } from './engine/qrcode.js?v=20261222.4';
+import { sound } from './engine/sound.js?v=20261222.4';
+import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261222.4';
 
 const SAVE_KEY = 'zukan_save_v1';
 
@@ -38,6 +38,9 @@ let save = loadSave();
 let deferredInstallPrompt = null;
 let prevScreen = 'screen-title';
 let activeScreen = 'screen-title';
+let zukanReturnScreen = 'screen-title';
+let logReturnScreen = 'screen-title';
+let pwReturnScreen = 'screen-title';
 
 // 探索マップの一時状態（4×4ランダムマップ＋スクロールカメラ）
 const MAP_TILE_SIZE = 56;
@@ -178,35 +181,54 @@ function closeModal() {
   $('modal-overlay').classList.add('hidden');
 }
 
-// ===== タブレット操作抑止（ピンチイン/アウト・ドラッグスクロール禁止） =====
+// ===== タブレット操作抑止（ピンチイン/アウト・ドラッグスクロール・ダブルタップ拡大禁止） =====
 function setupTouchGuards() {
   // iOS Safari ジェスチャー（ピンチ）抑止
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
-    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    document.addEventListener(ev, (e) => {
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
   });
 
-  // マルチタッチ・画面外ドラッグスクロール抑止
-  document.addEventListener('touchmove', (e) => {
-    if (e.touches.length > 1) {
-      e.preventDefault();
-      return;
-    }
-    const scrollable = e.target.closest('.scrollable');
-    if (!scrollable) {
+  // ダブルクリック拡大抑止
+  document.addEventListener('dblclick', (e) => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  // マルチタッチ（2本指ピンチ）抑止
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1 && e.cancelable) {
       e.preventDefault();
     }
   }, { passive: false });
 
-  // ダブルタップズーム抑止
+  // マルチタッチ・画面外ドラッグスクロール抑止
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+    const scrollable = e.target.closest('.scrollable');
+    if (!scrollable && e.cancelable) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // iPad Safari ダブルタップ拡大の厳格抑止（ボタン含む！）
+  // ※ 異なるボタン同士の素早い連打（方向キー・数字キー・五十音）は妨げず、
+  //    同じ箇所の連続ダブルタップによる拡大だけを確実に止める
   let lastTouchEnd = 0;
+  let lastTouchBtn = null;
   document.addEventListener('touchend', (e) => {
     const now = Date.now();
-    if (now - lastTouchEnd <= 300) {
-      if (!e.target.closest('button')) {
-        e.preventDefault();
-      }
+    const btn = e.target.closest('button');
+    const isRapid = now - lastTouchEnd <= 350;
+    const isSameSpot = !btn || btn === lastTouchBtn;
+    if (isRapid && isSameSpot && e.cancelable) {
+      e.preventDefault();
     }
     lastTouchEnd = now;
+    lastTouchBtn = btn;
   }, { passive: false });
 }
 
@@ -1497,6 +1519,9 @@ function handleForcedRescue() {
 
 // ===== 6. ずかん & 相棒交代 =====
 function openZukan() {
+  if (activeScreen !== 'screen-zukan' && activeScreen !== 'screen-log' && activeScreen !== 'screen-password') {
+    zukanReturnScreen = activeScreen === 'screen-battle' && !battle ? 'screen-map' : activeScreen;
+  }
   renderZukan();
   showScreen('screen-zukan');
 }
@@ -1588,6 +1613,9 @@ function openStarterSwapModal() {
 
 // ===== 7. きろく（解いた問題の見直し） =====
 function openLog() {
+  if (activeScreen !== 'screen-log' && activeScreen !== 'screen-zukan' && activeScreen !== 'screen-password') {
+    logReturnScreen = activeScreen === 'screen-battle' && !battle ? 'screen-map' : activeScreen;
+  }
   renderLog();
   showScreen('screen-log');
 }
@@ -1619,6 +1647,9 @@ function renderLog() {
 
 // ===== 8. ふっかつのじゅもん =====
 function openPassword(mode = 'show') {
+  if (activeScreen !== 'screen-password' && activeScreen !== 'screen-zukan' && activeScreen !== 'screen-log') {
+    pwReturnScreen = activeScreen === 'screen-battle' && !battle ? 'screen-map' : activeScreen;
+  }
   pwInputBuffer = '';
   $('pw-msg').textContent = '';
   renderGojuonPanel();
@@ -2077,7 +2108,10 @@ function bindEvents() {
   });
   $('btn-zukan-close').addEventListener('click', () => {
     sound.click();
-    showScreen(prevScreen === 'screen-battle' && battle ? 'screen-battle' : (save.started && prevScreen !== 'screen-title' ? 'screen-map' : 'screen-title'));
+    const target = (zukanReturnScreen === 'screen-battle' && battle)
+      ? 'screen-battle'
+      : (zukanReturnScreen === 'screen-map' && save.started ? 'screen-map' : 'screen-title');
+    showScreen(target);
   });
 
   // きろく
@@ -2091,7 +2125,10 @@ function bindEvents() {
   });
   $('btn-log-close').addEventListener('click', () => {
     sound.click();
-    showScreen(prevScreen === 'screen-battle' && battle ? 'screen-battle' : (save.started && prevScreen !== 'screen-title' ? 'screen-map' : 'screen-title'));
+    const target = (logReturnScreen === 'screen-battle' && battle)
+      ? 'screen-battle'
+      : (logReturnScreen === 'screen-map' && save.started ? 'screen-map' : 'screen-title');
+    showScreen(target);
   });
 
   // ふっかつのじゅもん
@@ -2137,7 +2174,10 @@ function bindEvents() {
   });
   $('btn-pw-close').addEventListener('click', () => {
     sound.click();
-    showScreen(save.started && prevScreen === 'screen-map' ? 'screen-map' : 'screen-title');
+    const target = (pwReturnScreen === 'screen-battle' && battle)
+      ? 'screen-battle'
+      : (pwReturnScreen === 'screen-map' && save.started ? 'screen-map' : 'screen-title');
+    showScreen(target);
   });
 }
 
