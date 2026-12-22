@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.2.0-20261222';
+  var APP_VERSION = '1.3.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -141,7 +141,7 @@
         boardFrame.setAttribute('data-difficulty', h.difficulty);
 
         if (h.targetDans) renderHudTargetDans(h.targetDans);
-        renderCooldownChips(h.cooldownList);
+        renderCooldownChips(h.cooldownList, h.cooldownCount);
 
         feverBox.classList.toggle('is-fever', h.isFever);
         feverBadge.classList.toggle('hidden', !h.isFever);
@@ -173,7 +173,10 @@
         flashBoardToast(bonusToast, text);
       },
       onNeedTargetDan: function (dans) {
-        showGlobalToast('まず ' + dans.join('・') + ' からえらんでね！', 1800);
+        showGlobalToast('① まず ' + dans.join('・') + ' からえらんでね！', 1800);
+      },
+      onNeedFactor: function () {
+        showGlobalToast('② かける数（2〜9）をえらんでね！', 1800);
       },
       onCooldownBlocked: function (ev, rem) {
         showGlobalToast(ev.a + '×' + ev.b + ' はおやすみ中！あと' + rem + '回べつをけしてね', 2200);
@@ -284,14 +287,15 @@
 
     // Render resting cooldown chips in HUD
     var lastCooldownKey = '';
-    function renderCooldownChips(list) {
+    function renderCooldownChips(list, maxCd) {
       var items = list || [];
-      var key = items.map(function (x) { return x.key + ':' + x.remaining; }).join(',');
+      var cdLabel = maxCd || 2;
+      var key = cdLabel + '|' + items.map(function (x) { return x.key + ':' + x.remaining; }).join(',');
       if (key === lastCooldownKey) return;
       lastCooldownKey = key;
       if (!cooldownChips) return;
       if (items.length === 0) {
-        cooldownChips.innerHTML = '<span class="cooldown-empty">3回べつをけすと復活</span>';
+        cooldownChips.innerHTML = '<span class="cooldown-empty">' + cdLabel + '回べつをけすと復活</span>';
         return;
       }
       var html = '';

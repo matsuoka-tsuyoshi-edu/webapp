@@ -1892,6 +1892,7 @@ button, a {
 }
 
 .sub-setting {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1900,7 +1901,7 @@ button, a {
   border-radius: 16px;
   background: rgba(255, 248, 224, 0.72);
   border: 1.5px solid rgba(230, 188, 128, 0.45);
-  max-width: 96%;
+  width: min(100%, 380px);
 }
 
 .sub-setting-label {
@@ -1910,10 +1911,27 @@ button, a {
 }
 
 .dan-picker {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(8, 34px);
   justify-content: center;
+  justify-items: center;
   gap: 5px;
+}
+
+/* Automatically wrap 2..9 neatly into 4x2 when 8 buttons would overflow 1 row */
+@container (max-width: 318px) {
+  .dan-picker {
+    grid-template-columns: repeat(4, 36px);
+    gap: 6px;
+  }
+}
+
+/* Fallback for older browsers on narrow portrait screens */
+@media (max-width: 410px) {
+  .dan-picker {
+    grid-template-columns: repeat(4, 36px);
+    gap: 6px;
+  }
 }
 
 .dan-pick-btn {
@@ -2192,7 +2210,8 @@ button, a {
   .top-equation-bar { padding: 3px 10px 4px; }
   .eq-slot { min-width: 38px; height: 32px; font-size: 19px; }
   .eq-hint { font-size: 10.5px; }
-  .dan-pick-btn { width: 30px; height: 30px; font-size: 13.5px; }
+  .dan-pick-btn { width: 32px; height: 32px; font-size: 14px; }
+  .dan-picker { gap: 5px; }
   .seg-btn { padding: 5px 10px; font-size: 11.5px; }
   .tut-chick-canvas { width: 58px; height: 58px; }
   .tut-char-canvas { width: 54px; height: 54px; }

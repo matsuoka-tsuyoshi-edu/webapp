@@ -152,17 +152,17 @@
       }
     } else if (stepNum === 1) {
       this.selectedIds = [];
-      this.speechEl.innerHTML = 'まずは、<strong>キラキラひかる「2」</strong> を<br>ツンツン（タップ）してみよう！';
+      this.speechEl.innerHTML = 'まずは <strong>① かけられる数（主役の「2」）</strong> を<br>ツンツン（タップ）してみよう！';
       this.updateEquation('?', '?', '?', '');
     } else if (stepNum === 2) {
-      this.speechEl.innerHTML = 'いいね！上のしきに <strong>「2」</strong> が入ったよ！<br>つぎは <strong>「3」</strong> をツンツンしよう！';
+      this.speechEl.innerHTML = 'いいね！つぎは <strong>② かける数「3」</strong> を<br>ツンツンしよう！';
       this.updateEquation('2', '?', '?', '');
     } else if (stepNum === 3) {
-      this.speechEl.innerHTML = 'さいごは、こたえの <strong>「6」</strong> をツンツン！<br><strong>2 × 3 = 6</strong> をつくろう！';
+      this.speechEl.innerHTML = 'さいごは <strong>③ こたえ「6」</strong> をツンツン！<br><strong>①→②→③のじゅんばん</strong> でけせるよ！';
       this.updateEquation('2', '3', '?', '');
     } else if (stepNum === 4) {
       this.selectedIds = [];
-      this.speechEl.innerHTML = 'やった〜！きえたね！<br><strong>おなじ九九は3回べつのをけすまで「おやすみ」</strong>！<br>こんどは <strong>2 → 4 → 8</strong> をけしてみよう！';
+      this.speechEl.innerHTML = 'やった〜！きえたね！<br><strong>おなじ九九はしばらく「おやすみ」</strong>！（やさしい・チャレンジは2回、ハードは3回）<br>こんどは <strong>2 → 4 → 8</strong> をけしてみよう！';
       this.updateEquation('?', '?', '?', '');
       if (this.cooldownBadge) {
         this.cooldownBadge.classList.remove('hidden');
@@ -264,6 +264,18 @@
         this.bounceChick();
         return;
       }
+      if (this.selectedIds.length === 1 && card.value !== 4) {
+        this.sound && this.sound.playInvalid();
+        this.speechEl.innerHTML = 'おしい！じゅんばんは <strong>①2 → ②4 → ③8</strong> だよ！<br>つぎは <strong>「4」</strong> をツンツンしよう！';
+        this.bounceChick();
+        return;
+      }
+      if (this.selectedIds.length === 2 && card.value !== 8) {
+        this.sound && this.sound.playInvalid();
+        this.speechEl.innerHTML = 'さいごはこたえの <strong>「8」</strong> をツンツン！';
+        this.bounceChick();
+        return;
+      }
       this.selectedIds.push(card.id);
       this.sound && this.sound.playSelect(Math.min(1, this.selectedIds.length - 1), false);
       this.syncStep4Equation();
@@ -271,10 +283,7 @@
 
       if (this.selectedIds.length === 3) {
         var vals = this.getSelectedValues();
-        var has2 = vals.indexOf(2) !== -1;
-        var has4 = vals.indexOf(4) !== -1;
-        var has8 = vals.indexOf(8) !== -1;
-        if (has2 && has4 && has8) {
+        if (vals[0] === 2 && vals[1] === 4 && vals[2] === 8) {
           this.updateEquation('2', '4', '8', 'valid');
           this.sound && this.sound.playMatch(2, false, false);
           for (var j = 0; j < this.cards.length; j++) {

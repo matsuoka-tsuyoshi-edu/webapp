@@ -1,22 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#70C6FF"/>
-      <stop offset="100%" stop-color="#FFE098"/>
+      <stop offset="0%" stop-color="#D6F2FF"/>
+      <stop offset="55%" stop-color="#FFFBEF"/>
+      <stop offset="100%" stop-color="#FFDE98"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFF291"/>
-      <stop offset="100%" stop-color="#F5A220"/>
+    <linearGradient id="chick" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF8B2"/>
+      <stop offset="100%" stop-color="#FFCE44"/>
     </linearGradient>
   </defs>
   <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <path d="M36 44 L92 44 L64 86" fill="none" stroke="rgba(255,255,255,0.88)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="36" cy="44" r="22" fill="#FFA2B8" stroke="#CC5270" stroke-width="4"/>
-  <text x="36" y="52" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="25" fill="#2D3446">3</text>
-  <circle cx="92" cy="44" r="22" fill="#77CCFA" stroke="#3080BC" stroke-width="4"/>
-  <text x="92" y="52" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="25" fill="#2D3446">4</text>
-  <circle cx="64" cy="44" r="9.5" fill="#fff" stroke="#F09822" stroke-width="2.5"/>
-  <text x="64" y="49" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="14" fill="#E0780E">×</text>
-  <circle cx="64" cy="86" r="26" fill="url(#gold)" stroke="#B2660A" stroke-width="4.5"/>
-  <text x="64" y="95" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="26" fill="#5C2E00">12</text>
+  <!-- Head feathers -->
+  <ellipse cx="57" cy="22" rx="7" ry="11" transform="rotate(-22 57 22)" fill="#FFE05C" stroke="#B87A14" stroke-width="4"/>
+  <ellipse cx="70" cy="21" rx="6.5" ry="10" transform="rotate(22 70 21)" fill="#FFE05C" stroke="#B87A14" stroke-width="4"/>
+  <!-- Chick body -->
+  <ellipse cx="64" cy="68" rx="45" ry="43" fill="url(#chick)" stroke="#B87A14" stroke-width="5"/>
+  <!-- Gloss & belly -->
+  <ellipse cx="48" cy="42" rx="18" ry="9" fill="rgba(255,255,255,0.58)"/>
+  <ellipse cx="64" cy="82" rx="27" ry="20" fill="rgba(255,253,232,0.75)"/>
+  <!-- Cute face -->
+  <circle cx="47" cy="51" r="4.8" fill="#3B251B"/>
+  <circle cx="81" cy="51" r="4.8" fill="#3B251B"/>
+  <circle cx="45.5" cy="49.2" r="1.8" fill="#fff"/>
+  <circle cx="79.5" cy="49.2" r="1.8" fill="#fff"/>
+  <ellipse cx="38" cy="58" rx="6.5" ry="3.5" fill="rgba(255,114,146,0.48)"/>
+  <ellipse cx="90" cy="58" rx="6.5" ry="3.5" fill="rgba(255,114,146,0.48)"/>
+  <polygon points="64,61 57,54 71,54" fill="#FF9430" stroke="#BE6010" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Big outlined 2 -->
+  <text x="64" y="96" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="44" fill="#4E3104" stroke="#FFFFFF" stroke-width="7" paint-order="stroke fill">2</text>
+  <!-- Small × badge -->
+  <circle cx="101" cy="100" r="17" fill="#FFFFFF" stroke="#E07A16" stroke-width="4"/>
+  <text x="101" y="108" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="25" fill="#E07A16">×</text>
 </svg>

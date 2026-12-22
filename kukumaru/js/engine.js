@@ -10,6 +10,7 @@
       danCount: 1,
       minPlayable: 4,
       feverGoal: 5,
+      cooldownCount: 2,
       rankScale: 0.7
     },
     challenge: {
@@ -20,6 +21,7 @@
       danCount: 2,
       minPlayable: 5,
       feverGoal: 5,
+      cooldownCount: 2,
       rankScale: 0.85
     },
     hard: {
@@ -30,6 +32,7 @@
       danCount: 3,
       minPlayable: 6,
       feverGoal: 6,
+      cooldownCount: 3,
       rankScale: 1.0
     }
   };
@@ -40,7 +43,6 @@
   var HINT_IDLE_TIME = 6.0;     // Subtle auto hint if idle
   var HERO_PAIR_BONUS = 100;    // Extra base points when BOTH factors are target hero dans (W主役)
   var SHOWCASE_DURATION = 0.52; // Seconds to hold & spotlight matched formula before popping
-  var COOLDOWN_COUNT = 3;       // Same kuku pair cannot be cleared again until 3 other pairs are cleared
 
   var STORAGE_PREFIX = 'kukumaru_';
   var SETTINGS_KEY = STORAGE_PREFIX + 'settings_v1';
@@ -93,7 +95,7 @@
   }
 
   /**
-   * ツンツンモード専用: 1個目(◯)を主役の段にして、残り2つで ◯×△=▢（順不同）が成立するか判定
+   * ツンツンモード専用: 厳密に ①かけられる数（主役の段）→ ②かける数（2〜9）→ ③答え（①×②） の順で判定
    */
   function evaluateTapFromHero(balls, targetDans) {
     var empty = {
@@ -102,41 +104,33 @@
     };
     if (!balls || balls.length !== 3) return empty;
     var b0 = balls[0];
+    var fac = balls[1];
+    var prod = balls[2];
     if (targetDans && targetDans.indexOf(b0.value) === -1) return empty;
+    if (!isKukuPair(b0.value, fac.value) || b0.value * fac.value !== prod.value) return empty;
 
-    var candidates = [
-      [balls[1], balls[2]],
-      [balls[2], balls[1]]
-    ];
-    for (var i = 0; i < candidates.length; i++) {
-      var fac = candidates[i][0];
-      var prod = candidates[i][1];
-      if (isKukuPair(b0.value, fac.value) && b0.value * fac.value === prod.value) {
-        var lo = Math.min(b0.value, fac.value);
-        var hi = Math.max(b0.value, fac.value);
-        var isHard = (lo >= 6 && hi >= 6);
-        var isHeroPair = !!(targetDans && targetDans.length >= 2 && targetDans.indexOf(fac.value) !== -1);
-        var eqIds = {};
-        eqIds[b0.id] = 'first';
-        eqIds[fac.id] = 'factor';
-        eqIds[prod.id] = 'last';
-        return {
-          valid: true,
-          a: b0.value,
-          b: fac.value,
-          product: prod.value,
-          isHard: isHard,
-          isHeroPair: isHeroPair,
-          text: b0.value + ' × ' + fac.value + ' = ' + prod.value,
-          eqIds: eqIds,
-          wrappedIds: {},
-          wrappedCount: 0,
-          factorBall: fac,
-          productBall: prod
-        };
-      }
-    }
-    return empty;
+    var lo = Math.min(b0.value, fac.value);
+    var hi = Math.max(b0.value, fac.value);
+    var isHard = (lo >= 6 && hi >= 6);
+    var isHeroPair = !!(targetDans && targetDans.length >= 2 && targetDans.indexOf(fac.value) !== -1);
+    var eqIds = {};
+    eqIds[b0.id] = 'first';
+    eqIds[fac.id] = 'factor';
+    eqIds[prod.id] = 'last';
+    return {
+      valid: true,
+      a: b0.value,
+      b: fac.value,
+      product: prod.value,
+      isHard: isHard,
+      isHeroPair: isHeroPair,
+      text: b0.value + ' × ' + fac.value + ' = ' + prod.value,
+      eqIds: eqIds,
+      wrappedIds: {},
+      wrappedCount: 0,
+      factorBall: fac,
+      productBall: prod
+    };
   }
 
   /**
@@ -254,6 +248,10 @@
     return this.getConfig().feverGoal;
   };
 
+  KukuEngine.prototype.getCooldownCount = function () {
+    return this.getConfig().cooldownCount || 2;
+  };
+
   KukuEngine.prototype.computeDefaultTargetDans = function () {
     if (this.difficulty === 'easy') return [this.easyDan];
     if (this.difficulty === 'challenge') return rollGroupTargetDans(this.challengeGroup);
@@ -361,15 +359,17 @@
     var key = makePairKey(a, b);
     var idx = this.cooldownQueue.indexOf(key);
     if (idx === -1) return 0;
-    return COOLDOWN_COUNT - (this.cooldownQueue.length - 1 - idx);
+    var rem = this.getCooldownCount() - (this.cooldownQueue.length - 1 - idx);
+    return rem > 0 ? rem : 0;
   };
 
   KukuEngine.prototype.getCooldownList = function () {
     var out = [];
     var len = this.cooldownQueue.length;
+    var maxCd = this.getCooldownCount();
     for (var i = len - 1; i >= 0; i--) {
       var key = this.cooldownQueue[i];
-      var rem = COOLDOWN_COUNT - (len - 1 - i);
+      var rem = maxCd - (len - 1 - i);
       if (rem > 0) {
         out.push({
           key: key,
@@ -943,6 +943,15 @@
       return;
     }
 
+    if (this.selected.length === 1 && !isKukuPair(this.selected[0].value, tapped.value)) {
+      tapped.errorFlash = 0.28;
+      tapped.scaleX = 1.12;
+      tapped.scaleY = 0.88;
+      this.sound && this.sound.playInvalid();
+      if (this.cb.onNeedFactor) this.cb.onNeedFactor();
+      return;
+    }
+
     this.selected.push(tapped);
     tapped.scaleX = 1.26;
     tapped.scaleY = 0.80;
@@ -1005,10 +1014,11 @@
     this.idleTimer = 0;
     this.manualHintTimer = 0;
 
-    // Push into cooldown queue (max COOLDOWN_COUNT = 3)
+    // Push into cooldown queue (max per-difficulty cooldownCount: easy/challenge=2, hard=3)
     var pKey = makePairKey(ev.a, ev.b);
     this.cooldownQueue.push(pKey);
-    while (this.cooldownQueue.length > COOLDOWN_COUNT) {
+    var maxCd = this.getCooldownCount();
+    while (this.cooldownQueue.length > maxCd) {
       this.cooldownQueue.shift();
     }
 
@@ -1417,7 +1427,7 @@
         values: [],
         text: '',
         slots: { first: '?', factor: '?', prod: '?' },
-        hint: '主役のキャラから3こツンツン！',
+        hint: '①主役 → ②かける数 → ③こたえ！',
         matches: [],
         ballGroupMap: {},
         wrappedIds: {},
@@ -1432,7 +1442,7 @@
         values: vals,
         text: vals[0] + ' × ? = ?',
         slots: { first: String(vals[0]), factor: '?', prod: '?' },
-        hint: 'かける数か、こたえをえらぼう！',
+        hint: '② かける数（2〜9）をえらぼう！',
         matches: [],
         ballGroupMap: {},
         wrappedIds: {},
@@ -1445,31 +1455,17 @@
       if (isKukuPair(tv0, tv1)) {
         var ans = tv0 * tv1;
         var cd = this.getCooldownRemaining(tv0, tv1);
+        var showAnsHint = (this.difficulty === 'easy');
         return {
           state: cd > 0 ? 'cooldown' : 'selecting',
           values: vals,
-          text: tv0 + ' × ' + tv1 + ' = ' + ans + (cd > 0 ? '（おやすみ中）' : '（あと「' + ans + '」！）'),
+          text: showAnsHint
+            ? (tv0 + ' × ' + tv1 + ' = ' + ans + (cd > 0 ? '（おやすみ中）' : '（あと「' + ans + '」！）'))
+            : (tv0 + ' × ' + tv1 + ' = ?' + (cd > 0 ? '（おやすみ中）' : '')),
           slots: { first: String(tv0), factor: String(tv1), prod: '?' },
           hint: cd > 0
             ? (tv0 + '×' + tv1 + ' はおやすみ中！あと' + cd + '回')
-            : ('あと「' + ans + '」をツンツン！'),
-          matches: [],
-          ballGroupMap: {},
-          wrappedIds: {},
-          eqIds: {}
-        };
-      }
-      if (tv1 % tv0 === 0 && isKukuPair(tv0, tv1 / tv0)) {
-        var q = tv1 / tv0;
-        var cd2 = this.getCooldownRemaining(tv0, q);
-        return {
-          state: cd2 > 0 ? 'cooldown' : 'selecting',
-          values: vals,
-          text: tv0 + ' × ? = ' + tv1 + (cd2 > 0 ? '（おやすみ中）' : '（あと「' + q + '」！）'),
-          slots: { first: String(tv0), factor: '?', prod: String(tv1) },
-          hint: cd2 > 0
-            ? (tv0 + '×' + q + ' はおやすみ中！あと' + cd2 + '回')
-            : ('あと「' + q + '」をツンツン！'),
+            : (showAnsHint ? ('③ こたえ「' + ans + '」をツンツン！') : '③ こたえのキャラをツンツン！'),
           matches: [],
           ballGroupMap: {},
           wrappedIds: {},
@@ -1481,7 +1477,7 @@
         values: vals,
         text: tv0 + ' × ' + tv1 + ' = ?',
         slots: { first: String(tv0), factor: String(tv1), prod: '?' },
-        hint: 'もう1こえらんでね',
+        hint: '③ こたえのキャラをツンツン！',
         matches: [],
         ballGroupMap: {},
         wrappedIds: {},
@@ -1559,7 +1555,8 @@
       challengeGroup: this.challengeGroup,
       durationMin: this.durationMin,
       targetDans: this.targetDans,
-      cooldownList: this.getCooldownList()
+      cooldownList: this.getCooldownList(),
+      cooldownCount: this.getCooldownCount()
     });
   };
 
@@ -1571,5 +1568,4 @@
   global.KukuTsumu.rollGroupTargetDans = rollGroupTargetDans;
   global.KukuTsumu.evaluateTapFromHero = evaluateTapFromHero;
   global.KukuTsumu.HERO_PAIR_BONUS = HERO_PAIR_BONUS;
-  global.KukuTsumu.COOLDOWN_COUNT = COOLDOWN_COUNT;
 })(window);
