@@ -126,6 +126,105 @@ html, body {
   font-weight: 700;
   white-space: nowrap;
 }
+.topbar-lv {
+  background: #2f437d;
+  border: 1.5px solid var(--gold);
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 0.8rem;
+  font-weight: 900;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.lv-badge {
+  background: #2f437d;
+  border: 1.5px solid var(--gold);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: var(--gold);
+}
+.exp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: #ffe885;
+}
+.exp-bar-mini {
+  flex: 1 1 auto;
+  height: 7px;
+  background: #1b2440;
+  border: 1px solid #8ea6e6;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.exp-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ffe361, #ff9d3b);
+  transition: width 0.3s ease;
+}
+.cmd-pwr {
+  font-size: 0.76rem;
+  color: #fff6b8;
+  font-weight: 900;
+  margin-left: 4px;
+}
+.pw-device-badge {
+  background: #1b2a4d;
+  border: 2px solid #7ee3ff;
+  border-radius: 999px;
+  padding: 3px 14px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #c8f1ff;
+}
+.pw-device-badge b {
+  color: var(--gold);
+  letter-spacing: 0.08em;
+}
+.pw-slot-gap {
+  margin-left: 10px;
+}
+.pw-chal-numpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  width: 100%;
+  max-width: 280px;
+}
+.pw-chal-numpad .num-btn {
+  min-height: 40px;
+  font-size: 1.15rem;
+}
+.pw-chal-expr {
+  background: #0d152a;
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #fff;
+  width: 100%;
+}
+.pw-chal-ans {
+  width: 140px;
+  height: 40px;
+  background: #fff;
+  color: #111830;
+  border: 3px solid var(--gold);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 900;
+}
 
 .topbar-hp {
   display: inline-flex;
@@ -1585,15 +1684,15 @@ html, body {
   gap: 6px;
 }
 .pw-slot {
-  width: 40px;
-  height: 46px;
+  width: 34px;
+  height: 42px;
   background: var(--bg-dark);
   border: 3px solid var(--border);
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.45rem;
+  font-size: 1.35rem;
   font-weight: 900;
   color: var(--gold);
 }
@@ -1890,5 +1989,7 @@ html, body {
     gap: 4px;
   }
   .kana-btn, .kana-empty { height: 40px; font-size: 1.05rem; }
-  .pw-slot { width: 34px; height: 40px; font-size: 1.2rem; }
+  .pw-slot { width: 27px; height: 34px; font-size: 1.05rem; border-width: 2px; }
+  .pw-slot-gap { margin-left: 6px; }
+  .pw-code-display { font-size: 1.45rem; letter-spacing: 0.08em; padding: 12px 14px; }
 }

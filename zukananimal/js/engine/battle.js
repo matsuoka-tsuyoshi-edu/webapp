@@ -1,16 +1,87 @@
 /**
- * battle.js — バトル・ダメージ・アニマルカードふういん・強制保護ロジック
+ * battle.js — バトル・レベルアップ・EXP・ダメージ・アニマルカードふういん・強制保護ロジック
  */
+
+export const MAX_LEVEL = 30;
+
+/**
+ * レベルに応じた相棒の最大HP
+ */
+export function getPartnerMaxHp(partner, level = 1) {
+  const lv = Math.max(1, Math.min(MAX_LEVEL, level));
+  return partner.maxHp + (lv - 1) * 3;
+}
+
+/**
+ * レベルに応じた相棒のきほんこうげき力
+ */
+export function getPartnerAtk(partner, level = 1) {
+  const lv = Math.max(1, Math.min(MAX_LEVEL, level));
+  return partner.atk + Math.round((lv - 1) * 1.2);
+}
+
+/**
+ * 次のレベルまでに必要なEXP
+ */
+export function getExpForNextLevel(level = 1) {
+  const lv = Math.max(1, Math.min(MAX_LEVEL, level));
+  return 16 + (lv - 1) * 6;
+}
+
+/**
+ * どうぶつをふういんしたときにもらえるEXP
+ */
+export function calcSealExp(enemy, isPractice = false) {
+  const base = enemy.boss
+    ? 34 + enemy.world * 8
+    : 14 + enemy.world * 4;
+  return isPractice ? Math.max(6, Math.round(base * 0.5)) : base;
+}
+
+/**
+ * EXPを加算してレベルアップ処理を行う
+ * @returns {{ level: number, exp: number, leveledUp: boolean, gainedLevels: number }}
+ */
+export function applyExpGain(currentLevel = 1, currentExp = 0, gain = 0) {
+  let level = Math.max(1, Math.min(MAX_LEVEL, currentLevel));
+  let exp = Math.max(0, currentExp) + Math.max(0, gain);
+  let gainedLevels = 0;
+
+  while (level < MAX_LEVEL) {
+    const need = getExpForNextLevel(level);
+    if (exp >= need) {
+      exp -= need;
+      level++;
+      gainedLevels++;
+    } else {
+      break;
+    }
+  }
+  if (level >= MAX_LEVEL) exp = 0;
+
+  return {
+    level,
+    exp,
+    leveledUp: gainedLevels > 0,
+    gainedLevels,
+  };
+}
 
 /**
  * 相棒の攻撃ダメージ計算
+ * - 通常こうげき（normal）: 安定ダメージ
+ * - とくぎ（skill）: 約1.9〜2.2倍の大ダメージ！（1発正解ボーナスも大きめ）
  */
-export function calcPlayerDamage(partner, mode = 'normal', wrongCount = 0) {
-  const base = mode === 'skill' ? Math.round(partner.atk * (partner.skillMult || 1.9)) : partner.atk;
-  // 1発正解ボーナス
-  const bonus = wrongCount === 0 ? 4 : 0;
-  // ほんの少しランダム幅（±2）
-  const jitter = Math.floor(Math.random() * 5) - 2;
+export function calcPlayerDamage(partner, mode = 'normal', wrongCount = 0, level = 1) {
+  const effAtk = getPartnerAtk(partner, level);
+  const isSkill = mode === 'skill';
+  const base = isSkill
+    ? Math.round(effAtk * (partner.skillMult || 1.9))
+    : effAtk;
+  const bonus = wrongCount === 0 ? (isSkill ? 6 : 2) : 0;
+  const jitter = isSkill
+    ? Math.floor(Math.random() * 5) - 2
+    : Math.floor(Math.random() * 3) - 1;
   return Math.max(6, base + bonus + jitter);
 }
 
@@ -30,7 +101,7 @@ export function calcEnemyDamage(enemy, partnerMaxHp) {
  */
 export function calcSealChance(enemyHp, enemyMaxHp, isBoss = false) {
   if (enemyHp <= 0) return 100;
-  const ratio = enemyHp / enemyMaxHp; // 0..1
+  const ratio = enemyHp / enemyMaxHp;
   let chance = Math.round((1 - ratio * 0.85) * 100);
   if (isBoss) chance -= 10;
   return Math.max(15, Math.min(98, chance));

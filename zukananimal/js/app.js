@@ -2,15 +2,15 @@
  * app.js — 『ふういん！ ずかんどうぶつ』 メインアプリコントローラ
  */
 
-import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261221.1';
-import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261221.1';
-import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261221.1';
-import { generateQuestion } from './math/generator.js?v=20261221.1';
-import { calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261221.1';
-import { encodePassword, decodePassword, KANA_TABLE } from './engine/password.js?v=20261221.1';
-import { drawQRToCanvas } from './engine/qrcode.js?v=20261221.1';
-import { sound } from './engine/sound.js?v=20261221.1';
-import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261221.1';
+import { STARTERS, ANIMALS, MATH_TYPES, getAnimalById, getAnimalsByWorld, getPartnerById } from './data/animals.js?v=20261222.1';
+import { WORLDS, GRID_COLS, GRID_ROWS, generateRandomWorldMap, getRoomCoord, roomKey, getWorldById, getTile, isWalkable } from './data/worlds.js?v=20261222.1';
+import { spriteToSVG, drawSpriteToCanvas, CARD_SPRITE, RESCUE_SPRITE } from './engine/pixel.js?v=20261222.1';
+import { generateQuestion } from './math/generator.js?v=20261222.1';
+import { getPartnerMaxHp, getPartnerAtk, getExpForNextLevel, calcSealExp, applyExpGain, calcPlayerDamage, calcEnemyDamage, calcSealChance, attemptSeal, isRescueTriggered, getRescueThreshold } from './engine/battle.js?v=20261222.1';
+import { encodePassword, decodePassword, formatPasswordDisplay, getDeviceTag, KANA_TABLE } from './engine/password.js?v=20261222.1';
+import { drawQRToCanvas } from './engine/qrcode.js?v=20261222.1';
+import { sound } from './engine/sound.js?v=20261222.1';
+import { CURRENT_APP_VERSION, registerPWAAndCacheGuard, forceClearCacheAndReload } from './cache-guard.js?v=20261222.1';
 
 const SAVE_KEY = 'zukan_save_v1';
 
@@ -20,6 +20,8 @@ function defaultSave() {
     started: false,
     starterId: 'p_dog',
     partnerId: 'p_dog',
+    level: 1,
+    exp: 0,
     partnerHp: 60,
     unlockedWorld: 1,
     currentWorldId: 1,
@@ -75,7 +77,15 @@ function persistSave() {
 }
 
 function getCurrentPartner() {
-  return getPartnerById(save.partnerId);
+  const base = getPartnerById(save.partnerId);
+  const lv = Math.max(1, save.level || 1);
+  return {
+    ...base,
+    maxHp: getPartnerMaxHp(base, lv),
+    atk: getPartnerAtk(base, lv),
+    baseMaxHp: base.maxHp,
+    baseAtk: base.atk,
+  };
 }
 
 // ===== DOMヘルパー =====
@@ -116,6 +126,7 @@ function updateTopbar() {
   const pct = Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)));
 
   $('topbar-world').textContent = `W${world.id}：${world.name}`;
+  $('topbar-lv').textContent = String(save.level || 1);
   $('topbar-sealed').textContent = String(save.sealedIds.length);
   $('topbar-hp-text').textContent = `${hp}/${maxHp}`;
   const fill = $('topbar-hp-fill');
@@ -268,6 +279,8 @@ function renderPartnerSelect() {
       save.started = true;
       save.starterId = p.id;
       save.partnerId = p.id;
+      save.level = 1;
+      save.exp = 0;
       save.partnerHp = p.maxHp;
       save.unlockedWorld = 1;
       save.currentWorldId = 1;
@@ -390,6 +403,11 @@ function renderMapPanel() {
   $('map-partner-name').textContent = `${partner.name}（とくぎ：${partner.skillName}）`;
   $('map-world-math').textContent = world.mathLabel;
   $('map-world-progress').textContent = `${sealedInWorld}/${world.animalIds.length}（へや ${currentMapData.visitedRooms.size}/${GRID_COLS * GRID_ROWS}）`;
+  const lv = save.level || 1;
+  const need = getExpForNextLevel(lv);
+  const expPct = lv >= 30 ? 100 : Math.min(100, Math.round(((save.exp || 0) / need) * 100));
+  $('map-lv-text').textContent = `Lv ${lv}`;
+  $('map-exp-fill').style.width = `${expPct}%`;
   drawMap();
 }
 
@@ -782,7 +800,12 @@ function startBattle(animal, isPractice = false) {
   $('battle-partner-sprite').innerHTML = spriteToSVG(partner.sprite);
   $('enemy-name').textContent = animal.name;
   $('battle-partner-name').textContent = partner.name;
+  $('battle-partner-lv').textContent = `Lv ${save.level || 1}`;
   $('cmd-skill-name').textContent = partner.skillName;
+  const normEst = partner.atk + 2;
+  const skillEst = Math.round(partner.atk * (partner.skillMult || 1.9)) + 6;
+  $('cmd-attack-pwr').textContent = `(やく${normEst})`;
+  $('cmd-skill-pwr').textContent = `(やく${skillEst}！)`;
   $('enemy-boss-badge').classList.toggle('hidden', !animal.boss);
 
   const catBadge = $('enemy-cat-badge');
@@ -1277,12 +1300,23 @@ function handleSealSuccess(byZeroHp) {
     save.unlockedWorld = Math.min(5, animal.world + 1);
     unlockedNext = true;
   }
-  // 勝利ごほうびで少し回復
+  // 勝利ごほうび：EXP獲得＆レベルアップ判定！
+  const gain = calcSealExp(animal, battle.isPractice);
+  const lvRes = applyExpGain(save.level || 1, save.exp || 0, gain);
+  save.level = lvRes.level;
+  save.exp = lvRes.exp;
   const partner = getCurrentPartner();
-  save.partnerHp = Math.min(partner.maxHp, save.partnerHp + Math.round(partner.maxHp * 0.25));
+  if (lvRes.leveledUp) {
+    save.partnerHp = partner.maxHp; // レベルアップ時は全回復！
+  } else {
+    save.partnerHp = Math.min(partner.maxHp, save.partnerHp + Math.round(partner.maxHp * 0.25));
+  }
   persistSave();
   updateTopbar();
 
+  const lvMsg = lvRes.leveledUp
+    ? `<br><b style="color:#ffd942;">★ レベルアップ！ Lv ${lvRes.level}！（HP ぜんかいふく・こうげきUP）</b>`
+    : `<br><span style="color:#9ee8ff;">けいけんち +${gain}（つぎまで ${getExpForNextLevel(save.level) - save.exp}）</span>`;
   const allDone = save.sealedIds.length === 30;
   const extraMsg = allDone
     ? '<br><b style="color:#ffd942;">★ ぜん30たい コンプリート！ きみは ずかんマスターだ！！ ★</b>'
@@ -1293,7 +1327,7 @@ function handleSealSuccess(byZeroHp) {
   openModal(
     `<div class="sprite-box lg">${spriteToSVG(animal.sprite)}</div>
      <h3 class="modal-title">${byZeroHp ? 'じどう ふういん せいこう！' : 'ふういん せいこう！'}</h3>
-     <p class="modal-text"><b>${animal.name}</b> を アニマルカードに ふういん したよ！<br>${animal.desc}${extraMsg}</p>`,
+     <p class="modal-text"><b>${animal.name}</b> を アニマルカードに ふういん したよ！<br>${animal.desc}${lvMsg}${extraMsg}</p>`,
     [
       {
         label: 'ずかんで みる',
@@ -1489,9 +1523,11 @@ function setPasswordTab(mode) {
       sealedIds: save.sealedIds,
       unlockedWorld: save.unlockedWorld,
       starterId: save.starterId,
+      level: save.level || 1,
     });
-    $('pw-code-display').textContent = code;
-    $('pw-meta-text').textContent = `ワールド${save.unlockedWorld}まで かいほう ／ ふういん ${save.sealedIds.length}たい`;
+    $('pw-device-tag').textContent = getDeviceTag();
+    $('pw-code-display').textContent = formatPasswordDisplay(code);
+    $('pw-meta-text').textContent = `ワールド${save.unlockedWorld}まで ／ Lv ${save.level || 1} ／ ふういん ${save.sealedIds.length}たい`;
   } else {
     renderPwSlots();
   }
@@ -1525,7 +1561,7 @@ function renderGojuonPanel() {
       btn.textContent = ch;
       btn.addEventListener('click', () => {
         sound.click();
-        if (pwInputBuffer.length >= 8) return;
+        if (pwInputBuffer.length >= 10) return;
         pwInputBuffer += ch;
         $('pw-msg').textContent = '';
         renderPwSlots();
@@ -1539,13 +1575,122 @@ function renderGojuonPanel() {
 function renderPwSlots() {
   const el = $('pw-input-slots');
   el.innerHTML = '';
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     const ch = pwInputBuffer[i] || '';
     const slot = document.createElement('div');
-    slot.className = `pw-slot ${ch ? 'filled' : ''}`;
+    slot.className = `pw-slot ${ch ? 'filled' : ''} ${i === 5 ? 'pw-slot-gap' : ''}`;
     slot.textContent = ch;
     el.appendChild(slot);
   }
+}
+
+// ===== 他端末じゅもん用 3もん とっぱチャレンジ（kukuquest方式） =====
+function startPasswordChallenge(restoredData) {
+  const targetW = restoredData.unlockedWorld || 1;
+  const questions = [];
+  for (let i = 0; i < 3; i++) {
+    const mode = targetW >= 2 ? 'skill' : 'normal';
+    const type = targetW === 1 ? (i === 0 ? 'add_noc' : i === 1 ? 'sub_nob' : 'sakuranbo') : undefined;
+    questions.push(generateQuestion(targetW, mode, type || 'sakuranbo'));
+  }
+
+  let idx = 0;
+  let input = '';
+
+  const renderStep = (statusMsg = '') => {
+    const q = questions[idx];
+    const dots = questions.map((_, i) => (i < idx ? '●' : '○')).join('');
+    const expr = q.type === 'sakuranbo'
+      ? (q.missingPos === 'left' ? `${q.total} は ◯ と ${q.known}` : `${q.total} は ${q.known} と ◯`)
+      : `${q.a} ${q.op} ${q.b} = ◯`;
+
+    openModal(
+      `<h3 class="modal-title">⚔ ふっかつ とっぱチャレンジ！</h3>
+       <p class="modal-text">べつの たんまつの じゅもんです。<br>3もん せいかいで <b>W${targetW} / Lv${restoredData.level}</b> で ふっかつ！<br><b style="color:#ffd942;font-size:1.1rem;">${dots}（${idx + 1}/3 もんめ）</b></p>
+       <div class="pw-chal-expr">${expr}</div>
+       <div class="pw-chal-ans" id="chal-ans">${input}</div>
+       <div class="pw-msg" id="chal-msg">${statusMsg}</div>
+       <div class="pw-chal-numpad" id="chal-pad">
+         <button class="num-btn" data-cn="7">7</button>
+         <button class="num-btn" data-cn="8">8</button>
+         <button class="num-btn" data-cn="9">9</button>
+         <button class="num-btn" data-cn="4">4</button>
+         <button class="num-btn" data-cn="5">5</button>
+         <button class="num-btn" data-cn="6">6</button>
+         <button class="num-btn" data-cn="1">1</button>
+         <button class="num-btn" data-cn="2">2</button>
+         <button class="num-btn" data-cn="3">3</button>
+         <button class="num-btn num-clear" data-ca="clear">けす</button>
+         <button class="num-btn" data-cn="0">0</button>
+         <button class="num-btn num-ok" data-ca="ok">こたえる</button>
+       </div>`,
+      [{ label: 'やめる', className: 'retro-btn btn-gray' }]
+    );
+
+    $('chal-pad').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const cn = btn.getAttribute('data-cn');
+      const ca = btn.getAttribute('data-ca');
+      if (cn !== null) {
+        sound.click();
+        if (input.length < 3) {
+          input += cn;
+          $('chal-ans').textContent = input;
+        }
+      } else if (ca === 'clear') {
+        sound.click();
+        input = '';
+        $('chal-ans').textContent = '';
+      } else if (ca === 'ok') {
+        if (input === '') {
+          sound.bump();
+          $('chal-msg').textContent = 'すうじを いれてね！';
+          return;
+        }
+        if (Number(input) === q.answer) {
+          sound.correct();
+          idx++;
+          input = '';
+          if (idx >= 3) {
+            closeModal();
+            applyRestoredPassword(restoredData);
+          } else {
+            renderStep('せいかい！ つぎの もんだい！');
+          }
+        } else {
+          sound.wrong();
+          input = '';
+          openModal(
+            `<h3 class="modal-title danger">おしい！</h3>
+             <p class="modal-text">とっぱチャレンジは 3もん れんぞく せいかいが ひつよう だよ。<br>もういちど れんしゅうして ちょうせんしよう！</p>`,
+            [{ label: 'とじる', className: 'retro-btn btn-gray' }]
+          );
+        }
+      }
+    });
+  };
+
+  renderStep();
+}
+
+function applyRestoredPassword(data) {
+  sound.sealSuccess();
+  save.started = true;
+  save.sealedIds = data.sealedIds;
+  save.unlockedWorld = data.unlockedWorld;
+  save.currentWorldId = data.unlockedWorld;
+  save.starterId = data.starterId;
+  save.partnerId = data.starterId;
+  save.level = data.level || 1;
+  save.exp = 0;
+  save.partnerHp = getCurrentPartner().maxHp;
+  persistSave();
+  openModal(
+    `<h3 class="modal-title">ふっかつ せいこう！</h3>
+     <p class="modal-text">ふういん <b>${save.sealedIds.length}たい</b> ／ Lv <b>${save.level}</b> ／ ワールド<b>${save.unlockedWorld}</b> まで かいほう で ふっかつ したよ！</p>`,
+    [{ label: 'ぼうけんへ！', className: 'retro-btn btn-green', onClick: () => enterWorld(save.currentWorldId) }]
+  );
 }
 
 // ===== おうちで あそぶ QRコードモーダル =====
@@ -1815,24 +1960,16 @@ function bindEvents() {
   $('btn-pw-load').addEventListener('click', () => {
     const res = decodePassword(pwInputBuffer);
     if (!res.ok) {
+      if (res.otherDevice && res.data) {
+        sound.encounter();
+        startPasswordChallenge(res.data);
+        return;
+      }
       sound.wrong();
       $('pw-msg').textContent = res.error;
       return;
     }
-    sound.sealSuccess();
-    save.started = true;
-    save.sealedIds = res.data.sealedIds;
-    save.unlockedWorld = res.data.unlockedWorld;
-    save.currentWorldId = res.data.unlockedWorld;
-    save.starterId = res.data.starterId;
-    save.partnerId = res.data.starterId;
-    save.partnerHp = getCurrentPartner().maxHp;
-    persistSave();
-    openModal(
-      `<h3 class="modal-title">ふっかつ せいこう！</h3>
-       <p class="modal-text">ふういん <b>${save.sealedIds.length}たい</b> ／ ワールド<b>${save.unlockedWorld}</b> まで かいほう で ふっかつ したよ！</p>`,
-      [{ label: 'ぼうけんへ！', className: 'retro-btn btn-green', onClick: () => enterWorld(save.currentWorldId) }]
-    );
+    applyRestoredPassword(res.data);
   });
   $('btn-pw-close').addEventListener('click', () => {
     sound.click();

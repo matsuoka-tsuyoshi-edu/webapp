@@ -415,7 +415,7 @@ export const ANIMALS = [
   {
     id: 12, num: 12, world: 2, boss: true, mathType: 'sakuranbo',
     name: 'なみのりイルカ', category: 'げんざい', kind: 'かいじゅう',
-    maxHp: 72, atk: 11, skillName: 'ビッグウェーブ',
+    maxHp: 86, atk: 11, skillName: 'ビッグウェーブ',
     desc: 'なみを とびこえる みずべの ボス。あたまが よくて げんきいっぱい。',
     sprite: [
       '........KKKK....',
@@ -561,7 +561,7 @@ export const ANIMALS = [
   {
     id: 18, num: 18, world: 3, boss: true, mathType: 'add_carry',
     name: 'スフィンクスねこ', category: 'そうぞうじょう', kind: 'そうぞう',
-    maxHp: 82, atk: 12, skillName: 'なぞなぞビーム',
+    maxHp: 105, atk: 12, skillName: 'なぞなぞビーム',
     desc: 'でんせつに でてくる そうぞうじょうの ねこ。きらきら かんむりが すてき。',
     sprite: [
       '..KK.YYYY.KK....',
@@ -707,7 +707,7 @@ export const ANIMALS = [
   {
     id: 24, num: 24, world: 4, boss: true, mathType: 'sub_borrow',
     name: 'けながマンモス', category: 'もういない', kind: 'もういないぞう',
-    maxHp: 94, atk: 14, skillName: 'きばストーム',
+    maxHp: 124, atk: 14, skillName: 'きばストーム',
     desc: 'ながい けと おおきな きばを もつ こおりの ボス。むかし いた どうぶつ。',
     sprite: [
       '....KKKKKKKK....',
@@ -853,7 +853,7 @@ export const ANIMALS = [
   {
     id: 30, num: 30, world: 5, boss: true, mathType: 'mix',
     name: 'ずかんのぬし', category: 'そうぞうじょう', kind: 'すべての もと',
-    maxHp: 112, atk: 16, skillName: 'たいようの ひかり',
+    maxHp: 176, atk: 16, skillName: 'たいようの ひかり',
     desc: 'すべての ずかんどうぶつの もと。つばさと たてがみが きんいろに かがやく！',
     sprite: [
       '.YY...YYYY...YY.',
