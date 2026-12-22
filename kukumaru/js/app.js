@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.3.2-20261222';
+  var APP_VERSION = '1.4.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -68,6 +68,26 @@
     var sound = new global.KukuTsumu.SoundManager();
     var toastTimer = null;
 
+    function syncBgmForState(phase, difficulty, isFever) {
+      if (phase === 'playing') {
+        if (isFever) {
+          sound.setBgmTrack('fever', false);
+        } else {
+          var key = (difficulty === 'hard' || difficulty === 'challenge') ? difficulty : 'easy';
+          sound.setBgmTrack(key, false);
+        }
+      } else {
+        sound.setBgmTrack('title', false);
+      }
+    }
+    syncBgmForState('title', 'easy', false);
+
+    function unlockAudioOnce() {
+      sound.unlock();
+    }
+    document.addEventListener('pointerdown', unlockAudioOnce, { once: true, passive: true });
+    document.addEventListener('keydown', unlockAudioOnce, { once: true });
+
     function showGlobalToast(msg, durationMs) {
       globalToast.textContent = msg;
       globalToast.classList.remove('hidden');
@@ -107,6 +127,7 @@
         if (phase !== 'playing') {
           boardFrame.classList.remove('is-fever');
         }
+        syncBgmForState(phase, engine.difficulty, engine.feverTimer > 0);
         if (renderer) {
           global.requestAnimationFrame(function () {
             renderer.resize();
@@ -148,6 +169,7 @@
         boardFrame.classList.toggle('is-fever', engine.phase === 'playing' && h.isFever);
         feverFill.style.width = h.feverPct.toFixed(1) + '%';
         feverTrack.setAttribute('aria-valuenow', String(Math.round(h.feverPct)));
+        syncBgmForState(engine.phase, h.difficulty, h.isFever);
       },
       onEquation: function (preview) {
         topEqBar.className = 'top-equation-bar';
@@ -217,6 +239,9 @@
       ? new global.KukuTsumu.TutorialController(sound, {
           onStartGame: function () {
             launchGameFlow();
+          },
+          onClose: function () {
+            syncBgmForState(engine.phase, engine.difficulty, engine.feverTimer > 0);
           }
         })
       : null;
@@ -478,6 +503,7 @@
       rouletteActions.classList.add('hidden');
       rouletteSkipHint.classList.remove('hidden');
       overlayRoulette.classList.remove('hidden');
+      sound.setBgmTrack('title', false);
 
       var slots = [$('reel-slot-0'), $('reel-slot-1'), $('reel-slot-2')];
       var canvases = [$('reel-canvas-0'), $('reel-canvas-1'), $('reel-canvas-2')];
