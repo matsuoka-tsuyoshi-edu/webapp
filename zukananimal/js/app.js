@@ -297,6 +297,7 @@ function renderPartnerSelect() {
       save.exp = 0;
       save.partnerHp = p.maxHp;
       save.unlockedWorld = 1;
+      save.unlockedMirror = false;
       save.currentWorldId = 1;
       save.freeMode = false;
       save.sealedIds = [];
