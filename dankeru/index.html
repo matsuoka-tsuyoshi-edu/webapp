@@ -16,10 +16,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1e293b">
 
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261222-01">
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261222-01">
-  <link rel="manifest" href="./manifest.webmanifest?v=20261222-01">
-  <link rel="stylesheet" href="./css/style.css?v=20261222-01">
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=20261222-02">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20261222-02">
+  <link rel="manifest" href="./manifest.webmanifest?v=20261222-02">
+  <link rel="stylesheet" href="./css/style.css?v=20261222-02">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -27,8 +27,8 @@
     <header class="app-header">
       <div class="brand">
         <picture>
-          <source srcset="./assets/dunkel-icon.webp?v=20261222-01" type="image/webp">
-          <img src="./assets/dunkel-icon.png?v=20261222-01" alt="だんける" class="brand-icon">
+          <source srcset="./assets/dunkel-icon.webp?v=20261222-02" type="image/webp">
+          <img src="./assets/dunkel-icon.png?v=20261222-02" alt="だんける" class="brand-icon">
         </picture>
         <div class="brand-text">
           <h1 class="brand-title">だんける</h1>
@@ -76,6 +76,10 @@
         </div>
 
         <div class="utility-actions">
+          <button type="button" id="btn-manual" class="btn btn-manual" title="右側いっぱいにオンラインマニュアルを開く/閉じる" aria-pressed="false">
+            <span class="btn-ico" aria-hidden="true">📖</span>
+            <span class="btn-lbl">マニュアル</span>
+          </button>
           <button type="button" id="btn-install-pwa" class="btn btn-install hidden" title="タブレットやスマホにアプリとして追加する">
             <span class="btn-ico" aria-hidden="true">📲</span>
             <span class="btn-lbl">アプリ化</span>
@@ -104,6 +108,9 @@
       <button type="button" class="mobile-tab" data-tab="watch">
         <span>📦 ウォッチ</span>
         <span class="tab-badge-count hidden" id="badge-watch">0</span>
+      </button>
+      <button type="button" class="mobile-tab" data-tab="manual">
+        <span>📖 マニュアル</span>
       </button>
     </nav>
 
@@ -262,8 +269,8 @@
         <!-- 右下ペイン：だんけるのガイド（一番下に配置） -->
         <div class="dunkel-card is-idle" id="dunkel-card" role="status" aria-live="polite">
           <picture>
-            <source srcset="./assets/dunkel-icon.webp?v=20261222-01" type="image/webp">
-            <img src="./assets/dunkel-icon.png?v=20261222-01" alt="だんける" class="dunkel-avatar">
+            <source srcset="./assets/dunkel-icon.webp?v=20261222-02" type="image/webp">
+            <img src="./assets/dunkel-icon.png?v=20261222-02" alt="だんける" class="dunkel-avatar">
           </picture>
           <div class="dunkel-bubble">
             <div class="dunkel-name-row">
@@ -274,11 +281,35 @@
             <p class="dunkel-hint hidden" id="dunkel-hint"></p>
             <div class="dunkel-actions hidden" id="dunkel-actions">
               <button type="button" id="btn-dunkel-guide" class="dunkel-action-btn hidden">📖 この章の解説を見る</button>
+              <button type="button" id="btn-dunkel-manual" class="dunkel-action-btn dunkel-action-manual hidden">📖 マニュアルで調べる</button>
               <button type="button" id="btn-next-chapter" class="dunkel-action-btn dunkel-action-next hidden">次の章へ進む ➡</button>
             </div>
           </div>
         </div>
       </div>
+
+      <!-- 右ペイン全体：オンラインマニュアルモード（右端タグインデックス付き） -->
+      <section class="pane pane-manual hidden" id="manual-panel" aria-label="オンラインマニュアル">
+        <div class="manual-head">
+          <div class="manual-head-top">
+            <div class="manual-title-group">
+              <span class="pane-title">📖 マニュアル</span>
+              <span class="manual-count" id="manual-count">0件</span>
+            </div>
+            <button type="button" id="btn-close-manual" class="mini-btn" title="実行結果・ウォッチに戻る">✕ 閉じる</button>
+          </div>
+          <div class="manual-search-wrap">
+            <span class="manual-search-ico" aria-hidden="true">🔍</span>
+            <input type="search" id="manual-search-input" class="manual-search-input" placeholder="命令名ややりたいことで検索（例：まる、ランダム、色）" autocomplete="off">
+            <button type="button" id="btn-manual-search-clear" class="manual-search-clear hidden" aria-label="検索をクリア">✕</button>
+          </div>
+        </div>
+
+        <div class="manual-body">
+          <div class="manual-content allow-touch-scroll" id="manual-content"></div>
+          <nav class="manual-index-rail allow-touch-scroll" id="manual-index-rail" aria-label="マニュアル索引タグ"></nav>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -446,6 +477,22 @@
     </div>
   </div>
 
+  <!-- マニュアルのサンプル試行 確認モーダル -->
+  <div class="modal-backdrop hidden" id="try-sample-modal" role="dialog" aria-modal="true" aria-labelledby="try-sample-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h2 id="try-sample-title">▶ サンプルコードで試しますか？</h2>
+      </div>
+      <div class="modal-body">
+        <p>現在のエディタのコードを、<strong id="try-sample-name"></strong> のサンプルに置き換えて実行します。</p>
+        <div class="modal-actions-row">
+          <button type="button" id="btn-try-cancel" class="btn btn-util">キャンセル</button>
+          <button type="button" id="btn-try-ok" class="btn btn-run">置き換えて実行</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- すべて消去 確認モーダル -->
   <div class="modal-backdrop hidden" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
     <div class="modal-card modal-card-sm">
@@ -537,6 +584,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261222-01"></script>
+  <script type="module" src="./js/main.js?v=20261222-02"></script>
 </body>
 </html>

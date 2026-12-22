@@ -6,14 +6,15 @@
  * - iPad Safari 横向き最適化 / ピンチ・画面スクロール完全抑止 / 厳格キャッシュ無効化
  */
 
-import { tokenize } from './engine/lexer.js?v=20261222-01';
-import { parse } from './engine/parser.js?v=20261222-01';
-import { createInterpreter } from './engine/interpreter.js?v=20261222-01';
-import { DnclError } from './engine/errors.js?v=20261222-01';
-import { GraphicsEngine } from './graphics.js?v=20261222-01';
-import { getSamples } from './samples.js?v=20261222-01';
-import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261222-01';
-import { evaluateChapter } from './evaluator.js?v=20261222-01';
+import { tokenize } from './engine/lexer.js?v=20261222-02';
+import { parse } from './engine/parser.js?v=20261222-02';
+import { createInterpreter } from './engine/interpreter.js?v=20261222-02';
+import { DnclError } from './engine/errors.js?v=20261222-02';
+import { GraphicsEngine } from './graphics.js?v=20261222-02';
+import { getSamples } from './samples.js?v=20261222-02';
+import { TUTORIAL_CHAPTERS } from './tutorials.js?v=20261222-02';
+import { evaluateChapter } from './evaluator.js?v=20261222-02';
+import { MANUAL_CATEGORIES, MANUAL_ENTRIES, COLOR_REFERENCE } from './manual-data.js?v=20261222-02';
 
 // ---- LocalStorage キー ----
 const LS_BUILD = 'dunkel_app_build';
@@ -23,6 +24,7 @@ const LS_LAST_FREE = 'dunkel_last_free_mode';
 const LS_LAST_TUTORIAL = 'dunkel_last_tutorial_chapter';
 const LS_FREE_BASE = 'dunkel_free_index_base';
 const LS_GFX_MODE = 'dunkel_gfx_display_mode';
+const LS_MANUAL_FAVS = 'dunkel_manual_favorites';
 
 // ---- DOM 参照 ----
 const codeEditor = document.getElementById('code-editor');
@@ -109,7 +111,21 @@ const dunkelHint = document.getElementById('dunkel-hint');
 const dunkelJumpHint = document.getElementById('dunkel-jump-hint');
 const dunkelActions = document.getElementById('dunkel-actions');
 const btnDunkelGuide = document.getElementById('btn-dunkel-guide');
+const btnDunkelManual = document.getElementById('btn-dunkel-manual');
 const btnNextChapter = document.getElementById('btn-next-chapter');
+
+// オンラインマニュアル
+const btnManual = document.getElementById('btn-manual');
+const btnCloseManual = document.getElementById('btn-close-manual');
+const manualCount = document.getElementById('manual-count');
+const manualSearchInput = document.getElementById('manual-search-input');
+const btnManualSearchClear = document.getElementById('btn-manual-search-clear');
+const manualContent = document.getElementById('manual-content');
+const manualIndexRail = document.getElementById('manual-index-rail');
+const trySampleModal = document.getElementById('try-sample-modal');
+const trySampleName = document.getElementById('try-sample-name');
+const btnTryCancel = document.getElementById('btn-try-cancel');
+const btnTryOk = document.getElementById('btn-try-ok');
 
 const watchTbody = document.getElementById('watch-tbody');
 const watchCount = document.getElementById('watch-count');
@@ -183,6 +199,16 @@ let lastFreeMode = 'free:blank';
 let lastTutorialChapter = 'ch01';
 let lastLoadedTitle = '';
 let clearedChapters = new Set();
+
+// オンラインマニュアル状態
+let isManualMode = false;
+let activeManualCategory = 'basic';
+let manualSearchQuery = '';
+let manualFavorites = new Set(loadStorageJson(LS_MANUAL_FAVS, []));
+let lastSyncedCursorLine = -1;
+let pendingManualTarget = null;
+let pendingTryEntry = null;
+let highlightClearTimer = null;
 let savedCodes = {};
 let consecutiveFails = 0;
 
@@ -1173,10 +1199,450 @@ function handleEditorKeydown(e) {
 // 4. UI 更新ヘルパー（コンソール・だんける・変数ウォッチ・モバイルタブ）
 // ==========================================================================
 
+// ==========================================================================
+// オンラインマニュアルモード（右端爪インデックス・逆引き・★・早見表・スマート連動）
+// ==========================================================================
+
+function saveManualFavorites() {
+  saveStorageJson(LS_MANUAL_FAVS, Array.from(manualFavorites));
+}
+
+function normalizeSearchText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/[ァ-ン]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+    .replace(/\s+/g, '');
+}
+
+function detectManualEntryInText(text) {
+  if (!text) return null;
+  let best = null;
+  let bestLen = 0;
+  for (const entry of MANUAL_ENTRIES) {
+    if (!entry.matchTokens || entry.matchTokens.length === 0) continue;
+    for (const tok of entry.matchTokens) {
+      if (tok.length > bestLen && text.includes(tok)) {
+        best = entry;
+        bestLen = tok.length;
+      }
+    }
+  }
+  return best;
+}
+
+function copyTextSafe(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  }
+  return Promise.resolve(fallbackCopy(text));
+}
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+  } catch {
+    // クリップボード非許可時は無視
+  }
+  document.body.removeChild(ta);
+}
+
+function renderManualIndexRail() {
+  if (!manualIndexRail) return;
+  manualIndexRail.innerHTML = '';
+  for (const cat of MANUAL_CATEGORIES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'manual-index-tag';
+    btn.dataset.cat = cat.id;
+    btn.style.setProperty('--tag-color', cat.color);
+    btn.textContent = cat.label;
+    btn.title = cat.title;
+    if (!manualSearchQuery && activeManualCategory === cat.id) {
+      btn.classList.add('is-active');
+    }
+    btn.addEventListener('click', () => {
+      if (manualSearchQuery) {
+        manualSearchQuery = '';
+        manualSearchInput.value = '';
+        btnManualSearchClear.classList.add('hidden');
+      }
+      activeManualCategory = cat.id;
+      renderManualIndexRail();
+      renderManual();
+      manualContent.scrollTop = 0;
+    });
+    manualIndexRail.appendChild(btn);
+  }
+}
+
+function buildManualCardElement(entry) {
+  const card = document.createElement('article');
+  card.className = 'manual-card';
+  card.dataset.entryId = entry.id;
+
+  const isFav = manualFavorites.has(entry.id);
+  const head = document.createElement('div');
+  head.className = 'manual-card-head';
+
+  const title = document.createElement('h3');
+  title.className = 'manual-card-title';
+  title.textContent = entry.title;
+
+  const favBtn = document.createElement('button');
+  favBtn.type = 'button';
+  favBtn.className = `manual-fav-btn ${isFav ? 'is-fav' : ''}`;
+  favBtn.textContent = isFav ? '★' : '☆';
+  favBtn.title = isFav ? 'お気に入りから外す' : 'お気に入りに追加';
+  favBtn.addEventListener('click', () => {
+    if (manualFavorites.has(entry.id)) {
+      manualFavorites.delete(entry.id);
+    } else {
+      manualFavorites.add(entry.id);
+    }
+    saveManualFavorites();
+    renderManual();
+  });
+
+  head.appendChild(title);
+  head.appendChild(favBtn);
+  card.appendChild(head);
+
+  const syntax = document.createElement('pre');
+  syntax.className = 'manual-syntax';
+  syntax.textContent = entry.syntax;
+  card.appendChild(syntax);
+
+  const meaning = document.createElement('p');
+  meaning.className = 'manual-meaning';
+  meaning.textContent = entry.meaning;
+  card.appendChild(meaning);
+
+  if (entry.notes) {
+    const note = document.createElement('p');
+    note.className = 'manual-note';
+    note.textContent = `💡 ${entry.notes}`;
+    card.appendChild(note);
+  }
+
+  if (entry.example) {
+    const exBox = document.createElement('div');
+    exBox.className = 'manual-example-box';
+    const exLabel = document.createElement('div');
+    exLabel.className = 'manual-example-label';
+    exLabel.textContent = '使い方のサンプル';
+    const exCode = document.createElement('pre');
+    exCode.className = 'manual-example-code';
+    exCode.textContent = entry.example;
+    exBox.appendChild(exLabel);
+    exBox.appendChild(exCode);
+    card.appendChild(exBox);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'manual-card-actions';
+
+  const btnInsert = document.createElement('button');
+  btnInsert.type = 'button';
+  btnInsert.className = 'manual-act-btn manual-act-insert';
+  btnInsert.textContent = '➕ 挿入';
+  btnInsert.title = 'エディタのカーソル位置に書式を挿入';
+  btnInsert.addEventListener('click', () => {
+    insertSnippet(entry.snippet, entry.cursorOffset || 0);
+    if (isMobileTabLayout()) {
+      switchMobileTab('editor');
+    }
+  });
+  actions.appendChild(btnInsert);
+
+  if (entry.example) {
+    const btnCopy = document.createElement('button');
+    btnCopy.type = 'button';
+    btnCopy.className = 'manual-act-btn';
+    btnCopy.textContent = '📋 コピー';
+    btnCopy.addEventListener('click', async () => {
+      await copyTextSafe(entry.example);
+      btnCopy.textContent = '✓ コピー済';
+      setTimeout(() => {
+        btnCopy.textContent = '📋 コピー';
+      }, 1200);
+    });
+    actions.appendChild(btnCopy);
+
+    const btnTry = document.createElement('button');
+    btnTry.type = 'button';
+    btnTry.className = 'manual-act-btn manual-act-try';
+    btnTry.textContent = '▶ 試す';
+    btnTry.title = 'このサンプルコードをエディタに入れて実行';
+    btnTry.addEventListener('click', () => requestTrySample(entry));
+    actions.appendChild(btnTry);
+  }
+
+  card.appendChild(actions);
+  return card;
+}
+
+function buildChartSectionElement() {
+  const wrap = document.createElement('div');
+  wrap.className = 'manual-chart-wrap';
+  wrap.style.display = 'flex';
+  wrap.style.flexDirection = 'column';
+  wrap.style.gap = '10px';
+
+  // 1. 色番号 0〜7 パレット
+  const colorCard = document.createElement('article');
+  colorCard.className = 'manual-card';
+  colorCard.innerHTML = `<h3 class="manual-card-title">🎨 色番号 0〜7 カラーパレット（タップで番号を挿入）</h3>`;
+  const grid = document.createElement('div');
+  grid.className = 'manual-color-grid';
+  for (const c of COLOR_REFERENCE) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'manual-color-chip';
+    chip.style.background = c.hex;
+    chip.style.color = c.text;
+    chip.innerHTML = `${c.id}: ${escapeHtml(c.name)}<br><span style="opacity:0.8;font-size:0.65rem">${c.hex}</span>`;
+    chip.addEventListener('click', () => insertSnippet(String(c.id), 0));
+    grid.appendChild(chip);
+  }
+  colorCard.appendChild(grid);
+  wrap.appendChild(colorCard);
+
+  // 2. 480×360 座標系 SVG ミニ図
+  const coordCard = document.createElement('article');
+  coordCard.className = 'manual-card';
+  coordCard.innerHTML = `
+    <h3 class="manual-card-title">📐 グラフィック画面（480×360）の座標系</h3>
+    <p class="manual-meaning">左上が <code>(0, 0)</code> です。右へ行くほど <code>x</code> が増え、<strong>下へ行くほど <code>y</code> が増えます</strong>。</p>
+    <svg class="manual-coord-svg" viewBox="0 0 480 230" aria-label="480x360座標系">
+      <defs>
+        <pattern id="gfxGrid" width="48" height="36" patternUnits="userSpaceOnUse">
+          <path d="M 48 0 L 0 0 0 36" fill="none" stroke="#1e293b" stroke-width="1"/>
+        </pattern>
+      </defs>
+      <rect x="20" y="20" width="440" height="190" fill="url(#gfxGrid)" stroke="#38bdf8" stroke-width="2" rx="6"/>
+      <line x1="20" y1="20" x2="180" y2="20" stroke="#facc15" stroke-width="3"/>
+      <polygon points="180,14 192,20 180,26" fill="#facc15"/>
+      <text x="198" y="25" fill="#facc15" font-size="13" font-weight="bold">x が増える (0 → 480)</text>
+      <line x1="20" y1="20" x2="20" y2="120" stroke="#22c55e" stroke-width="3"/>
+      <polygon points="14,120 20,132 26,120" fill="#22c55e"/>
+      <text x="30" y="128" fill="#22c55e" font-size="13" font-weight="bold">y が増える (0 → 360)</text>
+      <circle cx="20" cy="20" r="5" fill="#ef4444"/>
+      <text x="26" y="42" fill="#f8fafc" font-size="13" font-weight="bold">(0, 0)</text>
+      <circle cx="240" cy="115" r="5" fill="#facc15"/>
+      <text x="198" y="138" fill="#facc15" font-size="13" font-weight="bold">中央 (240, 180)</text>
+      <circle cx="460" cy="210" r="5" fill="#ef4444"/>
+      <text x="378" y="200" fill="#f8fafc" font-size="13" font-weight="bold">(480, 360)</text>
+    </svg>
+  `;
+  wrap.appendChild(coordCard);
+
+  // 3. 間違いやすい記号早見表
+  const opsCard = document.createElement('article');
+  opsCard.className = 'manual-card';
+  opsCard.innerHTML = `
+    <h3 class="manual-card-title">⚠️ 間違いやすい記号・演算子の早見表</h3>
+    <table class="manual-table">
+      <thead><tr><th>記号</th><th>意味</th><th>例 / 注意</th></tr></thead>
+      <tbody>
+        <tr><td><code>=</code></td><td>代入（箱に入れる）</td><td><code>x = 10</code>（比較には使えない）</td></tr>
+        <tr><td><code>==</code></td><td>等しいか比較</td><td><code>もし x == 10 ならば:</code></td></tr>
+        <tr><td><code>!=</code> / <code>≠</code> / <code>&lt;&gt;</code></td><td>等しくない</td><td>すべて同じ意味</td></tr>
+        <tr><td><code>*</code></td><td>掛け算</td><td><code>×</code> ではなく <code>*</code></td></tr>
+        <tr><td><code>/</code> と <code>÷</code></td><td>割り算と整数の商</td><td><code>7 / 2 = 3.5</code>、<code>7 ÷ 2 = 3</code></td></tr>
+        <tr><td><code>%</code></td><td>割り算の余り</td><td><code>7 % 2 = 1</code></td></tr>
+        <tr><td><code>&lt;=</code> / <code>≦</code></td><td>以下</td><td><code>&gt;=</code> / <code>≧</code> は以上</td></tr>
+        <tr><td><code>and</code> / <code>かつ</code></td><td>両方とも true</td><td><code>or</code> / <code>または</code> はどちらか true</td></tr>
+      </tbody>
+    </table>
+  `;
+  wrap.appendChild(opsCard);
+
+  // 4. 0始まり / 1始まり 連動プレビュー
+  const base = getEffectiveIndexBase();
+  const baseCard = document.createElement('article');
+  baseCard.className = 'manual-card';
+  const arrItems = ['70', '85', '90', '65'];
+  const strItems = ['あ', 'い', 'う', 'え', 'お'];
+  baseCard.innerHTML = `
+    <h3 class="manual-card-title">🔢 配列・<code>取り出す()</code> の番号（現在：${base}始まり）</h3>
+    <p class="manual-meaning"><code>点数 = [70, 85, 90, 65]</code> の場合（設定画面で切替できます）：</p>
+    <div class="manual-index-preview">
+      ${arrItems.map((val, i) => `<div class="manual-index-cell"><span>[${i + base}]</span><strong>${val}</strong></div>`).join('')}
+    </div>
+    <p class="manual-meaning" style="margin-top:6px"><code>s = "あいうえお"</code> の <code>取り出す(s, ${base + 1}, 2)</code> → <strong>"${strItems.slice(1, 3).join('')}"</strong></p>
+    <div class="manual-index-preview">
+      ${strItems.map((ch, i) => `<div class="manual-index-cell"><span>位置 ${i + base}</span><strong>${ch}</strong></div>`).join('')}
+    </div>
+  `;
+  wrap.appendChild(baseCard);
+
+  return wrap;
+}
+
+function renderManual(highlightId = null) {
+  if (!manualContent) return;
+  manualContent.innerHTML = '';
+
+  const q = normalizeSearchText(manualSearchQuery);
+  let entriesToShow = [];
+
+  if (q) {
+    entriesToShow = MANUAL_ENTRIES.filter((e) => {
+      const hay = normalizeSearchText(
+        [e.title, e.syntax, e.meaning, e.notes || '', e.example || '', ...(e.keywords || [])].join(' ')
+      );
+      return hay.includes(q);
+    });
+    manualCount.textContent = `検索 ${entriesToShow.length}件`;
+
+    if (entriesToShow.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'manual-empty';
+      empty.innerHTML = `「${escapeHtml(manualSearchQuery)}」に一致する命令が見つかりませんでした。<br>「まる」「色」「くりかえし」「乱数」など別の言葉で試してみよう！`;
+      manualContent.appendChild(empty);
+      return;
+    }
+
+    for (const entry of entriesToShow) {
+      manualContent.appendChild(buildManualCardElement(entry));
+    }
+  } else {
+    const cat = MANUAL_CATEGORIES.find((c) => c.id === activeManualCategory) || MANUAL_CATEGORIES[1];
+
+    if (cat.id === 'chart') {
+      manualCount.textContent = '早見表 4種';
+      const head = document.createElement('div');
+      head.className = 'manual-section-head';
+      head.style.background = cat.color;
+      head.textContent = `📊 ${cat.title}`;
+      manualContent.appendChild(head);
+      manualContent.appendChild(buildChartSectionElement());
+    } else {
+      entriesToShow =
+        cat.id === 'favorites'
+          ? MANUAL_ENTRIES.filter((e) => manualFavorites.has(e.id))
+          : MANUAL_ENTRIES.filter((e) => e.category === cat.id);
+
+      manualCount.textContent = `${entriesToShow.length}件`;
+      const head = document.createElement('div');
+      head.className = 'manual-section-head';
+      head.style.background = cat.color;
+      head.textContent = `${cat.id === 'favorites' ? '★' : '📖'} ${cat.title}`;
+      manualContent.appendChild(head);
+
+      if (entriesToShow.length === 0 && cat.id === 'favorites') {
+        const empty = document.createElement('div');
+        empty.className = 'manual-empty';
+        empty.innerHTML = 'まだお気に入りがありません。<br>よく使う命令カードの <strong>☆</strong> を押すと、ここにまとめて表示されます！';
+        manualContent.appendChild(empty);
+      } else {
+        for (const entry of entriesToShow) {
+          manualContent.appendChild(buildManualCardElement(entry));
+        }
+      }
+    }
+  }
+
+  renderManualIndexRail();
+
+  if (highlightId) {
+    const targetCard = manualContent.querySelector(`[data-entry-id="${highlightId}"]`);
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetCard.classList.add('is-highlighted');
+      if (highlightClearTimer) clearTimeout(highlightClearTimer);
+      highlightClearTimer = setTimeout(() => {
+        targetCard.classList.remove('is-highlighted');
+      }, 2400);
+    }
+  }
+}
+
+function openManualMode({ focusCategory = null, highlightId = null } = {}) {
+  isManualMode = true;
+  workspace.classList.add('is-manual-mode');
+  btnManual.classList.add('is-active');
+  btnManual.setAttribute('aria-pressed', 'true');
+
+  if (focusCategory) {
+    manualSearchQuery = '';
+    manualSearchInput.value = '';
+    btnManualSearchClear.classList.add('hidden');
+    activeManualCategory = focusCategory;
+  }
+
+  if (isMobileTabLayout()) {
+    switchMobileTab('manual');
+  } else {
+    renderManual(highlightId);
+    return;
+  }
+  renderManual(highlightId);
+}
+
+function closeManualMode() {
+  isManualMode = false;
+  workspace.classList.remove('is-manual-mode');
+  btnManual.classList.remove('is-active');
+  btnManual.setAttribute('aria-pressed', 'false');
+  if (isMobileTabLayout() && workspace.dataset.activeTab === 'manual') {
+    switchMobileTab('output');
+  }
+}
+
+function syncManualToCursor() {
+  if (!isManualMode || manualSearchQuery || activeManualCategory === 'favorites' || activeManualCategory === 'chart') {
+    return;
+  }
+  const pos = codeEditor.selectionStart || 0;
+  const before = codeEditor.value.slice(0, pos);
+  const lineIndex = before.split('\n').length - 1;
+  if (lineIndex === lastSyncedCursorLine) return;
+  lastSyncedCursorLine = lineIndex;
+
+  const lineText = codeEditor.value.split('\n')[lineIndex] || '';
+  const entry = detectManualEntryInText(lineText);
+  if (!entry) return;
+  if (activeManualCategory !== entry.category) {
+    activeManualCategory = entry.category;
+  }
+  renderManual(entry.id);
+}
+
+function applyAndRunManualSample(entry) {
+  if (isTutorialMode()) {
+    currentModeValue = 'free:blank';
+    refreshModeSelect();
+    updateModeChrome();
+  }
+  codeEditor.value = entry.example;
+  saveCurrentEditorCode();
+  renderEditorOverlay();
+  closeManualMode();
+  resetExecutionState(false);
+  runAll();
+}
+
+function requestTrySample(entry) {
+  if (!codeEditor.value.trim()) {
+    applyAndRunManualSample(entry);
+    return;
+  }
+  pendingTryEntry = entry;
+  trySampleName.textContent = entry.title;
+  openModal(trySampleModal);
+}
+
 function setDunkelState(
   state,
   message,
-  { hint = '', jumpLine = null, suggestGuide = false, showNextChapter = false } = {}
+  { hint = '', jumpLine = null, suggestGuide = false, showNextChapter = false, manualTarget = null } = {}
 ) {
   dunkelCard.classList.remove('is-idle', 'is-running', 'is-success', 'is-error', 'is-cleared');
   dunkelCard.classList.add(`is-${state}`);
@@ -1198,11 +1664,14 @@ function setDunkelState(
     delete dunkelCard.dataset.jumpLine;
   }
 
+  pendingManualTarget = manualTarget;
   const showGuideBtn = suggestGuide && isTutorialMode();
+  const showManualBtn = Boolean(manualTarget);
   const hasNext = showNextChapter && getNextChapter() !== null;
   btnDunkelGuide.classList.toggle('hidden', !showGuideBtn);
+  btnDunkelManual.classList.toggle('hidden', !showManualBtn);
   btnNextChapter.classList.toggle('hidden', !hasNext);
-  dunkelActions.classList.toggle('hidden', !showGuideBtn && !hasNext);
+  dunkelActions.classList.toggle('hidden', !showGuideBtn && !showManualBtn && !hasNext);
 
   if (state === 'error' || state === 'running' || state === 'success' || state === 'cleared') {
     mobileStatusBar.classList.remove('hidden', 'is-error');
@@ -1298,6 +1767,16 @@ function switchMobileTab(tabName) {
   });
   if (tabName === 'output') {
     badgeOutput.classList.add('hidden');
+  }
+  if (tabName === 'manual') {
+    isManualMode = true;
+    btnManual.classList.add('is-active');
+    btnManual.setAttribute('aria-pressed', 'true');
+    renderManual();
+  } else if (isManualMode && isMobileTabLayout()) {
+    isManualMode = false;
+    btnManual.classList.remove('is-active');
+    btnManual.setAttribute('aria-pressed', 'false');
   }
   if (tabName === 'editor') {
     setTimeout(syncEditorScroll, 20);
@@ -1818,10 +2297,17 @@ function handleDnclError(err, countAsTutorialFail = false) {
 
   renderEditorOverlay();
   scrollEditorToLine(line, false);
+  const errorLineText = codeEditor.value.split('\n')[Math.max(0, line - 1)] || '';
+  const detectedEntry = detectManualEntryInText(`${errorLineText} ${msg}`);
+  const manualTarget = detectedEntry
+    ? { category: detectedEntry.category, entryId: detectedEntry.id }
+    : { category: 'chart', entryId: null };
+
   setDunkelState('error', msg, {
     hint,
     jumpLine: line,
     suggestGuide: isTutorialMode() && consecutiveFails >= 2,
+    manualTarget,
   });
 
   if (isMobileTabLayout()) {
@@ -1885,6 +2371,9 @@ async function runAll() {
   if (pendingInputResolve) {
     consoleInputField.focus();
     return;
+  }
+  if (isManualMode) {
+    closeManualMode();
   }
   errorHighlightLine = null;
   const runId = ++activeRunId;
@@ -2451,6 +2940,9 @@ function setFreeIndexBase(newBase) {
   refreshModeSelect();
   updateModeChrome();
   resetExecutionState(true);
+  if (isManualMode && activeManualCategory === 'chart') {
+    renderManual();
+  }
   setDunkelState('idle', `配列の開始インデックスを「${freeIndexBase}始まり」に切り替えました。`);
 }
 
@@ -2506,6 +2998,47 @@ function init() {
   });
   codeEditor.addEventListener('scroll', syncEditorScroll);
   codeEditor.addEventListener('keydown', handleEditorKeydown);
+  codeEditor.addEventListener('click', syncManualToCursor);
+  codeEditor.addEventListener('keyup', syncManualToCursor);
+
+  // オンラインマニュアル操作
+  btnManual.addEventListener('click', () => {
+    if (isManualMode) {
+      closeManualMode();
+    } else {
+      openManualMode();
+    }
+  });
+  btnCloseManual.addEventListener('click', closeManualMode);
+  manualSearchInput.addEventListener('input', () => {
+    manualSearchQuery = manualSearchInput.value.trim();
+    btnManualSearchClear.classList.toggle('hidden', manualSearchQuery === '');
+    renderManual();
+  });
+  btnManualSearchClear.addEventListener('click', () => {
+    manualSearchQuery = '';
+    manualSearchInput.value = '';
+    btnManualSearchClear.classList.add('hidden');
+    renderManual();
+  });
+  btnTryCancel.addEventListener('click', () => {
+    pendingTryEntry = null;
+    closeModal(trySampleModal);
+  });
+  btnTryOk.addEventListener('click', () => {
+    const entry = pendingTryEntry;
+    pendingTryEntry = null;
+    closeModal(trySampleModal);
+    if (entry) applyAndRunManualSample(entry);
+  });
+  trySampleModal.addEventListener('click', (e) => {
+    if (e.target === trySampleModal) {
+      pendingTryEntry = null;
+      closeModal(trySampleModal);
+    }
+  });
+  renderManualIndexRail();
+  renderManual();
 
   // 入力補助バー
   helperBar.addEventListener('click', (e) => {
@@ -2534,6 +3067,17 @@ function init() {
   btnGuide.addEventListener('click', openGuideModal);
   btnMissionGuide.addEventListener('click', openGuideModal);
   btnDunkelGuide.addEventListener('click', openGuideModal);
+  btnDunkelManual.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (pendingManualTarget) {
+      openManualMode({
+        focusCategory: pendingManualTarget.category,
+        highlightId: pendingManualTarget.entryId,
+      });
+    } else {
+      openManualMode();
+    }
+  });
   btnMissionHints.addEventListener('click', openHintsModal);
 
   btnMissionReset.addEventListener('click', () => {
