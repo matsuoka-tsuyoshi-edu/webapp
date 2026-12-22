@@ -1752,10 +1752,9 @@ body {
 }
 
 #graphic-canvas {
+  display: block;
   max-width: 100%;
   max-height: 100%;
-  width: auto;
-  height: auto;
   aspect-ratio: 4 / 3;
   object-fit: contain;
   border-radius: 8px;

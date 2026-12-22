@@ -99,6 +99,7 @@ const btnGfxMinClose = document.getElementById('btn-gfx-min-close');
 const btnUploadImage = document.getElementById('btn-upload-image');
 const imageUploadInput = document.getElementById('image-upload-input');
 const graphicStage = document.getElementById('graphic-stage');
+const graphicCanvasWrap = document.querySelector('.graphic-canvas-wrap');
 const graphicCanvas = document.getElementById('graphic-canvas');
 const graphicChipsList = document.getElementById('graphic-chips-list');
 
@@ -277,6 +278,7 @@ function setupViewportAndTouchGuards() {
   window.addEventListener('resize', () => {
     updateAppHeight();
     clampGraphicWindowRect();
+    fitGraphicCanvasToWrap();
   });
   window.addEventListener('orientationchange', () => {
     setTimeout(updateAppHeight, 120);
@@ -1358,12 +1360,30 @@ function updateGfxSizeButtonLabel() {
   graphicWindow.dataset.size = gfxWindowSize;
 }
 
+function fitGraphicCanvasToWrap() {
+  if (!graphicCanvasWrap || !graphicCanvas) return;
+  const wrapRect = graphicCanvasWrap.getBoundingClientRect();
+  const availW = Math.max(120, wrapRect.width - 12);
+  const availH = Math.max(90, wrapRect.height - 12);
+  if (wrapRect.width <= 0 || wrapRect.height <= 0) return;
+
+  let drawW = availW;
+  let drawH = (drawW * 3) / 4;
+  if (drawH > availH) {
+    drawH = availH;
+    drawW = (drawH * 4) / 3;
+  }
+  graphicCanvas.style.width = `${Math.floor(drawW)}px`;
+  graphicCanvas.style.height = `${Math.floor(drawH)}px`;
+}
+
 function writeGfxWindowRect(rect) {
   gfxWindowRect = rect;
   graphicWindow.style.left = `${Math.round(rect.left)}px`;
   graphicWindow.style.top = `${Math.round(rect.top)}px`;
   graphicWindow.style.width = `${Math.round(rect.width)}px`;
   graphicWindow.style.height = `${Math.round(rect.height)}px`;
+  fitGraphicCanvasToWrap();
 }
 
 function clampGraphicWindowRect() {
@@ -1457,6 +1477,7 @@ function toggleKeypadVisibility() {
   if (!nowHidden) {
     ensureGfxWindowFitsKeypad();
   }
+  fitGraphicCanvasToWrap();
 }
 
 function openGraphicWindow() {
@@ -1489,6 +1510,7 @@ function openGraphicWindow() {
     ensureGfxWindowFitsKeypad();
   }
   syncKeypadHost();
+  fitGraphicCanvasToWrap();
   gfxEngine.renderFrame();
 }
 
@@ -1552,6 +1574,7 @@ function applyGraphicDisplayMode(mode, { openIfNeeded = false } = {}) {
     }
   }
   syncKeypadHost();
+  fitGraphicCanvasToWrap();
   gfxEngine.renderFrame();
 }
 
@@ -1591,6 +1614,7 @@ function switchOutputView(view) {
   }
   syncKeypadHost();
   if (isGraphic) {
+    fitGraphicCanvasToWrap();
     gfxEngine.renderFrame();
   }
 }
