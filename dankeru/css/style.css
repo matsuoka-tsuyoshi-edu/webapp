@@ -2419,20 +2419,22 @@ body {
 /* 早見表（表タブ） */
 .manual-color-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
   gap: 6px;
 }
 
 .manual-color-chip {
   border: 1px solid rgba(15, 23, 42, 0.2);
   border-radius: 9px;
-  padding: 7px 4px;
+  padding: 6px 4px;
   font-family: var(--ui-font);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 800;
   cursor: pointer;
   text-align: center;
   line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .manual-coord-svg {

@@ -1353,7 +1353,7 @@ function buildManualCardElement(entry) {
   btnInsert.textContent = '➕ 挿入';
   btnInsert.title = 'エディタのカーソル位置に書式を挿入';
   btnInsert.addEventListener('click', () => {
-    insertSnippet(entry.snippet, entry.cursorOffset || 0);
+    insertAtCursor(entry.snippet, entry.cursorOffset || 0);
     if (isMobileTabLayout()) {
       switchMobileTab('editor');
     }
@@ -1407,7 +1407,7 @@ function buildChartSectionElement() {
     chip.style.background = c.hex;
     chip.style.color = c.text;
     chip.innerHTML = `${c.id}: ${escapeHtml(c.name)}<br><span style="opacity:0.8;font-size:0.65rem">${c.hex}</span>`;
-    chip.addEventListener('click', () => insertSnippet(String(c.id), 0));
+    chip.addEventListener('click', () => insertAtCursor(String(c.id), 0));
     grid.appendChild(chip);
   }
   colorCard.appendChild(grid);
@@ -2111,7 +2111,7 @@ function renderGraphicAssetChips() {
     chip.textContent = isCustom ? `🖼 ${name}` : name;
     chip.title = `クリックでエディタに "${name}" を挿入`;
     chip.addEventListener('click', () => {
-      insertSnippet(`"${name}"`);
+      insertAtCursor(`"${name}"`);
     });
     graphicChipsList.appendChild(chip);
   };
