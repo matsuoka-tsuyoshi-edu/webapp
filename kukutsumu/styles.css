@@ -482,6 +482,81 @@ button, a {
   box-shadow: 0 2px 0 rgba(74, 128, 172, 0.16);
 }
 
+/* Cute round Japanese pinwheel (かざぐるま) shuffle button */
+.pinwheel-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.pinwheel-btn {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3px solid #e6bc80;
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #fff7e2 72%, #ffe7b8 100%);
+  box-shadow: 0 4px 0 #c99752, 0 8px 18px rgba(130, 86, 36, 0.22);
+  padding: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+}
+
+.pinwheel-btn:hover {
+  filter: brightness(1.03);
+}
+
+.pinwheel-btn:active {
+  transform: translateY(2px) scale(0.95);
+  box-shadow: 0 2px 0 #c99752, 0 4px 10px rgba(130, 86, 36, 0.20);
+}
+
+.pinwheel-btn-sm {
+  width: 52px;
+  height: 52px;
+  padding: 3px;
+  border-width: 2.5px;
+  box-shadow: 0 3px 0 #c99752, 0 5px 12px rgba(130, 86, 36, 0.18);
+}
+
+.pinwheel-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pinwheel-blades {
+  transform-origin: 32px 32px;
+  animation: pinwheelBreeze 14s linear infinite;
+}
+
+.pinwheel-btn.is-spinning .pinwheel-blades {
+  animation: pinwheelWhirl 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pinwheelBreeze {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pinwheelWhirl {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(720deg); }
+}
+
+.pinwheel-caption {
+  font-size: 11px;
+  font-weight: 900;
+  color: #8a5620;
+  letter-spacing: 0.04em;
+}
+
 .hud-best-row {
   text-align: center;
   font-size: 12px;
@@ -498,8 +573,8 @@ button, a {
   padding-right: 38px; /* Reserve space for subtle info button */
 }
 
-.bottom-bar .btn-shuffle {
-  flex: 1.35;
+.bottom-bar .pinwheel-btn-sm {
+  flex: 0 0 52px;
 }
 
 .bottom-bar .btn-sub {
@@ -925,6 +1000,87 @@ button, a {
   transform: scale(0.92);
 }
 
+/* Subtle QR button (shown quietly next to ⓘ only on the title screen) */
+.qr-fab {
+  position: fixed;
+  right: calc(44px + var(--safe-right));
+  bottom: calc(8px + var(--safe-bottom));
+  z-index: 25;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(60, 100, 140, 0.36);
+  background: rgba(255, 255, 255, 0.50);
+  color: rgba(40, 72, 106, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  cursor: pointer;
+  opacity: 0.60;
+  transition: opacity 0.15s ease, transform 0.1s ease, background 0.15s ease;
+}
+
+.qr-fab svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.qr-fab:hover,
+.qr-fab:focus-visible {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.qr-fab:active {
+  transform: scale(0.92);
+}
+
+.app-shell:not([data-screen="title"]) .qr-fab {
+  display: none;
+}
+
+.modal-qr-card {
+  max-width: 340px;
+}
+
+.qr-modal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.qr-canvas-wrap {
+  padding: 8px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1.5px solid var(--border-soft);
+  box-shadow: 0 4px 12px rgba(96, 62, 24, 0.10);
+}
+
+#qr-canvas {
+  display: block;
+}
+
+.qr-url-text {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+  word-break: break-all;
+  max-width: 100%;
+}
+
+.qr-modal-actions {
+  justify-content: center;
+}
+
 /* Global Toast */
 .global-toast {
   position: fixed;
@@ -1152,6 +1308,12 @@ button, a {
     height: 30px;
     font-size: 16px;
   }
+
+  .qr-fab {
+    right: calc(52px + var(--safe-right));
+    width: 30px;
+    height: 30px;
+  }
 }
 
 /* Very short phone landscape tweak */
@@ -1165,6 +1327,8 @@ button, a {
   .stat-value { font-size: 19px; }
   .equation-bar { min-height: 28px; font-size: 13px; }
   .action-btn { padding: 6px 8px; font-size: 12px; }
+  .pinwheel-btn { width: 54px; height: 54px; padding: 3px; }
+  .pinwheel-caption { font-size: 10px; }
   .btn-shuffle kbd { display: none; }
 }
 
@@ -1175,6 +1339,7 @@ button, a {
   .action-btn { padding: 8px 8px; font-size: 12px; gap: 4px; }
   .action-btn svg { width: 15px; height: 15px; }
   .info-fab { width: 26px; height: 26px; font-size: 14px; }
+  .qr-fab { width: 26px; height: 26px; right: calc(40px + var(--safe-right)); }
   .bottom-bar { padding-right: 32px; gap: 6px; }
 }
 

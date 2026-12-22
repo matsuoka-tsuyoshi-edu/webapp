@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <title>くくツンツン — オンラインマニュアル</title>
   <link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
-  <link rel="stylesheet" href="style.css?v=0.4.0-20261222">
+  <link rel="stylesheet" href="style.css?v=0.6.0-20261222">
 </head>
 <body>
   <header class="site-header">
@@ -17,10 +17,10 @@
         <span class="badge">×</span>
         <div>
           <h1>くくツンツン オンラインマニュアル</h1>
-          <p class="subtitle">どうぶつ＆フルーツとおはなの1分九九パズル（Version 0.4.0 / 旧仮称：くくツム）</p>
+          <p class="subtitle">どうぶつ＆フルーツとおはなの1分九九パズル（Version 0.6.0 / 旧仮称：くくツム）</p>
         </div>
       </div>
-      <a class="back-btn" href="../index.html?v=0.4.0-20261222">ゲームにもどる</a>
+      <a class="back-btn" href="../index.html?v=0.6.0-20261222">ゲームにもどる</a>
     </div>
   </header>
 
@@ -54,6 +54,8 @@
             <li><code>12 → 3 → 4</code>（逆順）：最初×間≠最後 のため不成立！<code>◯ × △ = ▢</code> の向きでなぞります。</li>
           </ul>
         </li>
+        <li><strong>小学2年生の九九専用</strong>：かける数・かけられる数はどちらも <code>2〜9</code> のみで成立します（<code>27×2=54</code> や <code>12×3=36</code> のような九九以外の式は出題・判定されません）。</li>
+        <li><strong>0.5秒の式みせタイム</strong>：成立すると、式に使う3つ（<code>◯</code>・<code>×</code>・<code>=</code>）が明るく強調され、サンドされたおまけのキャラは<strong>灰色で薄め</strong>になり、約0.5秒あいだ式がしっかり見えてから消去されます。ヒント表示中も同じように強調＆灰色表示されるので、どの九九なのか一目で分かります！</li>
         <li>なぞっている最中は、上の式バーに <code>3 × 4 = 12（あと1〜2こ）</code> や <code>あと1こ！</code> のガイドが表示されます（1つ戻すバックトラックにも対応）。</li>
         <li>ツンツンモードでは、選んだキャラクターを再タップで解除できます。不成立時は赤くフラッシュして自動で解除されます。</li>
       </ul>
@@ -89,7 +91,7 @@
           <tr><td>キャラを消す（ツンツン）</td><td>好きな3つをクリック</td><td>好きな3つをタップ</td></tr>
           <tr><td>選択を戻す（ツンツン）</td><td>選んだキャラを再クリック</td><td>選んだキャラを再タップ</td></tr>
           <tr><td>キャラを消す（なぞりモード）</td><td>左ドラッグで ◯→…→▢（3〜4こ）をなぞる</td><td>指で ◯→…→▢（3〜4こ）をなぞる</td></tr>
-          <tr><td>シャッフル</td><td>「シャッフル」ボタン / <code>Space</code> キー</td><td>「シャッフル」ボタンをタップ</td></tr>
+          <tr><td>シャッフル（風車ボタン）</td><td>丸い風車ボタン / <code>Space</code> キー</td><td>丸い風車ボタンをタップ</td></tr>
           <tr><td>ヒント</td><td>「ヒント」ボタン / <code>H</code> キー</td><td>「ヒント」ボタンをタップ</td></tr>
           <tr><td>サウンドON/OFF</td><td>右上のスピーカー / <code>M</code> キー</td><td>右上のスピーカーをタップ</td></tr>
           <tr><td>全画面表示</td><td>右上の全画面アイコン</td><td>全画面アイコン / ホーム画面追加</td></tr>
@@ -154,6 +156,9 @@
       <h2>7. ライセンス・最新版への更新</h2>
       <p>
         本アプリは <strong>MIT License</strong> のもとで公開されています。ゲーム画面右下の丸囲み <code>i</code>（ⓘ）ボタンをタップすると、著作権表示・ライセンス全文・キャッシュ削除＆最新版への更新ボタンを確認できます。
+      </p>
+      <p class="note">
+        タイトル画面右下の <code>i</code>（ⓘ）ボタンの隣にある小さな <strong>QRアイコン</strong> から、現在開いているURLのQRコードを表示してスマホ・タブレットですぐ開くこともできます（完全オフライン生成・外部送信なし）。
       </p>
       <p class="note">
         外部ライブラリ・外部フォント・外部画像ファイルは一切使用していません（HTML5 / CSS3 / Vanilla JavaScript + Web Audio API のみで構成）。

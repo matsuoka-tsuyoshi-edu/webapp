@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '0.4.0-20261222';
+  var APP_VERSION = '0.6.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -38,6 +38,13 @@
     var btnInfo = $('btn-info');
     var btnInfoClose = $('btn-info-close');
     var btnClearCache = $('btn-clear-cache');
+    var modalQr = $('modal-qr');
+    var btnQr = $('btn-qr');
+    var btnQrClose = $('btn-qr-close');
+    var btnQrCopy = $('btn-qr-copy');
+    var qrCanvas = $('qr-canvas');
+    var qrUrlText = $('qr-url-text');
+    var qrFileNote = $('qr-file-note');
     var btnSound = $('btn-sound');
     var btnFullscreen = $('btn-fullscreen');
     var btnInstall = $('btn-install');
@@ -261,7 +268,7 @@
     }
 
     canvas.addEventListener('pointerdown', function (e) {
-      if (!modalInfo.classList.contains('hidden')) return;
+      if (!modalInfo.classList.contains('hidden') || !modalQr.classList.contains('hidden')) return;
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
       e.preventDefault();
       if (activePointerId !== null) return;
@@ -294,15 +301,31 @@
     $('btn-retry').addEventListener('click', function () { engine.startGame(); });
     $('btn-to-title').addEventListener('click', function () { engine.toTitle(); });
 
+    function spinPinwheels() {
+      var pins = document.querySelectorAll('.pinwheel-btn');
+      for (var pi = 0; pi < pins.length; pi++) {
+        pins[pi].classList.remove('is-spinning');
+        void pins[pi].offsetWidth;
+        pins[pi].classList.add('is-spinning');
+      }
+      setTimeout(function () {
+        for (var pj = 0; pj < pins.length; pj++) {
+          pins[pj].classList.remove('is-spinning');
+        }
+      }, 700);
+    }
+
     var actionButtons = document.querySelectorAll('[data-action]');
     for (var i = 0; i < actionButtons.length; i++) {
       actionButtons[i].addEventListener('click', function () {
         var act = this.getAttribute('data-action');
-        if (act === 'shuffle') engine.shuffleBoard(false);
+        if (act === 'shuffle') {
+          spinPinwheels();
+          engine.shuffleBoard(false);
+        }
         else if (act === 'hint') engine.triggerHint();
         else if (act === 'restart') {
-          if (engine.phase === 'playing') engine.startGame();
-          else engine.startGame();
+          engine.startGame();
         }
       });
     }
@@ -326,16 +349,66 @@
       if (e.target === modalInfo) closeInfoModal();
     });
 
+    // QR Code Share Modal (pure Vanilla JS, zero external dependencies)
+    function getShareUrl() {
+      try {
+        var u = new URL(global.location.href);
+        u.searchParams.delete('nocache');
+        u.hash = '';
+        return u.toString();
+      } catch (e) {
+        return String(global.location.href || '');
+      }
+    }
+    function openQrModal() {
+      var shareUrl = getShareUrl();
+      qrUrlText.textContent = shareUrl;
+      qrFileNote.classList.toggle('hidden', !/^file:/i.test(shareUrl));
+      if (global.KukuTsumu.QRCode) {
+        try {
+          global.KukuTsumu.QRCode.drawToCanvas(qrCanvas, shareUrl, 224);
+        } catch (err) {
+          showGlobalToast('QRコードの生成に失敗しました（URLが長すぎる可能性があります）。');
+        }
+      }
+      modalQr.classList.remove('hidden');
+      engine.onPointerUp();
+    }
+    function closeQrModal() {
+      modalQr.classList.add('hidden');
+    }
+    btnQr.addEventListener('click', openQrModal);
+    btnQrClose.addEventListener('click', closeQrModal);
+    modalQr.addEventListener('click', function (e) {
+      if (e.target === modalQr) closeQrModal();
+    });
+    btnQrCopy.addEventListener('click', function () {
+      var shareUrl = getShareUrl();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl).then(function () {
+          showGlobalToast('URLをコピーしました！');
+        }).catch(function () {
+          showGlobalToast('URLを長押ししてコピーしてください。');
+        });
+      } else {
+        showGlobalToast('URLを長押ししてコピーしてください。');
+      }
+    });
+
     // Keyboard shortcuts (PC convenience)
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
+        if (!modalQr.classList.contains('hidden')) closeQrModal();
         if (!modalInfo.classList.contains('hidden')) closeInfoModal();
         return;
       }
-      if (!modalInfo.classList.contains('hidden')) return;
+      if (!modalInfo.classList.contains('hidden') || !modalQr.classList.contains('hidden')) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (engine.phase === 'playing') engine.shuffleBoard(false);
+        if (engine.phase === 'playing') {
+          spinPinwheels();
+          engine.shuffleBoard(false);
+        }
         else engine.startGame();
       } else if (e.key === 'Enter' && engine.phase !== 'playing') {
         e.preventDefault();

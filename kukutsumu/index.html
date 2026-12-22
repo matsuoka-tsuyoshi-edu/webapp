@@ -16,11 +16,11 @@
   <meta name="apple-mobile-web-app-title" content="くくツンツン">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="manifest.webmanifest?v=0.4.0-20261222">
-  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=0.4.0-20261222">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.4.0-20261222">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=0.4.0-20261222">
-  <link rel="stylesheet" href="styles.css?v=0.4.0-20261222">
+  <link rel="manifest" href="manifest.webmanifest?v=0.6.0-20261222">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=0.6.0-20261222">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.6.0-20261222">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=0.6.0-20261222">
+  <link rel="stylesheet" href="styles.css?v=0.6.0-20261222">
 </head>
 <body>
   <div id="app" class="app-shell" data-screen="title">
@@ -88,11 +88,25 @@
 
         <!-- Action Buttons (shown inside side panel on landscape, bottom bar on portrait) -->
         <div class="hud-actions desktop-actions">
-          <button class="action-btn btn-shuffle" data-action="shuffle" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-            <span>シャッフル</span>
-            <kbd>Space</kbd>
-          </button>
+          <div class="pinwheel-wrap">
+            <button class="pinwheel-btn" data-action="shuffle" type="button" title="シャッフル (Space)" aria-label="シャッフル">
+              <svg class="pinwheel-svg" viewBox="0 0 64 64" aria-hidden="true">
+                <g class="pinwheel-blades">
+                  <path d="M32 32 L32 8 Q46 10 48 24 Z" fill="#FF6B81" stroke="#C84358" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M32 32 L48 24 L32 20 Z" fill="#FFA4B4"/>
+                  <path d="M32 32 L56 32 Q54 46 40 48 Z" fill="#FFD23F" stroke="#C6910A" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M32 32 L40 48 L44 32 Z" fill="#FFE990"/>
+                  <path d="M32 32 L32 56 Q18 54 16 40 Z" fill="#4CD48B" stroke="#228D54" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M32 32 L16 40 L32 44 Z" fill="#92EDBC"/>
+                  <path d="M32 32 L8 32 Q10 18 24 16 Z" fill="#53B8F8" stroke="#247BB5" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M32 32 L24 16 L20 32 Z" fill="#9ED9FD"/>
+                </g>
+                <circle cx="32" cy="32" r="5.5" fill="#FFF3C8" stroke="#A66A20" stroke-width="1.8"/>
+                <circle cx="30.5" cy="30.5" r="1.6" fill="#FFFFFF" opacity="0.88"/>
+              </svg>
+            </button>
+            <span class="pinwheel-caption">シャッフル</span>
+          </div>
           <div class="action-subrow">
             <button class="action-btn btn-sub" data-action="hint" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.7.5 1.2 1.3 1.4 2.1h4.2c.2-.8.7-1.6 1.4-2.1A6 6 0 0012 3z"/></svg>
@@ -143,7 +157,7 @@
               </button>
             </div>
             <div class="overlay-links">
-              <a href="manual/index.html?v=0.4.0-20261222" class="text-link">あそびかた（オンラインマニュアル）</a>
+              <a href="manual/index.html?v=0.6.0-20261222" class="text-link">あそびかた（オンラインマニュアル）</a>
             </div>
           </section>
 
@@ -179,9 +193,21 @@
 
       <!-- Bottom Action Bar (portrait / small screens) -->
       <footer class="bottom-bar mobile-actions">
-        <button class="action-btn btn-shuffle" data-action="shuffle" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-          <span>シャッフル</span>
+        <button class="pinwheel-btn pinwheel-btn-sm" data-action="shuffle" type="button" title="シャッフル" aria-label="シャッフル">
+          <svg class="pinwheel-svg" viewBox="0 0 64 64" aria-hidden="true">
+            <g class="pinwheel-blades">
+              <path d="M32 32 L32 8 Q46 10 48 24 Z" fill="#FF6B81" stroke="#C84358" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M32 32 L48 24 L32 20 Z" fill="#FFA4B4"/>
+              <path d="M32 32 L56 32 Q54 46 40 48 Z" fill="#FFD23F" stroke="#C6910A" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M32 32 L40 48 L44 32 Z" fill="#FFE990"/>
+              <path d="M32 32 L32 56 Q18 54 16 40 Z" fill="#4CD48B" stroke="#228D54" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M32 32 L16 40 L32 44 Z" fill="#92EDBC"/>
+              <path d="M32 32 L8 32 Q10 18 24 16 Z" fill="#53B8F8" stroke="#247BB5" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M32 32 L24 16 L20 32 Z" fill="#9ED9FD"/>
+            </g>
+            <circle cx="32" cy="32" r="5.5" fill="#FFF3C8" stroke="#A66A20" stroke-width="1.8"/>
+            <circle cx="30.5" cy="30.5" r="1.6" fill="#FFFFFF" opacity="0.88"/>
+          </svg>
         </button>
         <button class="action-btn btn-sub" data-action="hint" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.7.5 1.2 1.3 1.4 2.1h4.2c.2-.8.7-1.6 1.4-2.1A6 6 0 0012 3z"/></svg>
@@ -194,8 +220,40 @@
       </footer>
     </div>
 
+    <!-- Subtle QR Share Button (visible quietly on title screen only) -->
+    <button id="btn-qr" class="qr-fab" type="button" title="QRコードを表示" aria-label="QRコードを表示">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+        <path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v1M14 19h1v2"/>
+      </svg>
+    </button>
+
     <!-- Subtle Circled "i" Info / License Button -->
     <button id="btn-info" class="info-fab" type="button" title="著作権・ライセンス情報" aria-label="著作権・ライセンス情報">i</button>
+
+    <!-- QR Code Share Modal -->
+    <div id="modal-qr" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-qr-title">
+      <div class="modal-card modal-qr-card">
+        <div class="modal-header">
+          <h2 id="modal-qr-title">QRコードでひらく</h2>
+          <button id="btn-qr-close" class="modal-close" type="button" aria-label="閉じる">×</button>
+        </div>
+        <div class="modal-body qr-modal-body">
+          <div class="qr-canvas-wrap">
+            <canvas id="qr-canvas" aria-label="アプリURLのQRコード"></canvas>
+          </div>
+          <p class="qr-url-text" id="qr-url-text"></p>
+          <p class="modal-note hidden" id="qr-file-note">
+            ※ ローカルファイル（file://）で開いているため、スマホ等から読み取る場合はWebサーバー上に配置したURLでご利用ください。
+          </p>
+          <div class="modal-actions qr-modal-actions">
+            <button id="btn-qr-copy" class="secondary-btn" type="button">URLをコピー</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Non-blocking toast message (e.g. iOS fullscreen tip, cache clear notice) -->
     <div id="global-toast" class="global-toast hidden" role="status" aria-live="polite"></div>
@@ -210,7 +268,7 @@
         <div class="modal-body">
           <p class="modal-meta">
             <strong>くくツンツン</strong>（プロトタイプ / 旧仮称：くくツム）<br>
-            Version: <span id="app-version">0.4.0-20261222</span>
+            Version: <span id="app-version">0.6.0-20261222</span>
           </p>
 
           <h3>ライセンス（MIT License）</h3>
@@ -243,7 +301,7 @@ SOFTWARE.</pre>
 
           <h3>マニュアル・キャッシュ更新</h3>
           <div class="modal-actions">
-            <a href="manual/index.html?v=0.4.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
+            <a href="manual/index.html?v=0.6.0-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
             <button id="btn-clear-cache" class="secondary-btn" type="button">キャッシュを削除して再読込</button>
           </div>
           <p class="modal-note">
@@ -255,9 +313,10 @@ SOFTWARE.</pre>
   </div>
 
   <!-- Classic deferred scripts (compatible with both http/https and file://) -->
-  <script src="js/audio.js?v=0.4.0-20261222" defer></script>
-  <script src="js/engine.js?v=0.4.0-20261222" defer></script>
-  <script src="js/renderer.js?v=0.4.0-20261222" defer></script>
-  <script src="js/app.js?v=0.4.0-20261222" defer></script>
+  <script src="js/audio.js?v=0.6.0-20261222" defer></script>
+  <script src="js/qrcode.js?v=0.6.0-20261222" defer></script>
+  <script src="js/engine.js?v=0.6.0-20261222" defer></script>
+  <script src="js/renderer.js?v=0.6.0-20261222" defer></script>
+  <script src="js/app.js?v=0.6.0-20261222" defer></script>
 </body>
 </html>

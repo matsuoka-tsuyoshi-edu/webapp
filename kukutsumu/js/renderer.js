@@ -748,9 +748,38 @@
     }
 
     var hintIds = {};
+    var hintEqIds = {};
+    var hintWrappedIds = {};
+    var hintEval = (eng.hintInfo && eng.hintInfo.eval) ? eng.hintInfo.eval : null;
     if (eng.hintTriple && eng.phase === 'playing') {
       for (var hi = 0; hi < eng.hintTriple.length; hi++) {
         hintIds[eng.hintTriple[hi].id] = true;
+      }
+      if (hintEval && hintEval.eqIds) hintEqIds = hintEval.eqIds;
+      if (hintEval && hintEval.wrappedIds) hintWrappedIds = hintEval.wrappedIds;
+    }
+
+    // Active 0.52s learning showcase lookup sets
+    var showcaseEqIds = {};
+    var showcaseWrappedIds = {};
+    var showcaseColors = {};
+    var showcaseBallsMap = {};
+    if (eng.clearShowcases && eng.clearShowcases.length > 0) {
+      for (var scI = 0; scI < eng.clearShowcases.length; scI++) {
+        var scObj = eng.clearShowcases[scI];
+        var scEv = scObj.eval || {};
+        for (var scB = 0; scB < scObj.balls.length; scB++) {
+          var sBall = scObj.balls[scB];
+          showcaseBallsMap[sBall.id] = true;
+          showcaseColors[sBall.id] = scObj.color;
+          if (scEv.wrappedIds && scEv.wrappedIds[sBall.id]) {
+            showcaseWrappedIds[sBall.id] = true;
+          } else if (scEv.eqIds && scEv.eqIds[sBall.id]) {
+            showcaseEqIds[sBall.id] = scEv.eqIds[sBall.id];
+          } else {
+            showcaseEqIds[sBall.id] = 'eq';
+          }
+        }
       }
     }
 
@@ -762,17 +791,33 @@
 
     // Draw hint connecting line subtly behind characters
     if (eng.hintTriple && eng.selected.length === 0 && eng.phase === 'playing') {
-      var hPulse = 0.42 + 0.28 * Math.sin(eng.elapsed * 6);
+      var hPulse = 0.52 + 0.28 * Math.sin(eng.elapsed * 6);
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 174, 24, ' + hPulse + ')';
-      ctx.lineWidth = rBase * 0.24;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.setLineDash([rBase * 0.28, rBase * 0.22]);
+      // Thin gray dashed line showing the full drag path when a bystander is sandwiched
+      if (eng.mode === 'trace' && eng.hintTriple.length === 4) {
+        ctx.strokeStyle = 'rgba(130, 140, 155, 0.48)';
+        ctx.lineWidth = rBase * 0.16;
+        ctx.setLineDash([rBase * 0.18, rBase * 0.18]);
+        ctx.beginPath();
+        for (var hq = 0; hq < eng.hintTriple.length; hq++) {
+          var hqb = eng.hintTriple[hq];
+          if (hq === 0) ctx.moveTo(hqb.x, hqb.y);
+          else ctx.lineTo(hqb.x, hqb.y);
+        }
+        ctx.stroke();
+      }
+      // Bright golden dashed line directly linking the 3 equation balls!
+      ctx.strokeStyle = 'rgba(255, 174, 24, ' + hPulse + ')';
+      ctx.lineWidth = rBase * 0.24;
+      ctx.setLineDash([rBase * 0.28, rBase * 0.20]);
       ctx.beginPath();
+      var eqStarted = false;
       for (var hj = 0; hj < eng.hintTriple.length; hj++) {
         var hb = eng.hintTriple[hj];
-        if (hj === 0) ctx.moveTo(hb.x, hb.y);
+        if (hintWrappedIds[hb.id]) continue;
+        if (!eqStarted) { ctx.moveTo(hb.x, hb.y); eqStarted = true; }
         else ctx.lineTo(hb.x, hb.y);
       }
       if (eng.mode === 'tap') {
@@ -780,6 +825,48 @@
       }
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Draw glowing spotlight ribbon for active 0.52s clear showcases
+    if (eng.clearShowcases && eng.clearShowcases.length > 0) {
+      for (var srI = 0; srI < eng.clearShowcases.length; srI++) {
+        var scr = eng.clearShowcases[srI];
+        var scEvR = scr.eval || {};
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        // Soft gray connector through full path if wrapped
+        if (scr.balls.length === 4) {
+          ctx.strokeStyle = 'rgba(148, 156, 168, 0.45)';
+          ctx.lineWidth = rBase * 0.20;
+          ctx.setLineDash([rBase * 0.16, rBase * 0.16]);
+          ctx.beginPath();
+          for (var sp0 = 0; sp0 < scr.balls.length; sp0++) {
+            if (sp0 === 0) ctx.moveTo(scr.balls[sp0].x, scr.balls[sp0].y);
+            else ctx.lineTo(scr.balls[sp0].x, scr.balls[sp0].y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        // Vivid ribbon through the 3 equation balls
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.lineWidth = rBase * 0.56;
+        ctx.beginPath();
+        var sStarted = false;
+        for (var sp1 = 0; sp1 < scr.balls.length; sp1++) {
+          var sbl = scr.balls[sp1];
+          if (scEvR.wrappedIds && scEvR.wrappedIds[sbl.id]) continue;
+          if (!sStarted) { ctx.moveTo(sbl.x, sbl.y); sStarted = true; }
+          else ctx.lineTo(sbl.x, sbl.y);
+        }
+        if (eng.mode === 'tap') ctx.closePath();
+        ctx.stroke();
+
+        ctx.strokeStyle = scr.color;
+        ctx.lineWidth = rBase * 0.30;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Draw active link / chain trace line behind characters
@@ -847,12 +934,15 @@
       ctx.restore();
     }
 
-    // Draw larger non-selected characters first so tiny neighbors are never swallowed!
+    // Draw larger non-selected/non-showcase characters first so tiny neighbors are never swallowed!
     var nonSelected = [];
+    var showcaseDraw = [];
     for (var r = 0; r < eng.rows; r++) {
       for (var c = 0; c < eng.cols; c++) {
         var b = eng.grid[r][c];
-        if (b && !selectedIds[b.id]) nonSelected.push(b);
+        if (!b || selectedIds[b.id]) continue;
+        if (showcaseBallsMap[b.id]) showcaseDraw.push(b);
+        else nonSelected.push(b);
       }
     }
     nonSelected.sort(function (a, b) {
@@ -860,34 +950,114 @@
       return a.y - b.y;
     });
 
-    var drawList = nonSelected.concat(eng.selected);
-    var groupMap = preview.ballGroupMap || {};
+    // Subtle soft veil behind active showcase so matched 3 balls pop unmistakably
+    var hasShowcase = showcaseDraw.length > 0;
+    var drawList = nonSelected.concat(showcaseDraw).concat(eng.selected);
 
     for (var idx = 0; idx < drawList.length; idx++) {
       var ball = drawList[idx];
       var isSel = !!selectedIds[ball.id];
-      var isHint = !!hintIds[ball.id] && !isSel;
+      var isShowcaseEq = !!showcaseEqIds[ball.id];
+      var isShowcaseWrap = !!showcaseWrappedIds[ball.id];
+      var isHintFull = !!hintIds[ball.id] && !isSel && !isShowcaseEq && !isShowcaseWrap;
+      var isHintWrap = isHintFull && !!hintWrappedIds[ball.id];
+      var isHintEq = isHintFull && !isHintWrap;
       var ballLineColor = lineColor;
-      var isUnmatchedInTrace = false;
+      var grayDim = false;
+      var badgeText = '';
 
-      if (eng.mode === 'trace' && isSel && preview.wrappedIds && preview.wrappedIds[ball.id]) {
-        // Highlight wrapped bystander ball in warm golden-orange!
-        ballLineColor = '#f59e0b';
-      } else if (eng.mode === 'trace' && isSel && eng.selected.length >= 3 && preview.matches && preview.matches.length > 0) {
-        ballLineColor = preview.state === 'hard' ? '#f5a623' : '#22b573';
+      if (isShowcaseWrap) {
+        ballLineColor = '#94a3b8';
+        grayDim = true;
+      } else if (isShowcaseEq) {
+        ballLineColor = showcaseColors[ball.id] || '#22b573';
+        var sRole = showcaseEqIds[ball.id];
+        if (sRole === 'first') badgeText = '◯';
+        else if (sRole === 'factor') badgeText = '×';
+        else if (sRole === 'last') badgeText = '=';
+      } else if (isSel) {
+        if (eng.mode === 'trace' && preview.wrappedIds && preview.wrappedIds[ball.id]) {
+          ballLineColor = '#94a3b8';
+          grayDim = true;
+        } else if (eng.mode === 'trace' && preview.eqIds && preview.eqIds[ball.id]) {
+          ballLineColor = preview.state === 'hard' ? '#f5a623' : '#22b573';
+          var pRole = preview.eqIds[ball.id];
+          if (pRole === 'first') badgeText = '◯';
+          else if (pRole === 'factor') badgeText = '×';
+          else if (pRole === 'last') badgeText = '=';
+        } else {
+          badgeText = selectedOrder[ball.id] ? String(selectedOrder[ball.id]) : '';
+        }
+      } else if (isHintWrap) {
+        ballLineColor = '#94a3b8';
+        grayDim = true;
+      } else if (isHintEq && eng.mode === 'trace') {
+        var hRole = hintEqIds[ball.id];
+        if (hRole === 'first') badgeText = '◯';
+        else if (hRole === 'factor') badgeText = '×';
+        else if (hRole === 'last') badgeText = '=';
       }
 
       this.drawBall(
         ctx,
         ball,
         rBase * scaleFn(ball.value),
-        isSel,
-        selectedOrder[ball.id] || 0,
-        isHint,
+        isSel || isShowcaseEq,
+        badgeText,
+        isHintEq,
         ballLineColor,
         eng.elapsed,
-        isUnmatchedInTrace
+        grayDim,
+        hasShowcase && !isShowcaseEq && !isShowcaseWrap && !isSel
       );
+    }
+
+    // Crisp formula pill banner above each active 0.52s showcase!
+    if (eng.clearShowcases && eng.clearShowcases.length > 0) {
+      for (var sbI = 0; sbI < eng.clearShowcases.length; sbI++) {
+        var sh = eng.clearShowcases[sbI];
+        var shEv = sh.eval || {};
+        var scx = 0, scy = 0, sCount = 0;
+        for (var q = 0; q < sh.balls.length; q++) {
+          if (shEv.wrappedIds && shEv.wrappedIds[sh.balls[q].id]) continue;
+          scx += sh.balls[q].x;
+          scy += sh.balls[q].y;
+          sCount++;
+        }
+        if (sCount > 0) {
+          scx /= sCount;
+          scy /= sCount;
+        }
+        var pillY = Math.max(rBase * 1.1, scy - rBase * 1.25);
+        var txt = shEv.text + (shEv.wrappedCount > 0 ? ' ★サンド!' : '');
+        ctx.save();
+        var fs = Math.max(15, Math.round(rBase * 0.66));
+        ctx.font = '900 ' + fs + 'px "Hiragino Maru Gothic ProN", "Yu Gothic UI", system-ui, sans-serif';
+        var tw = ctx.measureText(txt).width;
+        var pw = tw + 24;
+        var ph = fs + 14;
+        var px = Math.max(8, Math.min(w - pw - 8, scx - pw * 0.5));
+        var py = pillY - ph * 0.5;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.strokeStyle = sh.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        var rr = ph * 0.5;
+        ctx.moveTo(px + rr, py);
+        ctx.arcTo(px + pw, py, px + pw, py + ph, rr);
+        ctx.arcTo(px + pw, py + ph, px, py + ph, rr);
+        ctx.arcTo(px, py + ph, px, py, rr);
+        ctx.arcTo(px, py, px + pw, py, rr);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = shEv.isHard ? '#a35600' : '#0f7348';
+        ctx.fillText(txt, px + pw * 0.5, py + ph * 0.5 + 1);
+        ctx.restore();
+      }
     }
 
     // Tap ripples
@@ -991,14 +1161,14 @@
     ctx.restore();
   };
 
-  KukuRenderer.prototype.drawBall = function (ctx, ball, r, isSel, selOrder, isHint, lineColor, elapsed, isUnmatchedInTrace) {
+  KukuRenderer.prototype.drawBall = function (ctx, ball, r, isSel, badgeText, isHint, lineColor, elapsed, grayDim, bgDim) {
     // Gentle idle breathe
     var idleBob = Math.sin(elapsed * 2.4 + ball.phase) * r * 0.025;
-    var sx = ball.scaleX * ball.spawnScale * (isSel ? (isUnmatchedInTrace ? 0.98 : 1.09) : 1);
-    var sy = ball.scaleY * ball.spawnScale * (isSel ? (isUnmatchedInTrace ? 0.98 : 1.09) : 1);
+    var sx = ball.scaleX * ball.spawnScale * (isSel ? (grayDim ? 0.94 : 1.09) : 1);
+    var sy = ball.scaleY * ball.spawnScale * (isSel ? (grayDim ? 0.94 : 1.09) : 1);
 
     if (isHint) {
-      var hp = 1 + 0.065 * Math.sin(elapsed * 7.5);
+      var hp = 1 + 0.07 * Math.sin(elapsed * 7.5);
       sx *= hp;
       sy *= hp;
     }
@@ -1008,22 +1178,31 @@
     ctx.rotate(ball.rot);
     ctx.scale(sx, sy);
 
-    // Selection glow ring
-    if (isSel) {
+    // Selection / Showcase glow ring
+    if (isSel && !grayDim) {
       ctx.save();
-      ctx.globalAlpha = isUnmatchedInTrace ? 0.28 : 0.45;
+      ctx.globalAlpha = 0.46;
       ctx.fillStyle = lineColor;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.19, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else if (isHint) {
       ctx.save();
-      ctx.globalAlpha = 0.45 + 0.25 * Math.sin(elapsed * 8);
+      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(elapsed * 8);
       ctx.strokeStyle = '#ffaa00';
-      ctx.lineWidth = Math.max(3, r * 0.14);
+      ctx.lineWidth = Math.max(3.5, r * 0.16);
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (grayDim) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(130, 140, 155, 0.72)';
+      ctx.lineWidth = Math.max(2, r * 0.09);
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.06, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1036,22 +1215,33 @@
     ctx.fill();
     ctx.restore();
 
-    if (isUnmatchedInTrace) {
-      ctx.globalAlpha = 0.72;
+    if (grayDim) {
+      ctx.globalAlpha = 0.45;
+    } else if (bgDim) {
+      ctx.globalAlpha = 0.58;
     }
 
     // Unified adorable character body (animals, fruits/food, flowers)
-    drawCharacterBody(ctx, ball.value, r, isSel ? lineColor : null, ball.errorFlash > 0);
+    drawCharacterBody(ctx, ball.value, r, (isSel || isHint) ? lineColor : null, ball.errorFlash > 0);
+    // Soft gray desaturated veil over sandwiched bystander balls so equation balls stand out!
+    if (grayDim) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(155, 163, 175, 0.62)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.02, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     drawNumberLabel(ctx, ball.value, r);
 
     ctx.globalAlpha = 1;
 
-    // Small step badge (1, 2, 3...) when selected
-    if (isSel && selOrder > 0) {
+    // Small crisp role/step badge (◯, ×, = or 1, 2, 3) when emphasized
+    if (badgeText && !grayDim) {
       var bx = r * 0.62;
       var by = -r * 0.62;
-      var br = Math.max(8, Math.min(13, r * 0.28));
-      ctx.fillStyle = lineColor;
+      var br = Math.max(9, Math.min(14, r * 0.30));
+      ctx.fillStyle = isHint ? '#f59e0b' : lineColor;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1063,7 +1253,7 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fff';
-      ctx.fillText(String(selOrder), bx, by + br * 0.05);
+      ctx.fillText(badgeText, bx, by + br * 0.04);
     }
 
     ctx.restore();

@@ -13,7 +13,16 @@
   var HINT_IDLE_TIME = 6.0;    // Subtle auto hint if idle
   var MAX_TRACE_LEN = 4;       // Sandwich trace: 3 or 4 balls (◯ × ... × △ = ▢)
   var SANDWICH_WRAP_BONUS = 60; // Extra base points per wrapped bystander ball
+  var SHOWCASE_DURATION = 0.52; // Seconds to hold & spotlight matched formula before popping
   var BEST_STORAGE_KEY = 'kukutsumu_best_score';
+
+  /**
+   * 小学2年生の九九ルール: かける数・かけられる数はどちらも 2〜9 に限定する
+   * （27×2=54 や 12×3=36 などの九九以外の計算を除外）
+   */
+  function isKukuPair(x, y) {
+    return x >= 2 && x <= 9 && y >= 2 && y <= 9;
+  }
   var BEST_TRACE_STORAGE_KEY = 'kukutsumu_best_score_trace';
   var MODE_STORAGE_KEY = 'kukutsumu_play_mode';
 
@@ -70,7 +79,7 @@
       var x = pairs[i][0];
       var y = pairs[i][1];
       var z = pairs[i][2];
-      if (x * y === z) {
+      if (isKukuPair(x, y) && x * y === z) {
         var lo = Math.min(x, y);
         var hi = Math.max(x, y);
         var isHard = (lo >= 6 && hi >= 6);
@@ -179,7 +188,7 @@
     for (var i = 0; i < mIndices.length; i++) {
       var mi = mIndices[i];
       var mid = balls[mi];
-      if (first.value * mid.value === last.value) {
+      if (isKukuPair(first.value, mid.value) && first.value * mid.value === last.value) {
         var lo = Math.min(first.value, mid.value);
         var hi = Math.max(first.value, mid.value);
         var isHard = (lo >= 6 && hi >= 6);
@@ -273,8 +282,11 @@
     this.shockwaves = [];
     this.clearBeams = [];
     this.tapRipples = [];
+    this.clearShowcases = [];
     this.invalidFlashTimer = 0;
     this.lastTraceMatchCount = 0;
+    this.lastShowcasePreview = null;
+    this.hintInfo = null;
 
     this.phase = 'title'; // 'title' | 'playing' | 'result'
     this.timeLeft = TOTAL_TIME;
@@ -537,7 +549,7 @@
       var flat = [];
       for (var fr = 0; fr < ROWS; fr++) {
         for (var fc = 0; fc < COLS; fc++) {
-          if (this.grid[fr][fc]) flat.push(this.grid[fr][fc]);
+          if (this.grid[fr][fc] && !this.grid[fr][fc].clearing) flat.push(this.grid[fr][fc]);
         }
       }
       var n = flat.length;
@@ -545,14 +557,17 @@
         var ba = flat[i];
         for (var j = i + 1; j < n - 1; j++) {
           var bb = flat[j];
-          var prodAB = ba.value * bb.value;
           for (var k = j + 1; k < n; k++) {
             var bc = flat[k];
-            // Fast pre-check before calling evaluateTriple
-            if (prodAB === bc.value || ba.value * bc.value === bb.value || bb.value * bc.value === ba.value) {
+            var ok1 = isKukuPair(ba.value, bb.value) && ba.value * bb.value === bc.value;
+            var ok2 = isKukuPair(ba.value, bc.value) && ba.value * bc.value === bb.value;
+            var ok3 = isKukuPair(bb.value, bc.value) && bb.value * bc.value === ba.value;
+            if (ok1 || ok2 || ok3) {
               var evTap = evaluateTriple(ba.value, bb.value, bc.value);
-              results.push({ balls: [ba, bb, bc], eval: evTap });
-              if (results.length >= maxItems) return results;
+              if (evTap.valid) {
+                results.push({ balls: [ba, bb, bc], eval: evTap });
+                if (results.length >= maxItems) return results;
+              }
             }
           }
         }
@@ -561,21 +576,20 @@
     }
 
     var seenKeys = {};
-    // 1) Exact 3-cell paths: first × mid = last
+    // 1) Exact 3-cell paths: first(2..9) × mid(2..9) = last
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
         var a = this.grid[r][c];
-        if (!a || a.value > 9) continue;
+        if (!a || a.clearing || a.value < 2 || a.value > 9) continue;
         var n1 = getNeighbors(r, c);
         for (var i2 = 0; i2 < n1.length; i2++) {
           var b = this.grid[n1[i2].r][n1[i2].c];
-          if (!b || b.id === a.id) continue;
+          if (!b || b.clearing || b.id === a.id || b.value < 2 || b.value > 9) continue;
           var target3 = a.value * b.value;
-          if (target3 > 81) continue;
           var n2 = getNeighbors(b.r, b.c);
           for (var j2 = 0; j2 < n2.length; j2++) {
             var ch = this.grid[n2[j2].r][n2[j2].c];
-            if (!ch || ch.id === a.id || ch.id === b.id) continue;
+            if (!ch || ch.clearing || ch.id === a.id || ch.id === b.id) continue;
             if (ch.value === target3) {
               var ids = a.id + '-' + b.id + '-' + ch.id;
               if (!seenKeys[ids]) {
@@ -590,26 +604,26 @@
       }
     }
 
-    // 2) 4-cell sandwich paths: first × (m1 or m2) = last
+    // 2) 4-cell sandwich paths: first(2..9) × (m1 or m2 in 2..9) = last
     for (var r4 = 0; r4 < ROWS; r4++) {
       for (var c4 = 0; c4 < COLS; c4++) {
         var s0 = this.grid[r4][c4];
-        if (!s0 || s0.value > 9) continue;
+        if (!s0 || s0.clearing || s0.value < 2 || s0.value > 9) continue;
         var nb1 = getNeighbors(r4, c4);
         for (var x1 = 0; x1 < nb1.length; x1++) {
           var m1 = this.grid[nb1[x1].r][nb1[x1].c];
-          if (!m1 || m1.id === s0.id) continue;
+          if (!m1 || m1.clearing || m1.id === s0.id) continue;
           var nb2 = getNeighbors(m1.r, m1.c);
           for (var x2 = 0; x2 < nb2.length; x2++) {
             var m2 = this.grid[nb2[x2].r][nb2[x2].c];
-            if (!m2 || m2.id === s0.id || m2.id === m1.id) continue;
-            var p1 = s0.value * m1.value;
-            var p2 = s0.value * m2.value;
-            if (p1 > 81 && p2 > 81) continue;
+            if (!m2 || m2.clearing || m2.id === s0.id || m2.id === m1.id) continue;
+            var p1 = isKukuPair(s0.value, m1.value) ? (s0.value * m1.value) : -1;
+            var p2 = isKukuPair(s0.value, m2.value) ? (s0.value * m2.value) : -1;
+            if (p1 < 0 && p2 < 0) continue;
             var nb3 = getNeighbors(m2.r, m2.c);
             for (var x3 = 0; x3 < nb3.length; x3++) {
               var s3 = this.grid[nb3[x3].r][nb3[x3].c];
-              if (!s3 || s3.id === s0.id || s3.id === m1.id || s3.id === m2.id) continue;
+              if (!s3 || s3.clearing || s3.id === s0.id || s3.id === m1.id || s3.id === m2.id) continue;
               if (s3.value === p1 || s3.value === p2) {
                 var key4 = s0.id + '-' + m1.id + '-' + m2.id + '-' + s3.id;
                 if (!seenKeys[key4]) {
@@ -728,8 +742,11 @@
     this.shockwaves = [];
     this.clearBeams = [];
     this.tapRipples = [];
+    this.clearShowcases = [];
     this.invalidFlashTimer = 0;
     this.lastTraceMatchCount = 0;
+    this.lastShowcasePreview = null;
+    this.hintInfo = null;
     this.selected = [];
     this.pointerActive = false;
     this.bestScore = this.loadBestScore(this.mode);
@@ -747,6 +764,9 @@
     this.pointerActive = false;
     this.feverTimer = 0;
     this.hintTriple = null;
+    this.hintInfo = null;
+    this.clearShowcases = [];
+    this.lastShowcasePreview = null;
     this.emitHUD();
     this.emitEquation();
     if (this.cb.onPhaseChange) this.cb.onPhaseChange('title');
@@ -759,6 +779,9 @@
     this.pointerActive = false;
     this.feverTimer = 0;
     this.hintTriple = null;
+    this.hintInfo = null;
+    this.clearShowcases = [];
+    this.lastShowcasePreview = null;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
       this.newBest = true;
@@ -791,8 +814,21 @@
     this.selected = [];
     this.pointerActive = false;
     this.hintTriple = null;
+    this.hintInfo = null;
     this.idleTimer = 0;
     this.manualHintTimer = 0;
+    this.lastShowcasePreview = null;
+
+    // Immediately finish any pending showcases so no ball gets stuck mid-clear
+    if (this.clearShowcases && this.clearShowcases.length > 0) {
+      for (var sc = 0; sc < this.clearShowcases.length; sc++) {
+        var scBalls = this.clearShowcases[sc].balls;
+        for (var sb = 0; sb < scBalls.length; sb++) {
+          scBalls[sb].clearing = false;
+        }
+      }
+      this.clearShowcases = [];
+    }
 
     // Collect all balls and Fisher-Yates shuffle
     var all = [];
@@ -847,7 +883,8 @@
     }
     var pick = list[randInt(0, list.length - 1)];
     this.hintTriple = pick.balls;
-    this.manualHintTimer = 4.0;
+    this.hintInfo = pick;
+    this.manualHintTimer = 4.5;
     this.sound && this.sound.playSelect(0, false);
   };
 
@@ -861,7 +898,7 @@
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
         var b = this.grid[r][c];
-        if (!b) continue;
+        if (!b || b.clearing) continue;
         var bRad = this.layout.radius * getBallScale(b.value);
         var hitR = Math.max(this.layout.radius * 0.92, bRad * scaleExtra);
         var dx = x - b.x;
@@ -1072,20 +1109,16 @@
     this.selected = [];
     this.lastTraceMatchCount = 0;
     this.hintTriple = null;
+    this.hintInfo = null;
     this.idleTimer = 0;
     this.manualHintTimer = 0;
 
     var inFever = this.feverTimer > 0;
     var chainCount = matches.length;
     var chainMult = chainCount >= 2 ? (1 + (chainCount - 1) * 0.25) : 1;
-    var totalGained = 0;
     var anyHard = false;
     var feverTriggered = false;
     var feverGoal = this.getFeverGoal();
-    var colors = ['#ff8fb1', '#6ec6f8', '#ffe055', '#5de3a0', '#c7a4ff'];
-
-    var sumCx = 0;
-    var sumCy = 0;
 
     for (var m = 0; m < matches.length; m++) {
       var balls = matches[m].balls;
@@ -1108,77 +1141,40 @@
         mult *= 3;
       }
       var gained = Math.round(base * mult * chainMult);
-      totalGained += gained;
       this.score += gained;
 
       // Record history
       this.history.push({ text: ev.a + '×' + ev.b + '=' + ev.product, isHard: ev.isHard });
 
-      // Centroid for floating callouts & shockwaves (supports 3 or 4 balls!)
-      var cx = 0;
-      var cy = 0;
-      for (var ci = 0; ci < balls.length; ci++) {
-        cx += balls[ci].x;
-        cy += balls[ci].y;
-      }
-      cx /= balls.length;
-      cy /= balls.length;
-      sumCx += cx;
-      sumCy += cy;
-
-      // Burst particles
+      // Mark balls as clearing and hold a 0.52s learning showcase before popping!
       for (var i = 0; i < balls.length; i++) {
-        var b = balls[i];
-        var isWrapped = !!(ev.wrappedIds && ev.wrappedIds[b.id]);
-        var count = ev.isHard ? 14 : (isWrapped ? 12 : 9);
-        for (var p = 0; p < count; p++) {
-          var ang = (Math.PI * 2 * p) / count + (Math.random() - 0.5) * 0.4;
-          var spd = this.layout.radius * (3.2 + Math.random() * 4.8);
-          this.particles.push({
-            x: b.x,
-            y: b.y,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 60,
-            size: 3.5 + Math.random() * (ev.isHard || isWrapped ? 5.2 : 3.5),
-            color: isWrapped ? '#ff9f43' : ((ev.isHard || b.value >= 20) ? (p % 2 === 0 ? '#ffd83b' : '#ff9820') : colors[p % colors.length]),
-            life: 0.45 + Math.random() * 0.35,
-            maxLife: 0.8,
-            star: ev.isHard || isWrapped || b.value >= 20 || (p % 3 === 0)
-          });
-        }
-        this.grid[b.r][b.c] = null;
+        balls[i].clearing = true;
+        balls[i].scaleX = (ev.wrappedIds && ev.wrappedIds[balls[i].id]) ? 0.94 : 1.15;
+        balls[i].scaleY = (ev.wrappedIds && ev.wrappedIds[balls[i].id]) ? 0.94 : 1.15;
       }
 
-      // Snap beam flash linking all cleared balls (supports 3-node triangle or 4-node sandwich!)
-      var beamPts = [];
-      for (var bp = 0; bp < balls.length; bp++) {
-        beamPts.push({ x: balls[bp].x, y: balls[bp].y, value: balls[bp].value });
-      }
-      this.clearBeams.push({
-        pts: beamPts,
-        color: ev.isHard ? '#ffb703' : (inFever ? '#ff5d8f' : (ev.wrappedCount > 0 ? '#f59e0b' : (m % 2 === 1 ? '#38bdf8' : '#22b573'))),
-        isHard: ev.isHard || ev.wrappedCount > 0,
-        life: 0.34 + m * 0.05,
-        maxLife: 0.34 + m * 0.05
+      var labelText = ev.text + (ev.wrappedCount > 0 ? (' ★巻き込み+' + (wrappedBonus * mult)) : '') + (ev.isHard ? ' ×2' : '');
+      this.clearShowcases.push({
+        balls: balls.slice(),
+        eval: ev,
+        gained: gained,
+        inFever: inFever,
+        wrappedBonus: wrappedBonus * mult,
+        timer: SHOWCASE_DURATION,
+        maxTimer: SHOWCASE_DURATION,
+        label: labelText,
+        color: ev.isHard ? '#f5a623' : (inFever ? '#ff5d8f' : '#22b573')
       });
 
-      // Shockwave ring
-      this.shockwaves.push({
-        x: cx,
-        y: cy,
-        r: this.layout.radius * 0.8,
-        maxR: this.layout.radius * (ev.isHard ? 4.2 : (ev.wrappedCount > 0 ? 3.5 : 2.9)),
-        color: ev.isHard ? '#ffb703' : (inFever ? '#ff5d8f' : (ev.wrappedCount > 0 ? '#f59e0b' : '#22b573')),
-        life: ev.isHard ? 0.48 : 0.36,
-        maxLife: ev.isHard ? 0.48 : 0.36
-      });
-
-      // Per-match formula callout
-      var formulaLabel = ev.wrappedCount > 0 ? (ev.text + ' ★サンド!') : ev.text;
-      this.addFloater(cx, cy - 10, formulaLabel, ev.isHard ? '#b85c00' : (ev.wrappedCount > 0 ? '#c25e00' : '#0f7348'), this.layout.radius * 0.62);
-      if (chainCount === 1) {
-        this.addFloater(cx, cy + 16, '+' + gained, inFever ? '#e03e75' : (ev.isHard || ev.wrappedCount > 0 ? '#e07b00' : '#1b76c2'), this.layout.radius * 0.80);
-      }
+      this.lastShowcasePreview = {
+        state: ev.isHard ? 'hard' : 'valid',
+        values: balls.map(function (b) { return b.value; }),
+        text: labelText,
+        matches: [],
+        ballGroupMap: {},
+        wrappedIds: ev.wrappedIds || {},
+        eqIds: ev.eqIds || {}
+      };
 
       // Bonus notification
       if (chainCount === 1 && this.cb.onBonusToast) {
@@ -1208,32 +1204,94 @@
       }
     }
 
-    if (chainCount >= 2) {
-      var avgX = sumCx / chainCount;
-      var avgY = sumCy / chainCount;
-      this.addFloater(avgX, avgY + 18, chainCount + 'れん! +' + totalGained, '#d94680', this.layout.radius * 0.90);
-      this.triggerShake(0.24, 6.5);
-      if (this.cb.onBonusToast) {
-        this.cb.onBonusToast(chainCount + 'れんコンボ! ×' + chainMult.toFixed(2).replace(/\.00$/, ''));
-      }
-    } else if (anyHard) {
-      this.triggerShake(0.22, 6);
+    if (anyHard) {
+      this.triggerShake(0.18, 5);
     }
 
     if (feverTriggered) {
       this.sound && this.sound.playFever();
     } else {
-      this.sound && this.sound.playMatch(this.combo, anyHard || chainCount >= 2, inFever);
+      this.sound && this.sound.playMatch(this.combo, anyHard, inFever);
     }
+
+    this.emitEquation();
+    this.emitHUD();
+  };
+
+  KukuEngine.prototype.finalizeShowcase = function (sc) {
+    var balls = sc.balls;
+    var ev = sc.eval;
+    var inFever = sc.inFever;
+    var gained = sc.gained;
+    var colors = ['#ff8fb1', '#6ec6f8', '#ffe055', '#5de3a0', '#c7a4ff'];
+
+    var cx = 0;
+    var cy = 0;
+    for (var ci = 0; ci < balls.length; ci++) {
+      cx += balls[ci].x;
+      cy += balls[ci].y;
+    }
+    cx /= balls.length;
+    cy /= balls.length;
+
+    for (var i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      var isWrapped = !!(ev.wrappedIds && ev.wrappedIds[b.id]);
+      var count = ev.isHard ? 14 : (isWrapped ? 10 : 9);
+      for (var p = 0; p < count; p++) {
+        var ang = (Math.PI * 2 * p) / count + (Math.random() - 0.5) * 0.4;
+        var spd = this.layout.radius * (3.2 + Math.random() * 4.8);
+        this.particles.push({
+          x: b.x,
+          y: b.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 60,
+          size: 3.5 + Math.random() * (ev.isHard ? 5.2 : 3.5),
+          color: isWrapped ? '#b6bec8' : ((ev.isHard || b.value >= 20) ? (p % 2 === 0 ? '#ffd83b' : '#ff9820') : colors[p % colors.length]),
+          life: 0.45 + Math.random() * 0.35,
+          maxLife: 0.8,
+          star: !isWrapped && (ev.isHard || b.value >= 20 || (p % 3 === 0))
+        });
+      }
+      if (this.grid[b.r] && this.grid[b.r][b.c] && this.grid[b.r][b.c].id === b.id) {
+        this.grid[b.r][b.c] = null;
+      }
+    }
+
+    var beamPts = [];
+    for (var bp = 0; bp < balls.length; bp++) {
+      beamPts.push({ x: balls[bp].x, y: balls[bp].y, value: balls[bp].value });
+    }
+    this.clearBeams.push({
+      pts: beamPts,
+      color: sc.color,
+      isHard: ev.isHard,
+      life: 0.28,
+      maxLife: 0.28
+    });
+
+    this.shockwaves.push({
+      x: cx,
+      y: cy,
+      r: this.layout.radius * 0.8,
+      maxR: this.layout.radius * (ev.isHard ? 4.0 : 2.9),
+      color: sc.color,
+      life: ev.isHard ? 0.44 : 0.32,
+      maxLife: ev.isHard ? 0.44 : 0.32
+    });
+
+    this.addFloater(cx, cy - 8, ev.text, ev.isHard ? '#b85c00' : '#0f7348', this.layout.radius * 0.60);
+    this.addFloater(cx, cy + 16, '+' + gained, inFever ? '#e03e75' : (ev.isHard || ev.wrappedCount > 0 ? '#e07b00' : '#1b76c2'), this.layout.radius * 0.78);
 
     this.refillColumns();
 
-    // Auto-rescue if zero valid triples remain
+    if (this.clearShowcases.length === 0) {
+      this.lastShowcasePreview = null;
+      if (this.selected.length === 0) this.emitEquation();
+    }
     if (this.findAllValidTriples(1).length === 0) {
       this.shuffleBoard(true);
     }
-
-    this.emitHUD();
   };
 
   KukuEngine.prototype.refillColumns = function () {
@@ -1341,14 +1399,29 @@
           this.manualHintTimer = Math.max(0, this.manualHintTimer - dt);
           if (this.manualHintTimer <= 0 && this.idleTimer < HINT_IDLE_TIME) {
             this.hintTriple = null;
+            this.hintInfo = null;
           }
         } else if (this.idleTimer >= HINT_IDLE_TIME && !this.hintTriple) {
           var triples = this.findAllValidTriples();
           if (triples.length > 0) {
-            this.hintTriple = triples[randInt(0, triples.length - 1)].balls;
+            var autoPick = triples[randInt(0, triples.length - 1)];
+            this.hintTriple = autoPick.balls;
+            this.hintInfo = autoPick;
           }
         }
         this.emitHUD();
+      }
+    }
+
+    // Update 0.52s clear showcases (spotlight matched equation before popping!)
+    if (this.clearShowcases && this.clearShowcases.length > 0) {
+      for (var cs = this.clearShowcases.length - 1; cs >= 0; cs--) {
+        var sc = this.clearShowcases[cs];
+        sc.timer -= dt;
+        if (sc.timer <= 0) {
+          this.clearShowcases.splice(cs, 1);
+          this.finalizeShowcase(sc);
+        }
       }
     }
 
@@ -1461,6 +1534,9 @@
 
   KukuEngine.prototype.getSelectionPreview = function () {
     if (this.selected.length === 0) {
+      if (this.lastShowcasePreview && this.clearShowcases && this.clearShowcases.length > 0) {
+        return this.lastShowcasePreview;
+      }
       return { state: 'idle', values: [], text: '', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
     }
     var vals = this.selected.map(function (b) { return b.value; });
@@ -1471,10 +1547,9 @@
         return { state: 'selecting', values: vals, text: v0 + ' × ? = ?', matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
       }
       if (this.selected.length === 2) {
-        var prod2 = v0 * vals[1];
-        var hint2 = (v0 <= 9 && vals[1] <= 9 && prod2 <= 81)
-          ? (v0 + ' × ' + vals[1] + ' = ' + prod2 + '（あと1〜2こ）')
-          : (v0 + ' × ' + vals[1] + ' → あと1〜2こ');
+        var hint2 = isKukuPair(v0, vals[1])
+          ? (v0 + ' × ' + vals[1] + ' = ' + (v0 * vals[1]) + '（あと1〜2こ）')
+          : (v0 + ' × ? = ?（九九の数をとおろう）');
         return { state: 'selecting', values: vals, text: hint2, matches: [], ballGroupMap: {}, wrappedIds: {}, eqIds: {} };
       }
 
@@ -1501,10 +1576,10 @@
       }
 
       if (this.selected.length === 3) {
-        // Still allow 4th ball to complete the sandwich!
+        // Still allow 4th ball to complete the sandwich (only genuine 2..9 × 2..9 kuku!)
         var cands = [];
-        if (v0 * vals[1] <= 81) cands.push(v0 + '×' + vals[1] + '=' + (v0 * vals[1]));
-        if (vals[2] !== vals[1] && v0 * vals[2] <= 81) cands.push(v0 + '×' + vals[2] + '=' + (v0 * vals[2]));
+        if (isKukuPair(v0, vals[1])) cands.push(v0 + '×' + vals[1] + '=' + (v0 * vals[1]));
+        if (vals[2] !== vals[1] && isKukuPair(v0, vals[2])) cands.push(v0 + '×' + vals[2] + '=' + (v0 * vals[2]));
         if (cands.length > 0) {
           return {
             state: 'selecting',
@@ -1519,7 +1594,7 @@
         return {
           state: 'invalid',
           values: vals,
-          text: v0 + ' × ? ≠ ' + vals[2] + ' ✗',
+          text: '九九にならないよ（2〜9×2〜9）',
           matches: [],
           ballGroupMap: {},
           wrappedIds: {},
