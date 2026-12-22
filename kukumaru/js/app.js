@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.0.0-20261222';
+  var APP_VERSION = '1.1.0-20261222';
 
   function $(id) {
     return document.getElementById(id);
@@ -200,7 +200,7 @@
       var cx = cv.getContext('2d');
       cx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cx.clearRect(0, 0, cssSize, cssSize);
-      global.KukuTsumu.drawCharacterIcon(cx, val, cssSize * 0.5, cssSize * 0.54, cssSize * 0.36);
+      global.KukuTsumu.drawCharacterIcon(cx, val, cssSize * 0.5, cssSize * 0.56, cssSize * 0.38);
     }
 
     function renderHudTargetDans(dans) {
@@ -210,7 +210,7 @@
       for (var di = 0; di < 3; di++) {
         var cv = $('hud-dan-' + di);
         if (cv && dans[di] !== undefined) {
-          drawCharOnCanvas(cv, dans[di], 40);
+          drawCharOnCanvas(cv, dans[di], 80);
         }
       }
     }
