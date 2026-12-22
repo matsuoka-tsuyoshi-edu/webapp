@@ -1,0 +1,35 @@
+{
+  "name": "くくツンツン — どうぶつ＆フルーツ九九パズル",
+  "short_name": "くくツンツン",
+  "description": "どうぶつ・たべもの・おはなの可愛いキャラで九九を成立させる爽快1分タイムアタック型パズルゲーム。大きい数字ほど大きくなるスイカ風デザイン！",
+  "id": "./index.html",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#FFF5DF",
+  "theme_color": "#FFB547",
+  "lang": "ja",
+  "categories": ["games", "education"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
