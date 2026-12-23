@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+
+  <title>お買い物名人 〜レース＆鑑定団〜</title>
+  <meta name="description" content="小学5年生の割合・割引を、テープ図と2本の数直線で楽しく学ぶお買い物バトルゲーム">
+
+  <!-- Chrome / Android PWA -->
+  <meta name="theme-color" content="#ff7b3b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.json?v=2026.12.23-02">
+
+  <!-- iOS Safari 全画面 / ホーム画面アイコン -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="お買い物名人">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=2026.12.23-02">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg?v=2026.12.23-02">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=2026.12.23-02">
+
+  <link rel="stylesheet" href="./css/style.css?v=2026.12.23-02">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 共通コンパクト上部ツールバー -->
+    <header class="top-utility-bar" aria-label="メニューバー">
+      <div class="brand-mini" id="brandMini" role="button" tabindex="0" title="タイトルへ戻る">
+        <span class="brand-dot" aria-hidden="true">🛒</span>
+        <span class="brand-label">お買い物名人</span>
+      </div>
+      <div class="utility-actions">
+        <button type="button" id="btnSound" class="icon-btn" aria-label="効果音の切り替え" title="効果音 ON/OFF">🔊</button>
+        <button type="button" id="btnQR" class="icon-btn" aria-label="QRコードを表示" title="QRコード">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm10-2h2v2h-2v-2zm4 0h2v2h-2v-2zm-2 2h2v2h-2v-2zm-2 2h2v2h-2v-2zm4 0h2v4h-2v-4zm-4 2h2v2h-2v-2zm2 0h2v2h-2v-2z"/>
+          </svg>
+        </button>
+        <a href="./manual/index.html" target="_blank" rel="noopener" class="icon-btn" aria-label="オンラインマニュアル" title="つかいかた">📖</a>
+        <button type="button" id="btnInstall" class="icon-btn hidden" aria-label="アプリをインストール" title="アプリをインストール">📲</button>
+        <button type="button" id="btnFullscreen" class="icon-btn" aria-label="全画面表示の切り替え" title="全画面表示">⛶</button>
+      </div>
+    </header>
+
+    <!-- メイン画面コンテナ -->
+    <main id="screenRoot" class="screen-root">
+      <!-- 1. タイトル画面 -->
+      <section id="screenTitle" class="screen screen-title active" aria-label="タイトル画面">
+        <div class="title-hero">
+          <div class="hero-badge">小学5年生 算数「割合・割引」</div>
+          <h1 class="game-logo">
+            <span class="logo-main">お買い物名人</span>
+            <span class="logo-sub">〜レース ＆ 鑑定団〜</span>
+          </h1>
+          <p class="hero-lead">予算 <strong>3,000円</strong> でライバルと対決！<br>「比較定規」を使って、いちばんお得を見抜こう！</p>
+        </div>
+
+        <div class="title-panel">
+          <div class="panel-group">
+            <h2 class="panel-heading">① ライバルをえらぼう</h2>
+            <div id="rivalSelector" class="rival-grid"></div>
+          </div>
+
+          <div class="panel-group">
+            <h2 class="panel-heading">② コースをえらぼう</h2>
+            <div id="stageSelector" class="stage-grid"></div>
+          </div>
+
+          <div class="title-cta">
+            <button type="button" id="btnStartGame" class="btn-primary btn-lg">
+              🛒 お買い物レース スタート！
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. お買い物レース ＆ 鑑定団 画面 -->
+      <section id="screenGame" class="screen screen-game" aria-label="ゲーム画面">
+        <!-- 上部HUD -->
+        <div class="game-hud">
+          <div class="hud-card hud-player">
+            <div class="hud-label">あなたの残金</div>
+            <div class="hud-value" id="hudPlayerMoney">3,000円</div>
+            <div class="hud-sub" id="hudProgress">1 / 5</div>
+          </div>
+          <div class="hud-card hud-rival" id="hudRivalCard">
+            <div class="rival-mini-avatar" id="hudRivalAvatar"></div>
+            <div class="rival-mini-info">
+              <div class="hud-label" id="hudRivalName">オバサマ</div>
+              <div class="hud-value" id="hudRivalMoney">3,000円</div>
+              <div class="rival-bubble" id="hudRivalLine">特売をねらうわよ！</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ゲーム中央レイアウト（横向きは2カラム、縦向きは上下） -->
+        <div class="game-body">
+          <!-- 左：商品＆お店カード -->
+          <div class="game-stage-col">
+            <div class="item-banner" id="itemBanner">
+              <div class="item-art" id="itemArt"></div>
+              <div class="item-meta">
+                <div class="item-badge" id="itemBadge">お買い物レース</div>
+                <h2 class="item-name" id="itemName">国産りんご 1袋</h2>
+                <p class="item-story" id="itemStory"></p>
+              </div>
+            </div>
+
+            <div class="cards-area" id="cardsArea"></div>
+
+            <div class="support-bar">
+              <button type="button" id="btnOpenRuler" class="btn-tool">
+                📏 比較定規（テープ図・数直線）
+              </button>
+              <button type="button" id="btnHint" class="btn-tool btn-hint">
+                💡 ヒント
+              </button>
+            </div>
+          </div>
+
+          <!-- 右：レジ打ちテンキー -->
+          <div class="game-register-col">
+            <div class="register-box">
+              <div class="register-head">
+                <span class="register-title" id="registerPrompt">お店をえらんで計算しよう</span>
+              </div>
+              <div class="register-display" id="registerDisplayWrap">
+                <span class="display-prefix" id="displayPrefix">選んだ金額</span>
+                <span class="display-value" id="registerDisplay">0</span>
+                <span class="display-unit">円</span>
+              </div>
+              <div class="register-feedback hidden" id="registerFeedback"></div>
+              <div class="numpad" id="numpad" aria-label="レジ打ちテンキー">
+                <button type="button" data-key="7">7</button>
+                <button type="button" data-key="8">8</button>
+                <button type="button" data-key="9">9</button>
+                <button type="button" data-key="4">4</button>
+                <button type="button" data-key="5">5</button>
+                <button type="button" data-key="6">6</button>
+                <button type="button" data-key="1">1</button>
+                <button type="button" data-key="2">2</button>
+                <button type="button" data-key="3">3</button>
+                <button type="button" data-key="0">0</button>
+                <button type="button" data-key="00">00</button>
+                <button type="button" data-key="back" aria-label="1文字消す">⌫</button>
+                <button type="button" data-key="clear" class="key-clear">C</button>
+                <button type="button" data-key="enter" class="key-enter" id="btnSubmitPrice">ピッ！決定</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. リザルト画面（レシート風） -->
+      <section id="screenResult" class="screen screen-result" aria-label="結果画面">
+        <div class="result-card">
+          <div class="result-banner" id="resultBanner"></div>
+
+          <div class="result-scoreboard" id="resultScoreboard"></div>
+
+          <div class="receipt-paper" id="receiptPaper">
+            <div class="receipt-header">
+              <div class="receipt-logo">お買い物名人 レシート</div>
+              <div class="receipt-meta" id="receiptMeta"></div>
+            </div>
+            <div class="receipt-list scrollable" id="receiptList"></div>
+            <div class="receipt-total" id="receiptTotal"></div>
+          </div>
+
+          <div class="result-advice" id="resultAdvice"></div>
+
+          <div class="result-actions">
+            <button type="button" id="btnRetry" class="btn-primary">🔁 もういちど挑戦</button>
+            <button type="button" id="btnBackTitle" class="btn-secondary">🏠 タイトルへ</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 目立たぬ著作権ボタン ⓘ -->
+    <button type="button" id="btnCopyright" class="copyright-fab" aria-label="著作権とライセンス情報" title="このアプリについて (MITライセンス)">ⓘ</button>
+
+    <!-- 比較定規モーダル -->
+    <div id="modalRuler" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rulerTitle">
+      <div class="modal-sheet modal-ruler">
+        <div class="modal-head">
+          <h3 id="rulerTitle">📏 比較定規（テープ図 ＆ 2本の数直線）</h3>
+          <button type="button" class="modal-close" data-close="modalRuler" aria-label="とじる">✕</button>
+        </div>
+        <div class="modal-body scrollable" id="rulerBody"></div>
+      </div>
+    </div>
+
+    <!-- 結果フィードバックモーダル（各問終了時） -->
+    <div id="modalStepResult" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stepResultTitle">
+      <div class="modal-sheet modal-compact">
+        <div class="modal-head">
+          <h3 id="stepResultTitle">レジ通過！</h3>
+        </div>
+        <div class="modal-body scrollable" id="stepResultBody"></div>
+        <div class="modal-foot">
+          <button type="button" id="btnNextEvent" class="btn-primary btn-full">つぎの買い物へ →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- QRコードモーダル -->
+    <div id="modalQR" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+      <div class="modal-sheet modal-compact">
+        <div class="modal-head">
+          <h3 id="qrTitle">📱 アプリのQRコード</h3>
+          <button type="button" class="modal-close" data-close="modalQR" aria-label="とじる">✕</button>
+        </div>
+        <div class="modal-body qr-body">
+          <p class="qr-desc">タブレットやスマホのカメラで読み取ると開けます。</p>
+          <div class="qr-canvas-wrap">
+            <canvas id="qrCanvas"></canvas>
+          </div>
+          <label class="qr-url-label" for="qrUrlInput">表示中のURL（変更して作り直せます）</label>
+          <div class="qr-url-row">
+            <input type="url" id="qrUrlInput" class="qr-url-input" autocomplete="off">
+            <button type="button" id="btnQrUpdate" class="mini-btn active">更新</button>
+          </div>
+          <p class="qr-error hidden" id="qrError"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 著作権・MITライセンス・キャッシュ管理モーダル -->
+    <div id="modalInfo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+      <div class="modal-sheet modal-compact">
+        <div class="modal-head">
+          <h3 id="infoTitle">ⓘ このアプリについて・著作権表示</h3>
+          <button type="button" class="modal-close" data-close="modalInfo" aria-label="とじる">✕</button>
+        </div>
+        <div class="modal-body scrollable info-body">
+          <p><strong>お買い物名人 〜レース ＆ 鑑定団〜</strong><br>バージョン: <span id="appVersionText">2026.12.23-02</span></p>
+          <p>小学5年生の算数「割合・割引」を、テープ図と2本の数直線で視覚的に学ぶWebアプリです。</p>
+          <h4>ライセンス（MIT License）</h4>
+          <pre class="license-box">MIT License
+
+Copyright (c) 2026 佐伯市教育委員会 / お買い物名人 Project
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+          <h4>使用ライブラリ・外部部品</h4>
+          <p>外部ライブラリ・外部CDN・外部フォントは一切使用していません（純粋なHTML5 / CSS3 / Vanilla JS / Web Audio API / 自前QRコード生成器 / 自前SVG）。</p>
+          <div class="info-tools">
+            <button type="button" id="btnClearCache" class="btn-secondary btn-sm">🗑️ キャッシュを削除して最新化</button>
+            <button type="button" id="btnIosGuideOpen" class="btn-secondary btn-sm">📱 全画面（ホーム画面追加）の方法</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- iOS / 全画面ガイドモーダル -->
+    <div id="modalFullscreenGuide" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fsGuideTitle">
+      <div class="modal-sheet modal-compact">
+        <div class="modal-head">
+          <h3 id="fsGuideTitle">📱 全画面で楽しむ方法</h3>
+          <button type="button" class="modal-close" data-close="modalFullscreenGuide" aria-label="とじる">✕</button>
+        </div>
+        <div class="modal-body guide-body">
+          <p><strong>iPad / iPhone（Safari）の場合</strong></p>
+          <ol>
+            <li>画面下または上部の <strong>共有ボタン（□から↑）</strong> をタップ</li>
+            <li><strong>「ホーム画面に追加」</strong> をタップ</li>
+            <li>右上の <strong>「追加」</strong> をタップ</li>
+            <li>ホーム画面のアイコンから開くと、全画面アプリとして遊べます！</li>
+          </ol>
+          <p><strong>Android / PC（Chrome）の場合</strong></p>
+          <p>上の <strong>「⛶」</strong> ボタンで全画面にできます。メニューの <strong>「📲」</strong> またはブラウザの「アプリをインストール」でホーム画面やデスクトップに追加できます。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/data/questions.js?v=2026.12.23-02"></script>
+  <script src="./js/characters.js?v=2026.12.23-02"></script>
+  <script src="./js/audio.js?v=2026.12.23-02"></script>
+  <script src="./js/visuals.js?v=2026.12.23-02"></script>
+  <script src="./js/qrcode.js?v=2026.12.23-02"></script>
+  <script src="./js/app.js?v=2026.12.23-02"></script>
+</body>
+</html>
