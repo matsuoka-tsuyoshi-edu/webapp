@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>オンラインマニュアル — HEIC → JPG 変換ツール</title>
+  <style>
+    :root {
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --soft: #f8fafc;
+      --border: #d8e1ea;
+      --text: #0f172a;
+      --sub: #475569;
+      --primary: #0f766e;
+      --primary-soft: #e6f5f3;
+      --accent: #0284c7;
+      --accent-soft: #e0f2fe;
+      --warn-soft: #fef3c7;
+      --warn: #92400e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      font-size: 14.5px;
+    }
+    header {
+      background: linear-gradient(135deg, #0f766e 0%, #0284c7 100%);
+      color: #fff;
+      padding: 28px 18px;
+    }
+    .wrap {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+    }
+    header p {
+      margin: 0;
+      opacity: 0.92;
+      font-size: 14px;
+    }
+    .back-link {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .back-link:hover { background: rgba(255,255,255,0.3); }
+    main {
+      padding: 20px 14px 40px;
+    }
+    nav.toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 18px;
+    }
+    nav.toc h2 { margin: 0 0 8px; font-size: 15px; border: none; padding: 0; }
+    nav.toc ul { margin: 0; padding-left: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 18px; }
+    nav.toc a { color: var(--primary); text-decoration: none; font-weight: 600; }
+    nav.toc a:hover { text-decoration: underline; }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--primary-soft);
+      font-size: 18px;
+      color: var(--primary);
+    }
+    h3 {
+      margin: 16px 0 6px;
+      font-size: 15px;
+      color: var(--text);
+    }
+    ul, ol { margin: 6px 0 12px; padding-left: 22px; }
+    li { margin-bottom: 5px; }
+    .callout {
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin: 12px 0;
+      font-size: 13.5px;
+    }
+    .callout.info { background: var(--primary-soft); border-left: 4px solid var(--primary); }
+    .callout.warn { background: var(--warn-soft); border-left: 4px solid #d97706; color: var(--warn); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--soft); font-weight: 700; }
+    code {
+      background: #f1f5f9;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+    }
+    footer {
+      text-align: center;
+      color: var(--sub);
+      font-size: 12px;
+      padding: 10px 14px 28px;
+    }
+    @media (max-width: 600px) {
+      header h1 { font-size: 20px; }
+      section { padding: 16px; }
+      table { font-size: 12.5px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>HEIC → JPG 変換ツール オンラインマニュアル</h1>
+      <p>RevoBrowser無害化対策・ブラウザ内完結（サーバー送信なし）画像変換Webアプリ</p>
+      <a href="../index.html" class="back-link">← アプリへ戻る</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <nav class="toc" aria-label="目次">
+        <h2>目次</h2>
+        <ul>
+          <li><a href="#overview">1. このアプリの概要</a></li>
+          <li><a href="#quickstart">2. 基本の使い方（変換手順）</a></li>
+          <li><a href="#settings">3. 各種設定の説明</a></li>
+          <li><a href="#devices">4. PC / iPad / Android / iPhone での利用</a></li>
+          <li><a href="#revobrowser">5. RevoBrowser・無害化対策のポイント</a></li>
+          <li><a href="#faq">6. よくある質問・トラブルシューティング</a></li>
+          <li><a href="#license">7. 著作権・ライセンス</a></li>
+        </ul>
+      </nav>
+
+      <section id="overview">
+        <h2>1. このアプリの概要</h2>
+        <p>本アプリは、iPhone・iPadなどで撮影された <code>.heic</code>（<code>.heif</code>）形式の画像、およびそれらを含む <code>.zip</code> ファイルを、<strong>ブラウザ上のメモリ内だけで</strong> <code>.jpg</code> 形式へ変換するWebアプリです。</p>
+        <div class="callout info">
+          <strong>安心仕様：</strong> 画像やZIPファイルは外部サーバーへ一切送信されません。変換に必要なライブラリもアプリ内にローカル同梱（<code>./libs/</code>）しているため、外部CDNがブロックされた閉域・無害化環境でも動作します。
+        </div>
+        <h3>対応ファイル形式</h3>
+        <ul>
+          <li><code>.heic</code> / <code>.HEIC</code> / <code>.heif</code> / <code>.HEIF</code>（大文字・小文字を問わず変換）</li>
+          <li><code>.zip</code> / <code>.ZIP</code>（中のHEICを自動変換して再圧縮）</li>
+          <li>混在する <code>.jpg</code> / <code>.jpeg</code> / <code>.png</code> などの一般ファイル（デフォルトではそのまま維持）</li>
+        </ul>
+      </section>
+
+      <section id="quickstart">
+        <h2>2. 基本の使い方（変換手順）</h2>
+        <ol>
+          <li><strong>ファイルを追加する：</strong> 画面中央の点線エリアに HEIC や ZIP ファイルをドラッグ＆ドロップするか、<strong>「ファイルを選択」</strong> ボタンを押して複数ファイルを選びます。</li>
+          <li><strong>必要に応じて設定を調整する：</strong> JPG画質（初期値90%）や、複数ファイルの出力方法などを選びます。</li>
+          <li><strong>「変換を開始」を押す：</strong> メモリ不足を防ぐため、1ファイルずつ順番に変換します。進捗バーとログで進行状況を確認できます。</li>
+          <li><strong>変換結果を保存する：</strong> 完了すると自動でダウンロードが始まります。ブラウザにブロックされた場合は、結果エリアの <strong>「ダウンロード」</strong> ボタン（またはスマホ・タブレットの <strong>「共有/保存」</strong>）から手動で保存してください。</li>
+          <li><strong>安全確認を確認する：</strong> 結果上部に <code>✓ 残存HEIC: 0件</code> と表示されていることを確認してからダウンロードファイルを扱ってください。</li>
+        </ol>
+      </section>
+
+      <section id="settings">
+        <h2>3. 各種設定の説明</h2>
+        <table>
+          <thead>
+            <tr><th style="width:28%;">設定項目</th><th>説明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>JPG画質</strong></td>
+              <td>50%〜100%で指定できます（初期値：90%）。画質を下げるとファイル容量が小さくなります。</td>
+            </tr>
+            <tr>
+              <td><strong>複数ファイルの出力方法</strong></td>
+              <td>
+                <strong>1つのZIPにまとめる（推奨）：</strong> 複数ファイルを1本の <code>converted_YYYYMMDD_HHMM.zip</code> にまとめます。<br>
+                <strong>個別にダウンロード：</strong> 1ファイルずつ保存します。<br>
+                ※ HEICを1枚だけ投入した場合は常に <code>.jpg</code> 単体、ZIPを1つだけ投入した場合は <code>元の名前_converted.zip</code> で出力します。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>ZIP内のフォルダ階層</strong></td>
+              <td>元のフォルダ構造を維持するか、全ファイルをZIP直下にフラット配置するか選べます。</td>
+            </tr>
+            <tr>
+              <td><strong>ZIP内のHEIC以外のファイル</strong></td>
+              <td>
+                <strong>そのまま維持する（初期値）：</strong> JPG/PNG/PDF/Office文書など他形式を残します。<br>
+                <strong>一般的な安全形式のみ維持：</strong> 無害化対象外になりそうな不明形式・入れ子ZIPを除外します。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>画像サイズ上限</strong></td>
+              <td>「元のサイズを維持」のほか、長辺を最大 <code>2560px</code> / <code>1920px</code> / <code>1280px</code> に縮小できます。大容量写真の軽量化に便利です。</td>
+            </tr>
+            <tr>
+              <td><strong>自動ダウンロード</strong></td>
+              <td>ON（初期値）で変換完了時に自動で保存ダイアログ・ダウンロードを開始します。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="devices">
+        <h2>4. PC / iPad / Android / iPhone での利用</h2>
+        <table>
+          <thead>
+            <tr><th style="width:24%;">環境</th><th>全画面表示・アプリ化の方法</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>PC Chrome</strong></td>
+              <td>ヘッダーの <strong>「インストール」</strong> ボタンからデスクトップアプリとしてインストールできます。通常タブでは <strong>「全画面」</strong> ボタン（または <code>F11</code>）で全画面表示になります。</td>
+            </tr>
+            <tr>
+              <td><strong>Android Chrome</strong></td>
+              <td>ヘッダーの <strong>「インストール」</strong> ボタン（またはメニュー →「アプリをインストール」/「ホーム画面に追加」）からアプリ化でき、全画面で起動します。縦向き・横向きのどちらにも対応しています。</td>
+            </tr>
+            <tr>
+              <td><strong>iPad / iPhone Safari</strong></td>
+              <td>共有ボタン（□に↑）→ <strong>「ホーム画面に追加」</strong> を選ぶと、アドレスバーなしの全画面モードで起動できます。変換後は「ダウンロード」のほか <strong>「共有/保存」</strong> から写真アプリ・ファイルアプリへ直接保存できます。</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="callout info">
+          誤操作防止のため、ピンチイン・ピンチアウトによる画面拡大や画面全体の誤ドロップ遷移、不要な引っ張りリロードを無効化しています。縦向き・横向きのどちらでも快適に利用できます。
+        </div>
+      </section>
+
+      <section id="revobrowser">
+        <h2>5. RevoBrowser・無害化対策のポイント</h2>
+        <ul>
+          <li><strong>外部CDN不使用：</strong> 変換ライブラリを <code>./libs/</code> に同梱しているため、インターネット分離環境やCDN遮断ポリシー下でも動作します。</li>
+          <li><strong>大文字・小文字を問わず検出：</strong> <code>.heic</code> / <code>.HEIC</code> / <code>.Heic</code> / <code>.heif</code> をすべてJPGへ変換します。</li>
+          <li><strong>macOS管理ファイルの自動除外：</strong> Macで作成したZIPに含まれる <code>__MACOSX/</code>・<code>._*</code>（AppleDouble）・<code>.DS_Store</code>・<code>Thumbs.db</code> を自動除外し、誤検知による無害化ブロックを防ぎます。</li>
+          <li><strong>最終残存チェック：</strong> 出力ZIPを生成する直前に、中に <code>.heic</code> / <code>.heif</code> が1つも残っていないか自動監査し、結果画面に表示します。</li>
+          <li><strong>メモリ保護（直列処理）：</strong> 大量のファイルを並列処理するとタブが落ちる恐れがあるため、必ず1件ずつ順番に処理します。</li>
+        </ul>
+      </section>
+
+      <section id="faq">
+        <h2>6. よくある質問・トラブルシューティング</h2>
+        <h3>Q. パスワード付きZIPがエラーになります。</h3>
+        <p>セキュリティ上、暗号化（パスワード付き）ZIPはブラウザ内で自動復号せずエラーとして通知します。端末上で解凍してから、中のファイルを投入してください。</p>
+
+        <h3>Q. 更新したはずなのに画面が古いままです。</h3>
+        <p>本アプリはキャッシュを厳格に無効化・自動削除する構成になっていますが、それでも反映されない場合は、画面右下の <strong><code>ⓘ</code> ボタン</strong> を押し、モーダル左下の <strong>「キャッシュ削除・再読み込み」</strong> を実行してください。</p>
+
+        <h3>Q. 「変換ライブラリの読み込みに失敗しました」と出ます。</h3>
+        <p>配信フォルダ内に <code>libs/heic2any.min.js</code> と <code>libs/jszip.min.js</code> が揃っているか確認してください。<code>index.html</code> 単体だけを別フォルダへコピーすると動作しません。</p>
+
+        <h3>Q. 途中で処理を止めたいです。</h3>
+        <p>変換中に表示される <strong>「中止」</strong> ボタンを押すと、現在処理中の1ファイルが終わった時点で安全に停止します。</p>
+      </section>
+
+      <section id="license">
+        <h2>7. 著作権・ライセンス</h2>
+        <p>本アプリ本体は <strong>MIT License</strong> で提供されます。使用しているオープンソース部品（<code>heic2any</code> / <code>libheif</code> / <code>libde265</code> / <code>JSZip</code> / <code>pako</code>）のライセンスは、アプリ画面右下の <strong><code>ⓘ</code> ボタン</strong>、および配布フォルダ内の <code>LICENSE</code>・<code>libs/THIRD_PARTY_LICENSES.txt</code> で確認できます。</p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    HEIC → JPG 変換ツール オンラインマニュアル（MIT License）
+  </footer>
+</body>
+</html>

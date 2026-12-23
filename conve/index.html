@@ -1,0 +1,2859 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="HEIC→JPG変換">
+  <title>HEIC → JPG 変換ツール（ブラウザ内完結）</title>
+
+  <link rel="manifest" href="./manifest.json?v=20261223.1">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=20261223.1">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261223.1">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=20261223.1">
+
+  <style>
+    :root {
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --surface-hover: #f1f5f9;
+      --border: #d8e1ea;
+      --border-strong: #94a3b8;
+      --text: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --primary: #0f766e;
+      --primary-hover: #0d625c;
+      --primary-soft: #e6f5f3;
+      --accent: #0284c7;
+      --accent-soft: #e0f2fe;
+      --success: #15803d;
+      --success-soft: #dcfce7;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --danger: #b91c1c;
+      --danger-soft: #fee2e2;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+      --radius: 16px;
+      --radius-sm: 10px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    button, input, select, label, a {
+      touch-action: manipulation;
+      font-family: inherit;
+    }
+
+    /* 固定アプリシェル（誤スクロール・誤ドラッグで崩れない） */
+    .app-shell {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: linear-gradient(180deg, #e7f0f3 0%, #eef2f6 220px);
+    }
+
+    /* ヘッダー */
+    .app-header {
+      flex: 0 0 auto;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left));
+      z-index: 20;
+    }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      flex: 0 0 36px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .brand-text {
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+
+    .brand-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-sub);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .safe-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      flex: 0 0 auto;
+    }
+
+    .safe-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-width: 36px;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-sub);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.97);
+    }
+
+    .icon-btn.install-btn {
+      background: var(--accent-soft);
+      border-color: #7dd3fc;
+      color: #0369a1;
+    }
+
+    .icon-btn.install-btn:hover {
+      background: #bae6fd;
+    }
+
+    .icon-btn svg {
+      width: 17px;
+      height: 17px;
+      flex: 0 0 17px;
+    }
+
+    .btn-label-desktop {
+      display: inline;
+    }
+
+    /* スクロール可能なメイン領域 */
+    .app-main {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+      padding: 14px calc(14px + var(--safe-right)) 16px calc(14px + var(--safe-left));
+    }
+
+    .main-container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    .stack-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ライブラリ読み込み警告 */
+    .lib-alert {
+      grid-column: 1 / -1;
+      background: var(--danger-soft);
+      border: 1px solid #fca5a5;
+      color: var(--danger);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 13px;
+      display: none;
+    }
+
+    .lib-alert.show {
+      display: block;
+    }
+
+    /* ドロップゾーン */
+    .drop-zone {
+      position: relative;
+      border: 2px dashed #7fb3ae;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #f4faf9 0%, #f8fbfc 100%);
+      padding: 28px 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s, transform 0.15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 184px;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .drop-zone.dragover {
+      transform: scale(1.01);
+      box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.14);
+    }
+
+    .drop-zone.disabled {
+      opacity: 0.6;
+      pointer-events: none;
+    }
+
+    .drop-icon-wrap {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: #ffffff;
+      border: 1px solid #cce3df;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .drop-icon-wrap svg {
+      width: 30px;
+      height: 30px;
+    }
+
+    .drop-title {
+      margin: 0 0 4px;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .drop-desc {
+      margin: 0 0 14px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+
+    .drop-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 118, 110, 0.24);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-accent:hover:not(:disabled) {
+      background: #0369a1;
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: #fca5a5;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: #fecaca;
+    }
+
+    .btn-sm {
+      min-height: 32px;
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .format-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .format-chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    .format-chip.heic {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .format-chip.zip {
+      background: var(--accent-soft);
+      color: #0369a1;
+    }
+
+    /* ファイルキュー */
+    .queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding-right: 2px;
+    }
+
+    .queue-empty {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      padding: 16px 8px;
+      background: var(--surface-soft);
+      border-radius: 10px;
+    }
+
+    .queue-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      min-width: 0;
+    }
+
+    .queue-item.is-processing {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .queue-item.is-done {
+      border-color: #bbf7d0;
+      background: #f0fdf4;
+    }
+
+    .queue-item.is-error {
+      border-color: #fecaca;
+      background: #fef2f2;
+    }
+
+    .type-badge {
+      flex: 0 0 auto;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .badge-heic { background: var(--primary-soft); color: var(--primary); }
+    .badge-zip { background: var(--accent-soft); color: #0369a1; }
+    .badge-other { background: #e2e8f0; color: #334155; }
+
+    .queue-info {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .queue-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .queue-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .queue-status {
+      flex: 0 0 auto;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .queue-status.done { color: var(--success); }
+    .queue-status.err { color: var(--danger); }
+    .queue-status.run { color: var(--primary); }
+
+    .queue-remove {
+      flex: 0 0 28px;
+      width: 28px;
+      height: 28px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .queue-remove:hover {
+      background: #e2e8f0;
+      color: var(--danger);
+    }
+
+    .action-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .action-bar .btn-primary {
+      flex: 1 1 180px;
+      min-height: 44px;
+      font-size: 14.5px;
+    }
+
+    /* 設定パネル */
+    .setting-group {
+      padding: 10px 0;
+      border-bottom: 1px solid #eef2f6;
+    }
+
+    .setting-group:first-of-type {
+      padding-top: 0;
+    }
+
+    .setting-group:last-of-type {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .setting-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .setting-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .setting-val {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .range-input {
+      width: 100%;
+      height: 28px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      touch-action: pan-x;
+    }
+
+    .range-hints {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: -2px;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .seg-option {
+      position: relative;
+      display: block;
+    }
+
+    .seg-option input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .seg-option span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: 36px;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface-soft);
+      color: var(--text-sub);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      line-height: 1.25;
+    }
+
+    .seg-option input:checked + span {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+      box-shadow: inset 0 0 0 1px var(--primary);
+    }
+
+    .select-input {
+      width: 100%;
+      min-height: 38px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 12.5px;
+      color: var(--text);
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .check-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 1px 0 0;
+      accent-color: var(--primary);
+      flex: 0 0 18px;
+      cursor: pointer;
+    }
+
+    .setting-note {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* 進捗パネル */
+    .progress-wrap {
+      display: none;
+    }
+
+    .progress-wrap.show {
+      display: block;
+    }
+
+    .progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .progress-status {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .progress-pct {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--primary);
+      font-variant-numeric: tabular-nums;
+      flex: 0 0 auto;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
+      border-radius: 999px;
+      transition: width 0.2s ease;
+      position: relative;
+    }
+
+    .progress-bar.is-running::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+      animation: sheen 1.2s linear infinite;
+    }
+
+    @keyframes sheen {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(100%); }
+    }
+
+    .progress-sub {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      gap: 8px;
+    }
+
+    /* 結果パネル */
+    .result-wrap {
+      display: none;
+    }
+
+    .result-wrap.show {
+      display: block;
+    }
+
+    .audit-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .audit-banner.ok {
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid #86efac;
+    }
+
+    .audit-banner.warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border: 1px solid #fcd34d;
+    }
+
+    .audit-banner.err {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border: 1px solid #fca5a5;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-num.ok { color: var(--success); }
+    .stat-num.keep { color: var(--accent); }
+    .stat-num.skip { color: var(--warn); }
+    .stat-num.err { color: var(--danger); }
+
+    .stat-lbl {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .output-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .output-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      min-width: 0;
+    }
+
+    .output-info {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .output-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .output-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .output-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    /* ログ */
+    .log-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.55;
+      height: 165px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      -webkit-user-select: text;
+      user-select: text;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .log-line-ok { color: #86efac; }
+    .log-line-warn { color: #fde68a; }
+    .log-line-err { color: #fca5a5; }
+    .log-line-info { color: #cbd5e1; }
+
+    /* フッター（控えめな著作権ⓘボタン配置） */
+    .app-footer {
+      flex: 0 0 auto;
+      padding: 6px calc(14px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(14px + var(--safe-left));
+      border-top: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      z-index: 15;
+    }
+
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .info-circle-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid #cbd5e1;
+      background: transparent;
+      color: #64748b;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: Georgia, "Times New Roman", serif;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: 0 0 24px;
+      opacity: 0.72;
+      transition: opacity 0.15s, background 0.15s, color 0.15s;
+    }
+
+    .info-circle-btn:hover,
+    .info-circle-btn:focus-visible {
+      opacity: 1;
+      background: var(--surface-hover);
+      color: var(--text);
+      outline: none;
+    }
+
+    /* 画面全体ドラッグオーバーレイ */
+    .global-drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 118, 110, 0.18);
+      backdrop-filter: blur(2px);
+      border: 4px dashed var(--primary);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 80;
+      pointer-events: none;
+    }
+
+    .global-drop-overlay.show {
+      display: flex;
+    }
+
+    .global-drop-pill {
+      background: var(--primary);
+      color: #ffffff;
+      padding: 16px 28px;
+      border-radius: 16px;
+      font-size: 18px;
+      font-weight: 800;
+      box-shadow: var(--shadow-md);
+    }
+
+    /* モーダル */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: calc(16px + var(--safe-top)) calc(14px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(14px + var(--safe-left));
+      z-index: 100;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 540px;
+      max-height: 85dvh;
+      background: var(--surface);
+      border-radius: 16px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .modal-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-sub);
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      font-size: 12.5px;
+      line-height: 1.6;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
+    .modal-body h4 {
+      margin: 12px 0 4px;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .modal-body h4:first-child {
+      margin-top: 0;
+    }
+
+    .license-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text-sub);
+    }
+
+    .third-party-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 6px;
+      background: var(--surface-soft);
+    }
+
+    .modal-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-soft);
+      flex-wrap: wrap;
+    }
+
+    .ios-steps {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+
+    .ios-steps li {
+      margin-bottom: 6px;
+    }
+
+    /* トースト */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(46px + var(--safe-bottom));
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(15, 23, 42, 0.92);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 120;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* レスポンシブ（タブレット縦・スマホ縦対応） */
+    @media (max-width: 860px) {
+      .main-container {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .drop-zone {
+        min-height: 158px;
+        padding: 22px 14px;
+      }
+    }
+
+    /* 横向き・高さが低い画面（スマホ横・小型タブレット横） */
+    @media (max-height: 560px) and (orientation: landscape) {
+      .app-header {
+        padding-top: calc(6px + var(--safe-top));
+        padding-bottom: 6px;
+      }
+      .main-container {
+        grid-template-columns: minmax(0, 1.2fr) minmax(260px, 1fr);
+        gap: 10px;
+      }
+      .drop-zone {
+        min-height: 126px;
+        padding: 14px 12px;
+      }
+      .card {
+        padding: 12px;
+      }
+      .log-box {
+        height: 115px;
+      }
+    }
+
+    /* スマホ縦（狭幅） */
+    @media (max-width: 520px) {
+      .brand-title {
+        font-size: 14.5px;
+      }
+      .brand-sub-text {
+        display: none;
+      }
+      .btn-label-desktop {
+        display: none;
+      }
+      .icon-btn {
+        padding: 0 8px;
+        min-width: 34px;
+        height: 34px;
+      }
+      .app-main {
+        padding: 10px calc(10px + var(--safe-right)) 14px calc(10px + var(--safe-left));
+      }
+      .card {
+        padding: 13px;
+        border-radius: 14px;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .output-item {
+        flex-wrap: wrap;
+      }
+      .output-actions {
+        width: 100%;
+        justify-content: flex-end;
+      }
+      .drop-title {
+        font-size: 14.5px;
+      }
+      .drop-buttons .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <img class="brand-icon" src="./icons/icon.svg?v=20261223.1" alt="アイコン">
+          <div class="brand-text">
+            <h1 class="brand-title">HEIC → JPG 変換ツール</h1>
+            <div class="brand-sub">
+              <span class="safe-pill"><span class="safe-dot"></span>ブラウザ内完結・送信なし</span>
+              <span class="brand-sub-text">RevoBrowser無害化対策（HEIC / ZIP対応）</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" id="installBtn" class="icon-btn install-btn" hidden title="アプリをインストール">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+            <span class="btn-label-desktop">インストール</span>
+          </button>
+          <button type="button" id="fullscreenBtn" class="icon-btn" title="全画面表示を切り替え" aria-label="全画面表示">
+            <svg id="fsIconEnter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+            <svg id="fsIconExit" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
+            <span class="btn-label-desktop" id="fsBtnText">全画面</span>
+          </button>
+          <a href="./manual/index.html" target="_blank" rel="noopener" class="icon-btn" title="オンラインマニュアルを開く" aria-label="マニュアル">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span class="btn-label-desktop">使い方</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- メイン -->
+    <main class="app-main" id="appMain">
+      <div class="main-container">
+        <div id="libAlert" class="lib-alert" role="alert">
+          <strong>変換ライブラリの読み込みに失敗しました。</strong>
+          同じフォルダ内の <code>./libs/heic2any.min.js</code> と <code>./libs/jszip.min.js</code> が配置されているか確認し、画面を再読み込みしてください。
+        </div>
+
+        <!-- 左カラム：ドロップゾーン・キュー・進捗・結果 -->
+        <div class="stack-col">
+          <section class="card" aria-label="ファイル追加">
+            <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="HEICまたはZIPファイルを選択">
+              <div class="drop-icon-wrap" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+              </div>
+              <p class="drop-title">HEIC または ZIP ファイルをここにドロップ</p>
+              <p class="drop-desc">複数ファイル同時対応・端末内メモリのみで安全に変換します</p>
+              <div class="drop-buttons">
+                <button type="button" class="btn btn-primary" id="pickFilesBtn">ファイルを選択</button>
+              </div>
+              <div class="format-chips">
+                <span class="format-chip heic">.HEIC / .HEIF → .JPG</span>
+                <span class="format-chip zip">.ZIP 展開・再圧縮</span>
+                <span class="format-chip">JPG / PNG 混在OK</span>
+              </div>
+            </div>
+            <input
+              type="file"
+              id="fileInput"
+              multiple
+              hidden
+              accept=".heic,.HEIC,.heif,.HEIF,.zip,.ZIP,.jpg,.jpeg,.png,.JPG,.JPEG,.PNG,image/heic,image/heif,application/zip,application/x-zip-compressed"
+            >
+
+            <!-- 選択ファイル一覧 -->
+            <div style="margin-top: 14px;">
+              <div class="card-title-row" style="margin-bottom: 8px;">
+                <h2 class="card-title">対象ファイル <span id="queueCountBadge" class="setting-val">0件</span></h2>
+                <button type="button" class="btn btn-secondary btn-sm" id="clearQueueBtn" disabled>クリア</button>
+              </div>
+              <div class="queue-list" id="queueList">
+                <div class="queue-empty">まだファイルが追加されていません</div>
+              </div>
+              <div class="action-bar">
+                <button type="button" class="btn btn-primary" id="startBtn" disabled>変換を開始</button>
+                <button type="button" class="btn btn-danger" id="cancelBtn" style="display:none;">中止</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 進捗 -->
+          <section class="card progress-wrap" id="progressSection" aria-live="polite">
+            <div class="progress-head">
+              <div class="progress-status" id="progressStatus">準備中...</div>
+              <div class="progress-pct" id="progressPct">0%</div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-sub">
+              <span id="progressDetail">0 / 0 件</span>
+              <span id="progressElapsed">経過: 0秒</span>
+            </div>
+          </section>
+
+          <!-- 結果 -->
+          <section class="card result-wrap" id="resultSection" aria-live="polite">
+            <div class="card-title-row">
+              <h2 class="card-title">変換結果</h2>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-accent btn-sm" id="downloadAllBtn" style="display:none;">すべて再ダウンロード</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="resetAllBtn">別ファイルに変換</button>
+              </div>
+            </div>
+
+            <div class="audit-banner ok" id="auditBanner"></div>
+
+            <div class="stats-grid">
+              <div class="stat-box"><div class="stat-num ok" id="statConverted">0</div><div class="stat-lbl">JPG変換成功</div></div>
+              <div class="stat-box"><div class="stat-num keep" id="statKept">0</div><div class="stat-lbl">そのまま維持</div></div>
+              <div class="stat-box"><div class="stat-num skip" id="statSkipped">0</div><div class="stat-lbl">スキップ/除外</div></div>
+              <div class="stat-box"><div class="stat-num err" id="statError">0</div><div class="stat-lbl">エラー</div></div>
+            </div>
+
+            <div class="output-list" id="outputList"></div>
+          </section>
+        </div>
+
+        <!-- 右カラム：設定・処理ログ -->
+        <div class="stack-col">
+          <section class="card" aria-label="変換設定">
+            <div class="card-title-row">
+              <h2 class="card-title">変換設定</h2>
+              <button type="button" class="btn btn-secondary btn-sm" id="resetSettingsBtn">初期値に戻す</button>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <label class="setting-label" for="qualityRange">JPG画質</label>
+                <span class="setting-val" id="qualityVal">90%</span>
+              </div>
+              <input type="range" class="range-input" id="qualityRange" min="50" max="100" step="5" value="90">
+              <div class="range-hints">
+                <span>50%（軽量）</span>
+                <span>90%（推奨）</span>
+                <span>100%（高画質）</span>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <span class="setting-label">複数ファイルの出力方法</span>
+              </div>
+              <div class="segmented" role="radiogroup" aria-label="複数ファイルの出力方法">
+                <label class="seg-option">
+                  <input type="radio" name="outputMode" value="zip" checked>
+                  <span>1つのZIPに<br>まとめる（推奨）</span>
+                </label>
+                <label class="seg-option">
+                  <input type="radio" name="outputMode" value="individual">
+                  <span>個別に<br>ダウンロード</span>
+                </label>
+              </div>
+              <span class="setting-note">※ HEICを1枚だけ入れた場合は常に .jpg 単体、ZIPを1つだけ入れた場合は _converted.zip で出力します。</span>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <span class="setting-label">ZIP内のフォルダ階層</span>
+              </div>
+              <div class="segmented" role="radiogroup" aria-label="ZIP内のフォルダ階層">
+                <label class="seg-option">
+                  <input type="radio" name="zipHierarchy" value="keep" checked>
+                  <span>階層を維持する</span>
+                </label>
+                <label class="seg-option">
+                  <input type="radio" name="zipHierarchy" value="flatten">
+                  <span>フラットにする</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <label class="setting-label" for="nonHeicMode">ZIP内のHEIC以外のファイル</label>
+              </div>
+              <select id="nonHeicMode" class="select-input">
+                <option value="keep" selected>そのまま維持する（デフォルト）</option>
+                <option value="safe-only">一般的な安全形式のみ維持（対象外候補を除外）</option>
+              </select>
+              <span class="setting-note">※ macOS固有の管理ファイル（__MACOSX / ._* / .DS_Store）は誤検知防止のため自動で除外します。</span>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <label class="setting-label" for="maxSideSelect">画像サイズ上限（長辺リサイズ）</label>
+              </div>
+              <select id="maxSideSelect" class="select-input">
+                <option value="0" selected>元のサイズを維持</option>
+                <option value="2560">最大 2560px</option>
+                <option value="1920">最大 1920px（フルHD相当）</option>
+                <option value="1280">最大 1280px（軽量）</option>
+              </select>
+            </div>
+
+            <div class="setting-group">
+              <label class="check-row">
+                <input type="checkbox" id="autoDownloadCheck" checked>
+                <span>
+                  変換完了後に自動でダウンロードする
+                  <span class="setting-note">ブロックされた場合は、結果画面のボタンから手動で保存できます。</span>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section class="card" aria-label="処理ログ">
+            <div class="card-title-row" style="margin-bottom: 8px;">
+              <h2 class="card-title">処理ログ</h2>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="copyLogBtn">コピー</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="clearLogBtn">消去</button>
+              </div>
+            </div>
+            <div class="log-box" id="logBox" aria-live="off"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- フッター（控えめな著作権ⓘボタン） -->
+    <footer class="app-footer">
+      <div class="footer-left">
+        <span>データは外部へ送信されません（オフライン動作対応）</span>
+      </div>
+      <button type="button" id="aboutBtn" class="info-circle-btn" aria-label="著作権・ライセンス情報" title="著作権・ライセンス情報">i</button>
+    </footer>
+  </div>
+
+  <!-- 画面全体ドラッグ表示 -->
+  <div class="global-drop-overlay" id="globalDropOverlay" aria-hidden="true">
+    <div class="global-drop-pill">ここにドロップしてファイルを追加</div>
+  </div>
+
+  <!-- 著作権・ライセンスモーダル -->
+  <div class="modal-backdrop" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 class="modal-title" id="aboutModalTitle">このアプリについて・著作権表示</h3>
+        <button type="button" class="modal-close" data-close-modal="aboutModal" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body">
+        <h4>HEIC → JPG 変換ツール</h4>
+        <p style="margin:4px 0 8px;">
+          バージョン: <strong id="aboutVersion">-</strong><br>
+          動作環境: <span id="aboutEnv">-</span><br>
+          通信仕様: すべての変換処理をブラウザ内メモリで完結し、外部サーバーへのファイル送信・CDN通信を行いません。
+        </p>
+
+        <h4>ライセンス（本アプリ本体）</h4>
+        <div class="license-box">MIT License
+
+Copyright (c) 2026 HEIC to JPG Converter Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</div>
+
+        <h4>使用しているサードパーティ部品（ローカル同梱）</h4>
+        <div class="third-party-item">
+          <strong>heic2any v0.0.4</strong> — MIT License<br>
+          <span style="color:var(--text-muted);">Copyright (c) Alex Corvi (github.com/alexcorvi/heic2any)<br>
+          ※ ./libs/heic2any.min.js として本体から分離配置しています。内部に下記のデコーダを含みます。</span>
+        </div>
+        <div class="third-party-item">
+          <strong>libheif / libde265</strong>（heic2any内に同梱）— LGPL-3.0 License<br>
+          <span style="color:var(--text-muted);">HEIC/HEIF画像のデコード処理に使用されます。詳細は libs/THIRD_PARTY_LICENSES.txt を参照してください。</span>
+        </div>
+        <div class="third-party-item">
+          <strong>JSZip v3.10.2</strong> — MIT License（MIT / GPLv3 デュアルライセンスのうち MIT を選択）<br>
+          <span style="color:var(--text-muted);">Copyright (c) 2009-2016 Stuart Knightley (github.com/Stuk/jszip)<br>
+          ※ 圧縮処理に pako（MIT License）を含みます。</span>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary btn-sm" id="clearCacheReloadBtn">キャッシュ削除・再読み込み</button>
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="aboutModal">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Safari 全画面案内モーダル -->
+  <div class="modal-backdrop" id="iosFsModal" role="dialog" aria-modal="true" aria-labelledby="iosFsModalTitle">
+    <div class="modal-dialog" style="max-width:420px;">
+      <div class="modal-head">
+        <h3 class="modal-title" id="iosFsModalTitle">全画面表示のしかた（iPhone / iPad Safari）</h3>
+        <button type="button" class="modal-close" data-close-modal="iosFsModal" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 8px;">iOS Safariでは、ホーム画面に追加して起動するとアドレスバーなしの<strong>全画面モード</strong>で利用できます。</p>
+        <ol class="ios-steps">
+          <li>Safari下部（iPadは上部）の <strong>共有ボタン（□に↑）</strong> をタップします。</li>
+          <li>メニューから <strong>「ホーム画面に追加」</strong> を選びます。</li>
+          <li>右上の <strong>「追加」</strong> をタップし、ホーム画面のアイコンから起動してください。</li>
+        </ol>
+      </div>
+      <div class="modal-foot" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="iosFsModal">わかりました</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- ローカル同梱ライブラリ（外部CDN非依存） -->
+  <script src="./libs/heic2any.min.js?v=20261223.1"></script>
+  <script src="./libs/jszip.min.js?v=20261223.1"></script>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const APP_VERSION = '0.1.0-20261223.1';
+      const SAFE_NON_HEIC_EXTS = new Set([
+        'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg',
+        'pdf', 'txt', 'csv', 'tsv', 'md', 'rtf', 'json', 'xml',
+        'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+        'odt', 'ods', 'odp'
+      ]);
+      const STORE_ONLY_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mov', 'zip']);
+      const SETTINGS_KEY = 'heic2jpg_settings_v1';
+
+      // DOM要素
+      const el = {
+        libAlert: document.getElementById('libAlert'),
+        dropZone: document.getElementById('dropZone'),
+        pickFilesBtn: document.getElementById('pickFilesBtn'),
+        fileInput: document.getElementById('fileInput'),
+        queueCountBadge: document.getElementById('queueCountBadge'),
+        queueList: document.getElementById('queueList'),
+        clearQueueBtn: document.getElementById('clearQueueBtn'),
+        startBtn: document.getElementById('startBtn'),
+        cancelBtn: document.getElementById('cancelBtn'),
+        progressSection: document.getElementById('progressSection'),
+        progressStatus: document.getElementById('progressStatus'),
+        progressPct: document.getElementById('progressPct'),
+        progressBar: document.getElementById('progressBar'),
+        progressDetail: document.getElementById('progressDetail'),
+        progressElapsed: document.getElementById('progressElapsed'),
+        resultSection: document.getElementById('resultSection'),
+        auditBanner: document.getElementById('auditBanner'),
+        statConverted: document.getElementById('statConverted'),
+        statKept: document.getElementById('statKept'),
+        statSkipped: document.getElementById('statSkipped'),
+        statError: document.getElementById('statError'),
+        outputList: document.getElementById('outputList'),
+        downloadAllBtn: document.getElementById('downloadAllBtn'),
+        resetAllBtn: document.getElementById('resetAllBtn'),
+        qualityRange: document.getElementById('qualityRange'),
+        qualityVal: document.getElementById('qualityVal'),
+        nonHeicMode: document.getElementById('nonHeicMode'),
+        maxSideSelect: document.getElementById('maxSideSelect'),
+        autoDownloadCheck: document.getElementById('autoDownloadCheck'),
+        resetSettingsBtn: document.getElementById('resetSettingsBtn'),
+        logBox: document.getElementById('logBox'),
+        copyLogBtn: document.getElementById('copyLogBtn'),
+        clearLogBtn: document.getElementById('clearLogBtn'),
+        globalDropOverlay: document.getElementById('globalDropOverlay'),
+        installBtn: document.getElementById('installBtn'),
+        fullscreenBtn: document.getElementById('fullscreenBtn'),
+        fsIconEnter: document.getElementById('fsIconEnter'),
+        fsIconExit: document.getElementById('fsIconExit'),
+        fsBtnText: document.getElementById('fsBtnText'),
+        aboutBtn: document.getElementById('aboutBtn'),
+        aboutModal: document.getElementById('aboutModal'),
+        aboutVersion: document.getElementById('aboutVersion'),
+        aboutEnv: document.getElementById('aboutEnv'),
+        clearCacheReloadBtn: document.getElementById('clearCacheReloadBtn'),
+        iosFsModal: document.getElementById('iosFsModal'),
+        toast: document.getElementById('toast')
+      };
+
+      // 状態
+      let queue = []; // { id, file, kind: 'heic'|'zip'|'other', status: 'wait'|'run'|'done'|'err', note: '' }
+      let outputs = []; // { name, blob, url, mime, desc }
+      let isProcessing = false;
+      let cancelRequested = false;
+      let nextId = 1;
+      let deferredInstallPrompt = null;
+      let toastTimer = null;
+      let dragDepth = 0;
+
+      // ---------- ユーティリティ ----------
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2600);
+      }
+
+      function nowTime() {
+        const d = new Date();
+        return [d.getHours(), d.getMinutes(), d.getSeconds()]
+          .map((n) => String(n).padStart(2, '0')).join(':');
+      }
+
+      function log(message, level = 'info') {
+        const line = document.createElement('div');
+        line.className = `log-line-${level}`;
+        line.textContent = `[${nowTime()}] ${message}`;
+        el.logBox.appendChild(line);
+        el.logBox.scrollTop = el.logBox.scrollHeight;
+      }
+
+      function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes < 0) return '-';
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function getExt(name) {
+        const idx = name.lastIndexOf('.');
+        if (idx <= 0 || idx === name.length - 1) return '';
+        return name.slice(idx + 1).toLowerCase();
+      }
+
+      function isHeicName(name) {
+        return /\.(heic|heif)$/i.test(name);
+      }
+
+      function isZipName(name) {
+        return /\.zip$/i.test(name);
+      }
+
+      function replaceExtToJpg(path) {
+        return path.replace(/\.(heic|heif)$/i, '.jpg');
+      }
+
+      function stripExt(name) {
+        return name.replace(/\.[^/.]+$/, '');
+      }
+
+      function getBaseName(path) {
+        const parts = path.split('/');
+        return parts[parts.length - 1];
+      }
+
+      function sanitizePath(rawPath) {
+        const normalized = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+        const parts = normalized.split('/').filter((seg) => seg && seg !== '.' && seg !== '..');
+        return parts.join('/');
+      }
+
+      function isMacJunk(path) {
+        const normalized = String(path || '').replace(/\\/g, '/');
+        const base = getBaseName(normalized);
+        if (normalized.startsWith('__MACOSX/') || normalized.includes('/__MACOSX/')) return true;
+        if (base.startsWith('._')) return true;
+        if (base === '.DS_Store' || base.toLowerCase() === 'thumbs.db' || base.toLowerCase() === 'desktop.ini') return true;
+        return false;
+      }
+
+      function uniquePath(desiredPath, usedLowerSet) {
+        const clean = sanitizePath(desiredPath) || 'file';
+        let candidate = clean;
+        if (!usedLowerSet.has(candidate.toLowerCase())) {
+          usedLowerSet.add(candidate.toLowerCase());
+          return candidate;
+        }
+        const slash = clean.lastIndexOf('/');
+        const dir = slash >= 0 ? clean.slice(0, slash + 1) : '';
+        const file = slash >= 0 ? clean.slice(slash + 1) : clean;
+        const dot = file.lastIndexOf('.');
+        const stem = dot > 0 ? file.slice(0, dot) : file;
+        const ext = dot > 0 ? file.slice(dot) : '';
+        let n = 1;
+        while (usedLowerSet.has(`${dir}${stem}_${n}${ext}`.toLowerCase())) {
+          n++;
+        }
+        candidate = `${dir}${stem}_${n}${ext}`;
+        usedLowerSet.add(candidate.toLowerCase());
+        return candidate;
+      }
+
+      function yieldUi() {
+        return new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      // ---------- 設定の読込・保存 ----------
+      function getSettings() {
+        const outputMode = document.querySelector('input[name="outputMode"]:checked')?.value || 'zip';
+        const zipHierarchy = document.querySelector('input[name="zipHierarchy"]:checked')?.value || 'keep';
+        return {
+          quality: Number(el.qualityRange.value) / 100,
+          qualityPct: Number(el.qualityRange.value),
+          outputMode,
+          zipHierarchy,
+          nonHeicMode: el.nonHeicMode.value,
+          maxSide: Number(el.maxSideSelect.value),
+          autoDownload: el.autoDownloadCheck.checked
+        };
+      }
+
+      function saveSettings() {
+        try {
+          const s = getSettings();
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+            qualityPct: s.qualityPct,
+            outputMode: s.outputMode,
+            zipHierarchy: s.zipHierarchy,
+            nonHeicMode: s.nonHeicMode,
+            maxSide: s.maxSide,
+            autoDownload: s.autoDownload
+          }));
+        } catch (_) {}
+      }
+
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(SETTINGS_KEY);
+          if (!raw) return;
+          const s = JSON.parse(raw);
+          if (s.qualityPct >= 50 && s.qualityPct <= 100) {
+            el.qualityRange.value = String(s.qualityPct);
+            el.qualityVal.textContent = `${s.qualityPct}%`;
+          }
+          if (s.outputMode === 'zip' || s.outputMode === 'individual') {
+            const radio = document.querySelector(`input[name="outputMode"][value="${s.outputMode}"]`);
+            if (radio) radio.checked = true;
+          }
+          if (s.zipHierarchy === 'keep' || s.zipHierarchy === 'flatten') {
+            const radio = document.querySelector(`input[name="zipHierarchy"][value="${s.zipHierarchy}"]`);
+            if (radio) radio.checked = true;
+          }
+          if (s.nonHeicMode === 'keep' || s.nonHeicMode === 'safe-only') {
+            el.nonHeicMode.value = s.nonHeicMode;
+          }
+          if ([0, 2560, 1920, 1280].includes(Number(s.maxSide))) {
+            el.maxSideSelect.value = String(s.maxSide);
+          }
+          if (typeof s.autoDownload === 'boolean') {
+            el.autoDownloadCheck.checked = s.autoDownload;
+          }
+        } catch (_) {}
+      }
+
+      function resetSettings() {
+        el.qualityRange.value = '90';
+        el.qualityVal.textContent = '90%';
+        document.querySelector('input[name="outputMode"][value="zip"]').checked = true;
+        document.querySelector('input[name="zipHierarchy"][value="keep"]').checked = true;
+        el.nonHeicMode.value = 'keep';
+        el.maxSideSelect.value = '0';
+        el.autoDownloadCheck.checked = true;
+        saveSettings();
+        showToast('設定を初期値に戻しました');
+      }
+
+      // ---------- 誤操作（ピンチ・誤ドラッグ・意図しない拡大）対策 ----------
+      document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length > 1) e.preventDefault();
+      }, { passive: false });
+      document.addEventListener('wheel', (e) => {
+        if (e.ctrlKey) e.preventDefault();
+      }, { passive: false });
+
+      // 画面全体でのファイルドロップによる誤遷移を防止
+      function hasFiles(dt) {
+        return dt && dt.types && Array.from(dt.types).includes('Files');
+      }
+
+      window.addEventListener('dragenter', (e) => {
+        if (!hasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        if (isProcessing) return;
+        dragDepth++;
+        el.globalDropOverlay.classList.add('show');
+      });
+
+      window.addEventListener('dragover', (e) => {
+        if (!hasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = isProcessing ? 'none' : 'copy';
+      });
+
+      window.addEventListener('dragleave', (e) => {
+        if (!hasFiles(e.dataTransfer)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          el.globalDropOverlay.classList.remove('show');
+          el.dropZone.classList.remove('dragover');
+        }
+      });
+
+      window.addEventListener('drop', (e) => {
+        if (!hasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        dragDepth = 0;
+        el.globalDropOverlay.classList.remove('show');
+        el.dropZone.classList.remove('dragover');
+        if (!isProcessing && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          addFiles(e.dataTransfer.files);
+        }
+      });
+
+      // ---------- キュー管理 ----------
+      function classifyFile(file) {
+        if (isHeicName(file.name)) return 'heic';
+        if (isZipName(file.name)) return 'zip';
+        return 'other';
+      }
+
+      function addFiles(fileList) {
+        const incoming = Array.from(fileList || []);
+        if (incoming.length === 0) return;
+
+        let added = 0;
+        let dup = 0;
+        for (const file of incoming) {
+          const exists = queue.some(
+            (q) => q.file.name === file.name && q.file.size === file.size && q.file.lastModified === file.lastModified
+          );
+          if (exists) {
+            dup++;
+            continue;
+          }
+          queue.push({
+            id: nextId++,
+            file,
+            kind: classifyFile(file),
+            status: 'wait',
+            note: ''
+          });
+          added++;
+        }
+
+        renderQueue();
+        if (added > 0) {
+          log(`${added} 件のファイルを追加しました。`, 'info');
+          showToast(`${added} 件追加しました`);
+        }
+        if (dup > 0) {
+          showToast(`重複 ${dup} 件はスキップしました`);
+        }
+      }
+
+      function renderQueue() {
+        el.queueCountBadge.textContent = `${queue.length}件`;
+        el.clearQueueBtn.disabled = isProcessing || queue.length === 0;
+        el.startBtn.disabled = isProcessing || queue.length === 0 || !checkLibraries();
+        el.dropZone.classList.toggle('disabled', isProcessing);
+
+        el.queueList.innerHTML = '';
+        if (queue.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'queue-empty';
+          empty.textContent = 'まだファイルが追加されていません';
+          el.queueList.appendChild(empty);
+          return;
+        }
+
+        const kindLabel = { heic: 'HEIC', zip: 'ZIP', other: '他形式' };
+        const kindCls = { heic: 'badge-heic', zip: 'badge-zip', other: 'badge-other' };
+        const statusText = { wait: '待機', run: '処理中', done: '完了', err: 'エラー' };
+        const statusCls = { wait: '', run: 'run', done: 'done', err: 'err' };
+
+        for (const item of queue) {
+          const row = document.createElement('div');
+          row.className = 'queue-item';
+          if (item.status === 'run') row.classList.add('is-processing');
+          if (item.status === 'done') row.classList.add('is-done');
+          if (item.status === 'err') row.classList.add('is-error');
+
+          const badge = document.createElement('span');
+          badge.className = `type-badge ${kindCls[item.kind]}`;
+          badge.textContent = kindLabel[item.kind];
+
+          const info = document.createElement('div');
+          info.className = 'queue-info';
+          const name = document.createElement('div');
+          name.className = 'queue-name';
+          name.textContent = item.file.name;
+          name.title = item.file.name;
+          const meta = document.createElement('div');
+          meta.className = 'queue-meta';
+          meta.textContent = item.note
+            ? `${formatBytes(item.file.size)} ・ ${item.note}`
+            : formatBytes(item.file.size);
+          info.appendChild(name);
+          info.appendChild(meta);
+
+          const status = document.createElement('span');
+          status.className = `queue-status ${statusCls[item.status]}`;
+          status.textContent = statusText[item.status];
+
+          row.appendChild(badge);
+          row.appendChild(info);
+          row.appendChild(status);
+
+          if (!isProcessing) {
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'queue-remove';
+            rm.title = 'リストから削除';
+            rm.setAttribute('aria-label', `${item.file.name}を削除`);
+            rm.textContent = '×';
+            rm.addEventListener('click', () => {
+              queue = queue.filter((q) => q.id !== item.id);
+              renderQueue();
+            });
+            row.appendChild(rm);
+          }
+
+          el.queueList.appendChild(row);
+        }
+      }
+
+      function revokeOutputs() {
+        for (const o of outputs) {
+          if (o.url) URL.revokeObjectURL(o.url);
+        }
+        outputs = [];
+      }
+
+      // ---------- HEIC / 画像変換コア ----------
+      function canvasResizeToJpeg(blob, maxSide, quality) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              let w = img.naturalWidth;
+              let h = img.naturalHeight;
+              if (!w || !h) {
+                URL.revokeObjectURL(url);
+                reject(new Error('画像サイズを取得できませんでした。'));
+                return;
+              }
+              if (maxSide > 0 && Math.max(w, h) > maxSide) {
+                const ratio = maxSide / Math.max(w, h);
+                w = Math.max(1, Math.round(w * ratio));
+                h = Math.max(1, Math.round(h * ratio));
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              URL.revokeObjectURL(url);
+              canvas.toBlob((outBlob) => {
+                canvas.width = 0;
+                canvas.height = 0;
+                if (outBlob) resolve(outBlob);
+                else reject(new Error('JPEG出力に失敗しました。'));
+              }, 'image/jpeg', quality);
+            } catch (err) {
+              URL.revokeObjectURL(url);
+              reject(err);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('画像の読み込みに失敗しました。'));
+          };
+          img.src = url;
+        });
+      }
+
+      async function isEncryptedZipBuffer(arrayBuffer) {
+        // 先頭ローカルファイルヘッダの暗号化ビット(bit 0)を簡易確認
+        try {
+          const view = new DataView(arrayBuffer);
+          if (view.byteLength >= 30 && view.getUint32(0, true) === 0x04034b50) {
+            const flag = view.getUint16(6, true);
+            if ((flag & 0x0001) !== 0) return true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
+      async function convertHeicBlobToJpg(inputBlob, quality, maxSide, label) {
+        const mimeBlob = inputBlob.type && inputBlob.type.includes('hei')
+          ? inputBlob
+          : new Blob([inputBlob], { type: 'image/heic' });
+
+        let jpgBlob = null;
+        let usedFallback = false;
+
+        try {
+          const result = await window.heic2any({
+            blob: mimeBlob,
+            toType: 'image/jpeg',
+            quality: maxSide > 0 ? Math.min(1, Math.max(quality, 0.94)) : quality
+          });
+          jpgBlob = Array.isArray(result) ? result[0] : result;
+          if (Array.isArray(result) && result.length > 1) {
+            log(`  ${label}: 複数フレーム検出（先頭1枚を採用 / 全${result.length}枚）`, 'warn');
+          }
+        } catch (err) {
+          const msg = (err && (err.message || String(err))) || '';
+          // Safari等でブラウザ自身がデコード可能な場合のフォールバック（iOS新しいHEIC等）
+          if (/already browser readable/i.test(msg)) {
+            log(`  ${label}: ブラウザ標準デコーダで変換します`, 'info');
+            jpgBlob = await canvasResizeToJpeg(inputBlob, maxSide, quality);
+            return jpgBlob;
+          }
+          try {
+            jpgBlob = await canvasResizeToJpeg(inputBlob, maxSide, quality);
+            usedFallback = true;
+            log(`  ${label}: heic2any非対応形式のためブラウザ標準デコーダで救済変換しました`, 'warn');
+          } catch (_) {
+            const detail = /ERR_LIBHEIF/i.test(msg)
+              ? 'HEICファイルが破損しているか、非対応のエンコード形式です。'
+              : (msg || 'HEIC変換エラー');
+            throw new Error(detail);
+          }
+        }
+
+        if (!jpgBlob || !(jpgBlob instanceof Blob)) {
+          throw new Error('変換後のJPEGデータを取得できませんでした。');
+        }
+
+        if (!usedFallback && maxSide > 0) {
+          jpgBlob = await canvasResizeToJpeg(jpgBlob, maxSide, quality);
+        }
+
+        return jpgBlob;
+      }
+
+      // ---------- 変換実行（直列・逐次処理） ----------
+      function updateProgress(current, total, statusText, startMs) {
+        const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+        el.progressBar.style.width = `${pct}%`;
+        el.progressPct.textContent = `${pct}%`;
+        el.progressStatus.textContent = statusText;
+        el.progressDetail.textContent = `${current} / ${total} 件`;
+        const sec = Math.max(0, Math.round((Date.now() - startMs) / 1000));
+        el.progressElapsed.textContent = `経過: ${sec}秒`;
+      }
+
+      function auditZipHasNoHeic(zipInstance) {
+        const leftovers = [];
+        zipInstance.forEach((relPath, entry) => {
+          if (!entry.dir && isHeicName(relPath)) {
+            leftovers.push(relPath);
+          }
+        });
+        return leftovers;
+      }
+
+      function compressOptionFor(path) {
+        const ext = getExt(path);
+        return STORE_ONLY_EXTS.has(ext) ? 'STORE' : 'DEFLATE';
+      }
+
+      function triggerDownload(outputItem) {
+        const a = document.createElement('a');
+        a.href = outputItem.url;
+        a.download = outputItem.name;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 120);
+      }
+
+      async function runConversion() {
+        if (isProcessing || queue.length === 0) return;
+        if (!checkLibraries()) {
+          showToast('ライブラリが読み込まれていません');
+          return;
+        }
+
+        const settings = getSettings();
+        isProcessing = true;
+        cancelRequested = false;
+        revokeOutputs();
+
+        queue.forEach((q) => {
+          q.status = 'wait';
+          q.note = '';
+        });
+
+        el.startBtn.style.display = 'none';
+        el.cancelBtn.style.display = 'inline-flex';
+        el.cancelBtn.disabled = false;
+        el.progressSection.classList.add('show');
+        el.progressBar.classList.add('is-running');
+        el.resultSection.classList.remove('show');
+        renderQueue();
+
+        const startMs = Date.now();
+        const stats = { converted: 0, kept: 0, skipped: 0, error: 0 };
+        const warnings = [];
+        let leftoverHeicCount = 0;
+
+        // 出力モード判定
+        const singleFile = queue.length === 1;
+        const singleIsHeic = singleFile && queue[0].kind === 'heic';
+        const singleIsZip = singleFile && queue[0].kind === 'zip';
+        const bundleAllIntoZip = !singleIsHeic && !singleIsZip && settings.outputMode === 'zip';
+
+        const bundleZip = bundleAllIntoZip ? new window.JSZip() : null;
+        const bundleUsedPaths = new Set();
+        const individualUsedNames = new Set();
+        const createdOutputs = []; // { name, blob, desc }
+
+        log(`=== 変換開始（全 ${queue.length} 件 / 画質 ${settings.qualityPct}% / 出力: ${singleIsHeic ? 'JPG単体' : singleIsZip ? '変換済ZIP' : bundleAllIntoZip ? '一括ZIP' : '個別'}）===`, 'info');
+
+        // 合計ステップ数を算出（ZIP内ファイル数も大まかに加算）
+        let totalUnits = 0;
+        for (const q of queue) {
+          totalUnits += 1;
+        }
+        let doneUnits = 0;
+        updateProgress(0, totalUnits, '処理を開始しています...', startMs);
+
+        for (let i = 0; i < queue.length; i++) {
+          if (cancelRequested) {
+            log('ユーザー操作により処理を中止しました。', 'warn');
+            warnings.push('処理は途中で中止されました。');
+            break;
+          }
+
+          const item = queue[i];
+          item.status = 'run';
+          item.note = '処理中...';
+          renderQueue();
+          updateProgress(doneUnits, totalUnits, `${i + 1} / ${queue.length} 件目を処理中: ${item.file.name}`, startMs);
+          await yieldUi();
+
+          try {
+            if (item.kind === 'heic') {
+              log(`[${i + 1}/${queue.length}] HEIC変換中: ${item.file.name} (${formatBytes(item.file.size)})`, 'info');
+              const jpgBlob = await convertHeicBlobToJpg(item.file, settings.quality, settings.maxSide, item.file.name);
+              const outName = replaceExtToJpg(getBaseName(item.file.name));
+
+              if (bundleZip) {
+                const safeZipPath = uniquePath(outName, bundleUsedPaths);
+                bundleZip.file(safeZipPath, jpgBlob, { compression: 'STORE' });
+              } else {
+                const safeName = uniquePath(outName, individualUsedNames);
+                createdOutputs.push({
+                  name: safeName,
+                  blob: jpgBlob,
+                  desc: `JPG変換済み（${formatBytes(item.file.size)} → ${formatBytes(jpgBlob.size)}）`
+                });
+              }
+
+              stats.converted++;
+              item.status = 'done';
+              item.note = `JPG変換 (${formatBytes(jpgBlob.size)})`;
+              log(`  ✓ 完了: ${outName} (${formatBytes(jpgBlob.size)})`, 'ok');
+
+            } else if (item.kind === 'zip') {
+              log(`[${i + 1}/${queue.length}] ZIP展開中: ${item.file.name} (${formatBytes(item.file.size)})`, 'info');
+              const arrayBuf = await item.file.arrayBuffer();
+              if (await isEncryptedZipBuffer(arrayBuf)) {
+                throw new Error('パスワード付き（暗号化）ZIPは変換できません。先に解凍してから投入してください。');
+              }
+
+              let srcZip;
+              try {
+                srcZip = await window.JSZip.loadAsync(arrayBuf);
+              } catch (zipErr) {
+                const msg = (zipErr && zipErr.message) || '';
+                if (/encrypt|password/i.test(msg)) {
+                  throw new Error('パスワード付き（暗号化）ZIPは変換できません。');
+                }
+                throw new Error(`ZIPの読み込みに失敗しました（${msg || '破損または非対応形式'}）`);
+              }
+
+              const entries = [];
+              srcZip.forEach((relPath, entry) => {
+                if (!entry.dir) entries.push({ relPath, entry });
+              });
+
+              const outZip = bundleZip ? null : new window.JSZip();
+              const outUsed = bundleZip ? bundleUsedPaths : new Set();
+              const zipFolderPrefix = bundleZip
+                ? (settings.zipHierarchy === 'flatten' ? '' : `${stripExt(item.file.name)}_converted/`)
+                : '';
+
+              if (entries.length === 0) {
+                log('  ZIP内にファイルがありませんでした。', 'warn');
+                stats.skipped++;
+                item.status = 'done';
+                item.note = '空のZIP';
+              } else {
+                // 進捗分母にZIP内件数を反映
+                totalUnits += entries.length;
+                let innerConv = 0;
+                let innerKeep = 0;
+                let innerSkip = 0;
+                let innerErr = 0;
+
+                for (let j = 0; j < entries.length; j++) {
+                  if (cancelRequested) {
+                    warnings.push('ZIP処理の途中で中止されました。');
+                    break;
+                  }
+                  const { relPath, entry } = entries[j];
+                  const cleanRel = sanitizePath(relPath);
+                  updateProgress(
+                    doneUnits + j,
+                    totalUnits,
+                    `ZIP内 (${j + 1}/${entries.length}): ${getBaseName(cleanRel)}`,
+                    startMs
+                  );
+                  await yieldUi();
+
+                  if (!cleanRel || isMacJunk(cleanRel)) {
+                    innerSkip++;
+                    stats.skipped++;
+                    log(`  - スキップ(管理ファイル): ${relPath}`, 'info');
+                    continue;
+                  }
+
+                  const baseName = getBaseName(cleanRel);
+                  const targetRelBase = settings.zipHierarchy === 'flatten' ? baseName : cleanRel;
+
+                  if (isHeicName(baseName)) {
+                    try {
+                      const rawBlob = await entry.async('blob');
+                      const jpgBlob = await convertHeicBlobToJpg(rawBlob, settings.quality, settings.maxSide, baseName);
+                      const destPath = uniquePath(zipFolderPrefix + replaceExtToJpg(targetRelBase), outUsed);
+                      (bundleZip || outZip).file(destPath, jpgBlob, { compression: 'STORE' });
+                      innerConv++;
+                      stats.converted++;
+                      log(`  ✓ ZIP内変換: ${cleanRel} → ${destPath} (${formatBytes(jpgBlob.size)})`, 'ok');
+                    } catch (heicErr) {
+                      innerErr++;
+                      stats.error++;
+                      log(`  × ZIP内変換失敗: ${cleanRel}（${heicErr.message}）`, 'err');
+                      warnings.push(`ZIP内の「${baseName}」の変換に失敗しました（残存防止のため除外済）。`);
+                    }
+                  } else if (isZipName(baseName)) {
+                    if (settings.nonHeicMode === 'safe-only') {
+                      innerSkip++;
+                      stats.skipped++;
+                      log(`  - 除外(入れ子ZIP): ${cleanRel}`, 'warn');
+                      warnings.push(`入れ子ZIP「${baseName}」を安全モードにより除外しました。`);
+                    } else {
+                      const rawBlob = await entry.async('blob');
+                      const destPath = uniquePath(zipFolderPrefix + targetRelBase, outUsed);
+                      (bundleZip || outZip).file(destPath, rawBlob, { compression: 'STORE' });
+                      innerKeep++;
+                      stats.kept++;
+                      log(`  ! 維持(入れ子ZIP・要確認): ${cleanRel}`, 'warn');
+                      warnings.push(`ZIP内に別のZIP「${baseName}」が含まれています。中にHEICがないかご注意ください。`);
+                    }
+                  } else {
+                    const ext = getExt(baseName);
+                    if (settings.nonHeicMode === 'safe-only' && !SAFE_NON_HEIC_EXTS.has(ext)) {
+                      innerSkip++;
+                      stats.skipped++;
+                      log(`  - 除外(対象外候補): ${cleanRel}`, 'warn');
+                    } else {
+                      const rawBlob = await entry.async('blob');
+                      const destPath = uniquePath(zipFolderPrefix + targetRelBase, outUsed);
+                      (bundleZip || outZip).file(destPath, rawBlob, { compression: compressOptionFor(destPath) });
+                      innerKeep++;
+                      stats.kept++;
+                    }
+                  }
+                }
+
+                doneUnits += entries.length;
+
+                if (!bundleZip && !cancelRequested) {
+                  const leftovers = auditZipHasNoHeic(outZip);
+                  leftoverHeicCount += leftovers.length;
+                  updateProgress(doneUnits, totalUnits, `ZIP再圧縮中: ${item.file.name}`, startMs);
+                  await yieldUi();
+
+                  const outZipBlob = await outZip.generateAsync({
+                    type: 'blob',
+                    mimeType: 'application/zip',
+                    compression: 'DEFLATE',
+                    compressionOptions: { level: 6 }
+                  });
+                  const outZipName = uniquePath(`${stripExt(item.file.name)}_converted.zip`, individualUsedNames);
+                  createdOutputs.push({
+                    name: outZipName,
+                    blob: outZipBlob,
+                    desc: `変換 ${innerConv} / 維持 ${innerKeep} / 除外 ${innerSkip}${innerErr ? ` / エラー ${innerErr}` : ''}（${formatBytes(outZipBlob.size)}）`
+                  });
+                  log(`  ✓ ZIP出力完了: ${outZipName}（残存HEIC: ${leftovers.length}件）`, leftovers.length === 0 ? 'ok' : 'err');
+                }
+
+                item.status = innerErr > 0 ? 'err' : 'done';
+                item.note = `変換${innerConv} / 維持${innerKeep} / 除外${innerSkip}`;
+              }
+
+            } else {
+              // その他（JPG/PNG等）
+              if (bundleZip) {
+                const ext = getExt(item.file.name);
+                if (settings.nonHeicMode === 'safe-only' && !SAFE_NON_HEIC_EXTS.has(ext)) {
+                  stats.skipped++;
+                  item.status = 'done';
+                  item.note = '安全モードで除外';
+                  log(`[${i + 1}/${queue.length}] 除外(対象外候補): ${item.file.name}`, 'warn');
+                } else {
+                  const destPath = uniquePath(item.file.name, bundleUsedPaths);
+                  bundleZip.file(destPath, item.file, { compression: compressOptionFor(destPath) });
+                  stats.kept++;
+                  item.status = 'done';
+                  item.note = 'そのまま維持';
+                  log(`[${i + 1}/${queue.length}] 維持: ${item.file.name}`, 'info');
+                }
+              } else {
+                const safeName = uniquePath(item.file.name, individualUsedNames);
+                createdOutputs.push({
+                  name: safeName,
+                  blob: item.file,
+                  desc: `変換不要・そのまま維持（${formatBytes(item.file.size)}）`
+                });
+                stats.kept++;
+                item.status = 'done';
+                item.note = '変換不要（維持）';
+                log(`[${i + 1}/${queue.length}] 維持: ${item.file.name}`, 'info');
+              }
+            }
+          } catch (err) {
+            stats.error++;
+            item.status = 'err';
+            item.note = err.message || 'エラー';
+            log(`  × エラー (${item.file.name}): ${item.note}`, 'err');
+          }
+
+          doneUnits += 1;
+          renderQueue();
+          updateProgress(doneUnits, totalUnits, `完了 ${i + 1} / ${queue.length} 件`, startMs);
+          await yieldUi();
+        }
+
+        // 一括ZIPの生成
+        if (bundleZip && !cancelRequested && (stats.converted + stats.kept) > 0) {
+          const leftovers = auditZipHasNoHeic(bundleZip);
+          leftoverHeicCount += leftovers.length;
+          updateProgress(totalUnits, totalUnits, 'すべてのファイルを1つのZIPにまとめています...', startMs);
+          await yieldUi();
+          try {
+            const stamp = new Date();
+            const dateStr = `${stamp.getFullYear()}${String(stamp.getMonth() + 1).padStart(2, '0')}${String(stamp.getDate()).padStart(2, '0')}_${String(stamp.getHours()).padStart(2, '0')}${String(stamp.getMinutes()).padStart(2, '0')}`;
+            const zipBlob = await bundleZip.generateAsync({
+              type: 'blob',
+              mimeType: 'application/zip',
+              compression: 'DEFLATE',
+              compressionOptions: { level: 6 }
+            });
+            const zipName = `converted_${dateStr}.zip`;
+            createdOutputs.push({
+              name: zipName,
+              blob: zipBlob,
+              desc: `一括ZIP（変換 ${stats.converted} / 維持 ${stats.kept} / ${formatBytes(zipBlob.size)}）`
+            });
+            log(`✓ 一括ZIP生成完了: ${zipName}（${formatBytes(zipBlob.size)} / 残存HEIC: ${leftovers.length}件）`, leftovers.length === 0 ? 'ok' : 'err');
+          } catch (zipGenErr) {
+            stats.error++;
+            log(`× 一括ZIPの生成に失敗しました: ${zipGenErr.message}`, 'err');
+          }
+        }
+
+        // 結果オブジェクトURL作成
+        outputs = createdOutputs.map((o) => ({
+          name: o.name,
+          blob: o.blob,
+          url: URL.createObjectURL(o.blob),
+          mime: o.blob.type || (isZipName(o.name) ? 'application/zip' : 'image/jpeg'),
+          desc: o.desc
+        }));
+
+        isProcessing = false;
+        el.cancelBtn.style.display = 'none';
+        el.startBtn.style.display = 'inline-flex';
+        el.progressBar.classList.remove('is-running');
+        updateProgress(totalUnits, totalUnits, cancelRequested ? '中止しました' : '変換が完了しました', startMs);
+        renderQueue();
+        renderResults(stats, leftoverHeicCount, warnings);
+
+        // 自動ダウンロード
+        if (settings.autoDownload && outputs.length > 0 && !cancelRequested) {
+          for (let i = 0; i < outputs.length; i++) {
+            triggerDownload(outputs[i]);
+            if (i < outputs.length - 1) await sleep(350);
+          }
+          showToast(`${outputs.length}件のダウンロードを開始しました`);
+        } else if (outputs.length > 0) {
+          showToast('変換が完了しました');
+        }
+        log('=== 処理終了 ===', 'info');
+      }
+
+      function canShareFile(outputItem) {
+        if (!navigator.share || !navigator.canShare) return false;
+        try {
+          const f = new File([outputItem.blob], outputItem.name, { type: outputItem.mime });
+          return navigator.canShare({ files: [f] });
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function renderResults(stats, leftoverHeicCount, warnings) {
+        el.statConverted.textContent = String(stats.converted);
+        el.statKept.textContent = String(stats.kept);
+        el.statSkipped.textContent = String(stats.skipped);
+        el.statError.textContent = String(stats.error);
+
+        el.auditBanner.className = 'audit-banner';
+        if (leftoverHeicCount > 0) {
+          el.auditBanner.classList.add('err');
+          el.auditBanner.textContent = `⚠ 出力ZIP内に未変換HEICが ${leftoverHeicCount} 件検出されました。ログを確認してください。`;
+        } else if (stats.error > 0 || warnings.length > 0) {
+          el.auditBanner.classList.add('warn');
+          el.auditBanner.textContent = `残存HEIC: 0件（エラー ${stats.error}件 / 注意 ${warnings.length}件 — 処理ログをご確認ください）`;
+        } else if (outputs.length > 0) {
+          el.auditBanner.classList.add('ok');
+          el.auditBanner.textContent = '✓ 残存HEIC: 0件（無害化チェックに安全な形式で出力されました）';
+        } else {
+          el.auditBanner.classList.add('warn');
+          el.auditBanner.textContent = '出力可能なファイルがありませんでした。';
+        }
+
+        el.outputList.innerHTML = '';
+        el.downloadAllBtn.style.display = outputs.length > 1 ? 'inline-flex' : 'none';
+
+        for (const item of outputs) {
+          const row = document.createElement('div');
+          row.className = 'output-item';
+
+          const badge = document.createElement('span');
+          badge.className = `type-badge ${isZipName(item.name) ? 'badge-zip' : 'badge-heic'}`;
+          badge.textContent = isZipName(item.name) ? 'ZIP' : 'JPG';
+
+          const info = document.createElement('div');
+          info.className = 'output-info';
+          const name = document.createElement('div');
+          name.className = 'output-name';
+          name.textContent = item.name;
+          name.title = item.name;
+          const meta = document.createElement('div');
+          meta.className = 'output-meta';
+          meta.textContent = item.desc;
+          info.appendChild(name);
+          info.appendChild(meta);
+
+          const actions = document.createElement('div');
+          actions.className = 'output-actions';
+
+          if (canShareFile(item)) {
+            const shareBtn = document.createElement('button');
+            shareBtn.type = 'button';
+            shareBtn.className = 'btn btn-secondary btn-sm';
+            shareBtn.textContent = '共有/保存';
+            shareBtn.addEventListener('click', async () => {
+              try {
+                const file = new File([item.blob], item.name, { type: item.mime });
+                await navigator.share({ files: [file], title: item.name });
+              } catch (_) {}
+            });
+            actions.appendChild(shareBtn);
+          }
+
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.className = 'btn btn-primary btn-sm';
+          dlBtn.textContent = 'ダウンロード';
+          dlBtn.addEventListener('click', () => {
+            triggerDownload(item);
+            showToast(`${item.name} を保存しています`);
+          });
+          actions.appendChild(dlBtn);
+
+          row.appendChild(badge);
+          row.appendChild(info);
+          row.appendChild(actions);
+          el.outputList.appendChild(row);
+        }
+
+        el.resultSection.classList.add('show');
+        // モバイルなどで結果が画面下にある場合に自然に表示位置へ移動
+        setTimeout(() => {
+          el.resultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 80);
+      }
+
+      // ---------- ライブラリ確認 ----------
+      function checkLibraries() {
+        const ok = typeof window.heic2any === 'function' && typeof window.JSZip === 'function';
+        el.libAlert.classList.toggle('show', !ok);
+        return ok;
+      }
+
+      // ---------- 全画面・PWAインストール ----------
+      function isIosDevice() {
+        const ua = navigator.userAgent || '';
+        return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      }
+
+      function isStandaloneMode() {
+        return window.matchMedia('(display-mode: standalone)').matches
+          || window.matchMedia('(display-mode: fullscreen)').matches
+          || window.navigator.standalone === true;
+      }
+
+      function getFullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+      }
+
+      function updateFullscreenIcon() {
+        const active = Boolean(getFullscreenElement()) || isStandaloneMode();
+        el.fsIconEnter.style.display = active ? 'none' : 'block';
+        el.fsIconExit.style.display = active ? 'block' : 'none';
+        el.fsBtnText.textContent = active ? '解除' : '全画面';
+      }
+
+      async function toggleFullscreen() {
+        if (isStandaloneMode()) {
+          showToast('すでに全画面（アプリモード）で表示中です');
+          return;
+        }
+        const docEl = document.documentElement;
+        try {
+          if (getFullscreenElement()) {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+          } else if (docEl.requestFullscreen) {
+            await docEl.requestFullscreen();
+          } else if (docEl.webkitRequestFullscreen) {
+            await docEl.webkitRequestFullscreen();
+          } else if (isIosDevice()) {
+            openModal('iosFsModal');
+          } else {
+            showToast('このブラウザでは全画面表示APIが利用できません（F11キーをお試しください）');
+          }
+        } catch (_) {
+          if (isIosDevice()) openModal('iosFsModal');
+          else showToast('全画面表示に切り替えできませんでした');
+        }
+      }
+
+      document.addEventListener('fullscreenchange', updateFullscreenIcon);
+      document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        el.installBtn.hidden = false;
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        el.installBtn.hidden = true;
+        showToast('アプリをインストールしました');
+      });
+
+      el.installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try {
+          await deferredInstallPrompt.userChoice;
+        } catch (_) {}
+        deferredInstallPrompt = null;
+        el.installBtn.hidden = true;
+      });
+
+      // ---------- モーダル ----------
+      function openModal(id) {
+        const m = document.getElementById(id);
+        if (m) m.classList.add('show');
+      }
+
+      function closeModal(id) {
+        const m = document.getElementById(id);
+        if (m) m.classList.remove('show');
+      }
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+      document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+        bd.addEventListener('click', (e) => {
+          if (e.target === bd) bd.classList.remove('show');
+        });
+      });
+
+      // ---------- 厳格なキャッシュ無効化・更新チェック ----------
+      async function clearAllBrowserCaches() {
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (const reg of regs) {
+              if (reg.active) reg.active.postMessage({ type: 'CLEAR_CACHES' });
+              await reg.update().catch(() => {});
+            }
+          }
+        } catch (_) {}
+      }
+
+      async function setupServiceWorkerAndVersionCheck() {
+        const isHttp = location.protocol === 'https:' || location.protocol === 'http:';
+        if (!isHttp) return;
+
+        // 起動時に古いCache Storageをクリア
+        await clearAllBrowserCaches();
+
+        // PWAインストール対応Service Worker登録（キャッシュ不使用モード）
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.register(`./sw.js?v=${encodeURIComponent(APP_VERSION)}`, {
+              updateViaCache: 'none'
+            });
+            reg.update().catch(() => {});
+          } catch (_) {}
+        }
+
+        // version.jsonで更新検知（ループ防止付き）
+        try {
+          const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            const info = await res.json();
+            if (info && info.version && info.version !== APP_VERSION) {
+              const guardKey = `reloaded_for_${info.version}`;
+              if (!sessionStorage.getItem(guardKey)) {
+                sessionStorage.setItem(guardKey, '1');
+                await clearAllBrowserCaches();
+                location.replace(`${location.pathname}?_v=${encodeURIComponent(info.version)}&_t=${Date.now()}`);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      el.clearCacheReloadBtn.addEventListener('click', async () => {
+        showToast('キャッシュを削除して再読み込みします...');
+        await clearAllBrowserCaches();
+        try {
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          }
+        } catch (_) {}
+        const url = new URL(location.href);
+        url.searchParams.set('_t', String(Date.now()));
+        location.replace(url.toString());
+      });
+
+      // ---------- イベント登録 ----------
+      el.dropZone.addEventListener('click', (e) => {
+        if (e.target.closest('#pickFilesBtn')) return;
+        if (!isProcessing) el.fileInput.click();
+      });
+
+      el.dropZone.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !isProcessing) {
+          e.preventDefault();
+          el.fileInput.click();
+        }
+      });
+
+      el.dropZone.addEventListener('dragover', (e) => {
+        if (!isProcessing && hasFiles(e.dataTransfer)) {
+          e.preventDefault();
+          el.dropZone.classList.add('dragover');
+        }
+      });
+
+      el.dropZone.addEventListener('dragleave', () => {
+        el.dropZone.classList.remove('dragover');
+      });
+
+      el.pickFilesBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!isProcessing) el.fileInput.click();
+      });
+
+      el.fileInput.addEventListener('change', () => {
+        if (el.fileInput.files && el.fileInput.files.length > 0) {
+          addFiles(el.fileInput.files);
+          el.fileInput.value = '';
+        }
+      });
+
+      el.clearQueueBtn.addEventListener('click', () => {
+        if (isProcessing) return;
+        queue = [];
+        renderQueue();
+        log('ファイルリストをクリアしました。', 'info');
+      });
+
+      el.startBtn.addEventListener('click', runConversion);
+
+      el.cancelBtn.addEventListener('click', () => {
+        if (!isProcessing) return;
+        cancelRequested = true;
+        el.cancelBtn.disabled = true;
+        el.progressStatus.textContent = '現在のファイル処理後に中止します...';
+        log('中止リクエストを受け付けました。', 'warn');
+      });
+
+      el.downloadAllBtn.addEventListener('click', async () => {
+        for (let i = 0; i < outputs.length; i++) {
+          triggerDownload(outputs[i]);
+          if (i < outputs.length - 1) await sleep(350);
+        }
+        showToast(`${outputs.length}件のダウンロードを開始しました`);
+      });
+
+      el.resetAllBtn.addEventListener('click', () => {
+        if (isProcessing) return;
+        revokeOutputs();
+        queue = [];
+        el.resultSection.classList.remove('show');
+        el.progressSection.classList.remove('show');
+        renderQueue();
+        document.getElementById('appMain').scrollTop = 0;
+        showToast('次のファイルを追加できます');
+      });
+
+      el.qualityRange.addEventListener('input', () => {
+        el.qualityVal.textContent = `${el.qualityRange.value}%`;
+        saveSettings();
+      });
+
+      document.querySelectorAll('input[name="outputMode"], input[name="zipHierarchy"]').forEach((r) => {
+        r.addEventListener('change', saveSettings);
+      });
+      el.nonHeicMode.addEventListener('change', saveSettings);
+      el.maxSideSelect.addEventListener('change', saveSettings);
+      el.autoDownloadCheck.addEventListener('change', saveSettings);
+      el.resetSettingsBtn.addEventListener('click', resetSettings);
+
+      el.copyLogBtn.addEventListener('click', async () => {
+        const text = el.logBox.textContent || '';
+        if (!text.trim()) {
+          showToast('コピーするログがありません');
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast('ログをクリップボードにコピーしました');
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          showToast('ログをコピーしました');
+        }
+      });
+
+      el.clearLogBtn.addEventListener('click', () => {
+        el.logBox.innerHTML = '';
+      });
+
+      el.fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+      el.aboutBtn.addEventListener('click', () => {
+        el.aboutVersion.textContent = APP_VERSION;
+        const proto = location.protocol === 'file:' ? 'ローカルファイル（file://）' : `${location.protocol}//`;
+        const swText = ('serviceWorker' in navigator && location.protocol.startsWith('http')) ? 'SW対応' : 'SW非対象';
+        const modeText = isStandaloneMode() ? '全画面/アプリモード' : '通常ブラウザ';
+        el.aboutEnv.textContent = `${proto} ・ ${swText} ・ ${modeText}`;
+        openModal('aboutModal');
+      });
+
+      // ページ離脱時にObject URLを解放
+      window.addEventListener('beforeunload', revokeOutputs);
+
+      // ---------- 初期化 ----------
+      loadSettings();
+      const libsOk = checkLibraries();
+      renderQueue();
+      updateFullscreenIcon();
+      setupServiceWorkerAndVersionCheck();
+
+      if (libsOk) {
+        log(`準備完了 (v${APP_VERSION}) — ローカルライブラリ読み込み済み・外部送信なし`, 'ok');
+      } else {
+        log('エラー: ./libs/heic2any.min.js または ./libs/jszip.min.js が見つかりません。', 'err');
+      }
+    })();
+  </script>
+</body>
+</html>
