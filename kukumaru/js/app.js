@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  var APP_VERSION = '1.4.1-20261222';
+  var APP_VERSION = '1.5.0-20261223';
 
   function $(id) {
     return document.getElementById(id);
@@ -28,6 +28,7 @@
 
     var targetDansLabel = $('target-dans-label');
     var cooldownChips = $('cooldown-chips');
+    var cooldownRule = $('cooldown-rule');
 
     var topEqBar = $('top-equation-bar');
     var eqSlotFirst = $('eq-slot-first');
@@ -310,7 +311,7 @@
       }
     }
 
-    // Render resting cooldown chips in HUD
+    // Render resting cooldown cards (big formula + remaining count underneath)
     var lastCooldownKey = '';
     function renderCooldownChips(list, maxCd) {
       var items = list || [];
@@ -318,14 +319,21 @@
       var key = cdLabel + '|' + items.map(function (x) { return x.key + ':' + x.label + ':' + x.remaining; }).join(',');
       if (key === lastCooldownKey) return;
       lastCooldownKey = key;
+      if (cooldownRule) {
+        cooldownRule.textContent = cdLabel + '回けすとふっかつ';
+      }
       if (!cooldownChips) return;
       if (items.length === 0) {
-        cooldownChips.innerHTML = '<span class="cooldown-empty">' + cdLabel + '回けすとふっかつ</span>';
+        cooldownChips.innerHTML = '<span class="cooldown-empty">まだないよ</span>';
         return;
       }
       var html = '';
       for (var i = 0; i < items.length; i++) {
-        html += '<span class="cooldown-chip">' + items[i].label + '<small>あと' + items[i].remaining + '</small></span>';
+        var soonCls = items[i].remaining === 1 ? ' is-soon' : '';
+        html += '<div class="cooldown-card' + soonCls + '">'
+          + '<span class="cooldown-eq">' + items[i].label + '</span>'
+          + '<span class="cooldown-rem">あと ' + items[i].remaining + ' 回</span>'
+          + '</div>';
       }
       cooldownChips.innerHTML = html;
     }

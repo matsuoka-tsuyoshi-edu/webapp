@@ -16,11 +16,11 @@
   <meta name="apple-mobile-web-app-title" content="くくまる！">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="manifest.webmanifest?v=1.4.1-20261222">
-  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=1.4.1-20261222">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=1.4.1-20261222">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=1.4.1-20261222">
-  <link rel="stylesheet" href="styles.css?v=1.4.1-20261222">
+  <link rel="manifest" href="manifest.webmanifest?v=1.5.0-20261223">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=1.5.0-20261223">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=1.5.0-20261223">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png?v=1.5.0-20261223">
+  <link rel="stylesheet" href="styles.css?v=1.5.0-20261223">
 </head>
 <body>
   <div id="app" class="app-shell" data-screen="title" data-difficulty="easy">
@@ -90,14 +90,6 @@
             <canvas id="hud-dan-2" class="dan-mini-canvas" width="80" height="80"></canvas>
           </div>
           <span class="target-dans-note">からスタート！</span>
-        </div>
-
-        <!-- Resting (Cooldown) Kuku Pairs -->
-        <div class="cooldown-bar" id="cooldown-bar" aria-live="polite">
-          <span class="cooldown-label">おやすみ中</span>
-          <div class="cooldown-chips" id="cooldown-chips">
-            <span class="cooldown-empty">2回けすとふっかつ</span>
-          </div>
         </div>
 
         <!-- Action Buttons (shown inside side panel on landscape, bottom bar on portrait) -->
@@ -220,7 +212,7 @@
               <button id="btn-tutorial" class="secondary-btn tut-launch-btn" type="button">あそびかた</button>
             </div>
             <div class="overlay-links">
-              <a href="manual/index.html?v=1.4.1-20261222" class="text-link">オンラインマニュアル</a>
+              <a href="manual/index.html?v=1.5.0-20261223" class="text-link">オンラインマニュアル</a>
             </div>
           </section>
 
@@ -317,6 +309,17 @@
         </div>
       </main>
 
+      <!-- Resting (Cooldown) Kuku Panel (Top compact strip on portrait / Big right-side column on landscape) -->
+      <aside class="cooldown-panel" id="cooldown-bar" aria-live="polite" aria-label="おやすみ中の九九">
+        <div class="cooldown-header">
+          <span class="cooldown-label">おやすみ中</span>
+          <span class="cooldown-rule" id="cooldown-rule">2回けすとふっかつ</span>
+        </div>
+        <div class="cooldown-chips" id="cooldown-chips">
+          <span class="cooldown-empty">まだないよ</span>
+        </div>
+      </aside>
+
       <!-- Bottom Action Bar (portrait / small screens) -->
       <footer class="bottom-bar mobile-actions">
         <div class="pinwheel-wrap pinwheel-wrap-sm">
@@ -399,7 +402,7 @@
         <div class="modal-body">
           <p class="modal-meta">
             <strong>くくまる！</strong>（ツンツン九九パズル）<br>
-            Version: <span id="app-version">1.4.1-20261222</span>
+            Version: <span id="app-version">1.5.0-20261223</span>
           </p>
 
           <h3>ライセンス（MIT License）</h3>
@@ -432,7 +435,7 @@ SOFTWARE.</pre>
 
           <h3>マニュアル・キャッシュ更新</h3>
           <div class="modal-actions">
-            <a href="manual/index.html?v=1.4.1-20261222" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
+            <a href="manual/index.html?v=1.5.0-20261223" class="secondary-btn modal-link-btn">オンラインマニュアルを開く</a>
             <button id="btn-clear-cache" class="secondary-btn" type="button">キャッシュを削除して再読込</button>
           </div>
           <p class="modal-note">
@@ -444,11 +447,11 @@ SOFTWARE.</pre>
   </div>
 
   <!-- Classic deferred scripts (compatible with both http/https and file://) -->
-  <script src="js/audio.js?v=1.4.1-20261222" defer></script>
-  <script src="js/qrcode.js?v=1.4.1-20261222" defer></script>
-  <script src="js/engine.js?v=1.4.1-20261222" defer></script>
-  <script src="js/renderer.js?v=1.4.1-20261222" defer></script>
-  <script src="js/tutorial.js?v=1.4.1-20261222" defer></script>
-  <script src="js/app.js?v=1.4.1-20261222" defer></script>
+  <script src="js/audio.js?v=1.5.0-20261223" defer></script>
+  <script src="js/qrcode.js?v=1.5.0-20261223" defer></script>
+  <script src="js/engine.js?v=1.5.0-20261223" defer></script>
+  <script src="js/renderer.js?v=1.5.0-20261223" defer></script>
+  <script src="js/tutorial.js?v=1.5.0-20261223" defer></script>
+  <script src="js/app.js?v=1.5.0-20261223" defer></script>
 </body>
 </html>

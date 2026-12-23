@@ -78,11 +78,11 @@ button, a {
   overflow: hidden;
 }
 
-/* Hide shuffle / hint / restart outside active gameplay so title & result fit cleanly on every phone */
+/* Hide shuffle / hint / restart / cooldown panel outside active gameplay so title & result fit cleanly */
 .app-shell:not([data-screen="playing"]) .bottom-bar,
 .app-shell:not([data-screen="playing"]) .desktop-actions,
 .app-shell:not([data-screen="playing"]) .top-equation-bar,
-.app-shell:not([data-screen="playing"]) .cooldown-bar {
+.app-shell:not([data-screen="playing"]) .cooldown-panel {
   display: none !important;
 }
 
@@ -143,13 +143,19 @@ button, a {
   z-index: 1;
   width: 100%;
   height: 100%;
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-height: 0;
 }
+
+/* Portrait visual order: HUD -> Cooldown -> Board -> Bottom bar */
+.hud-panel { order: 1; }
+.cooldown-panel { order: 2; }
+.board-stage { order: 3; }
+.bottom-bar { order: 4; }
 
 /* HUD Panel */
 .hud-panel {
@@ -655,58 +661,116 @@ button, a {
 .top-equation-bar.is-invalid .eq-hint { color: #b52b3d; }
 .top-equation-bar.is-cooldown .eq-hint { color: #c2410c; }
 
-/* Resting (Cooldown) Kuku Bar inside HUD */
-.cooldown-bar {
+/* Resting (Cooldown) Kuku Panel — horizontal card strip on portrait / big right column on landscape */
+.cooldown-panel {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 4px 8px;
-  border-radius: 12px;
-  background: rgba(255, 246, 236, 0.9);
-  border: 1.5px solid rgba(249, 115, 22, 0.28);
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: rgba(255, 245, 234, 0.94);
+  border: 2px solid rgba(249, 115, 22, 0.36);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  flex-shrink: 0;
+}
+
+.cooldown-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .cooldown-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   color: #c2410c;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
+}
+
+.cooldown-rule {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #9a3412;
+  opacity: 0.85;
 }
 
 .cooldown-chips {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 4px;
-  min-height: 20px;
   align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
 }
 
 .cooldown-empty {
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 800;
   color: var(--ink-muted);
+  opacity: 0.85;
 }
 
-.cooldown-chip {
-  display: inline-flex;
+.cooldown-card {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
+  justify-content: center;
+  gap: 2px;
+  min-width: 78px;
+  padding: 4px 12px 5px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 2.5px solid #fb923c;
+  box-shadow: 0 3px 8px rgba(234, 88, 12, 0.16);
+  animation: cooldownPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cooldown-card.is-soon {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  box-shadow: 0 3px 8px rgba(245, 158, 11, 0.20);
+}
+
+@keyframes cooldownPop {
+  from { transform: scale(0.84); opacity: 0.6; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.cooldown-eq {
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #9a3412;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cooldown-card.is-soon .cooldown-eq {
+  color: #b45309;
+}
+
+.cooldown-rem {
+  display: inline-block;
+  padding: 1px 8px;
   border-radius: var(--radius-pill);
   background: #ffedd5;
-  border: 1px solid rgba(234, 88, 12, 0.35);
-  color: #9a3412;
+  color: #c2410c;
   font-size: 11px;
   font-weight: 900;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.cooldown-chip small {
-  font-size: 9.5px;
-  font-weight: 800;
-  color: #c2410c;
+.cooldown-card.is-soon .cooldown-rem {
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .board-frame {
@@ -1566,14 +1630,82 @@ button, a {
   .game-layout {
     flex-direction: row;
     align-items: stretch;
-    gap: 14px;
+    gap: 12px;
   }
 
+  /* Landscape visual order: Left HUD -> Center Board -> Right Cooldown Panel */
+  .hud-panel { order: 1; }
+  .board-stage { order: 2; }
+  .cooldown-panel { order: 3; }
+
   .hud-panel {
-    width: clamp(248px, 28vw, 300px);
-    padding: 14px;
-    gap: 10px;
+    width: clamp(232px, 24vw, 286px);
+    padding: 12px;
+    gap: 9px;
     justify-content: flex-start;
+  }
+
+  /* Big Right-side Cooldown Panel */
+  .cooldown-panel {
+    width: clamp(148px, 18vw, 224px);
+    padding: 14px 12px;
+    gap: 12px;
+    border-radius: 22px;
+    border-width: 2.5px;
+    justify-content: flex-start;
+    padding-bottom: 46px; /* Keep clear of subtle bottom-right info button */
+  }
+
+  .cooldown-header {
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+    padding-bottom: 8px;
+    border-bottom: 2px dashed rgba(249, 115, 22, 0.3);
+  }
+
+  .cooldown-label {
+    font-size: clamp(16px, 1.8vw, 20px);
+  }
+
+  .cooldown-rule {
+    font-size: 11.5px;
+  }
+
+  .cooldown-chips {
+    flex: 1 1 auto;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: stretch;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .cooldown-empty {
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .cooldown-card {
+    width: 100%;
+    min-width: 0;
+    padding: 12px 8px 10px;
+    gap: 6px;
+    border-radius: 18px;
+    border-width: 3px;
+  }
+
+  .cooldown-eq {
+    font-size: clamp(28px, 3.2vw, 42px);
+    letter-spacing: 0.02em;
+  }
+
+  .cooldown-rem {
+    padding: 3px 12px;
+    font-size: clamp(14px, 1.5vw, 18px);
   }
 
   .hud-title {
@@ -1678,8 +1810,8 @@ button, a {
   /* 2/3-width cozy vertical frame for Easy & Challenge (4x5) during active play */
   .app-shell[data-screen="playing"] .board-frame[data-difficulty="easy"],
   .app-shell[data-screen="playing"] .board-frame[data-difficulty="challenge"] {
-    width: min(100%, max(320px, 66vh));
-    max-width: 480px;
+    width: min(100%, max(300px, 64vh));
+    max-width: 460px;
   }
 
   .app-shell[data-screen="playing"] .top-equation-bar {
@@ -1775,12 +1907,18 @@ button, a {
     max-width: 34px;
   }
 
-  .cooldown-bar {
-    padding: 2px 5px;
-    gap: 1px;
+  .cooldown-panel {
+    width: 124px;
+    padding: 8px 6px 38px;
+    gap: 6px;
   }
-  .cooldown-label { display: none; }
-  .cooldown-chip { font-size: 9.5px; padding: 1px 5px; }
+  .cooldown-label { font-size: 12px; }
+  .cooldown-rule { display: none; }
+  .cooldown-header { padding-bottom: 4px; }
+  .cooldown-chips { gap: 6px; }
+  .cooldown-card { padding: 5px 4px; gap: 2px; border-radius: 12px; border-width: 2px; }
+  .cooldown-eq { font-size: 21px; }
+  .cooldown-rem { font-size: 10.5px; padding: 1px 6px; }
   .top-equation-bar { padding: 2px 8px 3px; gap: 1px; }
   .eq-slot { min-width: 34px; height: 28px; font-size: 16px; }
   .eq-op { font-size: 16px; }
@@ -2208,6 +2346,11 @@ button, a {
 /* Portrait short screens tweak for new bars & settings */
 @media (orientation: portrait) and (max-height: 700px) {
   .top-equation-bar { padding: 3px 10px 4px; }
+  .cooldown-panel { padding: 4px 8px; gap: 2px; }
+  .cooldown-chips { min-height: 36px; gap: 6px; }
+  .cooldown-card { min-width: 68px; padding: 3px 9px 4px; border-radius: 12px; }
+  .cooldown-eq { font-size: 18px; }
+  .cooldown-rem { font-size: 10px; padding: 1px 6px; }
   .eq-slot { min-width: 38px; height: 32px; font-size: 19px; }
   .eq-hint { font-size: 10.5px; }
   .dan-pick-btn { width: 32px; height: 32px; font-size: 14px; }

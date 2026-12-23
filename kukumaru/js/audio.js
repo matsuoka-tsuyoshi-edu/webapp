@@ -4,7 +4,7 @@
   var STORAGE_KEY = 'kukutsumu_sound_muted';
   var BGM_VOLUME = 0.20; // 20% gentle background volume for studying
   var SE_VOLUME = 0.30;  // 30% of original synthesized SE volume
-  var ASSET_VERSION = '1.4.1-20261222';
+  var ASSET_VERSION = '1.5.0-20261223';
 
   var BGM_TRACKS = {
     title: 'assets/01_title_01.ogg?v=' + ASSET_VERSION,
