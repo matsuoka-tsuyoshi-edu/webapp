@@ -1,19 +1,12 @@
 /**
- * 問題データ・ステージ定義・ライバル定義
- *
- * 将来の拡張メモ:
- * - category に 'cost_profit' (原価・利益), 'saltwater' (食塩水), 'reverse_base' (もとにする量の逆算) などを追加可能
- * - discountSteps は配列なので、1回割引・二重割引・多重割引・定額クーポン併用を統一スキーマで表現
+ * 問題データ・割引道場データ・ライバル定義（全5名）
  */
 (function (global) {
   'use strict';
 
-  const INITIAL_BUDGET = 3000;
+  const INITIAL_BUDGET = 5000;
+  const DOJO_SET_SIZE = 5;
 
-  /**
-   * 割引ステップから最終金額を厳密計算（整数丸め誤差を避けるため小数演算後にround）
-   * step: { type: 'percent_off' | 'wari_off' | 'decimal_off' | 'fixed_off', value: number, label: string }
-   */
   function calcFinalPrice(basePrice, steps) {
     let price = basePrice;
     if (!steps || steps.length === 0) return price;
@@ -21,7 +14,6 @@
       if (s.type === 'percent_off') {
         price = Math.round(price * (100 - s.value) / 100);
       } else if (s.type === 'wari_off') {
-        // value は割単位 (例: 2.5 = 2割5分)
         price = Math.round(price * (10 - s.value) / 10);
       } else if (s.type === 'decimal_off') {
         price = Math.round(price * (100 - Math.round(s.value * 100)) / 100);
@@ -32,9 +24,6 @@
     return price;
   }
 
-  /**
-   * 比較定規（テープ図・数直線）に渡す正規化率を返す
-   */
   function getStepRatio(step) {
     if (step.type === 'percent_off') return (100 - step.value) / 100;
     if (step.type === 'wari_off') return (10 - step.value) / 10;
@@ -42,25 +31,26 @@
     return null;
   }
 
+  // 全5キャラクター
   const RIVALS = {
     obasama: {
       id: 'obasama',
       name: '勢い派のオバサマ',
       shortName: 'オバサマ',
-      badge: '割引シールハンター',
-      desc: '大きな割引シールに目がない！でもときどき鋭い勘でお得を見抜くよ。',
+      badge: 'シール大好き',
+      desc: '大きな割引シールに目がない！',
       color: '#e76f51',
-      // 高い店・罠に引っかかる確率（入門〜応用）
-      mistakeChance: { easy: 0.45, normal: 0.42, hard: 0.50 },
+      strategy: 'normal',
+      mistakeChance: 0.45,
       lines: {
-        start: 'あら〜！今日は特売日よ！割引シールをガンガン見つけるわ！',
-        cheaper: 'ふふん、さっすがあたし！いい買い物したわ〜！',
-        mistake: 'あっれ〜！？割引シールに飛びついちゃったら、こっちの方が高かったわ！',
-        kanteiWin: 'よしっ！この鑑定はバッチリ当たったわよ！',
-        kanteiLose: 'うう〜ん、定価がちがうのをうっかり見落としちゃった…！',
-        playerWin: 'やるわね〜！あなたこそ本当のお買い物名人だわ！',
-        playerLose: 'オホホ！まだまだあたしの買い物テクにはかなわないわね！',
-        draw: 'まぁ！ピタリ同じ残金だわ！いい勝負だったわね！'
+        start: '特売シールをガンガン見つけるわよ！',
+        winRound: 'オホホ！あたしの目にくるいなし！',
+        loseRound: 'あらら〜！シールにつられちゃったわ！',
+        kanteiWin: 'やったわ！大当たり〜！',
+        kanteiLose: 'うわっ、定価を見落としちゃった！',
+        resultWin: 'オホホ！まだまだあたしの勝ちね！',
+        resultLose: 'やるわね〜！あなたこそ買い物名人！',
+        draw: 'まぁ！ピタリ同じ残金だわ！'
       }
     },
     ojisama: {
@@ -68,615 +58,386 @@
       name: '堅実派のオジサマ',
       shortName: 'オジサマ',
       badge: '1円単位の達人',
-      desc: '電卓と数直線を使いこなす強敵。油断するとすぐに差をつけられるぞ！',
+      desc: '落ち着いて実額で比べる堅実派。',
       color: '#2a6f97',
-      mistakeChance: { easy: 0.18, normal: 0.15, hard: 0.12 },
+      strategy: 'normal',
+      mistakeChance: 0.16,
       lines: {
-        start: 'ふむ、まず「もとにする量（100%）」を確かめるとしようか。',
-        cheaper: '計算どおり。同じ土俵（実額）で比べれば一目りょうぜんだね。',
-        mistake: 'おっと…二重割引の計算で少し急ぎすぎたかな。',
-        kanteiWin: 'なるほど、やはり実額の比較が基本だね。',
-        kanteiLose: 'ぐぬぬ、見事な計算だ。一本取られたよ。',
-        playerWin: '素晴らしい！君の割合の感覚は本物だね。完敗だよ。',
-        playerLose: 'おしいね。比較定規のテープ図でもう一度たしかめてみよう。',
-        draw: 'なんと引き分けか！次こそ勝負をつけようじゃないか。'
+        start: 'まず100%の基準を確かめよう。',
+        winRound: '計算どおり。実額で見ればカンタンだ。',
+        loseRound: 'むむっ…少し急ぎすぎたかな。',
+        kanteiWin: 'ふむ、鑑定もバッチリだね。',
+        kanteiLose: 'ぐぬぬ、一本取られたよ。',
+        resultWin: 'ふむ、堅実な買い物の勝利だね。',
+        resultLose: '素晴らしい計算力だ！完敗だよ。',
+        draw: 'なんと同額か！いい勝負だった。'
+      }
+    },
+    oneesan: {
+      id: 'oneesan',
+      name: '高級志向のおねえさん',
+      shortName: 'おねえさん',
+      badge: 'ブランド派',
+      desc: '高い定価につられがち。たまに大当たり！',
+      color: '#b56576',
+      strategy: 'prefer_high_base',
+      mistakeChance: 0.55,
+      lines: {
+        start: 'せっかくなら高級なほうにしましょ♪',
+        winRound: '高級品がお得って最高ですわ〜♪',
+        loseRound: 'ええっ…高いのが安いわけじゃなかったの？',
+        kanteiWin: 'うふふ、目利きには自信がありますわ！',
+        kanteiLose: 'あら…お値段のチェックが甘かったですわ。',
+        resultWin: '優雅なお買い物の勝利ですわ♪',
+        resultLose: 'お見事ね！次は負けないわよ〜！',
+        draw: 'あら、センスが同じですわね♪'
+      }
+    },
+    salaryman: {
+      id: 'salaryman',
+      name: 'よく考えないサラリーマン',
+      shortName: 'サラリーマン',
+      badge: '直感ダイブ',
+      desc: '計算せず勢いで決めるうっかり派！',
+      color: '#5c6b73',
+      strategy: 'impulse',
+      mistakeChance: 0.72,
+      lines: {
+        start: '時間ないんで、えいっ！直感でいきます！',
+        winRound: 'おおっ！？勘がドンピシャ！ラッキー！',
+        loseRound: 'あちゃ〜！またよく考えず買っちまった！',
+        kanteiWin: '奇跡だ！上司にじまんしよう！',
+        kanteiLose: 'うぅ…電卓たたくべきだった〜！',
+        resultWin: 'まさかの勝利！？運も実力のうちです！',
+        resultLose: 'ですよね〜…次はちゃんと計算します！',
+        draw: '引き分け！今日はいい仕事した気分だ！'
+      }
+    },
+    okochama: {
+      id: 'okochama',
+      name: 'はじめてのお使いのおこちゃま',
+      shortName: 'おこちゃま',
+      badge: '実は最強！',
+      desc: 'テープ図でピッタリ最安を見抜く強敵！',
+      color: '#f4a261',
+      strategy: 'normal',
+      mistakeChance: 0.04,
+      lines: {
+        start: 'おかあさんのため、やすいのえらぶよ！',
+        winRound: 'えへへ！こっちのほうがやすかったよ！',
+        loseRound: 'あうっ、ちょっとまちがえちゃった…',
+        kanteiWin: 'わーい！ぴったんこ大せいかい！',
+        kanteiLose: 'う〜ん、むずかしかったなぁ…',
+        resultWin: 'やったー！1ばんとれたよ！えへへ！',
+        resultLose: 'おにいちゃん・おねえちゃん、すごいなぁ！',
+        draw: 'おなじだね！いっしょにうれしいな！'
       }
     }
   };
 
-  const STAGES = [
+  // お買い物レース（やさしい1本構成・全7問：後半に二重割引が登場！）
+  const RACE_EVENTS = [
     {
-      id: 'easy',
-      name: '入門コース',
-      level: 1,
-      badge: '基本の割引',
-      desc: '小数・％・割の基本的な割引にチャレンジ！',
-      budget: INITIAL_BUDGET,
-      tags: ['％', '割', '小数'],
-      accent: '#2a9d8f',
-      events: [
+      type: 'race',
+      category: 'basic_discount',
+      itemName: '国産りんご 1袋',
+      itemIcon: 'apple',
+      story: 'まずは果物コーナー！どちらのお店が安いかな？',
+      stores: [
         {
-          type: 'race',
-          category: 'basic_discount',
-          itemName: '国産りんご 1袋',
-          itemIcon: 'apple',
-          story: 'まずは果物コーナー！どちらのお店で買う？',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（ひまわり青果）',
-              basePrice: 1000,
-              displayTag: '2割引！',
-              displaySub: '定価 1,000円から',
-              steps: [{ type: 'wari_off', value: 2, label: '2割引' }],
-              hint: '2割引は「10 − 2 = 8割（0.8倍）」のねだんになるよ。1,000円を10等分した8つ分だよ。'
-            },
-            {
-              id: 'B',
-              name: 'B店（スマイルマート）',
-              basePrice: 850,
-              displayTag: 'ポッキリ 850円',
-              displaySub: '割引なし',
-              steps: [],
-              hint: '割引がないので、そのまま 850円 だよ。'
-            }
-          ],
-          tip: '「2割引」は 100% − 20% = 80%（0.8）をのこすこと。1,000 × 0.8 = 800円 でA店が50円お得！'
+          id: 'A',
+          name: 'A店（ひまわり青果）',
+          basePrice: 1000,
+          displayTag: '2割引！',
+          displaySub: '定価 1,000円から',
+          steps: [{ type: 'wari_off', value: 2, label: '2割引' }],
+          hint: '1,000円の2割引 → のこりは8割（0.8倍）だよ。'
         },
         {
-          type: 'race',
-          category: 'basic_discount',
-          itemName: '新鮮たまご＆牛乳セット',
-          itemIcon: 'milk',
-          story: '毎日の朝ごはんセット。パッと見にだまされないで！',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（ひまわり青果）',
-              basePrice: 580,
-              displayTag: 'ポッキリ 580円',
-              displaySub: 'タイム特価',
-              steps: [],
-              hint: '割引なしのそのまま 580円 だよ。'
-            },
-            {
-              id: 'B',
-              name: 'B店（スマイルマート）',
-              basePrice: 800,
-              displayTag: '30%引き！',
-              displaySub: '定価 800円から',
-              steps: [{ type: 'percent_off', value: 30, label: '30%引き' }],
-              hint: '30%引きは「のこりは70%（0.7）」。800 × 0.7（または 800 − 240）を計算しよう！'
-            }
-          ],
-          tip: '800円の30%は 240円。800 − 240 = 560円 なので、B店が20円お得だったよ！'
-        },
-        {
-          type: 'kantei',
-          category: 'different_base',
-          title: 'お買い物鑑定団！',
-          itemName: '国産お米 2kg',
-          itemIcon: 'rice',
-          bonus: 150,
-          story: '定価も割引率もバラバラ！本当にいちばん安いのはどれ？',
-          prompt: 'いちばん安いお米を選んで、そのねだんを入力しよう！',
-          options: [
-            {
-              id: '1',
-              label: '① 特選お米',
-              basePrice: 1500,
-              displayTag: '30%引き！',
-              displaySub: '定価 1,500円から',
-              steps: [{ type: 'percent_off', value: 30, label: '30%引き' }],
-              hint: '1,500 × 0.7 = 1,050円 だよ。'
-            },
-            {
-              id: '2',
-              label: '② ふっくら米',
-              basePrice: 1200,
-              displayTag: '10%引き',
-              displaySub: '定価 1,200円から',
-              steps: [{ type: 'percent_off', value: 10, label: '10%引き' }],
-              hint: '1,200 × 0.9 = 1,080円 だよ。'
-            },
-            {
-              id: '3',
-              label: '③ お買い得米',
-              basePrice: 1000,
-              displayTag: 'ポッキリ 1,000円',
-              displaySub: '定価そのまま',
-              steps: [],
-              hint: 'そのまま 1,000円 だよ。'
-            }
-          ],
-          tip: '割引率が一番大きい「30%引き」でも、もとの定価が1,500円だから1,050円。実額で比べると③の1,000円が一番お得！'
-        },
-        {
-          type: 'race',
-          category: 'decimal_discount',
-          itemName: 'こだわりパンセット',
-          itemIcon: 'bread',
-          story: '小数と割の対決！計算してみると意外な結果が…？',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（ひまわりベーカリー）',
-              basePrice: 600,
-              displayTag: '0.25引き！',
-              displaySub: '定価 600円から',
-              steps: [{ type: 'decimal_off', value: 0.25, label: '0.25引き' }],
-              hint: '0.25引きは「のこり 1 − 0.25 = 0.75」。600 × 0.75 は「4分の3」と同じだよ！'
-            },
-            {
-              id: 'B',
-              name: 'B店（スマイルマート）',
-              basePrice: 500,
-              displayTag: '1割引！',
-              displaySub: '定価 500円から',
-              steps: [{ type: 'wari_off', value: 1, label: '1割引' }],
-              hint: '1割引は「のこり 0.9」。500 × 0.9 を計算しよう。'
-            }
-          ],
-          tip: 'A店もB店も、なんとピッタリ 450円 でおなじねだん！定価がちがうときは必ず計算して確かめよう。'
-        },
-        {
-          type: 'race',
-          category: 'basic_discount',
-          itemName: '週末のぶた肉パック',
-          itemIcon: 'meat',
-          story: 'いよいよラスト！10円の差まで見極めよう！',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（ひまわり精肉）',
-              basePrice: 1000,
-              displayTag: '15%引き！',
-              displaySub: '定価 1,000円から',
-              steps: [{ type: 'percent_off', value: 15, label: '15%引き' }],
-              hint: '15%引きは「のこり85%（0.85）」。1,000 × 0.85 を計算しよう。'
-            },
-            {
-              id: 'B',
-              name: 'B店（スマイルマート）',
-              basePrice: 1200,
-              displayTag: '3割引！',
-              displaySub: '定価 1,200円から',
-              steps: [{ type: 'wari_off', value: 3, label: '3割引' }],
-              hint: '3割引は「のこり7割（0.7）」。1,200 × 0.7 を計算しよう。'
-            }
-          ],
-          tip: 'A店は850円、B店は840円。B店が10円だけ安かったよ！小さな差もつみかさねると大きいね。'
+          id: 'B',
+          name: 'B店（スマイルマート）',
+          basePrice: 850,
+          displayTag: 'ポッキリ 850円',
+          displaySub: '割引なし',
+          steps: [],
+          hint: 'そのまま 850円 だよ。'
         }
-      ]
+      ],
+      tip: '1,000 × 0.8 ＝ 800円。A店が50円お得！'
     },
     {
-      id: 'normal',
-      name: '標準コース',
-      level: 2,
-      badge: '割・分＆比較',
-      desc: '「2割5分引き」や定価がちがう比較に挑戦！',
-      budget: INITIAL_BUDGET,
-      tags: ['割・分', '％', '鑑定2回'],
-      accent: '#f4a261',
-      events: [
+      type: 'race',
+      category: 'basic_discount',
+      itemName: '新鮮たまご＆牛乳',
+      itemIcon: 'milk',
+      story: '朝ごはんセット！割引シールをよく見よう。',
+      stores: [
         {
-          type: 'race',
-          category: 'buai_discount',
-          itemName: '季節のいちごパック',
-          itemIcon: 'strawberry',
-          story: 'あまい、いちごがお買い得！どちらを選ぶ？',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（フレッシュ市場）',
-              basePrice: 1200,
-              displayTag: '3割引！',
-              displaySub: '定価 1,200円から',
-              steps: [{ type: 'wari_off', value: 3, label: '3割引' }],
-              hint: '3割引は「のこり7割（0.7）」。1,200 × 0.7 を計算しよう。'
-            },
-            {
-              id: 'B',
-              name: 'B店（サンシャイン）',
-              basePrice: 860,
-              displayTag: 'ポッキリ 860円',
-              displaySub: '本日の特売',
-              steps: [],
-              hint: '割引なしなので 860円 だよ。'
-            }
-          ],
-          tip: '1,200 × 0.7 = 840円 なので、A店の方が20円お得！'
+          id: 'A',
+          name: 'A店（ひまわり青果）',
+          basePrice: 580,
+          displayTag: 'ポッキリ 580円',
+          displaySub: 'タイム特価',
+          steps: [],
+          hint: 'そのまま 580円 だよ。'
         },
         {
-          type: 'race',
-          category: 'buai_discount',
-          itemName: '鶏むね肉 大パック',
-          itemIcon: 'meat',
-          story: '「割・分」の登場！2割5分って小数だと何かな？',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（フレッシュ市場）',
-              basePrice: 800,
-              displayTag: '2割5分引き！',
-              displaySub: '定価 800円から',
-              steps: [{ type: 'wari_off', value: 2.5, label: '2割5分引き' }],
-              hint: '2割5分は 0.25（25%）。のこり 0.75（4分の3）だから、800 × 0.75 だよ。'
-            },
-            {
-              id: 'B',
-              name: 'B店（サンシャイン）',
-              basePrice: 900,
-              displayTag: '30%引き！',
-              displaySub: '定価 900円から',
-              steps: [{ type: 'percent_off', value: 30, label: '30%引き' }],
-              hint: '30%引きは「のこり0.7」。900 × 0.7 を計算しよう。'
-            }
-          ],
-          tip: '「30%引き」の方が割引率は大きいけど、A店は600円、B店は630円。もとの定価が小さいA店が30円お得！'
-        },
-        {
-          type: 'kantei',
-          category: 'different_base',
-          title: 'お買い物鑑定団！',
-          itemName: '高級みかん 1箱',
-          itemIcon: 'orange',
-          bonus: 200,
-          story: '「40%引き！」の大きなシールに気をつけろ！',
-          prompt: 'いちばん安いみかん箱を選んで、ねだんを入力しよう！',
-          options: [
-            {
-              id: '1',
-              label: '① 特大みかん',
-              basePrice: 2000,
-              displayTag: '40%引き！',
-              displaySub: '定価 2,000円から',
-              steps: [{ type: 'percent_off', value: 40, label: '40%引き' }],
-              hint: '2,000 × 0.6 = 1,200円 だよ。'
-            },
-            {
-              id: '2',
-              label: '② あまみみかん',
-              basePrice: 1500,
-              displayTag: '2割5分引き！',
-              displaySub: '定価 1,500円から',
-              steps: [{ type: 'wari_off', value: 2.5, label: '2割5分引き' }],
-              hint: '1,500 × 0.75 は「1,500 − 375」で 1,125円 だよ！'
-            },
-            {
-              id: '3',
-              label: '③ お手軽みかん',
-              basePrice: 1400,
-              displayTag: '15%引き',
-              displaySub: '定価 1,400円から',
-              steps: [{ type: 'percent_off', value: 15, label: '15%引き' }],
-              hint: '1,400 × 0.85 は「1,400 − 210」で 1,190円 だよ。'
-            }
-          ],
-          tip: '40%引きでも定価2,000円なら1,200円！②の2割5分引き（1,125円）が一番安かったね。'
-        },
-        {
-          type: 'race',
-          category: 'buai_discount',
-          itemName: '焼きそば＆野菜セット',
-          itemIcon: 'veggies',
-          story: '35%引き vs 2割引！10円の差を見逃すな！',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（フレッシュ市場）',
-              basePrice: 600,
-              displayTag: '35%引き！',
-              displaySub: '定価 600円から',
-              steps: [{ type: 'percent_off', value: 35, label: '35%引き' }],
-              hint: '35%引きは「のこり65%（0.65）」。600 × 0.65（または 600 − 210）だよ。'
-            },
-            {
-              id: 'B',
-              name: 'B店（サンシャイン）',
-              basePrice: 500,
-              displayTag: '2割引！',
-              displaySub: '定価 500円から',
-              steps: [{ type: 'wari_off', value: 2, label: '2割引' }],
-              hint: '2割引は「のこり8割（0.8）」。500 × 0.8 だよ。'
-            }
-          ],
-          tip: 'A店は390円、B店は400円。A店が10円安かったよ！'
-        },
-        {
-          type: 'race',
-          category: 'buai_discount',
-          itemName: 'サーモン切り身',
-          itemIcon: 'fish',
-          story: 'お夕飯のメイン！70円の差があるぞ。',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（フレッシュ市場）',
-              basePrice: 1000,
-              displayTag: '1割5分引き',
-              displaySub: '定価 1,000円から',
-              steps: [{ type: 'wari_off', value: 1.5, label: '1割5分引き' }],
-              hint: '1割5分引きは「のこり0.85」。1,000 × 0.85 だよ。'
-            },
-            {
-              id: 'B',
-              name: 'B店（サンシャイン）',
-              basePrice: 1200,
-              displayTag: '35%引き！',
-              displaySub: '定価 1,200円から',
-              steps: [{ type: 'percent_off', value: 35, label: '35%引き' }],
-              hint: '35%引きは「のこり0.65」。1,200 × 0.65（1,200 − 420）だよ。'
-            }
-          ],
-          tip: 'A店は850円、B店は780円。定価は高くても35%引きのB店が70円お得！'
-        },
-        {
-          type: 'kantei',
-          category: 'different_base',
-          title: 'お買い物鑑定団 第2弾！',
-          itemName: '特選お茶セット',
-          itemIcon: 'tea',
-          bonus: 150,
-          story: 'ファイナル鑑定！落ち着いて全部くらべてみよう。',
-          prompt: 'いちばん安いお茶セットを選んで、ねだんを入力しよう！',
-          options: [
-            {
-              id: '1',
-              label: '① 緑茶セット',
-              basePrice: 1200,
-              displayTag: '3割引',
-              displaySub: '定価 1,200円から',
-              steps: [{ type: 'wari_off', value: 3, label: '3割引' }],
-              hint: '1,200 × 0.7 = 840円 だよ。'
-            },
-            {
-              id: '2',
-              label: '② ほうじ茶セット',
-              basePrice: 1000,
-              displayTag: '20%引き',
-              displaySub: '定価 1,000円から',
-              steps: [{ type: 'percent_off', value: 20, label: '20%引き' }],
-              hint: '1,000 × 0.8 = 800円 だよ。'
-            },
-            {
-              id: '3',
-              label: '③ 特上煎茶セット',
-              basePrice: 1500,
-              displayTag: '4割引！',
-              displaySub: '定価 1,500円から',
-              steps: [{ type: 'wari_off', value: 4, label: '4割引' }],
-              hint: '1,500 × 0.6 = 900円 だよ。'
-            }
-          ],
-          tip: '「4割引」に目をうばわれがちだけど、①840円・②800円・③900円で②が一番お得！'
+          id: 'B',
+          name: 'B店（スマイルマート）',
+          basePrice: 800,
+          displayTag: '30%引き！',
+          displaySub: '定価 800円から',
+          steps: [{ type: 'percent_off', value: 30, label: '30%引き' }],
+          hint: '800円の30%引き → のこり70%（0.7倍）だよ。'
         }
-      ]
+      ],
+      tip: '800 × 0.7 ＝ 560円。B店が20円お得！'
     },
     {
-      id: 'hard',
-      name: '応用コース',
-      level: 3,
-      badge: '二重割引＆逆算',
-      desc: '「2割引からさらに1割引」の罠や定価の逆算に挑め！',
-      budget: INITIAL_BUDGET,
-      tags: ['二重割引', 'クーポン', '逆算'],
-      accent: '#e63946',
-      events: [
+      type: 'race',
+      category: 'basic_discount',
+      itemName: 'こだわりパンセット',
+      itemIcon: 'bread',
+      story: '25%引きと1割引の対決！計算してみると…？',
+      stores: [
         {
-          type: 'race',
-          category: 'double_discount',
-          itemName: '国産牛こま肉パック',
-          itemIcon: 'meat',
-          story: '出た！名物「二重割引のワナ」！3割引と同じかな？',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（名店スーパー）',
-              basePrice: 1000,
-              displayTag: '2割引 → さらに1割引！',
-              displaySub: '定価 1,000円から',
-              steps: [
-                { type: 'wari_off', value: 2, label: 'まず2割引' },
-                { type: 'wari_off', value: 1, label: 'さらに1割引' }
-              ],
-              hint: 'まず 1,000 × 0.8 = 800円。つぎはこの800円を「あたらしい100%」にして、800 × 0.9 を計算するよ！'
-            },
-            {
-              id: 'B',
-              name: 'B店（お得ストア）',
-              basePrice: 1000,
-              displayTag: '3割引！',
-              displaySub: '定価 1,000円から',
-              steps: [{ type: 'wari_off', value: 3, label: '3割引' }],
-              hint: '1,000 × 0.7 = 700円 だよ。'
-            }
-          ],
-          tip: '二重割引は「たし算で3割引」にはならない！1,000 × 0.8 × 0.9 = 720円。だから3割引（700円）の方が20円安いんだ！'
+          id: 'A',
+          name: 'A店（ひまわりパン）',
+          basePrice: 600,
+          displayTag: '25%引き！',
+          displaySub: '定価 600円から',
+          steps: [{ type: 'percent_off', value: 25, label: '25%引き' }],
+          hint: '600円の25%は150円（4分の1）。600 − 150 だよ！'
         },
         {
-          type: 'race',
-          category: 'double_discount',
-          itemName: 'フルーツ盛り合わせ',
-          itemIcon: 'apple',
-          story: '25%引きから、さらにタイムセール20%引き！',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（名店スーパー）',
-              basePrice: 1200,
-              displayTag: '25%引き → さらに20%引き',
-              displaySub: '定価 1,200円から',
-              steps: [
-                { type: 'percent_off', value: 25, label: 'まず25%引き' },
-                { type: 'percent_off', value: 20, label: 'さらに20%引き' }
-              ],
-              hint: 'まず 1,200 × 0.75 = 900円。つぎに 900 × 0.8 を計算しよう！'
-            },
-            {
-              id: 'B',
-              name: 'B店（お得ストア）',
-              basePrice: 750,
-              displayTag: 'ポッキリ 750円',
-              displaySub: '特別価格',
-              steps: [],
-              hint: '割引なしなので 750円 だよ。'
-            }
-          ],
-          tip: '1,200 × 0.75 = 900円、さらに 900 × 0.8 = 720円！（45%引きの660円ではないけど、750円よりは30円安い！）'
-        },
-        {
-          type: 'kantei',
-          category: 'double_discount',
-          title: 'お買い物鑑定団！',
-          itemName: 'お楽しみスイーツ箱',
-          itemIcon: 'cake',
-          bonus: 200,
-          story: '二重割引とクーポン引きが激突！本当の最安はどれ？',
-          prompt: 'いちばん安いスイーツ箱を選んで、ねだんを入力しよう！',
-          options: [
-            {
-              id: '1',
-              label: '① 二重割引スイーツ',
-              basePrice: 1500,
-              displayTag: '2割引 → さらに2割引',
-              displaySub: '定価 1,500円から',
-              steps: [
-                { type: 'wari_off', value: 2, label: 'まず2割引' },
-                { type: 'wari_off', value: 2, label: 'さらに2割引' }
-              ],
-              hint: '1,500 × 0.8 = 1,200円。さらに 1,200 × 0.8 = 960円 だよ！'
-            },
-            {
-              id: '2',
-              label: '② 35%引きスイーツ',
-              basePrice: 1500,
-              displayTag: '35%引き',
-              displaySub: '定価 1,500円から',
-              steps: [{ type: 'percent_off', value: 35, label: '35%引き' }],
-              hint: '1,500 × 0.65 = 975円 だよ。'
-            },
-            {
-              id: '3',
-              label: '③ クーポンスイーツ',
-              basePrice: 1100,
-              displayTag: '150円引きクーポン',
-              displaySub: '定価 1,100円から',
-              steps: [{ type: 'fixed_off', value: 150, label: '150円引き' }],
-              hint: '1,100 − 150 = 950円 だよ。'
-            }
-          ],
-          tip: '「2割引のさらに2割引」は4割引（900円）ではなく960円！③のクーポン引き（950円）が一番安かったね。'
-        },
-        {
-          type: 'race',
-          category: 'coupon_order',
-          itemName: '新鮮サラダ＆ドレッシング',
-          itemIcon: 'veggies',
-          story: '同じ「20%引きと100円引き」でも順番がちがうと…！？',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（名店スーパー）',
-              basePrice: 800,
-              displayTag: '20%引き → 100円引き',
-              displaySub: '定価 800円から',
-              steps: [
-                { type: 'percent_off', value: 20, label: 'まず20%引き' },
-                { type: 'fixed_off', value: 100, label: 'あとから100円引き' }
-              ],
-              hint: 'まず 800 × 0.8 = 640円。そこから 100円 を引こう！'
-            },
-            {
-              id: 'B',
-              name: 'B店（お得ストア）',
-              basePrice: 800,
-              displayTag: '100円引き → 20%引き',
-              displaySub: '定価 800円から',
-              steps: [
-                { type: 'fixed_off', value: 100, label: 'まず100円引き' },
-                { type: 'percent_off', value: 20, label: 'あとから20%引き' }
-              ],
-              hint: 'まず 800 − 100 = 700円。そこから 700 × 0.8 を計算しよう！'
-            }
-          ],
-          tip: '先に20%引きすると大きい金額（800円）から20%引けるので、A店が540円、B店が560円！順番で20円の差！'
-        },
-        {
-          type: 'race',
-          category: 'double_discount',
-          itemName: 'まぐろのお刺身',
-          itemIcon: 'fish',
-          story: '1割引からさらに1割5分引き！25%引きとくらべてみよう。',
-          stores: [
-            {
-              id: 'A',
-              name: 'A店（名店スーパー）',
-              basePrice: 1000,
-              displayTag: '1割引 → さらに1割5分引き',
-              displaySub: '定価 1,000円から',
-              steps: [
-                { type: 'wari_off', value: 1, label: 'まず1割引' },
-                { type: 'wari_off', value: 1.5, label: 'さらに1割5分引き' }
-              ],
-              hint: 'まず 1,000 × 0.9 = 900円。つぎに 900 × 0.85 を計算しよう！'
-            },
-            {
-              id: 'B',
-              name: 'B店（お得ストア）',
-              basePrice: 1000,
-              displayTag: '25%引き！',
-              displaySub: '定価 1,000円から',
-              steps: [{ type: 'percent_off', value: 25, label: '25%引き' }],
-              hint: '1,000 × 0.75 = 750円 だよ。'
-            }
-          ],
-          tip: 'A店は 900 × 0.85 = 765円、B店は 750円。やはりまとめて25%引きのB店が15円安かったね！'
-        },
-        {
-          type: 'kantei',
-          mode: 'reverse_base',
-          category: 'reverse_base',
-          title: '鑑定団・逆算チャレンジ！',
-          itemName: 'なぞの値札のお米',
-          itemIcon: 'rice',
-          bonus: 250,
-          story: '定価が消えちゃった！「20%引きで 800円」になっているよ。',
-          prompt: 'もとの定価（100%）はいくらだったでしょう？',
-          givenFinalPrice: 800,
-          givenDiscountLabel: '20%引き',
-          givenRatio: 0.8,
-          answer: 1000,
-          choices: [960, 1000, 1040],
-          hint: '800円が「のこり80%（0.8）」にあたるよ！800 ÷ 0.8 を計算してみよう。',
-          tip: '「800円の20%増し＝960円」ではないよ！もとにする量（100%）を求めるときは 800 ÷ 0.8 = 1,000円！'
+          id: 'B',
+          name: 'B店（スマイルマート）',
+          basePrice: 500,
+          displayTag: '1割引！',
+          displaySub: '定価 500円から',
+          steps: [{ type: 'wari_off', value: 1, label: '1割引' }],
+          hint: '500円の1割引は 500 × 0.9 だよ。'
         }
-      ]
+      ],
+      tip: 'どちらもピッタリ 450円！同じ値段だったね！'
+    },
+    {
+      type: 'kantei',
+      category: 'different_base',
+      title: 'お買い物鑑定団！',
+      itemName: '国産お米 2kg',
+      itemIcon: 'rice',
+      bonus: 150,
+      story: '定価も割引もバラバラ！本当に一番安いのはどれ？',
+      options: [
+        {
+          id: '1',
+          label: '① 特選お米',
+          basePrice: 1500,
+          displayTag: '30%引き！',
+          displaySub: '定価 1,500円から',
+          steps: [{ type: 'percent_off', value: 30, label: '30%引き' }],
+          hint: '1,500 × 0.7 ＝ 1,050円 だよ。'
+        },
+        {
+          id: '2',
+          label: '② ふっくら米',
+          basePrice: 1200,
+          displayTag: '10%引き',
+          displaySub: '定価 1,200円から',
+          steps: [{ type: 'percent_off', value: 10, label: '10%引き' }],
+          hint: '1,200 × 0.9 ＝ 1,080円 だよ。'
+        },
+        {
+          id: '3',
+          label: '③ お買い得米',
+          basePrice: 1000,
+          displayTag: 'ポッキリ 1,000円',
+          displaySub: '割引なし',
+          steps: [],
+          hint: 'そのまま 1,000円 だよ。'
+        }
+      ],
+      tip: '30%引きでも①は1,050円。③の1,000円がいちばん安い！'
+    },
+    {
+      type: 'race',
+      category: 'basic_discount',
+      itemName: '週末のぶた肉パック',
+      itemIcon: 'meat',
+      story: '10円の差までしっかり見極めよう！',
+      stores: [
+        {
+          id: 'A',
+          name: 'A店（ひまわり精肉）',
+          basePrice: 1000,
+          displayTag: '15%引き！',
+          displaySub: '定価 1,000円から',
+          steps: [{ type: 'percent_off', value: 15, label: '15%引き' }],
+          hint: '1,000 × 0.85 ＝ 850円 だよ。'
+        },
+        {
+          id: 'B',
+          name: 'B店（スマイルマート）',
+          basePrice: 1200,
+          displayTag: '3割引！',
+          displaySub: '定価 1,200円から',
+          steps: [{ type: 'wari_off', value: 3, label: '3割引' }],
+          hint: '1,200 × 0.7 ＝ 840円 だよ。'
+        }
+      ],
+      tip: 'A店は850円、B店は840円。B店が10円お得！'
+    },
+    {
+      type: 'race',
+      category: 'double_discount',
+      itemName: '国産牛こま肉パック',
+      itemIcon: 'meat',
+      story: '後半戦！「2割引から、さらに1割引」の二重割引だ！',
+      stores: [
+        {
+          id: 'A',
+          name: 'A店（名店スーパー）',
+          basePrice: 1000,
+          displayTag: '2割引 → さらに1割引！',
+          displaySub: '定価 1,000円から',
+          steps: [
+            { type: 'wari_off', value: 2, label: '2割引' },
+            { type: 'wari_off', value: 1, label: 'さらに1割引' }
+          ],
+          hint: 'まず 1,000×0.8＝800円。つぎに 800×0.9 を計算しよう！'
+        },
+        {
+          id: 'B',
+          name: 'B店（お得ストア）',
+          basePrice: 1000,
+          displayTag: '3割引！',
+          displaySub: '定価 1,000円から',
+          steps: [{ type: 'wari_off', value: 3, label: '3割引' }],
+          hint: '1,000 × 0.7 ＝ 700円 だよ。'
+        }
+      ],
+      tip: '二重割引は720円！3割引の700円の方が20円お得！'
+    },
+    {
+      type: 'race',
+      category: 'double_discount',
+      itemName: 'フルーツ盛り合わせ',
+      itemIcon: 'strawberry',
+      story: 'いよいよラスト！二重割引を見抜いてゴールしよう！',
+      stores: [
+        {
+          id: 'A',
+          name: 'A店（名店スーパー）',
+          basePrice: 1200,
+          displayTag: '25%引き → さらに20%引き！',
+          displaySub: '定価 1,200円から',
+          steps: [
+            { type: 'percent_off', value: 25, label: '25%引き' },
+            { type: 'percent_off', value: 20, label: 'さらに20%引き' }
+          ],
+          hint: 'まず 1,200×0.75＝900円。つぎに 900×0.8 だよ！'
+        },
+        {
+          id: 'B',
+          name: 'B店（お得ストア）',
+          basePrice: 750,
+          displayTag: 'ポッキリ 750円',
+          displaySub: '特別価格',
+          steps: [],
+          hint: 'そのまま 750円 だよ。'
+        }
+      ],
+      tip: '1,200 × 0.75 × 0.8 ＝ 720円。A店が30円お得！'
     }
   ];
 
-  // 各選択肢・店舗の正解金額を事前計算して付与
-  STAGES.forEach((stage) => {
-    stage.events.forEach((ev) => {
-      if (ev.type === 'race') {
-        ev.stores.forEach((st) => {
-          st.finalPrice = calcFinalPrice(st.basePrice, st.steps);
-        });
-        ev.minPrice = Math.min(...ev.stores.map((s) => s.finalPrice));
-        ev.maxPrice = Math.max(...ev.stores.map((s) => s.finalPrice));
-      } else if (ev.type === 'kantei' && ev.mode !== 'reverse_base') {
-        ev.options.forEach((opt) => {
-          opt.finalPrice = calcFinalPrice(opt.basePrice, opt.steps);
-        });
-        ev.minPrice = Math.min(...ev.options.map((o) => o.finalPrice));
-      }
-    });
+  // 正解金額を事前計算
+  RACE_EVENTS.forEach((ev) => {
+    if (ev.type === 'race') {
+      ev.stores.forEach((st) => {
+        st.finalPrice = calcFinalPrice(st.basePrice, st.steps);
+      });
+      ev.minPrice = Math.min(...ev.stores.map((s) => s.finalPrice));
+      ev.maxPrice = Math.max(...ev.stores.map((s) => s.finalPrice));
+      ev.maxBasePrice = Math.max(...ev.stores.map((s) => s.basePrice));
+    } else if (ev.type === 'kantei') {
+      ev.options.forEach((opt) => {
+        opt.finalPrice = calcFinalPrice(opt.basePrice, opt.steps);
+      });
+      ev.minPrice = Math.min(...ev.options.map((o) => o.finalPrice));
+    }
   });
+
+  // 割引道場（テーマ選択・5題セット）
+  const DOJO_MODES = [
+    { id: 'percent', name: '％引き', desc: '20%引き・35%引きなど', accent: '#2a9d8f' },
+    { id: 'wari', name: '割引き', desc: '3割引・2割5分引きなど', accent: '#f4a261' },
+    { id: 'double', name: '二重割引', desc: '2割引→さらに1割引など', accent: '#e63946' },
+    { id: 'mix', name: 'ミックス', desc: '全部からランダム5題！', accent: '#2a6f97' }
+  ];
+
+  const DOJO_POOL = {
+    percent: [
+      { basePrice: 500, displayTag: '20%引き', steps: [{ type: 'percent_off', value: 20, label: '20%引き' }], itemIcon: 'apple', tip: '500 × 0.8 ＝ 400円（500 − 100）' },
+      { basePrice: 800, displayTag: '25%引き', steps: [{ type: 'percent_off', value: 25, label: '25%引き' }], itemIcon: 'milk', tip: '800 × 0.75 ＝ 600円（4分の1の200円を引く）' },
+      { basePrice: 1200, displayTag: '30%引き', steps: [{ type: 'percent_off', value: 30, label: '30%引き' }], itemIcon: 'meat', tip: '1,200 × 0.7 ＝ 840円（1,200 − 360）' },
+      { basePrice: 600, displayTag: '15%引き', steps: [{ type: 'percent_off', value: 15, label: '15%引き' }], itemIcon: 'bread', tip: '600 × 0.85 ＝ 510円（600 − 90）' },
+      { basePrice: 1000, displayTag: '35%引き', steps: [{ type: 'percent_off', value: 35, label: '35%引き' }], itemIcon: 'fish', tip: '1,000 × 0.65 ＝ 650円' },
+      { basePrice: 400, displayTag: '40%引き', steps: [{ type: 'percent_off', value: 40, label: '40%引き' }], itemIcon: 'orange', tip: '400 × 0.6 ＝ 240円' },
+      { basePrice: 2000, displayTag: '25%引き', steps: [{ type: 'percent_off', value: 25, label: '25%引き' }], itemIcon: 'cake', tip: '2,000 × 0.75 ＝ 1,500円' },
+      { basePrice: 1500, displayTag: '20%引き', steps: [{ type: 'percent_off', value: 20, label: '20%引き' }], itemIcon: 'rice', tip: '1,500 × 0.8 ＝ 1,200円' }
+    ],
+    wari: [
+      { basePrice: 500, displayTag: '3割引', steps: [{ type: 'wari_off', value: 3, label: '3割引' }], itemIcon: 'bread', tip: '500 × 0.7 ＝ 350円' },
+      { basePrice: 1000, displayTag: '2割引', steps: [{ type: 'wari_off', value: 2, label: '2割引' }], itemIcon: 'apple', tip: '1,000 × 0.8 ＝ 800円' },
+      { basePrice: 800, displayTag: '1割引', steps: [{ type: 'wari_off', value: 1, label: '1割引' }], itemIcon: 'veggies', tip: '800 × 0.9 ＝ 720円' },
+      { basePrice: 600, displayTag: '5割引', steps: [{ type: 'wari_off', value: 5, label: '5割引' }], itemIcon: 'strawberry', tip: '5割引はちょうど半分！600 ÷ 2 ＝ 300円' },
+      { basePrice: 1200, displayTag: '4割引', steps: [{ type: 'wari_off', value: 4, label: '4割引' }], itemIcon: 'meat', tip: '1,200 × 0.6 ＝ 720円' },
+      { basePrice: 400, displayTag: '2割5分引き', steps: [{ type: 'wari_off', value: 2.5, label: '2割5分引き' }], itemIcon: 'tea', tip: '400 × 0.75 ＝ 300円' },
+      { basePrice: 1000, displayTag: '1割5分引き', steps: [{ type: 'wari_off', value: 1.5, label: '1割5分引き' }], itemIcon: 'fish', tip: '1,000 × 0.85 ＝ 850円' },
+      { basePrice: 1500, displayTag: '2割引', steps: [{ type: 'wari_off', value: 2, label: '2割引' }], itemIcon: 'rice', tip: '1,500 × 0.8 ＝ 1,200円' }
+    ],
+    double: [
+      { basePrice: 1000, displayTag: '2割引 → さらに1割引', steps: [{ type: 'wari_off', value: 2, label: '2割引' }, { type: 'wari_off', value: 1, label: 'さらに1割引' }], itemIcon: 'meat', tip: '1,000×0.8＝800 → 800×0.9＝720円' },
+      { basePrice: 1200, displayTag: '25%引き → さらに20%引き', steps: [{ type: 'percent_off', value: 25, label: '25%引き' }, { type: 'percent_off', value: 20, label: 'さらに20%引き' }], itemIcon: 'strawberry', tip: '1,200×0.75＝900 → 900×0.8＝720円' },
+      { basePrice: 1000, displayTag: '1割引 → さらに2割引', steps: [{ type: 'wari_off', value: 1, label: '1割引' }, { type: 'wari_off', value: 2, label: 'さらに2割引' }], itemIcon: 'apple', tip: '1,000×0.9＝900 → 900×0.8＝720円' },
+      { basePrice: 500, displayTag: '2割引 → さらに2割引', steps: [{ type: 'wari_off', value: 2, label: '2割引' }, { type: 'wari_off', value: 2, label: 'さらに2割引' }], itemIcon: 'bread', tip: '500×0.8＝400 → 400×0.8＝320円' },
+      { basePrice: 1500, displayTag: '2割引 → さらに2割引', steps: [{ type: 'wari_off', value: 2, label: '2割引' }, { type: 'wari_off', value: 2, label: 'さらに2割引' }], itemIcon: 'cake', tip: '1,500×0.8＝1,200 → 1,200×0.8＝960円' },
+      { basePrice: 2000, displayTag: '3割引 → さらに1割引', steps: [{ type: 'wari_off', value: 3, label: '3割引' }, { type: 'wari_off', value: 1, label: 'さらに1割引' }], itemIcon: 'rice', tip: '2,000×0.7＝1,400 → 1,400×0.9＝1,260円' },
+      { basePrice: 1000, displayTag: '20%引き → さらに50%引き', steps: [{ type: 'percent_off', value: 20, label: '20%引き' }, { type: 'percent_off', value: 50, label: 'さらに50%引き' }], itemIcon: 'orange', tip: '1,000×0.8＝800 → 半分で400円！' }
+    ]
+  };
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function buildDojoSet(modeId) {
+    let source = [];
+    if (modeId === 'mix') {
+      source = [].concat(DOJO_POOL.percent, DOJO_POOL.wari, DOJO_POOL.double);
+    } else {
+      source = DOJO_POOL[modeId] || DOJO_POOL.percent;
+    }
+    return shuffle(source).slice(0, DOJO_SET_SIZE).map((q) => ({
+      ...q,
+      finalPrice: calcFinalPrice(q.basePrice, q.steps)
+    }));
+  }
 
   global.GameData = {
     INITIAL_BUDGET,
+    DOJO_SET_SIZE,
     RIVALS,
-    STAGES,
+    RACE_EVENTS,
+    DOJO_MODES,
+    buildDojoSet,
     calcFinalPrice,
     getStepRatio
   };

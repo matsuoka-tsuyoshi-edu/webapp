@@ -7,25 +7,25 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
 
-  <title>お買い物名人 〜レース＆鑑定団〜</title>
-  <meta name="description" content="小学5年生の割合・割引を、テープ図と2本の数直線で楽しく学ぶお買い物バトルゲーム">
+  <title>お買い物名人 〜レース＆割引道場〜</title>
+  <meta name="description" content="小学5年生の割合・割引を、にょーんっ！と縮むテープ図と2本の数直線で楽しく学ぶお買い物バトル＆割引道場アプリ">
 
   <!-- Chrome / Android PWA -->
   <meta name="theme-color" content="#ff7b3b">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="manifest" href="./manifest.json?v=2026.12.23-02">
+  <link rel="manifest" href="./manifest.json?v=2026.12.23-04">
 
   <!-- iOS Safari 全画面 / ホーム画面アイコン -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="お買い物名人">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=2026.12.23-02">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=2026.12.23-04">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg?v=2026.12.23-02">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=2026.12.23-02">
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg?v=2026.12.23-04">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=2026.12.23-04">
 
-  <link rel="stylesheet" href="./css/style.css?v=2026.12.23-02">
+  <link rel="stylesheet" href="./css/style.css?v=2026.12.23-04">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -56,52 +56,55 @@
           <div class="hero-badge">小学5年生 算数「割合・割引」</div>
           <h1 class="game-logo">
             <span class="logo-main">お買い物名人</span>
-            <span class="logo-sub">〜レース ＆ 鑑定団〜</span>
+            <span class="logo-sub">〜レース ＆ 割引道場〜</span>
           </h1>
-          <p class="hero-lead">予算 <strong>3,000円</strong> でライバルと対決！<br>「比較定規」を使って、いちばんお得を見抜こう！</p>
         </div>
 
         <div class="title-panel">
-          <div class="panel-group">
-            <h2 class="panel-heading">① ライバルをえらぼう</h2>
-            <div id="rivalSelector" class="rival-grid"></div>
+          <!-- モード切替 -->
+          <div class="mode-tabs" role="tablist" aria-label="モード選択">
+            <button type="button" class="mode-tab active" data-mode="race" id="tabModeRace">🛒 お買い物レース</button>
+            <button type="button" class="mode-tab" data-mode="dojo" id="tabModeDojo">🥋 割引道場（5題）</button>
           </div>
 
-          <div class="panel-group">
-            <h2 class="panel-heading">② コースをえらぼう</h2>
-            <div id="stageSelector" class="stage-grid"></div>
+          <!-- レース設定パネル -->
+          <div id="panelRaceSetup" class="setup-panel">
+            <div class="preset-row">
+              <span class="preset-label">対戦相手：</span>
+              <button type="button" class="preset-btn active" id="btnPresetAll">全員（5人）</button>
+              <button type="button" class="preset-btn" id="btnPresetObasama">オバサマとタイマン</button>
+              <button type="button" class="preset-btn" id="btnPresetOkochama">おこちゃまとタイマン</button>
+            </div>
+            <p class="setup-hint">タップで好きなライバルをON/OFFできるよ（1人ならタイマン！予算 <strong>5,000円</strong>・全7問）</p>
+            <div id="rivalSelector" class="rival-grid-5"></div>
+            <div class="title-cta">
+              <button type="button" id="btnStartRace" class="btn-primary btn-lg">
+                🛒 お買い物レース スタート！
+              </button>
+            </div>
           </div>
 
-          <div class="title-cta">
-            <button type="button" id="btnStartGame" class="btn-primary btn-lg">
-              🛒 お買い物レース スタート！
-            </button>
+          <!-- 割引道場設定パネル -->
+          <div id="panelDojoSetup" class="setup-panel hidden">
+            <p class="setup-hint">テンポよく <strong>5題チャレンジ！</strong> テーマをえらんでね。</p>
+            <div id="dojoModeSelector" class="dojo-grid"></div>
+            <div class="title-cta">
+              <button type="button" id="btnStartDojo" class="btn-primary btn-lg dojo-btn">
+                🥋 割引道場 スタート！（5題）
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- 2. お買い物レース ＆ 鑑定団 画面 -->
+      <!-- 2. ゲーム画面（お買い物レース ＆ 割引道場 共通） -->
       <section id="screenGame" class="screen screen-game" aria-label="ゲーム画面">
-        <!-- 上部HUD -->
-        <div class="game-hud">
-          <div class="hud-card hud-player">
-            <div class="hud-label">あなたの残金</div>
-            <div class="hud-value" id="hudPlayerMoney">3,000円</div>
-            <div class="hud-sub" id="hudProgress">1 / 5</div>
-          </div>
-          <div class="hud-card hud-rival" id="hudRivalCard">
-            <div class="rival-mini-avatar" id="hudRivalAvatar"></div>
-            <div class="rival-mini-info">
-              <div class="hud-label" id="hudRivalName">オバサマ</div>
-              <div class="hud-value" id="hudRivalMoney">3,000円</div>
-              <div class="rival-bubble" id="hudRivalLine">特売をねらうわよ！</div>
-            </div>
-          </div>
-        </div>
+        <!-- 上部HUD（レースは全員のコンパクト帯、道場はスコア帯） -->
+        <div class="game-hud-strip" id="gameHudStrip"></div>
 
-        <!-- ゲーム中央レイアウト（横向きは2カラム、縦向きは上下） -->
+        <!-- ゲーム本体 -->
         <div class="game-body">
-          <!-- 左：商品＆お店カード -->
+          <!-- 左：商品＆お店カード＋ライバル反応 -->
           <div class="game-stage-col">
             <div class="item-banner" id="itemBanner">
               <div class="item-art" id="itemArt"></div>
@@ -112,11 +115,15 @@
               </div>
             </div>
 
+            <!-- 商品カード（選択カードの上に大きく◯／あらら💦を表示） -->
             <div class="cards-area" id="cardsArea"></div>
+
+            <!-- 結果確定時に出るライバルたちのリアクション帯 -->
+            <div class="rival-reactions scrollable hidden" id="rivalReactions" aria-live="polite"></div>
 
             <div class="support-bar">
               <button type="button" id="btnOpenRuler" class="btn-tool">
-                📏 比較定規（テープ図・数直線）
+                📏 比較定規（にょーんっ！テープ図）
               </button>
               <button type="button" id="btnHint" class="btn-tool btn-hint">
                 💡 ヒント
@@ -124,62 +131,53 @@
             </div>
           </div>
 
-          <!-- 右：レジ打ちテンキー -->
+          <!-- 右：レジ打ちテンキー（正解後はここがそのまま解説パネルに変身！） -->
           <div class="game-register-col">
-            <div class="register-box">
-              <div class="register-head">
-                <span class="register-title" id="registerPrompt">お店をえらんで計算しよう</span>
+            <div class="register-box" id="registerBox">
+              <!-- テンキービュー -->
+              <div id="registerInputView" class="register-view">
+                <div class="register-head">
+                  <span class="register-title" id="registerPrompt">お店をえらんで計算しよう</span>
+                </div>
+                <div class="register-display" id="registerDisplayWrap">
+                  <span class="display-prefix" id="displayPrefix">お支払い</span>
+                  <span class="display-value" id="registerDisplay">0</span>
+                  <span class="display-unit">円</span>
+                </div>
+                <div class="register-feedback hidden" id="registerFeedback"></div>
+                <div class="numpad" id="numpad" aria-label="レジ打ちテンキー">
+                  <button type="button" data-key="7">7</button>
+                  <button type="button" data-key="8">8</button>
+                  <button type="button" data-key="9">9</button>
+                  <button type="button" data-key="4">4</button>
+                  <button type="button" data-key="5">5</button>
+                  <button type="button" data-key="6">6</button>
+                  <button type="button" data-key="1">1</button>
+                  <button type="button" data-key="2">2</button>
+                  <button type="button" data-key="3">3</button>
+                  <button type="button" data-key="0">0</button>
+                  <button type="button" data-key="00">00</button>
+                  <button type="button" data-key="back" aria-label="1文字消す">⌫</button>
+                  <button type="button" data-key="clear" class="key-clear">C</button>
+                  <button type="button" data-key="enter" class="key-enter" id="btnSubmitPrice">ピッ！決定</button>
+                </div>
               </div>
-              <div class="register-display" id="registerDisplayWrap">
-                <span class="display-prefix" id="displayPrefix">選んだ金額</span>
-                <span class="display-value" id="registerDisplay">0</span>
-                <span class="display-unit">円</span>
-              </div>
-              <div class="register-feedback hidden" id="registerFeedback"></div>
-              <div class="numpad" id="numpad" aria-label="レジ打ちテンキー">
-                <button type="button" data-key="7">7</button>
-                <button type="button" data-key="8">8</button>
-                <button type="button" data-key="9">9</button>
-                <button type="button" data-key="4">4</button>
-                <button type="button" data-key="5">5</button>
-                <button type="button" data-key="6">6</button>
-                <button type="button" data-key="1">1</button>
-                <button type="button" data-key="2">2</button>
-                <button type="button" data-key="3">3</button>
-                <button type="button" data-key="0">0</button>
-                <button type="button" data-key="00">00</button>
-                <button type="button" data-key="back" aria-label="1文字消す">⌫</button>
-                <button type="button" data-key="clear" class="key-clear">C</button>
-                <button type="button" data-key="enter" class="key-enter" id="btnSubmitPrice">ピッ！決定</button>
+
+              <!-- 解説ビュー（ダイアログ廃止・問題を見ながら振り返り！） -->
+              <div id="registerExplainView" class="explain-view hidden" aria-live="polite">
+                <div class="explain-badge" id="explainBadge">◯ せいかい！</div>
+                <div class="explain-summary" id="explainSummary"></div>
+                <div class="explain-tip" id="explainTip"></div>
+                <button type="button" id="btnNextEvent" class="btn-primary btn-full explain-next">つぎの買い物へ →</button>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 3. リザルト画面（レシート風） -->
+      <!-- 3. リザルト画面（ランキング＋レシート / 道場スタンプ） -->
       <section id="screenResult" class="screen screen-result" aria-label="結果画面">
-        <div class="result-card">
-          <div class="result-banner" id="resultBanner"></div>
-
-          <div class="result-scoreboard" id="resultScoreboard"></div>
-
-          <div class="receipt-paper" id="receiptPaper">
-            <div class="receipt-header">
-              <div class="receipt-logo">お買い物名人 レシート</div>
-              <div class="receipt-meta" id="receiptMeta"></div>
-            </div>
-            <div class="receipt-list scrollable" id="receiptList"></div>
-            <div class="receipt-total" id="receiptTotal"></div>
-          </div>
-
-          <div class="result-advice" id="resultAdvice"></div>
-
-          <div class="result-actions">
-            <button type="button" id="btnRetry" class="btn-primary">🔁 もういちど挑戦</button>
-            <button type="button" id="btnBackTitle" class="btn-secondary">🏠 タイトルへ</button>
-          </div>
-        </div>
+        <div class="result-card" id="resultCard"></div>
       </section>
     </main>
 
@@ -190,23 +188,10 @@
     <div id="modalRuler" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rulerTitle">
       <div class="modal-sheet modal-ruler">
         <div class="modal-head">
-          <h3 id="rulerTitle">📏 比較定規（テープ図 ＆ 2本の数直線）</h3>
+          <h3 id="rulerTitle">📏 比較定規（にょーんっ！テープ図）</h3>
           <button type="button" class="modal-close" data-close="modalRuler" aria-label="とじる">✕</button>
         </div>
         <div class="modal-body scrollable" id="rulerBody"></div>
-      </div>
-    </div>
-
-    <!-- 結果フィードバックモーダル（各問終了時） -->
-    <div id="modalStepResult" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stepResultTitle">
-      <div class="modal-sheet modal-compact">
-        <div class="modal-head">
-          <h3 id="stepResultTitle">レジ通過！</h3>
-        </div>
-        <div class="modal-body scrollable" id="stepResultBody"></div>
-        <div class="modal-foot">
-          <button type="button" id="btnNextEvent" class="btn-primary btn-full">つぎの買い物へ →</button>
-        </div>
       </div>
     </div>
 
@@ -240,8 +225,8 @@
           <button type="button" class="modal-close" data-close="modalInfo" aria-label="とじる">✕</button>
         </div>
         <div class="modal-body scrollable info-body">
-          <p><strong>お買い物名人 〜レース ＆ 鑑定団〜</strong><br>バージョン: <span id="appVersionText">2026.12.23-02</span></p>
-          <p>小学5年生の算数「割合・割引」を、テープ図と2本の数直線で視覚的に学ぶWebアプリです。</p>
+          <p><strong>お買い物名人 〜レース ＆ 割引道場〜</strong><br>バージョン: <span id="appVersionText">2026.12.23-04</span></p>
+          <p>小学5年生の算数「割合・割引」を、にょーんっ！と縮むテープ図と2本の数直線で視覚的に学ぶWebアプリです。</p>
           <h4>ライセンス（MIT License）</h4>
           <pre class="license-box">MIT License
 
@@ -296,11 +281,11 @@ SOFTWARE.</pre>
     </div>
   </div>
 
-  <script src="./js/data/questions.js?v=2026.12.23-02"></script>
-  <script src="./js/characters.js?v=2026.12.23-02"></script>
-  <script src="./js/audio.js?v=2026.12.23-02"></script>
-  <script src="./js/visuals.js?v=2026.12.23-02"></script>
-  <script src="./js/qrcode.js?v=2026.12.23-02"></script>
-  <script src="./js/app.js?v=2026.12.23-02"></script>
+  <script src="./js/data/questions.js?v=2026.12.23-04"></script>
+  <script src="./js/characters.js?v=2026.12.23-04"></script>
+  <script src="./js/audio.js?v=2026.12.23-04"></script>
+  <script src="./js/visuals.js?v=2026.12.23-04"></script>
+  <script src="./js/qrcode.js?v=2026.12.23-04"></script>
+  <script src="./js/app.js?v=2026.12.23-04"></script>
 </body>
 </html>
