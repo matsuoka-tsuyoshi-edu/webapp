@@ -216,7 +216,43 @@
   document.addEventListener('fullscreenchange', updateFullscreenIcon);
   document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
 
-  /* Side Index Mode Tabs（うっすら2カテゴリ分け：次は誰かな？／順番ぎめ） */
+  /* Side Index Mode Tabs（2カテゴリ＋あふれるモードは「その他 ▶」ポップオーバー！） */
+  let openPopoverEl = null;
+
+  function closeOverflowPopover() {
+    if (openPopoverEl) {
+      openPopoverEl.remove();
+      openPopoverEl = null;
+    }
+    document.querySelectorAll('.index-more-btn.is-open').forEach((b) => b.classList.remove('is-open'));
+  }
+
+  document.addEventListener('click', (e) => {
+    if (openPopoverEl && !e.target.closest('.index-more-btn') && !e.target.closest('.index-overflow-popover')) {
+      closeOverflowPopover();
+    }
+  });
+
+  function syncModeTabActive(modeId) {
+    el.modeTabs.querySelectorAll('.index-tab').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.mode === modeId);
+    });
+    el.modeTabs.querySelectorAll('.index-more-btn').forEach((btn) => {
+      const ids = (btn.dataset.overflowIds || '').split(',').filter(Boolean);
+      const activeInMore = ids.includes(modeId);
+      btn.classList.toggle('is-active', activeInMore);
+      const lblSpan = btn.querySelector('.more-lbl');
+      if (lblSpan) {
+        if (activeInMore) {
+          const def = registry.get(modeId);
+          lblSpan.textContent = def ? def.label : 'その他';
+        } else {
+          lblSpan.textContent = 'その他';
+        }
+      }
+    });
+  }
+
   function buildModeNav() {
     el.modeTabs.innerHTML = '';
     const groups = [
@@ -228,6 +264,8 @@
     groups.forEach((grp) => {
       const members = allModes.filter((m) => (m.category || 'pick') === grp.id);
       if (members.length === 0) return;
+      const primary = members.filter((m) => !m.inOverflow);
+      const overflow = members.filter((m) => Boolean(m.inOverflow));
 
       const box = document.createElement('div');
       box.className = `index-group index-group-${grp.id}`;
@@ -242,22 +280,64 @@
       const stack = document.createElement('div');
       stack.className = 'index-group-stack';
 
-      members.forEach((m) => {
+      primary.forEach((m) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'index-tab';
         btn.dataset.mode = m.id;
         btn.innerHTML = `${m.iconSvg}<span>${m.label}</span>`;
         btn.addEventListener('click', () => {
-          if (isBusy) {
-            toast('抽選中は切り替えられません');
-            return;
-          }
+          if (isBusy) { toast('抽選中は切り替えられません'); return; }
+          closeOverflowPopover();
           sound.unlock(); sound.click();
           store.setMode(m.id);
         });
         stack.appendChild(btn);
       });
+
+      if (overflow.length > 0) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'index-tab index-more-btn';
+        moreBtn.dataset.overflowIds = overflow.map((m) => m.id).join(',');
+        moreBtn.setAttribute('aria-haspopup', 'true');
+        moreBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><polygon points="17 8 21 12 17 16" fill="currentColor"/></svg><span class="more-lbl">その他</span>`;
+        moreBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          sound.unlock(); sound.click();
+          if (openPopoverEl && moreBtn.classList.contains('is-open')) {
+            closeOverflowPopover();
+            return;
+          }
+          closeOverflowPopover();
+          moreBtn.classList.add('is-open');
+
+          const pop = document.createElement('div');
+          pop.className = 'index-overflow-popover';
+          pop.setAttribute('role', 'menu');
+          pop.innerHTML = `<div class="pop-head">${grp.label} のほかの抽選機</div>`;
+          overflow.forEach((m) => {
+            const itemBtn = document.createElement('button');
+            itemBtn.type = 'button';
+            itemBtn.className = 'pop-mode-item' + (activeModeId === m.id ? ' is-active' : '');
+            itemBtn.innerHTML = `${m.iconSvg}<span>${m.fullLabel || m.label}</span>`;
+            itemBtn.addEventListener('click', () => {
+              if (isBusy) { toast('抽選中は切り替えられません'); return; }
+              closeOverflowPopover();
+              sound.unlock(); sound.click();
+              store.setMode(m.id);
+            });
+            pop.appendChild(itemBtn);
+          });
+
+          const r = moreBtn.getBoundingClientRect();
+          pop.style.left = (r.right + 10) + 'px';
+          pop.style.top = Math.max(12, Math.min(global.innerHeight - (overflow.length * 56 + 70), r.top - 12)) + 'px';
+          document.body.appendChild(pop);
+          openPopoverEl = pop;
+        });
+        stack.appendChild(moreBtn);
+      }
 
       box.appendChild(stack);
       el.modeTabs.appendChild(box);
@@ -298,10 +378,7 @@
     }
     el.stage.innerHTML = '';
     activeModeId = def.id;
-
-    el.modeTabs.querySelectorAll('.index-tab').forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.mode === def.id);
-    });
+    syncModeTabActive(def.id);
 
     const ctx = {
       getState: () => store.getState(),
@@ -725,6 +802,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
+        closeOverflowPopover();
         if (!el.qrModal.hidden) el.qrModal.hidden = true;
         if (!el.infoModal.hidden) el.infoModal.hidden = true;
         if (!el.resultModal.hidden) closeResultModal(false);
