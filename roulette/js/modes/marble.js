@@ -33,50 +33,75 @@
     let marbles = [];
     let pegs = [];
     let ramps = [];
+    let bumpers = []; // { x, y, r, pulse, color }
+    let trapdoor = null; // { x1, y1, x2, y2, cycleMs, openMs, isOpen }
+    let trapStartTime = 0;
     let jumpPad = null; // { x, y, w, dir, pulse, roofY }
     let state = 'idle'; // 'idle' | 'running' | 'finished'
     let rafId = null;
     let cw = 720, ch = 520;
     let finishCount = 0;
     let lastClinkTime = 0;
+    let lastBumperTime = 0;
     let gateOpen = false;
     let mirrorCourse = false;
+
+    function pointOnRamp(x1, y1, x2, y2, t) {
+      return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
+    }
 
     function buildCourse() {
       pegs = [];
       ramps = [];
-      /* 1段目：しっかり斜めに転がるスロープ
-       * 2段目：思いっきり短い逆斜めスラローム → 出口に「ビョーン♪」ジャンプ台！ */
+      bumpers = [];
+
       const tilt1 = 0.12 + Math.random() * 0.025;
       const tilt2 = 0.09 + Math.random() * 0.02;
       const gap = 0.19;
-      const y1End = 0.18 + tilt1;
+      const y1Start = 0.17;
+      const y1End = y1Start + tilt1;
       const y2Start = 0.44;
       const y2End = y2Start + tilt2;
 
       if (!mirrorCourse) {
-        ramps.push({ x1: 0.01, y1: 0.18, x2: 1.0 - gap, y2: y1End });
-        /* 2段目は思いっきり短く（右端 0.99 → 0.56） */
-        ramps.push({ x1: 0.99, y1: y2Start, x2: 0.56, y2: y2End });
-        jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.11, dir: -1, pulse: 0, roofY: y1End };
+        const r1x1 = 0.01, r1x2 = 1.0 - gap;
+        // 1段目を「落とし穴の前」「落とし穴（定期開閉）」「落とし穴の後」の3区間に分割！
+        const pA = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.66);
+        const pB = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.84);
+        ramps.push({ x1: r1x1, y1: y1Start, x2: pA.x, y2: pA.y, isTrap: false });
+        ramps.push({ x1: pB.x, y1: pB.y, x2: r1x2, y2: y1End, isTrap: false });
+        trapdoor = { x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y, cycleMs: 2400, openMs: 1050, isOpen: false };
+
+        // 2段目（短い逆斜めスラローム）
+        ramps.push({ x1: 0.99, y1: y2Start, x2: 0.56, y2: y2End, isTrap: false });
+        jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.12, pulse: 0, roofY: y1End };
       } else {
-        ramps.push({ x1: 0.99, y1: 0.18, x2: gap, y2: y1End });
-        /* 2段目は思いっきり短く（左端 0.01 → 0.44） */
-        ramps.push({ x1: 0.01, y1: y2Start, x2: 0.44, y2: y2End });
-        jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.11, dir: 1, pulse: 0, roofY: y1End };
+        const r1x1 = 0.99, r1x2 = gap;
+        const pA = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.66);
+        const pB = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.84);
+        ramps.push({ x1: r1x1, y1: y1Start, x2: pA.x, y2: pA.y, isTrap: false });
+        ramps.push({ x1: pB.x, y1: pB.y, x2: r1x2, y2: y1End, isTrap: false });
+        trapdoor = { x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y, cycleMs: 2400, openMs: 1050, isOpen: false };
+
+        ramps.push({ x1: 0.01, y1: y2Start, x2: 0.44, y2: y2End, isTrap: false });
+        jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.12, pulse: 0, roofY: y1End };
       }
 
-      /* 下段ピンゾーン（ビー玉2.5個分以上の広めの間隔で絶対に挟まらない） */
+      /* ピンボール風バンパー（ポヨン♪と左右に気持ちよく散らす！） */
+      bumpers.push({ x: 0.27, y: 0.64, r: 0.044, pulse: 0, color: '#FF6B6B' });
+      bumpers.push({ x: 0.73, y: 0.64, r: 0.044, pulse: 0, color: '#4D96FF' });
+
+      /* 下段ピンゾーン（広めの間隔で絶対に挟まらない） */
       const pinBands = [
-        { y: 0.70, cols: 5, span: 0.72 },
-        { y: 0.80, cols: 4, span: 0.58 }
+        { y: 0.74, cols: 5, span: 0.74 },
+        { y: 0.82, cols: 4, span: 0.60 }
       ];
       pinBands.forEach((band) => {
         for (let c = 0; c < band.cols; c++) {
           const x = (0.5 - band.span / 2) + (c / Math.max(1, band.cols - 1)) * band.span;
           pegs.push({
             x: x + (Math.random() - 0.5) * 0.014,
-            y: band.y + (Math.random() - 0.5) * 0.012,
+            y: band.y + (Math.random() - 0.5) * 0.010,
             r: 0.012
           });
         }
@@ -172,6 +197,13 @@
       const maxSpd = 8.0 / SUBSTEPS;
       let allDone = true;
 
+      /* 定期開閉の落とし穴（閉じている時だけ橋として衝突判定） */
+      if (trapdoor) {
+        const elapsed = performance.now() - trapStartTime;
+        const phase = elapsed % trapdoor.cycleMs;
+        trapdoor.isOpen = state === 'running' && phase < trapdoor.openMs;
+      }
+
       for (let step = 0; step < SUBSTEPS; step++) {
         for (let i = 0; i < marbles.length; i++) {
           const m = marbles[i];
@@ -182,8 +214,8 @@
           m.vy *= 0.999;
 
           const spd = Math.hypot(m.vx, m.vy);
-          if (spd > 8.5) {
-            const k = 8.5 / spd;
+          if (spd > 8.8) {
+            const k = 8.8 / spd;
             m.vx *= k;
             m.vy *= k;
           }
@@ -201,23 +233,54 @@
             collideSegment(m, rp.x1 * cw, rp.y1 * ch, rp.x2 * cw, rp.y2 * ch);
           }
 
-          /* ジャンプ台「ビョーン♪」（ビー玉ごとに高さランダム＆1段目より絶対下！） */
+          /* 定期落とし穴が閉じている時だけブリッジ衝突 */
+          if (trapdoor && !trapdoor.isOpen) {
+            collideSegment(m, trapdoor.x1 * cw, trapdoor.y1 * ch, trapdoor.x2 * cw, trapdoor.y2 * ch);
+          }
+
+          /* 全方向ランダム「JUMP」スプリング台！（左〜真上〜右にバラけて＆1段目より絶対下！） */
           if (jumpPad && m.jumpCooldown <= 0) {
             const jpx = jumpPad.x * cw;
             const jpy = jumpPad.y * ch;
             const jpw = jumpPad.w * cw;
-            if (Math.abs(m.x - jpx) <= jpw * 0.55 + m.r * 0.4 && m.y + m.r >= jpy - 10 && m.y - m.r <= jpy + 18) {
-              /* 1段目スロープ下端を絶対に超えない安全上限の高さを計算 */
+            if (Math.abs(m.x - jpx) <= jpw * 0.56 + m.r * 0.4 && m.y + m.r >= jpy - 10 && m.y - m.r <= jpy + 18) {
               const safeHeightPx = Math.max(26, (jpy - (jumpPad.roofY * ch)) - m.r * 3.0);
-              const randRatio = 0.28 + Math.random() * 0.66; // 玉ごとに大きく異なるジャンプ高！
+              const randRatio = 0.28 + Math.random() * 0.66;
               const targetH = safeHeightPx * randRatio;
-              const frameGrav = 0.22;
-              const launchVy = -Math.sqrt(2 * frameGrav * targetH);
+              const launchVy = -Math.sqrt(2 * 0.22 * targetH);
               m.vy = launchVy;
-              m.vx = jumpPad.dir * (2.6 + Math.random() * 3.2);
+              /* 左〜真上〜右へまんべんなくバラけさせる！ */
+              m.vx = (Math.random() - 0.5) * 12.6;
               m.jumpCooldown = 28;
               jumpPad.pulse = 1.0;
               ctx.sound.springJump();
+            }
+          }
+
+          /* ピンボール風バンパー（ポヨン♪） */
+          for (let bi = 0; bi < bumpers.length; bi++) {
+            const bp = bumpers[bi];
+            const bx = bp.x * cw, by = bp.y * ch;
+            const br = bp.r * Math.min(cw, ch);
+            const dx = m.x - bx, dy = m.y - by;
+            const d = Math.hypot(dx, dy);
+            const minD = m.r + br;
+            if (d > 0.0001 && d < minD) {
+              const nx = dx / d, ny = dy / d;
+              m.x = bx + nx * minD;
+              m.y = by + ny * minD;
+              const vn = m.vx * nx + m.vy * ny;
+              if (vn < 0) {
+                const kick = Math.max(4.6, -vn * 1.45);
+                m.vx += nx * kick + (Math.random() - 0.5) * 1.4;
+                m.vy += ny * kick - 0.8;
+                bp.pulse = 1.0;
+                const now = performance.now();
+                if (now - lastBumperTime > 70) {
+                  lastBumperTime = now;
+                  ctx.sound.bumperPop();
+                }
+              }
             }
           }
 
@@ -274,9 +337,12 @@
         }
       }
 
-      /* ジャンプ台スプリングアニメーション減衰 */
+      /* ジャンプ台・バンパーのアニメーション減衰 */
       if (jumpPad && jumpPad.pulse > 0) {
         jumpPad.pulse = Math.max(0, jumpPad.pulse - 0.08);
+      }
+      for (let bi = 0; bi < bumpers.length; bi++) {
+        if (bumpers[bi].pulse > 0) bumpers[bi].pulse = Math.max(0, bumpers[bi].pulse - 0.07);
       }
 
       /* ゴール判定＆完全停止救済＆最後の1玉自動落下！ */
@@ -319,7 +385,7 @@
       }
 
       /* 最後の1玉になったら自動的にゴールへスッと落下！ */
-      if (marbles.length >= 2 && unfinished.length === 1) {
+      if (marbles.length >= 2 && unfinished.length === 1 && !unfinished[0].finished) {
         const lastM = unfinished[0];
         lastM.vy = Math.max(lastM.vy, 7.5);
         lastM.vx *= 0.8;
@@ -386,6 +452,62 @@
         g.moveTo(rp.x1 * cw, rp.y1 * ch);
         g.lineTo(rp.x2 * cw, rp.y2 * ch);
         g.stroke();
+      });
+
+      /* 定期開閉の落とし穴ハッチ描画 */
+      if (trapdoor) {
+        const tx1 = trapdoor.x1 * cw, ty1 = trapdoor.y1 * ch;
+        const tx2 = trapdoor.x2 * cw, ty2 = trapdoor.y2 * ch;
+        if (!trapdoor.isOpen) {
+          g.save();
+          g.strokeStyle = '#F59E0B';
+          g.lineWidth = 12;
+          g.lineCap = 'round';
+          g.setLineDash([10, 8]);
+          g.beginPath(); g.moveTo(tx1, ty1); g.lineTo(tx2, ty2); g.stroke();
+          g.restore();
+        } else {
+          /* 開いている時は点線の穴インジケーター */
+          g.save();
+          g.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+          g.lineWidth = 4;
+          g.setLineDash([6, 8]);
+          g.beginPath(); g.moveTo(tx1, ty1); g.lineTo(tx2, ty2); g.stroke();
+          g.restore();
+          g.fillStyle = '#DC2626';
+          g.font = '900 11px sans-serif';
+          g.textAlign = 'center';
+          g.fillText('落とし穴!', (tx1 + tx2) / 2, (ty1 + ty2) / 2 - 12);
+        }
+      }
+
+      /* ピンボール風バンパー描画 */
+      bumpers.forEach((bp) => {
+        const bx = bp.x * cw, by = bp.y * ch;
+        const br = bp.r * Math.min(cw, ch) * (1 + bp.pulse * 0.24);
+        if (bp.pulse > 0.05) {
+          g.save();
+          g.strokeStyle = '#FFE47A';
+          g.globalAlpha = bp.pulse;
+          g.lineWidth = 6;
+          g.beginPath(); g.arc(bx, by, br + 10 * (1 - bp.pulse + 0.4), 0, Math.PI * 2); g.stroke();
+          g.restore();
+        }
+        g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2);
+        g.fillStyle = bp.pulse > 0.2 ? '#FFE47A' : bp.color;
+        g.fill();
+        g.strokeStyle = '#FFFFFF';
+        g.lineWidth = 4;
+        g.stroke();
+        g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2);
+        g.strokeStyle = '#1F2437';
+        g.lineWidth = 2.5;
+        g.stroke();
+        g.fillStyle = '#FFFFFF';
+        g.font = `900 ${Math.max(10, Math.floor(br * 0.72))}px sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('★', bx, by + 1);
       });
 
       /* ビョーン♪ ジャンプ台 */
@@ -490,6 +612,7 @@
       if (marbles.length === 0) { ctx.onEmpty(); return; }
       gateOpen = true;
       state = 'running';
+      trapStartTime = performance.now();
       startBtn.disabled = true;
       courseBtn.disabled = true;
       ctx.setBusy(true);
