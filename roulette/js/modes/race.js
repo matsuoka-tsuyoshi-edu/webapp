@@ -122,8 +122,8 @@
           <div class="race-lane-body">
             <div class="race-finish-line" aria-hidden="true"></div>
             <div class="race-runner" style="left:0%">
-              <span class="runner-emoji">${emoji}</span>
               <span class="runner-rank" hidden></span>
+              <span class="runner-emoji">${emoji}</span>
             </div>
           </div>
         `;
@@ -195,13 +195,16 @@
           const jitter = (Math.random() - 0.46) * 0.14;
           rc.progress = Math.min(100, rc.progress + Math.max(0.10, rc.speed + jitter));
           const bob = Math.sin(frameCnt * 0.35 + rc.wobbleOffset) * 3;
-          rc.runnerEl.style.left = `calc(${rc.progress}% - ${rc.progress * 0.54}px)`;
+          rc.runnerEl.style.left = `calc(${rc.progress}% - ${rc.progress * 0.96}px)`;
           rc.runnerEl.style.transform = `translateY(${bob}px)`;
 
           if (rc.progress >= 100) {
             rc.finished = true;
             finishOrder++;
             rc.rank = finishOrder;
+            rc.runnerEl.style.left = 'auto';
+            rc.runnerEl.style.right = '22px';
+            rc.runnerEl.style.transform = 'translateY(0)';
             rc.rankBadgeEl.textContent = `${rc.rank}位`;
             rc.rankBadgeEl.hidden = false;
             rc.laneEl.classList.add('is-finished');

@@ -43,31 +43,30 @@
     function buildCourse() {
       pegs = [];
       ramps = [];
-      /* ジグザグ木製スロープ（左右から中央へ楽しく落ちる！） */
-      ramps.push({ x1: 0.02, y1: 0.24, x2: 0.42, y2: 0.34 });
-      ramps.push({ x1: 0.98, y1: 0.24, x2: 0.58, y2: 0.34 });
-      ramps.push({ x1: 0.16, y1: 0.54, x2: 0.50, y2: 0.62 });
-      ramps.push({ x1: 0.84, y1: 0.54, x2: 0.50, y2: 0.62 });
-      /* 中央の小さな振り分けピン */
-      const rows = 5;
-      for (let r = 0; r < rows; r++) {
-        const y = 0.17 + r * 0.145;
-        if (r === 1 || r === 3) continue; // スロープ帯と重なり回避
-        const cols = r % 2 === 0 ? 7 : 6;
-        for (let c = 0; c < cols; c++) {
-          const x = (r % 2 === 0 ? 0.14 : 0.19) + (c / Math.max(1, cols - 1)) * (r % 2 === 0 ? 0.72 : 0.62);
+      /* ジグザグ木製スロープ（すべての谷間にビー玉がスイスイ落ちる広い穴を確保！） */
+      const gapTop = 0.085 + Math.random() * 0.03;
+      const gapMid = 0.095 + Math.random() * 0.03;
+      ramps.push({ x1: 0.02, y1: 0.23, x2: 0.50 - gapTop, y2: 0.34 });
+      ramps.push({ x1: 0.98, y1: 0.23, x2: 0.50 + gapTop, y2: 0.34 });
+      ramps.push({ x1: 0.14, y1: 0.50, x2: 0.50 - gapMid, y2: 0.61 });
+      ramps.push({ x1: 0.86, y1: 0.50, x2: 0.50 + gapMid, y2: 0.61 });
+      /* 上段＆中段の振り分けピン（スロープ下と干渉しない高さ） */
+      const pinBands = [
+        { y: 0.16, cols: 7, span: 0.72 },
+        { y: 0.42, cols: 6, span: 0.66 },
+        { y: 0.71, cols: 8, span: 0.78 },
+        { y: 0.80, cols: 7, span: 0.70 }
+      ];
+      pinBands.forEach((band) => {
+        for (let c = 0; c < band.cols; c++) {
+          const x = (0.5 - band.span / 2) + (c / Math.max(1, band.cols - 1)) * band.span;
           pegs.push({
-            x: x + (Math.random() - 0.5) * 0.03,
-            y: y + (Math.random() - 0.5) * 0.025,
-            r: 0.014
+            x: x + (Math.random() - 0.5) * 0.028,
+            y: band.y + (Math.random() - 0.5) * 0.02,
+            r: 0.013
           });
         }
-      }
-      /* 下部のワクワクピン帯 */
-      for (let c = 0; c < 8; c++) {
-        const x = 0.12 + (c / 7) * 0.76;
-        pegs.push({ x, y: 0.74 + (c % 2) * 0.045, r: 0.013 });
-      }
+      });
     }
 
     function setupMarbles() {
@@ -193,12 +192,13 @@
           }
         }
 
-        /* 詰まり防止（まれにピン上で止まったらそっと押す） */
-        if (Math.hypot(m.vx, m.vy) < 0.35) {
+        /* 詰まり防止（万が一止まったら中央方向へそっと押して必ずゴール！） */
+        if (Math.hypot(m.vx, m.vy) < 0.45) {
           m.stuckFrames++;
-          if (m.stuckFrames > 14) {
-            m.vx += (Math.random() < 0.5 ? -1 : 1) * 1.4;
-            m.vy += 0.6;
+          if (m.stuckFrames > 10) {
+            const towardCenter = m.x < cw * 0.5 ? 1 : -1;
+            m.vx += towardCenter * 1.8;
+            m.vy += 0.9;
             m.stuckFrames = 0;
           }
         } else {
