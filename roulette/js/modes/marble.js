@@ -34,7 +34,7 @@
     let pegs = [];
     let ramps = [];
     let bumpers = []; // { x, y, r, pulse, color }
-    let trapdoor = null; // { x1, y1, x2, y2, cycleMs, openMs, isOpen }
+    let trapdoors = []; // [{ x1, y1, x2, y2, cycleMs, openMs, offsetMs, isOpen }]
     let trapStartTime = 0;
     let jumpPad = null; // { x, y, w, dir, pulse, roofY }
     let state = 'idle'; // 'idle' | 'running' | 'finished'
@@ -54,6 +54,7 @@
       pegs = [];
       ramps = [];
       bumpers = [];
+      trapdoors = [];
 
       const tilt1 = 0.12 + Math.random() * 0.025;
       const tilt2 = 0.09 + Math.random() * 0.02;
@@ -64,32 +65,48 @@
       const y2End = y2Start + tilt2;
 
       if (!mirrorCourse) {
+        // 1段目：左→右（0.5秒間隔で開閉する落とし穴①）
         const r1x1 = 0.01, r1x2 = 1.0 - gap;
-        // 1段目を「落とし穴の前」「落とし穴（定期開閉）」「落とし穴の後」の3区間に分割！
-        const pA = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.66);
-        const pB = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.84);
-        ramps.push({ x1: r1x1, y1: y1Start, x2: pA.x, y2: pA.y, isTrap: false });
-        ramps.push({ x1: pB.x, y1: pB.y, x2: r1x2, y2: y1End, isTrap: false });
-        trapdoor = { x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y, cycleMs: 2400, openMs: 1050, isOpen: false };
+        const p1A = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.66);
+        const p1B = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.84);
+        ramps.push({ x1: r1x1, y1: y1Start, x2: p1A.x, y2: p1A.y });
+        ramps.push({ x1: p1B.x, y1: p1B.y, x2: r1x2, y2: y1End });
+        trapdoors.push({ x1: p1A.x, y1: p1A.y, x2: p1B.x, y2: p1B.y, cycleMs: 1000, openMs: 500, offsetMs: 0, isOpen: false });
 
-        // 2段目（短い逆斜めスラローム）
-        ramps.push({ x1: 0.99, y1: y2Start, x2: 0.56, y2: y2End, isTrap: false });
+        // 2段目：右→左（青バンパー x=0.73 の真上に落とし穴②！）
+        const r2x1 = 0.99, r2x2 = 0.56;
+        const tBlue = (0.73 - r2x1) / (r2x2 - r2x1);
+        const p2A = pointOnRamp(r2x1, y2Start, r2x2, y2End, Math.max(0.10, tBlue - 0.17));
+        const p2B = pointOnRamp(r2x1, y2Start, r2x2, y2End, Math.min(0.90, tBlue + 0.17));
+        ramps.push({ x1: r2x1, y1: y2Start, x2: p2A.x, y2: p2A.y });
+        ramps.push({ x1: p2B.x, y1: p2B.y, x2: r2x2, y2: y2End });
+        trapdoors.push({ x1: p2A.x, y1: p2A.y, x2: p2B.x, y2: p2B.y, cycleMs: 1000, openMs: 500, offsetMs: 250, isOpen: false });
+
         jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.12, pulse: 0, roofY: y1End };
+        bumpers.push({ x: 0.27, y: 0.64, r: 0.044, pulse: 0, color: '#FF6B6B' });
+        bumpers.push({ x: 0.73, y: 0.64, r: 0.044, pulse: 0, color: '#4D96FF' });
       } else {
+        // 反転コース：1段目 右→左（落とし穴①）
         const r1x1 = 0.99, r1x2 = gap;
-        const pA = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.66);
-        const pB = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.84);
-        ramps.push({ x1: r1x1, y1: y1Start, x2: pA.x, y2: pA.y, isTrap: false });
-        ramps.push({ x1: pB.x, y1: pB.y, x2: r1x2, y2: y1End, isTrap: false });
-        trapdoor = { x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y, cycleMs: 2400, openMs: 1050, isOpen: false };
+        const p1A = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.66);
+        const p1B = pointOnRamp(r1x1, y1Start, r1x2, y1End, 0.84);
+        ramps.push({ x1: r1x1, y1: y1Start, x2: p1A.x, y2: p1A.y });
+        ramps.push({ x1: p1B.x, y1: p1B.y, x2: r1x2, y2: y1End });
+        trapdoors.push({ x1: p1A.x, y1: p1A.y, x2: p1B.x, y2: p1B.y, cycleMs: 1000, openMs: 500, offsetMs: 0, isOpen: false });
 
-        ramps.push({ x1: 0.01, y1: y2Start, x2: 0.44, y2: y2End, isTrap: false });
+        // 2段目：左→右（青バンパー x=0.27 の真上に落とし穴②！）
+        const r2x1 = 0.01, r2x2 = 0.44;
+        const tBlue = (0.27 - r2x1) / (r2x2 - r2x1);
+        const p2A = pointOnRamp(r2x1, y2Start, r2x2, y2End, Math.max(0.10, tBlue - 0.17));
+        const p2B = pointOnRamp(r2x1, y2Start, r2x2, y2End, Math.min(0.90, tBlue + 0.17));
+        ramps.push({ x1: r2x1, y1: y2Start, x2: p2A.x, y2: p2A.y });
+        ramps.push({ x1: p2B.x, y1: p2B.y, x2: r2x2, y2: y2End });
+        trapdoors.push({ x1: p2A.x, y1: p2A.y, x2: p2B.x, y2: p2B.y, cycleMs: 1000, openMs: 500, offsetMs: 250, isOpen: false });
+
         jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.12, pulse: 0, roofY: y1End };
+        bumpers.push({ x: 0.27, y: 0.64, r: 0.044, pulse: 0, color: '#4D96FF' });
+        bumpers.push({ x: 0.73, y: 0.64, r: 0.044, pulse: 0, color: '#FF6B6B' });
       }
-
-      /* ピンボール風バンパー（ポヨン♪と左右に気持ちよく散らす！） */
-      bumpers.push({ x: 0.27, y: 0.64, r: 0.044, pulse: 0, color: '#FF6B6B' });
-      bumpers.push({ x: 0.73, y: 0.64, r: 0.044, pulse: 0, color: '#4D96FF' });
 
       /* 下段ピンゾーン（広めの間隔で絶対に挟まらない） */
       const pinBands = [
@@ -197,11 +214,12 @@
       const maxSpd = 8.0 / SUBSTEPS;
       let allDone = true;
 
-      /* 定期開閉の落とし穴（閉じている時だけ橋として衝突判定） */
-      if (trapdoor) {
-        const elapsed = performance.now() - trapStartTime;
-        const phase = elapsed % trapdoor.cycleMs;
-        trapdoor.isOpen = state === 'running' && phase < trapdoor.openMs;
+      /* 0.5秒間隔でパカパカ開閉する落とし穴（閉じている時だけ橋として衝突判定） */
+      const elapsedNow = performance.now() - trapStartTime;
+      for (let ti = 0; ti < trapdoors.length; ti++) {
+        const td = trapdoors[ti];
+        const phase = (elapsedNow + (td.offsetMs || 0)) % td.cycleMs;
+        td.isOpen = state === 'running' && phase < td.openMs;
       }
 
       for (let step = 0; step < SUBSTEPS; step++) {
@@ -234,8 +252,11 @@
           }
 
           /* 定期落とし穴が閉じている時だけブリッジ衝突 */
-          if (trapdoor && !trapdoor.isOpen) {
-            collideSegment(m, trapdoor.x1 * cw, trapdoor.y1 * ch, trapdoor.x2 * cw, trapdoor.y2 * ch);
+          for (let ti = 0; ti < trapdoors.length; ti++) {
+            const td = trapdoors[ti];
+            if (!td.isOpen) {
+              collideSegment(m, td.x1 * cw, td.y1 * ch, td.x2 * cw, td.y2 * ch);
+            }
           }
 
           /* 全方向ランダム「JUMP」スプリング台！（左〜真上〜右にバラけて＆1段目より絶対下！） */
@@ -454,11 +475,11 @@
         g.stroke();
       });
 
-      /* 定期開閉の落とし穴ハッチ描画 */
-      if (trapdoor) {
-        const tx1 = trapdoor.x1 * cw, ty1 = trapdoor.y1 * ch;
-        const tx2 = trapdoor.x2 * cw, ty2 = trapdoor.y2 * ch;
-        if (!trapdoor.isOpen) {
+      /* 0.5秒間隔で開閉する落とし穴ハッチ描画（2か所） */
+      trapdoors.forEach((td) => {
+        const tx1 = td.x1 * cw, ty1 = td.y1 * ch;
+        const tx2 = td.x2 * cw, ty2 = td.y2 * ch;
+        if (!td.isOpen) {
           g.save();
           g.strokeStyle = '#F59E0B';
           g.lineWidth = 12;
@@ -467,7 +488,6 @@
           g.beginPath(); g.moveTo(tx1, ty1); g.lineTo(tx2, ty2); g.stroke();
           g.restore();
         } else {
-          /* 開いている時は点線の穴インジケーター */
           g.save();
           g.strokeStyle = 'rgba(239, 68, 68, 0.55)';
           g.lineWidth = 4;
@@ -479,7 +499,7 @@
           g.textAlign = 'center';
           g.fillText('落とし穴!', (tx1 + tx2) / 2, (ty1 + ty2) / 2 - 12);
         }
-      }
+      });
 
       /* ピンボール風バンパー描画 */
       bumpers.forEach((bp) => {
