@@ -214,14 +214,20 @@
       const textColor = (ctx.getState && ctx.getState().labelTextColor) || '#111827';
       const darkText = isDarkColor(textColor);
 
-      /* 大人数時は各レーンの幅を確保して横スクロール対応 */
-      const laneMinPx = 82;
+      /* 大人数時は各レーンの幅を確保して横スクロール対応（gap=0 で SVG と 1px のズレもゼロ！） */
+      const laneMinPx = 86;
       if (scrollInnerEl) {
-        scrollInnerEl.style.minWidth = n > 0 ? (n * laneMinPx) + 'px' : '100%';
+        if (n > 0) {
+          scrollInnerEl.style.minWidth = (n * laneMinPx) + 'px';
+          scrollInnerEl.style.width = '100%';
+        } else {
+          scrollInnerEl.style.minWidth = '100%';
+          scrollInnerEl.style.width = '100%';
+        }
       }
 
-      topSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, minmax(${laneMinPx}px, 1fr))`;
-      botSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, minmax(${laneMinPx}px, 1fr))`;
+      topSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
+      botSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
 
       numToggleBtn.textContent = showNumbers ? '番号 → ？ (再シャッフル)' : '？ → 番号 (シャッフル)';
 
@@ -261,7 +267,7 @@
             const row = document.createElement('button');
             row.type = 'button';
             row.className = 'amida-result-row' + (spotlightCol === d.colIdx ? ' is-spotlight' : '');
-            row.innerHTML = `<span class="amida-res-num" style="background:${d.color || '#FFD166'}">${d.num}</span><span class="amida-res-name">${escapeHtml(d.label)}</span>`;
+            row.innerHTML = `<span class="amida-res-num">${d.num}</span><span class="amida-res-name" style="background:${d.color || '#FFD166'}; color:${textColor}">${escapeHtml(d.label)}</span>`;
             row.addEventListener('click', () => {
               if (tracing) return;
               ctx.sound.unlock();
@@ -603,13 +609,14 @@
           const showPopup = ctx.getState().showResultPopup;
           const winnerLabelObj = {
             id: team.id,
-            label: `${team.label} → ${resultNum}番`,
+            label: team.label,
             color: team.color
           };
           ctx.onWin(winnerLabelObj, 'amidakuji', {
             inlineOnly: !showPopup,
             skipAutoLast: true,
-            note: `あみだ結果: ${resultNum}番`
+            orderNum: resultNum,
+            note: `順番:${resultNum}`
           });
 
           const totalPlaced = slotAssign.filter(Boolean).length;

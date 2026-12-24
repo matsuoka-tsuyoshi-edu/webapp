@@ -272,6 +272,7 @@
         timestamp: new Date().toISOString(),
         excluded: shouldExclude,
         autoLast: false,
+        orderNum: (extra && typeof extra.orderNum === 'number') ? extra.orderNum : null,
         note: extra && extra.note ? String(extra.note) : ''
       };
       state.history.push(entry);

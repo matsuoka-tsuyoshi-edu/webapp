@@ -378,10 +378,19 @@
       return;
     }
 
-    el.rbList.innerHTML = list.map((entry, idx) => `
+    /* 順番 → 名前（チーム色付き）のシンプル表示！ */
+    const rbEntries = list.map((entry, idx) => ({
+      entry,
+      dispOrder: (typeof entry.orderNum === 'number') ? entry.orderNum : (idx + 1)
+    }));
+    if (rbEntries.length > 1 && rbEntries.every((x) => typeof x.entry.orderNum === 'number')) {
+      rbEntries.sort((a, b) => a.dispOrder - b.dispOrder);
+    }
+
+    el.rbList.innerHTML = rbEntries.map(({ entry, dispOrder }) => `
       <div class="rb-item">
-        <span class="rb-rank" style="background:${entry.color || '#FFD166'}">${idx + 1}</span>
-        <span class="rb-label">${escapeHtml(entry.label)}</span>
+        <span class="rb-rank">${dispOrder}</span>
+        <span class="rb-label" style="background:${entry.color || '#FFD166'}">${escapeHtml(entry.label)}</span>
       </div>
     `).join('');
     el.rbList.scrollTop = el.rbList.scrollHeight;
@@ -389,15 +398,15 @@
     const modeLabels = {};
     registry.getAll().forEach((m) => { modeLabels[m.id] = m.label; });
     el.historyList.innerHTML = list.slice().reverse().map((entry, idx) => {
-      const orderNum = list.length - idx;
+      const orderNum = (typeof entry.orderNum === 'number') ? entry.orderNum : (list.length - idx);
       const dt = new Date(entry.timestamp);
       const ts = isNaN(dt.getTime()) ? '' : `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}:${String(dt.getSeconds()).padStart(2,'0')}`;
       return `
         <div class="history-item">
-          <span class="history-order" style="background:${entry.color || '#FFD166'}">${orderNum}</span>
+          <span class="history-order">${orderNum}</span>
           <div class="history-info">
-            <div class="history-label">${escapeHtml(entry.label)}</div>
-            <div class="history-meta">${modeLabels[entry.mode] || entry.mode} ・ ${ts}${entry.note ? ' ・ ' + escapeHtml(entry.note) : ''}</div>
+            <span class="history-label-pill" style="background:${entry.color || '#FFD166'}">${escapeHtml(entry.label)}</span>
+            <div class="history-meta">${modeLabels[entry.mode] || entry.mode} ・ ${ts}</div>
           </div>
         </div>`;
     }).join('');

@@ -286,9 +286,9 @@
 
           const showPopup = ctx.getState().showResultPopup;
           ctx.onWin(
-            { id: team.id, label: `${team.label} → ${chosenNumber}番`, color: team.color },
+            { id: team.id, label: team.label, color: team.color },
             'gashapon',
-            { inlineOnly: !showPopup, skipAutoLast: true, note: `番号:${chosenNumber} / ${mascot.name}` }
+            { inlineOnly: !showPopup, skipAutoLast: true, orderNum: chosenNumber, note: `番号:${chosenNumber} / ${mascot.name}` }
           );
           if (showPopup) {
             awaitingTapNext = false;

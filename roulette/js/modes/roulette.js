@@ -192,30 +192,70 @@
           g.stroke();
         }
 
-        /* 大きくくっきりした文字（旧版の約2倍！） */
+        /* 大きくくっきり＆長い名前（例: りゅうのすけ）も2行折り返し・自動縮小で絶対に切れない！ */
         const showLabel = n <= 48 || i % Math.ceil(n / 24) === 0 || isHi;
         if (showLabel) {
           const mid = a0 + slice / 2;
-          const chordLimit = wheelR * 0.64 * slice * 0.78;
-          const radialLimit = wheelR * 0.22;
-          const desired = n <= 6 ? 56 : n <= 8 ? 48 : n <= 12 ? 38 : n <= 16 ? 30 : n <= 24 ? 22 : 16;
-          const fontSize = Math.max(11, Math.min(desired, Math.floor(chordLimit), Math.floor(radialLimit)));
-          const maxChars = n <= 8 ? 8 : n <= 16 ? 7 : n <= 24 ? 6 : 4;
-          const text = truncateLabel(item.label, maxChars);
+          const centerR = Math.max(30, Math.min(54, sizePx * 0.095)) + 8;
+          const outerPad = Math.max(12, wheelR * 0.055);
+          const availW = Math.max(40, wheelR - outerPad - centerR);
+          const availH = Math.max(14, (wheelR * 0.62) * slice);
+          const desired = n <= 6 ? 52 : n <= 8 ? 44 : n <= 12 ? 34 : n <= 16 ? 26 : n <= 24 ? 20 : 15;
+          const rawText = String(item.label || '');
+          const fontFam = '"Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif';
+
+          function calcFit(lines, maxSingleH) {
+            let fs = Math.min(desired, Math.floor(maxSingleH));
+            fs = Math.max(9, fs);
+            while (fs > 9) {
+              g.font = `900 ${fs}px ${fontFam}`;
+              const maxLineW = lines.reduce((acc, ln) => Math.max(acc, g.measureText(ln).width), 0);
+              if (maxLineW <= availW) break;
+              fs -= 1;
+            }
+            return fs;
+          }
+
+          /* 1行案 */
+          const fs1 = calcFit([rawText], availH * 0.88);
+          let bestLines = [rawText];
+          let bestFs = fs1;
+
+          /* 4文字以上なら2行案も試して、より大きく読める方を採用！ */
+          if (rawText.length >= 4 && availH >= 24 && n <= 18) {
+            const midChar = Math.ceil(rawText.length / 2);
+            const twoLines = [rawText.slice(0, midChar), rawText.slice(midChar)];
+            const fs2 = calcFit(twoLines, (availH * 0.90) / 2.15);
+            if (fs2 > fs1) {
+              bestLines = twoLines;
+              bestFs = fs2;
+            }
+          }
 
           g.save();
           g.translate(cx, cy);
           g.rotate(mid);
           g.textAlign = 'right';
           g.textBaseline = 'middle';
-          g.font = `900 ${fontSize}px "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif`;
+          g.font = `900 ${bestFs}px ${fontFam}`;
           g.lineJoin = 'round';
-          /* コントラスト用の縁取り */
-          g.strokeStyle = darkText ? 'rgba(255, 255, 255, 0.72)' : 'rgba(17, 24, 39, 0.48)';
-          g.lineWidth = Math.max(2, fontSize * 0.14);
-          g.strokeText(text, wheelR - Math.max(16, wheelR * 0.085), 0);
+          g.strokeStyle = darkText ? 'rgba(255, 255, 255, 0.78)' : 'rgba(17, 24, 39, 0.52)';
+          g.lineWidth = Math.max(2, bestFs * 0.14);
           g.fillStyle = textColor;
-          g.fillText(text, wheelR - Math.max(16, wheelR * 0.085), 0);
+
+          const xRight = wheelR - outerPad;
+          if (bestLines.length === 1) {
+            g.strokeText(bestLines[0], xRight, 0);
+            g.fillText(bestLines[0], xRight, 0);
+          } else {
+            const lineStep = bestFs * 1.08;
+            const y0 = -lineStep / 2;
+            const y1 = lineStep / 2;
+            g.strokeText(bestLines[0], xRight, y0);
+            g.fillText(bestLines[0], xRight, y0);
+            g.strokeText(bestLines[1], xRight, y1);
+            g.fillText(bestLines[1], xRight, y1);
+          }
           g.restore();
         }
       }

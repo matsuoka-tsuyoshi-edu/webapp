@@ -57,19 +57,16 @@
               </div>
               <div class="slot-affix slot-suffix" hidden></div>
             </div>
-            <div class="slot-stops-row"></div>
-            <div class="slot-hint">右のレバーを引くか、リールをタップでスタート！</div>
+            <div class="slot-controls-bar">
+              <div class="slot-stops-row"></div>
+              <button type="button" class="slot-start-btn" aria-label="スロットをスタート">タップ</button>
+            </div>
+            <div class="slot-hint">右下の赤いボタンをタップでスタート！</div>
           </div>
           <div class="slot-lights slot-lights-right" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span><span></span>
           </div>
         </div>
-        <button type="button" class="slot-lever" aria-label="レバーを引いてスロットを回す" title="レバーを引く！">
-          <span class="lever-shaft"></span>
-          <span class="lever-knob"></span>
-          <span class="lever-base"></span>
-          <span class="lever-label">PULL</span>
-        </button>
       </div>
     `;
     container.appendChild(wrap);
@@ -80,7 +77,7 @@
     const prefixEl = wrap.querySelector('.slot-prefix');
     const suffixEl = wrap.querySelector('.slot-suffix');
     const hintEl = wrap.querySelector('.slot-hint');
-    const leverBtn = wrap.querySelector('.slot-lever');
+    const startBtn = wrap.querySelector('.slot-start-btn');
 
     let items = [];
     let numCfg = null;
@@ -157,7 +154,8 @@
       clearAll();
       running = false;
       machine.classList.remove('is-spinning', 'is-win');
-      leverBtn.classList.remove('is-pulled');
+      startBtn.disabled = false;
+      startBtn.classList.remove('is-running');
 
       items = ctx.getRemaining();
       numCfg = detectNumericPattern(items);
@@ -231,7 +229,7 @@
 
       hintEl.textContent = lockedWinner
         ? `★ ${lockedWinner.label} に決定！`
-        : '右のレバーを引くか、リールをタップでスタート！';
+        : '右下の赤いボタンをタップでスタート！';
     }
 
     function requestStopReel(idx) {
@@ -265,6 +263,8 @@
       clearAll();
       running = false;
       lockedWinner = winner;
+      startBtn.disabled = false;
+      startBtn.classList.remove('is-running');
       machine.classList.remove('is-spinning');
       machine.classList.add('is-win');
       const winRef = winner;
@@ -350,9 +350,8 @@
       ctx.sound.unlock();
       ctx.sound.slotLever();
 
-      /* レバーを引くアニメーション */
-      leverBtn.classList.add('is-pulled');
-      timers.push(global.setTimeout(() => leverBtn.classList.remove('is-pulled'), 380));
+      startBtn.disabled = true;
+      startBtn.classList.add('is-running');
 
       machine.classList.add('is-spinning');
       machine.classList.remove('is-win');
@@ -373,7 +372,7 @@
       rafId = global.requestAnimationFrame(tickLoop);
     }
 
-    leverBtn.addEventListener('click', start);
+    startBtn.addEventListener('click', start);
     wrap.querySelector('.slot-viewport').addEventListener('click', start);
 
     renderIdle();
@@ -402,7 +401,7 @@
       },
       destroy() {
         clearAll();
-        leverBtn.removeEventListener('click', start);
+        startBtn.removeEventListener('click', start);
       }
     };
   }

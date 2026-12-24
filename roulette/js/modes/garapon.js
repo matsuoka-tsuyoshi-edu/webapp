@@ -65,21 +65,28 @@
 
     function initBalls() {
       balls = [];
-      const count = Math.min(Math.max(items.length, 6), 18);
+      const count = Math.min(items.length, 24);
       for (let i = 0; i < count; i++) {
-        const it = items[i % Math.max(1, items.length)];
+        const it = items[i];
         const col = it ? it.color : KP.store.PALETTE[i % KP.store.PALETTE.length];
         const a = Math.random() * Math.PI * 2;
         const d = Math.random() * 0.45;
         balls.push({
-          x: Math.cos(a) * d, // 正規化座標（半径1.0のドラム窓内）
+          itemId: it ? it.id : null,
+          x: Math.cos(a) * d,
           y: 0.15 + Math.sin(a) * d * 0.6,
           vx: (Math.random() - 0.5) * 0.015,
           vy: 0,
-          r: 0.165,
+          r: count <= 10 ? 0.175 : count <= 18 ? 0.155 : 0.135,
           color: col
         });
       }
+    }
+
+    function removeBallForItem(itemId) {
+      const idx = balls.findIndex((b) => b.itemId === itemId);
+      if (idx >= 0) balls.splice(idx, 1);
+      else if (balls.length > 0) balls.pop();
     }
 
     let settling = false;
@@ -510,6 +517,12 @@
               balls[i].vy = 0;
             }
             settling = false;
+
+            /* 重複なしモード：ボールがお皿に出た瞬間にドラムの中から消す！ */
+            if (!ctx.getState().allowDuplicate) {
+              removeBallForItem(winner.id);
+              draw();
+            }
 
             const textColor = (ctx.getState && ctx.getState().labelTextColor) || '#111827';
             const bg = winner.color || '#FFD166';
