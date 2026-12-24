@@ -1,317 +1,390 @@
 /**
- * KirariPick Mode: Slot Machine (スロット)
- * 数値モード(0〜999の整数)では桁別ドラムリール、テキストモードでは名前ジャンボリールに自動切替
+ * KirariPick Mode: Slot Machine (スロット v2)
+ * 本物のドラムのように縦スクロールでクルクル回転！
+ * 右の赤いレバーでスタート・各リールのSTOPボタンで個別停止も可能。
  */
 (function (global) {
   'use strict';
 
   const KP = (global.KirariPick = global.KirariPick || {});
 
-  function detectNumericMode(items) {
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  /* 1班〜999班のような接頭辞／接尾辞付き数値も検出して桁別ドラムで回す */
+  function detectNumericPattern(items) {
     if (!items || items.length === 0) return null;
-    let maxVal = -1;
-    for (let i = 0; i < items.length; i++) {
-      const lbl = String(items[i].label || '').trim();
-      if (!/^\d{1,3}$/.test(lbl)) return null;
-      const v = parseInt(lbl, 10);
+    const re = /^([^\d]*)(\d{1,3})([^\d]*)$/;
+    const first = re.exec(String(items[0].label || '').trim());
+    if (!first) return null;
+    const prefix = first[1];
+    const suffix = first[3];
+    let maxVal = parseInt(first[2], 10);
+    for (let i = 1; i < items.length; i++) {
+      const m = re.exec(String(items[i].label || '').trim());
+      if (!m || m[1] !== prefix || m[3] !== suffix) return null;
+      const v = parseInt(m[2], 10);
       if (v > maxVal) maxVal = v;
     }
-    if (maxVal < 0 || maxVal > 999) return null;
-    const digits = maxVal >= 100 ? 3 : 2;
-    return { digits };
+    return {
+      prefix,
+      suffix,
+      digits: maxVal >= 100 ? 3 : maxVal >= 10 ? 2 : 1,
+      regex: re
+    };
   }
 
   function createSlot(container, ctx) {
     const wrap = document.createElement('div');
     wrap.className = 'mode-slot';
     wrap.innerHTML = `
-      <div class="slot-machine">
-        <div class="slot-lights slot-lights-left" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span>
-        </div>
-        <div class="slot-window-wrap">
-          <div class="slot-badge">SLOT MACHINE</div>
-          <div class="slot-viewport" aria-live="polite">
-            <div class="slot-guide-line" aria-hidden="true"></div>
-            <div class="slot-reels"></div>
+      <div class="slot-rig">
+        <div class="slot-machine">
+          <div class="slot-lights slot-lights-left" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
           </div>
-          <div class="slot-hint">スタートで回転・途中でストップもOK！</div>
+          <div class="slot-body">
+            <div class="slot-marquee">✦ KIRARI SLOT ✦</div>
+            <div class="slot-window-row">
+              <div class="slot-affix slot-prefix" hidden></div>
+              <div class="slot-viewport">
+                <div class="slot-payline" aria-hidden="true"></div>
+                <div class="slot-reels"></div>
+              </div>
+              <div class="slot-affix slot-suffix" hidden></div>
+            </div>
+            <div class="slot-stops-row"></div>
+            <div class="slot-hint">右のレバーを引くか、リールをタップでスタート！</div>
+          </div>
+          <div class="slot-lights slot-lights-right" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
         </div>
-        <div class="slot-lights slot-lights-right" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span>
-        </div>
+        <button type="button" class="slot-lever" aria-label="レバーを引いてスロットを回す" title="レバーを引く！">
+          <span class="lever-shaft"></span>
+          <span class="lever-knob"></span>
+          <span class="lever-base"></span>
+          <span class="lever-label">PULL</span>
+        </button>
       </div>
     `;
     container.appendChild(wrap);
 
     const machine = wrap.querySelector('.slot-machine');
     const reelsEl = wrap.querySelector('.slot-reels');
+    const stopsRow = wrap.querySelector('.slot-stops-row');
+    const prefixEl = wrap.querySelector('.slot-prefix');
+    const suffixEl = wrap.querySelector('.slot-suffix');
     const hintEl = wrap.querySelector('.slot-hint');
-    const badgeEl = wrap.querySelector('.slot-badge');
+    const leverBtn = wrap.querySelector('.slot-lever');
 
     let items = [];
+    let numCfg = null;
     let running = false;
-    let timers = [];
+    let reelObjs = [];
     let winner = null;
-    let numericCfg = null;
-    let reelStates = [];
-    let stopRequested = false;
+    let rafId = null;
+    let timers = [];
 
-    function clearTimers() {
-      timers.forEach((id) => {
-        global.clearInterval(id);
-        global.clearTimeout(id);
-      });
+    function clearAll() {
+      if (rafId) {
+        global.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      timers.forEach((id) => global.clearTimeout(id));
       timers = [];
     }
 
-    function renderIdle() {
-      items = ctx.getRemaining();
-      numericCfg = detectNumericMode(items);
-      reelsEl.innerHTML = '';
-      reelStates = [];
+    function cellHeight() {
+      return Math.max(96, Math.min(180, Math.floor((container.clientHeight || 480) * 0.29)));
+    }
 
-      if (numericCfg) {
-        machine.classList.add('is-numeric');
-        machine.classList.remove('is-text');
-        badgeEl.textContent = 'NUMBER SLOT';
-        const dCount = numericCfg.digits;
-        for (let i = 0; i < dCount; i++) {
-          const reel = document.createElement('div');
-          reel.className = 'slot-reel digit-reel';
-          reel.innerHTML = `<div class="slot-cell">?</div>`;
-          reelsEl.appendChild(reel);
-          reelStates.push({ el: reel.querySelector('.slot-cell'), reel, stopped: true, value: '?' });
+    function buildReelStrip(values, ch, isDigit) {
+      const reel = document.createElement('div');
+      reel.className = 'slot-reel ' + (isDigit ? 'digit-reel' : 'text-reel');
+      reel.style.height = (ch * 1.48) + 'px';
+
+      const track = document.createElement('div');
+      track.className = 'slot-track';
+      /* 滑らかな無限ループのため3周分を並べる */
+      const repeats = 3;
+      for (let r = 0; r < repeats; r++) {
+        for (let i = 0; i < values.length; i++) {
+          const cell = document.createElement('div');
+          cell.className = 'slot-cell';
+          cell.style.height = ch + 'px';
+          cell.style.lineHeight = ch + 'px';
+          cell.textContent = values[i].text;
+          if (values[i].color) cell.style.color = values[i].color;
+          track.appendChild(cell);
         }
-        hintEl.textContent = items.length > 0 ? '桁ごとにピタッと止まります！' : '対象がありません';
-      } else {
-        machine.classList.remove('is-numeric');
-        machine.classList.add('is-text');
-        badgeEl.textContent = 'KIRARI SLOT';
-        const reel = document.createElement('div');
-        reel.className = 'slot-reel text-reel';
-        const preview = items.length > 0 ? items[0].label : '対象なし';
-        reel.innerHTML = `
-          <div class="slot-cell sub-cell"></div>
-          <div class="slot-cell main-cell">${escapeHtml(items.length > 0 ? 'READY' : preview)}</div>
-          <div class="slot-cell sub-cell"></div>
-        `;
-        reelsEl.appendChild(reel);
-        reelStates.push({
-          reel,
-          topEl: reel.children[0],
-          el: reel.children[1],
-          botEl: reel.children[2],
-          stopped: true
-        });
-        hintEl.textContent = items.length > 0 ? 'スタートで回転・途中でストップもOK！' : '対象がありません';
       }
+      reel.appendChild(track);
+      reelsEl.appendChild(reel);
+
+      const viewH = ch * 1.48;
+      const centerOffset = (viewH - ch) / 2;
+
+      return {
+        reel,
+        track,
+        values,
+        ch,
+        centerOffset,
+        cycleH: values.length * ch,
+        pos: 0, // px within cycleH
+        speed: 0,
+        state: 'idle', // 'idle' | 'spin' | 'stopping' | 'locked'
+        targetPos: 0,
+        stopBtn: null,
+        lastStep: -1
+      };
     }
 
-    function escapeHtml(s) {
-      return String(s || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+    function applyTrackPos(obj) {
+      const mod = ((obj.pos % obj.cycleH) + obj.cycleH) % obj.cycleH;
+      /* 中央サイクル(1周目)を描画して上下に見切れなし */
+      const y = -(obj.cycleH + mod) + obj.centerOffset;
+      obj.track.style.transform = `translate3d(0, ${y}px, 0)`;
     }
 
-    function finishSpin() {
-      clearTimers();
+    function renderIdle() {
+      clearAll();
+      running = false;
+      machine.classList.remove('is-spinning', 'is-win');
+      leverBtn.classList.remove('is-pulled');
+
+      items = ctx.getRemaining();
+      numCfg = detectNumericPattern(items);
+      reelsEl.innerHTML = '';
+      stopsRow.innerHTML = '';
+      reelObjs = [];
+
+      const ch = cellHeight();
+
+      if (items.length === 0) {
+        prefixEl.hidden = true;
+        suffixEl.hidden = true;
+        reelsEl.innerHTML = '<div class="slot-empty">全員決定しました！</div>';
+        hintEl.textContent = '';
+        return;
+      }
+
+      if (numCfg) {
+        prefixEl.textContent = numCfg.prefix;
+        prefixEl.hidden = !numCfg.prefix;
+        suffixEl.textContent = numCfg.suffix;
+        suffixEl.hidden = !numCfg.suffix;
+
+        const digitValues = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => ({ text: d }));
+        for (let i = 0; i < numCfg.digits; i++) {
+          const obj = buildReelStrip(digitValues, ch, true);
+          obj.pos = ((i * 2) % 10) * ch;
+          applyTrackPos(obj);
+          const stopBtn = document.createElement('button');
+          stopBtn.type = 'button';
+          stopBtn.className = 'slot-stop-btn';
+          stopBtn.textContent = 'STOP';
+          stopBtn.disabled = true;
+          stopBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (running && obj.state === 'spin') requestStopReel(i);
+          });
+          stopsRow.appendChild(stopBtn);
+          obj.stopBtn = stopBtn;
+          reelObjs.push(obj);
+        }
+      } else {
+        prefixEl.hidden = true;
+        suffixEl.hidden = true;
+        const vals = items.map((it) => ({ text: it.label, color: '#111827' }));
+        const obj = buildReelStrip(vals, ch, false);
+        obj.pos = 0;
+        applyTrackPos(obj);
+        const stopBtn = document.createElement('button');
+        stopBtn.type = 'button';
+        stopBtn.className = 'slot-stop-btn';
+        stopBtn.textContent = 'STOP';
+        stopBtn.disabled = true;
+        stopBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (running && obj.state === 'spin') requestStopReel(0);
+        });
+        stopsRow.appendChild(stopBtn);
+        obj.stopBtn = stopBtn;
+        reelObjs.push(obj);
+      }
+
+      hintEl.textContent = '右のレバーを引くか、リールをタップでスタート！';
+    }
+
+    function requestStopReel(idx) {
+      const obj = reelObjs[idx];
+      if (!obj || obj.state !== 'spin') return;
+      obj.state = 'stopping';
+      if (obj.stopBtn) obj.stopBtn.disabled = true;
+      obj.reel.classList.remove('is-spinning');
+
+      let targetIndex = 0;
+      if (numCfg) {
+        const m = numCfg.regex.exec(String(winner.label || '').trim());
+        const padded = String(parseInt(m ? m[2] : '0', 10)).padStart(numCfg.digits, '0');
+        targetIndex = parseInt(padded[idx], 10);
+      } else {
+        targetIndex = Math.max(0, items.indexOf(winner));
+      }
+
+      const desiredMod = targetIndex * obj.ch;
+      const curMod = ((obj.pos % obj.cycleH) + obj.cycleH) % obj.cycleH;
+      let dist = desiredMod - curMod;
+      if (dist < obj.ch * 1.5) dist += obj.cycleH;
+      obj.startStopPos = obj.pos;
+      obj.targetPos = obj.pos + dist;
+      obj.stopStartTime = performance.now();
+      obj.stopDuration = numCfg ? 520 : 950;
+      obj.reelIdx = idx;
+    }
+
+    function finishAll() {
+      clearAll();
       running = false;
       machine.classList.remove('is-spinning');
       machine.classList.add('is-win');
       const winRef = winner;
+      const showPopup = ctx.getState().showResultPopup;
+      hintEl.textContent = `★ ${winRef.label} に決定！`;
       timers.push(global.setTimeout(() => {
-        machine.classList.remove('is-win');
         ctx.setBusy(false);
-        ctx.onWin(winRef, 'slot');
-      }, 420));
+        ctx.onWin(winRef, 'slot', { inlineOnly: !showPopup });
+      }, showPopup ? 460 : 120));
     }
 
-    function startNumericSpin() {
-      const digits = numericCfg.digits;
-      const padded = String(parseInt(winner.label, 10)).padStart(digits, '0');
-      let stoppedCount = 0;
+    function tickLoop(now) {
+      let anyActive = false;
+      let allLocked = true;
 
-      reelStates.forEach((st, idx) => {
-        st.stopped = false;
-        st.reel.classList.add('is-rolling');
-        st.reel.classList.remove('is-locked');
-        let tick = idx * 3;
-        const iv = global.setInterval(() => {
-          if (st.stopped) return;
-          st.el.textContent = String((tick++) % 10);
-          if (idx === digits - 1) ctx.sound.slotTick(tick);
-        }, 52 + idx * 10);
-        timers.push(iv);
-
-        const stopDelay = 900 + idx * 620;
-        const to = global.setTimeout(() => {
-          lockDigit(idx, padded[idx]);
-        }, stopDelay);
-        timers.push(to);
-        st.stopFn = () => lockDigit(idx, padded[idx]);
-      });
-
-      function lockDigit(idx, char) {
-        const st = reelStates[idx];
-        if (!st || st.stopped) return;
-        st.stopped = true;
-        st.reel.classList.remove('is-rolling');
-        st.reel.classList.add('is-locked');
-        st.el.textContent = char;
-        ctx.sound.slotStop(idx);
-        stoppedCount++;
-        if (stoppedCount >= digits) {
-          finishSpin();
-        }
-      }
-    }
-
-    function startTextSpin() {
-      const st = reelStates[0];
-      st.stopped = false;
-      st.reel.classList.add('is-rolling');
-      st.reel.classList.remove('is-locked');
-
-      let idx = Math.floor(Math.random() * items.length);
-      let stepCount = 0;
-      let speed = 55;
-      let slowing = false;
-      let slowStepsLeft = 0;
-
-      function updateCells(centerIdx) {
-        const n = items.length;
-        const prev = items[(centerIdx - 1 + n) % n];
-        const curr = items[centerIdx % n];
-        const next = items[(centerIdx + 1) % n];
-        st.topEl.textContent = prev ? prev.label : '';
-        st.el.textContent = curr ? curr.label : '';
-        st.el.style.color = curr ? curr.color : '';
-        st.botEl.textContent = next ? next.label : '';
-      }
-
-      function lockFinal() {
-        if (st.stopped) return;
-        st.stopped = true;
-        st.reel.classList.remove('is-rolling');
-        st.reel.classList.add('is-locked');
-        const winIdx = items.indexOf(winner);
-        updateCells(winIdx >= 0 ? winIdx : 0);
-        st.el.style.color = winner.color || '#1F2437';
-        ctx.sound.slotStop(2);
-        finishSpin();
-      }
-
-      st.stopFn = () => {
-        if (!slowing) {
-          slowing = true;
-          slowStepsLeft = 5;
-        } else {
-          lockFinal();
-        }
-      };
-
-      function step() {
-        if (st.stopped) return;
-        idx = (idx + 1) % items.length;
-        stepCount++;
-        updateCells(idx);
-        ctx.sound.slotTick(stepCount);
-
-        if (!slowing && stepCount >= 26) {
-          slowing = true;
-          slowStepsLeft = 8;
-        }
-
-        if (slowing) {
-          slowStepsLeft--;
-          speed = Math.min(280, speed * 1.24);
-          if (slowStepsLeft <= 0) {
-            lockFinal();
-            return;
+      for (let i = 0; i < reelObjs.length; i++) {
+        const obj = reelObjs[i];
+        if (obj.state === 'spin') {
+          anyActive = true;
+          allLocked = false;
+          obj.pos += obj.speed;
+          const step = Math.floor(obj.pos / obj.ch);
+          if (step !== obj.lastStep) {
+            obj.lastStep = step;
+            if (i === reelObjs.length - 1) ctx.sound.slotTick(step);
           }
+          applyTrackPos(obj);
+        } else if (obj.state === 'stopping') {
+          anyActive = true;
+          allLocked = false;
+          const t = Math.min(1, (now - obj.stopStartTime) / obj.stopDuration);
+          /* 軽く行き過ぎて戻る気持ちいいバウンド停止 (easeOutBack) */
+          const c1 = 1.35;
+          const c3 = c1 + 1;
+          const eased = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+          obj.pos = obj.startStopPos + (obj.targetPos - obj.startStopPos) * eased;
+          applyTrackPos(obj);
+
+          if (t >= 1) {
+            obj.state = 'locked';
+            obj.pos = obj.targetPos;
+            applyTrackPos(obj);
+            obj.reel.classList.add('is-locked');
+            ctx.sound.slotStop(i);
+          }
+        } else if (obj.state !== 'locked') {
+          allLocked = false;
         }
-        const to = global.setTimeout(step, speed);
-        timers.push(to);
       }
 
-      step();
+      if (allLocked) {
+        finishAll();
+        return;
+      }
+      if (anyActive) {
+        rafId = global.requestAnimationFrame(tickLoop);
+      }
     }
 
     function start() {
       if (running) {
-        stop();
+        /* 回転中にタップされたら左から順番にストップ */
+        for (let i = 0; i < reelObjs.length; i++) {
+          if (reelObjs[i].state === 'spin') {
+            requestStopReel(i);
+            break;
+          }
+        }
         return;
       }
+
       items = ctx.getRemaining();
       if (items.length === 0) {
         ctx.onEmpty();
         return;
       }
+
       renderIdle();
       winner = items[Math.floor(Math.random() * items.length)];
       running = true;
-      stopRequested = false;
-      machine.classList.add('is-spinning');
-      machine.classList.remove('is-win');
       ctx.setBusy(true);
       ctx.sound.unlock();
-      ctx.sound.click();
+      ctx.sound.slotLever();
 
-      if (numericCfg) {
-        startNumericSpin();
-      } else {
-        startTextSpin();
-      }
-      ctx.refreshActionButton();
+      /* レバーを引くアニメーション */
+      leverBtn.classList.add('is-pulled');
+      timers.push(global.setTimeout(() => leverBtn.classList.remove('is-pulled'), 380));
+
+      machine.classList.add('is-spinning');
+      machine.classList.remove('is-win');
+      hintEl.textContent = 'STOPボタンで止められます（自動でも停止）';
+
+      reelObjs.forEach((obj, idx) => {
+        obj.state = 'spin';
+        obj.speed = (obj.ch * (numCfg ? 0.34 : 0.28)) + idx * 4;
+        obj.reel.classList.add('is-spinning');
+        obj.reel.classList.remove('is-locked');
+        if (obj.stopBtn) obj.stopBtn.disabled = false;
+
+        /* 自動停止スケジュール */
+        const autoDelay = numCfg ? (1250 + idx * 720) : 1700;
+        timers.push(global.setTimeout(() => requestStopReel(idx), autoDelay));
+      });
+
+      rafId = global.requestAnimationFrame(tickLoop);
     }
 
-    function stop() {
-      if (!running) return;
-      stopRequested = true;
-      /* まだ止まっていない最初のリールを即ロック */
-      for (let i = 0; i < reelStates.length; i++) {
-        if (!reelStates[i].stopped && typeof reelStates[i].stopFn === 'function') {
-          reelStates[i].stopFn();
-          break;
-        }
-      }
-    }
-
-    function onClickStage() {
-      if (!running) start();
-      else stop();
-    }
-    machine.addEventListener('click', onClickStage);
+    leverBtn.addEventListener('click', start);
+    wrap.querySelector('.slot-viewport').addEventListener('click', start);
 
     renderIdle();
 
     return {
       render: renderIdle,
       start,
-      stop,
       reset() {
-        clearTimers();
+        clearAll();
         running = false;
-        machine.classList.remove('is-spinning', 'is-win');
         ctx.setBusy(false);
         renderIdle();
       },
-      resize() {},
-      onStateChange() {
+      resize() {
         if (!running) renderIdle();
       },
-      getActionState() {
-        return {
-          label: running ? 'ストップ！' : 'スタート！',
-          disabled: false,
-          isStop: running
-        };
+      onStateChange(reason) {
+        if (reason === 'win' && !ctx.getState().showResultPopup) return;
+        if (!running && reason !== 'resultsPanel' && reason !== 'popupOption' && reason !== 'sound' && reason !== 'textColor') {
+          renderIdle();
+        }
       },
       destroy() {
-        clearTimers();
-        machine.removeEventListener('click', onClickStage);
+        clearAll();
+        leverBtn.removeEventListener('click', start);
       }
     };
   }
@@ -321,8 +394,7 @@
     label: 'スロット',
     fullLabel: 'スロット抽選',
     order: 2,
-    actionLabel: 'スタート！',
-    iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="8.7" y1="5" x2="8.7" y2="19"/><line x1="15.3" y1="5" x2="15.3" y2="19"/><path d="M5 12h1M11.5 12h1M18 12h1"/></svg>',
+    iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="17" height="14" rx="3"/><line x1="7.7" y1="5" x2="7.7" y2="19"/><line x1="13.3" y1="5" x2="13.3" y2="19"/><path d="M21 8v6"/><circle cx="21" cy="6.5" r="1.5" fill="currentColor"/></svg>',
     create: createSlot
   });
 })(window);

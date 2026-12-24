@@ -18,34 +18,40 @@
   <meta name="apple-mobile-web-app-title" content="KirariPick">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="./manifest.json?v=20261224-094110">
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=20261224-094110">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261224-094110">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=20261224-094110">
-  <link rel="stylesheet" href="./css/style.css?v=20261224-094110">
+  <link rel="manifest" href="./manifest.json?v=20261224-101533">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=20261224-101533">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261224-101533">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=20261224-101533">
+  <link rel="stylesheet" href="./css/style.css?v=20261224-101533">
 </head>
 <body>
   <div id="kp-app" class="app-shell">
-    <!-- Top Bar -->
-    <header class="top-bar">
-      <div class="brand" aria-label="KirariPick キラリピ">
-        <span class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="28" height="28">
-            <rect width="32" height="32" rx="9" fill="#1F2437"/>
-            <path d="M16 4 L19.2 12.8 L28 16 L19.2 19.2 L16 28 L12.8 19.2 L4 16 L12.8 12.8 Z" fill="#FFD147"/>
-          </svg>
-        </span>
-        <span class="brand-text">
-          <strong>KirariPick</strong>
-          <small>キラリピ</small>
-        </span>
+    <!-- Left Vertical Index Rail (Mode Tabs) -->
+    <nav id="kp-mode-nav" class="index-rail" aria-label="抽選モード切替">
+      <div class="rail-brand" title="KirariPick（キラリピ）">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="#1F2437"/>
+          <path d="M16 4 L19.2 12.8 L28 16 L19.2 19.2 L16 28 L12.8 19.2 L4 16 L12.8 12.8 Z" fill="#FFD147"/>
+        </svg>
       </div>
+      <div id="kp-mode-tabs" class="index-tabs"></div>
+    </nav>
 
-      <!-- Desktop/Landscape mode pills -->
-      <nav id="kp-mode-nav-top" class="mode-nav mode-nav-top" aria-label="抽選モード切替"></nav>
+    <!-- Fullscreen Stage Viewport -->
+    <main class="stage-area" aria-live="polite">
+      <div id="kp-stage-container" class="stage-container"></div>
 
-      <!-- Minimal utility actions -->
-      <div class="top-actions">
+      <!-- Floating Top-Right Compact Utility Icons -->
+      <div class="corner-tools" role="toolbar" aria-label="ツール">
+        <button type="button" id="kp-btn-popup-toggle" class="icon-btn" title="結果ポップアップ ON/OFF" aria-label="結果ポップアップ表示切り替え">
+          <span class="icon-slot"></span>
+        </button>
+        <button type="button" id="kp-btn-results-toggle" class="icon-btn" title="結果ボード表示 ON/OFF" aria-label="結果ボード表示切り替え">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <line x1="15" y1="4" x2="15" y2="20"/>
+          </svg>
+        </button>
         <button type="button" id="kp-btn-sound" class="icon-btn" title="効果音 ON/OFF" aria-label="効果音切り替え">
           <span class="icon-slot"></span>
         </button>
@@ -60,7 +66,7 @@
         <button type="button" id="kp-btn-fullscreen" class="icon-btn" title="全画面表示" aria-label="全画面表示切り替え">
           <span class="icon-slot"></span>
         </button>
-        <button type="button" id="kp-btn-settings" class="icon-btn icon-btn-menu" title="設定・履歴メニュー" aria-label="設定と履歴を開く">
+        <button type="button" id="kp-btn-settings" class="icon-btn" title="設定・履歴メニュー" aria-label="設定と履歴を開く">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <line x1="4" y1="7" x2="20" y2="7"/>
             <line x1="4" y1="12" x2="20" y2="12"/>
@@ -69,36 +75,27 @@
           <span id="kp-top-badge" class="nav-badge">0</span>
         </button>
       </div>
-    </header>
 
-    <!-- Portrait/Mobile mode switcher strip -->
-    <nav id="kp-mode-nav-sub" class="mode-nav mode-nav-sub" aria-label="抽選モード切替（モバイル）"></nav>
+      <!-- Floating Right-Side Large Results Board (does NOT shrink the wheel!) -->
+      <aside id="kp-results-board" class="results-board" aria-label="当選結果一覧">
+        <div class="rb-head">
+          <span class="rb-title">🏆 結果</span>
+          <span id="kp-rb-count" class="rb-count">0件</span>
+        </div>
+        <div id="kp-rb-list" class="rb-list scrollable"></div>
+      </aside>
 
-    <!-- Main Lottery Stage -->
-    <main class="stage-area" aria-live="polite">
-      <div id="kp-stage-container" class="stage-container"></div>
-    </main>
-
-    <!-- Bottom Action Dock -->
-    <footer class="bottom-dock">
-      <div class="dock-status">
-        <span id="kp-rule-pill" class="rule-pill">重複なし</span>
+      <!-- Floating Bottom-Left Controls: Duplicate Toggle + Reset + Remaining -->
+      <div class="corner-status-bar">
+        <button type="button" id="kp-btn-rule-toggle" class="pill-action rule-toggle-btn" title="重複なし／重複ありを切り替え（確認後にリセット）">
+          重複なし
+        </button>
+        <button type="button" id="kp-btn-quick-reset" class="pill-action reset-quick-btn" title="履歴をリセットして全員を復活">
+          リセット
+        </button>
         <span id="kp-remaining-pill" class="remaining-pill">残り <strong>0</strong> / 0</span>
       </div>
-      <button type="button" id="kp-btn-action" class="primary-action-btn">
-        <span class="action-spark" aria-hidden="true">✦</span>
-        <span id="kp-action-label">まわす！</span>
-      </button>
-      <div class="dock-right">
-        <button type="button" id="kp-btn-history-quick" class="ghost-pill-btn" title="履歴を見る">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"/>
-            <polyline points="12 7 12 12 15.5 14"/>
-          </svg>
-          <span id="kp-history-count">0</span>
-        </button>
-      </div>
-    </footer>
+    </main>
 
     <!-- Discreet Circled 'i' Copyright Button -->
     <button type="button" id="kp-btn-info" class="info-circle-btn" title="著作権・ライセンス情報" aria-label="著作権とライセンス情報を表示">i</button>
@@ -109,7 +106,7 @@
   <aside id="kp-drawer" class="drawer" aria-label="設定と履歴" aria-hidden="true">
     <div class="drawer-header">
       <div class="drawer-tabs" role="tablist">
-        <button type="button" class="drawer-tab is-active" data-tab="participants" role="tab" aria-selected="true">参加者・ルール</button>
+        <button type="button" class="drawer-tab is-active" data-tab="participants" role="tab" aria-selected="true">参加者・設定</button>
         <button type="button" class="drawer-tab" data-tab="history" role="tab" aria-selected="false">履歴 <span id="kp-tab-hist-count" class="tab-count">0</span></button>
         <button type="button" class="drawer-tab" data-tab="app" role="tab" aria-selected="false">アプリ</button>
       </div>
@@ -122,15 +119,26 @@
     </div>
 
     <div class="drawer-body scrollable">
-      <!-- Tab: Participants & Rules -->
+      <!-- Tab: Participants & Settings -->
       <section id="kp-panel-participants" class="drawer-panel is-active">
         <div class="card-section">
-          <div class="section-title">抽選ルール</div>
+          <div class="section-title">抽選ルール・表示設定</div>
           <div class="rule-switch">
             <button type="button" id="kp-rule-nodup" class="seg-btn is-active">重複なし（除外）</button>
             <button type="button" id="kp-rule-dup" class="seg-btn">重複あり（残す）</button>
           </div>
-          <p class="field-hint">「重複なし」は当選した番号・名前を次回から自動で外します。</p>
+          <div class="option-row">
+            <span>結果ポップアップを表示</span>
+            <button type="button" id="kp-setting-popup" class="switch-btn is-on" role="switch" aria-checked="true">ON</button>
+          </div>
+          <div class="color-picker-block">
+            <span class="field-label">文字の色（ルーレット・あみだ等）</span>
+            <div class="color-swatches" id="kp-text-color-swatches"></div>
+            <label class="custom-color-row">
+              <span>自由な色を選ぶ</span>
+              <input type="color" id="kp-text-color-custom" value="#111827">
+            </label>
+          </div>
         </div>
 
         <div class="card-section">
@@ -149,35 +157,35 @@
               <span class="range-sep">〜</span>
               <label class="field">
                 <span>終了</span>
-                <input type="number" id="kp-range-end" value="12" inputmode="numeric">
+                <input type="number" id="kp-range-end" value="8" inputmode="numeric">
               </label>
             </div>
             <div class="range-row">
               <label class="field">
                 <span>前につける文字</span>
-                <input type="text" id="kp-range-prefix" placeholder="例: 第 / 班">
+                <input type="text" id="kp-range-prefix" placeholder="例: 第">
               </label>
               <label class="field">
                 <span>後ろにつける文字</span>
-                <input type="text" id="kp-range-suffix" placeholder="例: 番 / チーム">
+                <input type="text" id="kp-range-suffix" value="班" placeholder="例: 班 / 番">
               </label>
             </div>
             <div class="preset-row">
+              <button type="button" class="mini-chip" data-preset="han8">1班〜8班</button>
+              <button type="button" class="mini-chip" data-preset="han12">1班〜12班</button>
               <button type="button" class="mini-chip" data-preset="num10">1〜10</button>
               <button type="button" class="mini-chip" data-preset="num30">1〜30</button>
-              <button type="button" class="mini-chip" data-preset="num40">1〜40</button>
-              <button type="button" class="mini-chip" data-preset="team">チーム例</button>
             </div>
           </div>
 
           <div id="kp-text-form" class="input-form" hidden>
             <label class="field">
               <span>名前・チーム名など（1行に1つ）</span>
-              <textarea id="kp-text-input" rows="8" placeholder="りんごチーム&#10;みかんチーム&#10;ぶどうチーム"></textarea>
+              <textarea id="kp-text-input" rows="8" placeholder="1班&#10;2班&#10;3班"></textarea>
             </label>
             <div class="preset-row">
-              <button type="button" class="mini-chip" data-preset="team">チーム例</button>
-              <button type="button" class="mini-chip" data-preset="order">発表順例</button>
+              <button type="button" class="mini-chip" data-preset="han8">1班〜8班</button>
+              <button type="button" class="mini-chip" data-preset="han12">1班〜12班</button>
               <button type="button" class="mini-chip" data-preset="lunch">メニュー例</button>
             </div>
           </div>
@@ -193,7 +201,7 @@
       <section id="kp-panel-history" class="drawer-panel">
         <div class="history-actions">
           <button type="button" id="kp-btn-undo" class="btn-outline btn-sm">1つ戻す</button>
-          <button type="button" id="kp-btn-reset-hist" class="btn-danger-outline btn-sm">全員を復活（履歴リセット）</button>
+          <button type="button" id="kp-btn-reset-hist" class="btn-danger-outline btn-sm">全員を復活（リセット）</button>
         </div>
         <div id="kp-history-list" class="history-list"></div>
       </section>
@@ -234,7 +242,7 @@
               <small>参加者リスト・設定も初期状態へ</small>
             </button>
           </div>
-          <p class="version-caption">KirariPick v1.0.0 (20261224-094110)</p>
+          <p class="version-caption">KirariPick v2.0.0 (20261224-101533)</p>
         </div>
       </section>
     </div>
@@ -246,9 +254,10 @@
       <div class="result-spark-row" aria-hidden="true">✦ ★ ✦</div>
       <div id="kp-result-rank" class="result-rank">第 1 回目</div>
       <div id="kp-result-winner" class="result-winner">--</div>
+      <div id="kp-result-autolast" class="result-autolast" hidden></div>
       <div id="kp-result-meta" class="result-meta">対象から除外しました</div>
       <div class="result-actions">
-        <button type="button" id="kp-result-next" class="btn-solid btn-lg">つぎの抽選へ</button>
+        <button type="button" id="kp-result-next" class="btn-solid btn-lg">とじる</button>
         <button type="button" id="kp-result-again" class="btn-outline btn-lg">もう一回！</button>
       </div>
     </div>
@@ -259,11 +268,11 @@
     <div class="result-card is-done">
       <div class="result-spark-row" aria-hidden="true">🎉 ✨ 🎉</div>
       <div class="result-rank">COMPLETE!</div>
-      <div class="result-done-title">全員の抽選が終わりました！</div>
-      <p class="result-meta">履歴を確認するか、全員を復活させて最初から抽選できます。</p>
+      <div class="result-done-title">全員の順番が決まりました！</div>
+      <p class="result-meta">右側の結果ボードや履歴で確認できます。</p>
       <div class="result-actions">
         <button type="button" id="kp-done-reset" class="btn-solid btn-lg">全員を復活させて最初から</button>
-        <button type="button" id="kp-done-history" class="btn-outline btn-lg">履歴を見る</button>
+        <button type="button" id="kp-done-close" class="btn-outline btn-lg">結果を見る</button>
       </div>
     </div>
   </div>
@@ -310,7 +319,7 @@
         </button>
       </div>
       <div class="info-body scrollable">
-        <p class="info-app-head"><strong>KirariPick（キラリピ）</strong> <span class="ver-pill">v1.0.0</span></p>
+        <p class="info-app-head"><strong>KirariPick（キラリピ）</strong> <span class="ver-pill">v2.0.0</span></p>
         <p class="field-hint">HTML5 / CSS3 / Vanilla JS（外部ライブラリ・CDN・外部ツール依存なし）で構築されています。他ライセンスのサードパーティ部品は含まれていません。</p>
         <pre class="license-box">MIT License
 
@@ -343,16 +352,18 @@ SOFTWARE.</pre>
   <!-- Toast notification -->
   <div id="kp-toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- Scripts (Classic script loading so file:// and http:// both work cleanly) -->
-  <script src="./js/registry.js?v=20261224-094110"></script>
-  <script src="./js/store.js?v=20261224-094110"></script>
-  <script src="./js/sound.js?v=20261224-094110"></script>
-  <script src="./js/confetti.js?v=20261224-094110"></script>
-  <script src="./js/qrcode.js?v=20261224-094110"></script>
-  <script src="./js/modes/roulette.js?v=20261224-094110"></script>
-  <script src="./js/modes/slot.js?v=20261224-094110"></script>
-  <script src="./js/modes/cards.js?v=20261224-094110"></script>
-  <script src="./js/modes/amidakuji.js?v=20261224-094110"></script>
-  <script src="./js/app.js?v=20261224-094110"></script>
+  <!-- Scripts (Classic loading so file:// and http:// both work cleanly) -->
+  <script src="./js/registry.js?v=20261224-101533"></script>
+  <script src="./js/store.js?v=20261224-101533"></script>
+  <script src="./js/sound.js?v=20261224-101533"></script>
+  <script src="./js/confetti.js?v=20261224-101533"></script>
+  <script src="./js/qrcode.js?v=20261224-101533"></script>
+  <script src="./js/modes/roulette.js?v=20261224-101533"></script>
+  <script src="./js/modes/slot.js?v=20261224-101533"></script>
+  <script src="./js/modes/cards.js?v=20261224-101533"></script>
+  <script src="./js/modes/amidakuji.js?v=20261224-101533"></script>
+  <script src="./js/modes/garapon.js?v=20261224-101533"></script>
+  <script src="./js/modes/gashapon.js?v=20261224-101533"></script>
+  <script src="./js/app.js?v=20261224-101533"></script>
 </body>
 </html>

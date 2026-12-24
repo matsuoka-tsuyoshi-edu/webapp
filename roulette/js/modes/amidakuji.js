@@ -1,6 +1,10 @@
 /**
- * KirariPick Mode: Amidakuji (あみだくじ)
- * 上に参加者、下に抽選ボックス（★当選）。横線を自動生成し、光るラインが下から上へ辿ります。
+ * KirariPick Mode: Amidakuji (あみだくじ v2)
+ * ・上から下へ辿る王道あみだ！
+ * ・右側にチーム一覧＋「自動ではめる」「線を引き直す」「?⇄番号切替」ボタン
+ * ・ドラッグ＆ドロップ（PCマウス／iPad・スマホタッチ対応）で自由配置＆入れ替え
+ * ・上の配置済みチームをタップしてそのままスタート（「たどる」ボタン廃止）
+ * ・黒文字デフォルト（文字色自由変更対応）
  */
 (function (global) {
   'use strict';
@@ -23,400 +27,520 @@
     return s.length <= max ? s : s.slice(0, Math.max(1, max - 1)) + '…';
   }
 
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function isDarkColor(hex) {
+    const h = String(hex || '#111827').replace('#', '');
+    if (h.length !== 6) return true;
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return (r * 0.299 + g * 0.587 + b * 0.114) < 140;
+  }
+
   function createAmidakuji(container, ctx) {
     const wrap = document.createElement('div');
-    wrap.className = 'mode-amida';
+    wrap.className = 'mode-amida-v2';
     wrap.innerHTML = `
-      <div class="amida-toolbar">
-        <span class="amida-info"></span>
-        <button type="button" class="toggle-chip amida-rebuild-btn">線を引き直す</button>
+      <div class="amida-stage-col">
+        <div class="amida-board-v2">
+          <div class="amida-top-slots" role="group" aria-label="チーム配置スロット"></div>
+          <svg class="amida-svg-v2" preserveAspectRatio="none"></svg>
+          <div class="amida-bot-slots" role="group" aria-label="ゴール番号"></div>
+        </div>
+        <div class="amida-sub-hint">チームを上にドラッグ（または「自動ではめる」）→ 上のチームをタップでスタート！</div>
       </div>
-      <div class="amida-board">
-        <svg class="amida-svg" preserveAspectRatio="xMidYMid meet"></svg>
-      </div>
+      <aside class="amida-side-panel" aria-label="あみだくじ操作パネル">
+        <div class="amida-panel-title">チーム一覧</div>
+        <div class="amida-tray scrollable" aria-label="未配置チーム"></div>
+        <div class="amida-panel-actions">
+          <button type="button" class="stage-pill-btn primary amida-auto-btn">自動ではめる</button>
+          <button type="button" class="stage-pill-btn amida-rebuild-btn">線を引き直す</button>
+          <button type="button" class="stage-pill-btn amida-num-toggle">？ ⇄ 番号切替</button>
+        </div>
+      </aside>
     `;
     container.appendChild(wrap);
 
-    const infoEl = wrap.querySelector('.amida-info');
+    const boardEl = wrap.querySelector('.amida-board-v2');
+    const topSlotsEl = wrap.querySelector('.amida-top-slots');
+    const botSlotsEl = wrap.querySelector('.amida-bot-slots');
+    const svg = wrap.querySelector('.amida-svg-v2');
+    const trayEl = wrap.querySelector('.amida-tray');
+    const autoBtn = wrap.querySelector('.amida-auto-btn');
     const rebuildBtn = wrap.querySelector('.amida-rebuild-btn');
-    const svg = wrap.querySelector('.amida-svg');
+    const numToggleBtn = wrap.querySelector('.amida-num-toggle');
 
-    let lanes = [];
-    let rungs = []; // { col, y } between col and col+1
+    let pool = [];         // 今回の対象全チーム（上限10レーン）
+    let slotAssign = [];   // index -> item or null
+    let bottomNums = [];   // index -> number (1..N)
+    let revealedBots = new Set(); // index of revealed bottom slots
+    let tracedCols = new Set();   // index of already traced top columns
+    let showNumbers = false;      // false='?', true=numbers
+    let rungs = [];               // { col, yNorm (0.08..0.92) }
     let tracing = false;
     let rafId = null;
-    let finishTimer = null;
+    let selectedTrayItemId = null;
+    let dragGhost = null;
 
-    function maxLanesForViewport() {
+    function maxLanes() {
       const w = container.clientWidth || global.innerWidth;
-      if (w < 430) return 6;
-      if (w < 680) return 8;
+      if (w < 480) return 6;
+      if (w < 780) return 8;
       return 10;
     }
 
-    function generateRungs(count, topY, botY) {
-      if (count < 2) return [];
-      const rows = Math.max(7, Math.min(12, count + 4));
-      const span = botY - topY;
-      const stepY = span / (rows + 1);
-      const result = [];
+    function initRound() {
+      if (rafId) { global.cancelAnimationFrame(rafId); rafId = null; }
+      tracing = false;
+      ctx.setBusy(false);
+
+      const rem = ctx.getRemaining();
+      const limit = maxLanes();
+      pool = rem.slice(0, limit);
+      slotAssign = new Array(pool.length).fill(null);
+      revealedBots.clear();
+      tracedCols.clear();
+      selectedTrayItemId = null;
+      shuffleBottomNumbers();
+      generateRungs();
+      renderAll();
+    }
+
+    function shuffleBottomNumbers() {
+      bottomNums = shuffleArray(pool.map((_, i) => i + 1));
+    }
+
+    function generateRungs() {
+      const n = pool.length;
+      rungs = [];
+      if (n < 2) return;
+      const rows = Math.max(7, Math.min(13, n + 4));
       for (let r = 1; r <= rows; r++) {
-        const yBase = topY + r * stepY;
-        let col = 0;
-        while (col < count - 1) {
+        const yBase = r / (rows + 1);
+        let c = 0;
+        while (c < n - 1) {
           if (Math.random() < 0.52) {
-            const jitter = (Math.random() - 0.5) * Math.min(10, stepY * 0.25);
-            result.push({ col, y: yBase + jitter });
-            col += 2; // 同じ高さで隣接横線を作らない
+            const jitter = (Math.random() - 0.5) * (0.4 / (rows + 1));
+            rungs.push({ col: c, y: Math.max(0.06, Math.min(0.94, yBase + jitter)) });
+            c += 2;
           } else {
-            col += 1;
+            c += 1;
           }
         }
       }
-      /* 各隣接列ペアに最低1本は横線を保証 */
-      for (let c = 0; c < count - 1; c++) {
-        if (!result.some((rg) => rg.col === c)) {
-          const y = topY + (0.2 + Math.random() * 0.6) * span;
-          if (!result.some((rg) => Math.abs(rg.col - c) === 1 && Math.abs(rg.y - y) < 16)) {
-            result.push({ col: c, y });
+      /* 各隣接列ペアに最低1本を保証 */
+      for (let c = 0; c < n - 1; c++) {
+        if (!rungs.some((rg) => rg.col === c)) {
+          const y = 0.14 + Math.random() * 0.72;
+          if (!rungs.some((rg) => Math.abs(rg.col - c) === 1 && Math.abs(rg.y - y) < 0.05)) {
+            rungs.push({ col: c, y });
           }
         }
       }
-      result.sort((a, b) => a.y - b.y);
-      return result;
+      rungs.sort((a, b) => a.y - b.y);
     }
 
-    function layoutMetrics() {
-      const count = lanes.length;
-      const vw = Math.max(320, Math.min(760, count * 92 + 60));
-      const vh = 400;
-      const padX = Math.max(38, vw / (count * 2 + 1));
-      const stepX = count > 1 ? (vw - padX * 2) / (count - 1) : 0;
-      const topY = 66;
-      const botY = 330;
-      return { vw, vh, padX, stepX, topY, botY };
-    }
+    function renderAll() {
+      const n = pool.length;
+      const textColor = (ctx.getState && ctx.getState().labelTextColor) || '#111827';
+      const darkText = isDarkColor(textColor);
 
-    function colX(m, col) {
-      return lanes.length === 1 ? m.vw / 2 : m.padX + col * m.stepX;
-    }
+      topSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
+      botSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
 
-    function buildPathFromBottom(startCol, m) {
-      let col = startCol;
-      let curY = m.botY;
-      const pts = [{ x: colX(m, col), y: curY, turn: false }];
+      numToggleBtn.textContent = showNumbers ? '番号 → ？ (再シャッフル)' : '？ → 番号 (シャッフル)';
 
-      /* 下から上へ横線をチェック */
-      const desc = rungs.slice().sort((a, b) => b.y - a.y);
-      for (let i = 0; i < desc.length; i++) {
-        const rg = desc[i];
-        if (rg.y >= curY - 0.5) continue;
-        if (rg.col === col) {
-          pts.push({ x: colX(m, col), y: rg.y, turn: true });
-          col = col + 1;
-          pts.push({ x: colX(m, col), y: rg.y, turn: true });
-          curY = rg.y;
-        } else if (rg.col === col - 1) {
-          pts.push({ x: colX(m, col), y: rg.y, turn: true });
-          col = col - 1;
-          pts.push({ x: colX(m, col), y: rg.y, turn: true });
-          curY = rg.y;
-        }
-      }
-      pts.push({ x: colX(m, col), y: m.topY, turn: false });
-      return { pts, winnerCol: col };
-    }
+      /* 未配置チーム一覧（右側トレイ） */
+      const assignedIds = new Set(slotAssign.filter(Boolean).map((it) => it.id));
+      const unplaced = pool.filter((it) => !assignedIds.has(it.id));
 
-    function svgEl(tag, attrs) {
-      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-      Object.keys(attrs || {}).forEach((k) => el.setAttribute(k, String(attrs[k])));
-      return el;
-    }
-
-    function rebuild(keepSameLanes) {
-      if (tracing) return;
-      const remaining = ctx.getRemaining();
-      const maxL = maxLanesForViewport();
-
-      if (!keepSameLanes || lanes.length === 0) {
-        lanes = shuffleArray(remaining).slice(0, maxL);
-      }
-
-      if (remaining.length === 0) {
-        infoEl.textContent = '対象なし';
-      } else if (remaining.length > lanes.length) {
-        infoEl.textContent = `ランダム${lanes.length}名表示（対象 ${remaining.length}件）`;
-      } else {
-        infoEl.textContent = '下の★をタップ か「たどる！」で抽選';
-      }
-
-      const m = layoutMetrics();
-      rungs = generateRungs(lanes.length, m.topY + 14, m.botY - 14);
-      drawBoard(m);
-    }
-
-    function drawBoard(m) {
-      svg.innerHTML = '';
-      svg.setAttribute('viewBox', `0 0 ${m.vw} ${m.vh}`);
-
-      if (lanes.length === 0) {
-        const txt = svgEl('text', {
-          x: m.vw / 2, y: m.vh / 2,
-          'text-anchor': 'middle',
-          fill: '#6B7280',
-          'font-size': '18',
-          'font-weight': '700'
-        });
-        txt.textContent = '抽選対象がありません';
-        svg.appendChild(txt);
+      if (pool.length === 0) {
+        topSlotsEl.innerHTML = '';
+        botSlotsEl.innerHTML = '';
+        svg.innerHTML = '';
+        trayEl.innerHTML = '<div class="amida-empty-note">対象がありません</div>';
         return;
       }
 
-      /* Vertical lines */
-      for (let i = 0; i < lanes.length; i++) {
-        const x = colX(m, i);
-        svg.appendChild(svgEl('line', {
-          x1: x, y1: m.topY, x2: x, y2: m.botY,
-          stroke: '#CBD5E1', 'stroke-width': 5, 'stroke-linecap': 'round'
-        }));
+      if (unplaced.length === 0) {
+        trayEl.innerHTML = '<div class="amida-empty-note">全員セット済み！<br>上のチームをタップ♪</div>';
+      } else {
+        trayEl.innerHTML = '';
+        unplaced.forEach((it) => {
+          const chip = document.createElement('div');
+          chip.className = 'amida-team-chip' + (selectedTrayItemId === it.id ? ' is-selected' : '');
+          chip.style.background = it.color || '#FFD166';
+          chip.style.color = textColor;
+          if (!darkText) chip.style.textShadow = '0 1px 2px rgba(17,24,39,0.45)';
+          chip.textContent = it.label;
+          chip.dataset.itemId = it.id;
+
+          /* ドラッグ開始 (Pointer Events: マウス・タッチ両対応) */
+          chip.addEventListener('pointerdown', (e) => beginDrag(e, { type: 'tray', item: it }, chip));
+          chip.addEventListener('click', () => {
+            if (tracing) return;
+            selectedTrayItemId = selectedTrayItemId === it.id ? null : it.id;
+            renderAll();
+          });
+          trayEl.appendChild(chip);
+        });
       }
 
-      /* Horizontal rungs */
-      for (let i = 0; i < rungs.length; i++) {
-        const rg = rungs[i];
-        svg.appendChild(svgEl('line', {
-          x1: colX(m, rg.col), y1: rg.y,
-          x2: colX(m, rg.col + 1), y2: rg.y,
-          stroke: '#CBD5E1', 'stroke-width': 4.5, 'stroke-linecap': 'round'
-        }));
+      /* 上部スロット */
+      topSlotsEl.innerHTML = '';
+      for (let i = 0; i < n; i++) {
+        const it = slotAssign[i];
+        const slot = document.createElement('div');
+        slot.className = 'amida-slot' + (it ? ' has-team' : ' is-empty') + (tracedCols.has(i) ? ' is-traced' : '');
+        slot.dataset.slotIdx = String(i);
+
+        if (it) {
+          slot.style.background = it.color || '#FFD166';
+          slot.style.color = textColor;
+          if (!darkText) slot.style.textShadow = '0 1px 2px rgba(17,24,39,0.45)';
+          slot.innerHTML = `<span class="slot-team-text">${escapeHtml(truncate(it.label, n >= 8 ? 5 : 8))}</span>`;
+          /* ドラッグで入れ替え or タップで上から下へトレース！ */
+          slot.addEventListener('pointerdown', (e) => {
+            if (tracing) return;
+            beginDrag(e, { type: 'slot', fromIdx: i, item: it }, slot, () => {
+              /* ドラッグしなかった＝タップ：あみだを上から下へ辿る！ */
+              traceFromTop(i);
+            });
+          });
+        } else {
+          slot.innerHTML = `<span class="slot-placeholder">${i + 1}</span>`;
+          slot.addEventListener('click', () => {
+            if (tracing || !selectedTrayItemId) return;
+            const found = pool.find((p) => p.id === selectedTrayItemId);
+            if (found) {
+              slotAssign[i] = found;
+              selectedTrayItemId = null;
+              ctx.sound.click();
+              renderAll();
+            }
+          });
+        }
+        topSlotsEl.appendChild(slot);
       }
 
-      /* Active trace layer */
-      const traceLayer = svgEl('g', { id: 'kp-amida-trace' });
-      svg.appendChild(traceLayer);
-
-      /* Top participant badges */
-      const pillW = Math.min(82, Math.max(48, (m.vw / lanes.length) - 10));
-      const fontSize = lanes.length >= 9 ? 11 : lanes.length >= 7 ? 12.5 : 14;
-      const maxChars = lanes.length >= 9 ? 4 : 6;
-
-      for (let i = 0; i < lanes.length; i++) {
-        const x = colX(m, i);
-        const item = lanes[i];
-        const grp = svgEl('g', { class: 'amida-top-node', 'data-col': i });
-        grp.appendChild(svgEl('rect', {
-          x: x - pillW / 2, y: 14, width: pillW, height: 38, rx: 12,
-          fill: item.color || '#4D96FF', stroke: '#1F2437', 'stroke-width': 2
-        }));
-        const label = svgEl('text', {
-          x, y: 34,
-          'text-anchor': 'middle', 'dominant-baseline': 'central',
-          fill: '#FFFFFF', 'font-size': fontSize, 'font-weight': '800'
-        });
-        label.textContent = truncate(item.label, maxChars);
-        grp.appendChild(label);
-        svg.appendChild(grp);
+      /* 下部ゴール（? または 番号） */
+      botSlotsEl.innerHTML = '';
+      for (let i = 0; i < n; i++) {
+        const box = document.createElement('div');
+        const isRev = revealedBots.has(i);
+        box.className = 'amida-goal' + (isRev ? ' is-revealed' : '');
+        box.dataset.botIdx = String(i);
+        box.textContent = (showNumbers || isRev) ? String(bottomNums[i]) : '?';
+        botSlotsEl.appendChild(box);
       }
 
-      /* Bottom clickable star slots */
-      const boxR = Math.min(22, Math.max(17, pillW * 0.34));
-      for (let i = 0; i < lanes.length; i++) {
-        const x = colX(m, i);
-        const grp = svgEl('g', {
-          class: 'amida-bot-node',
-          'data-col': i,
-          role: 'button',
-          tabindex: '0',
-          style: 'cursor:pointer'
-        });
-        grp.appendChild(svgEl('circle', {
-          cx: x, cy: m.botY + 30, r: boxR,
-          fill: '#FFFFFF', stroke: '#1F2437', 'stroke-width': 2.5
-        }));
-        const txt = svgEl('text', {
-          x, y: m.botY + 31,
-          'text-anchor': 'middle', 'dominant-baseline': 'central',
-          fill: '#1F2437', 'font-size': Math.max(14, boxR * 0.85), 'font-weight': '900'
-        });
-        txt.textContent = '?';
-        grp.appendChild(txt);
-        grp.addEventListener('click', () => {
-          if (!tracing) traceFromBottom(i);
-        });
-        svg.appendChild(grp);
-      }
+      drawSvgLines();
     }
 
-    function traceFromBottom(startCol) {
-      if (tracing || lanes.length === 0) return;
+    function drawSvgLines() {
+      const n = pool.length;
+      const vw = 1000;
+      const vh = 500;
+      svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+      const oldTrace = svg.querySelector('#kp-amida-trace-layer');
+      const traceMarkup = oldTrace ? oldTrace.innerHTML : '';
+
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        const x = ((i + 0.5) / n) * vw;
+        parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${vh}" stroke="#94A3B8" stroke-width="7" stroke-linecap="round"/>`);
+      }
+      for (let i = 0; i < rungs.length; i++) {
+        const rg = rungs[i];
+        const x1 = ((rg.col + 0.5) / n) * vw;
+        const x2 = ((rg.col + 1.5) / n) * vw;
+        const y = rg.y * vh;
+        parts.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#94A3B8" stroke-width="6.5" stroke-linecap="round"/>`);
+      }
+      parts.push(`<g id="kp-amida-trace-layer">${traceMarkup}</g>`);
+      svg.innerHTML = parts.join('');
+    }
+
+    /* Pointer Events によるユニバーサル・ドラッグ＆ドロップ */
+    function beginDrag(e, source, srcEl, onTapFallback) {
+      if (tracing || e.button > 0) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let moved = false;
+
+      function onMove(mv) {
+        const dx = mv.clientX - startX;
+        const dy = mv.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 8) {
+          moved = true;
+          if (!dragGhost) {
+            dragGhost = document.createElement('div');
+            dragGhost.className = 'amida-drag-ghost';
+            dragGhost.style.background = source.item.color || '#FFD166';
+            dragGhost.style.color = (ctx.getState().labelTextColor) || '#111827';
+            dragGhost.textContent = source.item.label;
+            document.body.appendChild(dragGhost);
+          }
+          srcEl.classList.add('is-dragging');
+        }
+        if (moved && dragGhost) {
+          mv.preventDefault();
+          dragGhost.style.left = mv.clientX + 'px';
+          dragGhost.style.top = mv.clientY + 'px';
+          document.querySelectorAll('.amida-slot.is-drop-hover').forEach((el) => el.classList.remove('is-drop-hover'));
+          const hit = document.elementFromPoint(mv.clientX, mv.clientY);
+          const dropSlot = hit && hit.closest && hit.closest('.amida-slot');
+          if (dropSlot && wrap.contains(dropSlot)) dropSlot.classList.add('is-drop-hover');
+        }
+      }
+
+      function onUp(up) {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
+        srcEl.classList.remove('is-dragging');
+        document.querySelectorAll('.amida-slot.is-drop-hover').forEach((el) => el.classList.remove('is-drop-hover'));
+        if (dragGhost) {
+          dragGhost.remove();
+          dragGhost = null;
+        }
+
+        if (!moved) {
+          if (typeof onTapFallback === 'function') onTapFallback();
+          return;
+        }
+
+        const hit = document.elementFromPoint(up.clientX, up.clientY);
+        const dropSlot = hit && hit.closest && hit.closest('.amida-slot');
+        const dropTray = hit && hit.closest && hit.closest('.amida-tray');
+
+        if (dropSlot && wrap.contains(dropSlot)) {
+          const toIdx = parseInt(dropSlot.dataset.slotIdx, 10);
+          if (source.type === 'tray') {
+            slotAssign[toIdx] = source.item;
+          } else if (source.type === 'slot' && source.fromIdx !== toIdx) {
+            const tmp = slotAssign[toIdx];
+            slotAssign[toIdx] = source.item;
+            slotAssign[source.fromIdx] = tmp;
+          }
+          selectedTrayItemId = null;
+          ctx.sound.unlock();
+          ctx.sound.click();
+          renderAll();
+        } else if (dropTray && wrap.contains(dropTray) && source.type === 'slot') {
+          slotAssign[source.fromIdx] = null;
+          ctx.sound.click();
+          renderAll();
+        }
+      }
+
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onUp);
+    }
+
+    function traceFromTop(startCol) {
+      if (tracing || !slotAssign[startCol]) return;
+      const team = slotAssign[startCol];
       tracing = true;
       ctx.setBusy(true);
       ctx.sound.unlock();
       ctx.sound.click();
-      ctx.refreshActionButton();
 
-      const m = layoutMetrics();
-      const { pts, winnerCol } = buildPathFromBottom(startCol, m);
-      const traceLayer = svg.querySelector('#kp-amida-trace');
-      traceLayer.innerHTML = '';
+      const n = pool.length;
+      const vw = 1000;
+      const vh = 500;
+      const colX = (c) => ((c + 0.5) / n) * vw;
 
-      /* Highlight chosen bottom node with golden star */
-      const botNodes = svg.querySelectorAll('.amida-bot-node');
-      botNodes.forEach((n, idx) => {
-        const circle = n.querySelector('circle');
-        const txt = n.querySelector('text');
-        if (idx === startCol) {
-          circle.setAttribute('fill', '#FFC233');
-          circle.setAttribute('stroke', '#1F2437');
-          txt.textContent = '★';
-          txt.setAttribute('fill', '#1F2437');
-        } else {
-          n.style.opacity = '0.45';
+      /* 上から下へ横線を辿る */
+      let col = startCol;
+      let curY = 0;
+      const pts = [{ x: colX(col), y: 0 }];
+      const asc = rungs.slice().sort((a, b) => a.y - b.y);
+      for (let i = 0; i < asc.length; i++) {
+        const rg = asc[i];
+        const ry = rg.y * vh;
+        if (ry <= curY + 0.5) continue;
+        if (rg.col === col) {
+          pts.push({ x: colX(col), y: ry });
+          col = col + 1;
+          pts.push({ x: colX(col), y: ry });
+          curY = ry;
+        } else if (rg.col === col - 1) {
+          pts.push({ x: colX(col), y: ry });
+          col = col - 1;
+          pts.push({ x: colX(col), y: ry });
+          curY = ry;
         }
-      });
+      }
+      pts.push({ x: colX(col), y: vh });
+      const endCol = col;
+      const resultNum = bottomNums[endCol];
 
-      /* Precompute segment lengths */
       const segs = [];
       let totalLen = 0;
       for (let i = 0; i < pts.length - 1; i++) {
-        const dx = pts[i + 1].x - pts[i].x;
-        const dy = pts[i + 1].y - pts[i].y;
-        const len = Math.hypot(dx, dy);
+        const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
         segs.push({ a: pts[i], b: pts[i + 1], len, start: totalLen });
         totalLen += len;
       }
 
-      const pathGlow = svgEl('polyline', {
-        fill: 'none', stroke: '#FFE47A', 'stroke-width': 13,
-        'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '0.65'
-      });
-      const pathLine = svgEl('polyline', {
-        fill: 'none', stroke: '#FF5C5C', 'stroke-width': 6.5,
-        'stroke-linecap': 'round', 'stroke-linejoin': 'round'
-      });
-      const runner = svgEl('circle', {
-        r: 9, fill: '#FFC233', stroke: '#1F2437', 'stroke-width': 2.5
-      });
-      traceLayer.appendChild(pathGlow);
-      traceLayer.appendChild(pathLine);
-      traceLayer.appendChild(runner);
+      const layer = svg.querySelector('#kp-amida-trace-layer');
+      const ns = 'http://www.w3.org/2000/svg';
+      const glow = document.createElementNS(ns, 'polyline');
+      glow.setAttribute('fill', 'none');
+      glow.setAttribute('stroke', team.color || '#FFE47A');
+      glow.setAttribute('stroke-width', '20');
+      glow.setAttribute('stroke-linecap', 'round');
+      glow.setAttribute('stroke-linejoin', 'round');
+      glow.setAttribute('opacity', '0.55');
 
-      const duration = Math.min(3400, Math.max(1900, totalLen * 4.1));
-      const startTime = performance.now();
-      let lastSegIdx = -1;
+      const line = document.createElementNS(ns, 'polyline');
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke', '#FF5C5C');
+      line.setAttribute('stroke-width', '10');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-linejoin', 'round');
+
+      const runner = document.createElementNS(ns, 'circle');
+      runner.setAttribute('r', '14');
+      runner.setAttribute('fill', '#FFC233');
+      runner.setAttribute('stroke', '#1F2437');
+      runner.setAttribute('stroke-width', '4');
+
+      layer.innerHTML = '';
+      layer.appendChild(glow);
+      layer.appendChild(line);
+      layer.appendChild(runner);
+
+      const duration = Math.min(3000, Math.max(1500, totalLen * 2.1));
+      const t0 = performance.now();
+      let lastSeg = -1;
 
       function frame(now) {
-        const t = Math.min(1, (now - startTime) / duration);
-        const targetDist = totalLen * t;
+        const t = Math.min(1, (now - t0) / duration);
+        const dist = totalLen * t;
         const drawn = [`${pts[0].x},${pts[0].y}`];
-        let headX = pts[0].x;
-        let headY = pts[0].y;
-        let curSeg = 0;
+        let hx = pts[0].x, hy = pts[0].y, curSeg = 0;
 
         for (let i = 0; i < segs.length; i++) {
           const s = segs[i];
-          if (targetDist >= s.start + s.len) {
+          if (dist >= s.start + s.len) {
             drawn.push(`${s.b.x},${s.b.y}`);
-            headX = s.b.x;
-            headY = s.b.y;
-            curSeg = i;
+            hx = s.b.x; hy = s.b.y; curSeg = i;
           } else {
-            const local = s.len > 0 ? (targetDist - s.start) / s.len : 1;
-            headX = s.a.x + (s.b.x - s.a.x) * local;
-            headY = s.a.y + (s.b.y - s.a.y) * local;
-            drawn.push(`${headX},${headY}`);
+            const loc = s.len > 0 ? (dist - s.start) / s.len : 1;
+            hx = s.a.x + (s.b.x - s.a.x) * loc;
+            hy = s.a.y + (s.b.y - s.a.y) * loc;
+            drawn.push(`${hx},${hy}`);
             curSeg = i;
             break;
           }
         }
-
-        if (curSeg !== lastSegIdx) {
-          lastSegIdx = curSeg;
+        if (curSeg !== lastSeg) {
+          lastSeg = curSeg;
           ctx.sound.step(curSeg);
         }
 
         const pStr = drawn.join(' ');
-        pathGlow.setAttribute('points', pStr);
-        pathLine.setAttribute('points', pStr);
-        runner.setAttribute('cx', headX);
-        runner.setAttribute('cy', headY);
+        glow.setAttribute('points', pStr);
+        line.setAttribute('points', pStr);
+        runner.setAttribute('cx', hx);
+        runner.setAttribute('cy', hy);
 
         if (t < 1) {
           rafId = global.requestAnimationFrame(frame);
         } else {
           rafId = null;
-          const winner = lanes[winnerCol];
-          const topNodes = svg.querySelectorAll('.amida-top-node');
-          topNodes.forEach((n, idx) => {
-            if (idx === winnerCol) {
-              n.classList.add('is-winner');
-            } else {
-              n.style.opacity = '0.4';
-            }
+          tracing = false;
+          ctx.setBusy(false);
+          tracedCols.add(startCol);
+          revealedBots.add(endCol);
+          renderAll();
+
+          const showPopup = ctx.getState().showResultPopup;
+          const winnerLabelObj = {
+            id: team.id,
+            label: `${team.label} → ${resultNum}番`,
+            color: team.color
+          };
+          ctx.onWin(winnerLabelObj, 'amidakuji', {
+            inlineOnly: !showPopup,
+            skipAutoLast: true,
+            note: `あみだ結果: ${resultNum}番`
           });
-          finishTimer = global.setTimeout(() => {
-            tracing = false;
-            ctx.setBusy(false);
-            ctx.onWin(winner, 'amidakuji');
-          }, 520);
         }
       }
 
       rafId = global.requestAnimationFrame(frame);
     }
 
-    function start() {
-      if (tracing) return;
-      const remaining = ctx.getRemaining();
-      if (remaining.length === 0) {
-        ctx.onEmpty();
-        return;
-      }
-      if (lanes.length === 0) rebuild(false);
-      const startCol = Math.floor(Math.random() * lanes.length);
-      traceFromBottom(startCol);
-    }
+    autoBtn.addEventListener('click', () => {
+      if (tracing || pool.length === 0) return;
+      ctx.sound.unlock();
+      ctx.sound.shuffle();
+      slotAssign = shuffleArray(pool);
+      tracedCols.clear();
+      revealedBots.clear();
+      selectedTrayItemId = null;
+      const layer = svg.querySelector('#kp-amida-trace-layer');
+      if (layer) layer.innerHTML = '';
+      renderAll();
+    });
 
     rebuildBtn.addEventListener('click', () => {
       if (tracing) return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
-      rebuild(true);
+      tracedCols.clear();
+      revealedBots.clear();
+      const layer = svg.querySelector('#kp-amida-trace-layer');
+      if (layer) layer.innerHTML = '';
+      generateRungs();
+      renderAll();
     });
 
-    rebuild(false);
+    numToggleBtn.addEventListener('click', () => {
+      if (tracing) return;
+      ctx.sound.unlock();
+      ctx.sound.shuffle();
+      /* 切替ボタンを押すたびに下の番号をランダムでシャッフル！ */
+      showNumbers = !showNumbers;
+      shuffleBottomNumbers();
+      revealedBots.clear();
+      tracedCols.clear();
+      const layer = svg.querySelector('#kp-amida-trace-layer');
+      if (layer) layer.innerHTML = '';
+      renderAll();
+      ctx.toast(showNumbers ? '番号をランダムにシャッフルしました！' : '「?」表示に切り替えました（順番を再シャッフル済み）');
+    });
+
+    initRound();
 
     return {
-      render() {
-        rebuild(false);
-      },
-      start,
-      reset() {
-        if (rafId) global.cancelAnimationFrame(rafId);
-        if (finishTimer) global.clearTimeout(finishTimer);
-        tracing = false;
-        ctx.setBusy(false);
-        rebuild(false);
-      },
-      resize() {
-        if (!tracing) {
-          const maxL = maxLanesForViewport();
-          if (lanes.length > maxL) rebuild(false);
+      render: initRound,
+      start() {},
+      reset: initRound,
+      resize() { drawSvgLines(); },
+      onStateChange(reason) {
+        if (reason === 'textColor') {
+          renderAll();
+          return;
         }
-      },
-      onStateChange() {
-        if (!tracing) rebuild(false);
-      },
-      getActionState() {
-        return {
-          label: tracing ? 'たどり中…' : 'たどる！',
-          disabled: tracing,
-          isStop: false
-        };
+        if (reason === 'win' || reason === 'resultsPanel' || reason === 'popupOption' || reason === 'sound') {
+          return;
+        }
+        if (!tracing) initRound();
       },
       destroy() {
         if (rafId) global.cancelAnimationFrame(rafId);
-        if (finishTimer) global.clearTimeout(finishTimer);
+        if (dragGhost) { dragGhost.remove(); dragGhost = null; }
       }
     };
   }
@@ -426,7 +550,6 @@
     label: 'あみだ',
     fullLabel: 'あみだくじ抽選',
     order: 4,
-    actionLabel: 'たどる！',
     iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="3" x2="5" y2="21"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="19" y1="3" x2="19" y2="21"/><line x1="5" y1="8" x2="12" y2="8"/><line x1="12" y1="14" x2="19" y2="14"/><line x1="5" y1="18" x2="12" y2="18"/></svg>',
     create: createAmidakuji
   });

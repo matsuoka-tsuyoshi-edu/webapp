@@ -3,320 +3,141 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>KirariPick（キラリピ）オンラインマニュアル</title>
+  <title>KirariPick（キラリピ）オンラインマニュアル v2.0</title>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <style>
     :root {
-      --bg: #FAF8F3;
-      --surface: #FFFFFF;
-      --soft: #F3EFE6;
-      --ink: #1F2437;
-      --muted: #5C6479;
-      --line: #E3DED3;
-      --gold: #FFB830;
-      --accent: #FF5C5C;
+      --bg: #FAF8F3; --surface: #FFFFFF; --soft: #F3EFE6;
+      --ink: #1F2437; --muted: #5C6479; --line: #E3DED3;
       --indigo: #3B49DF;
       --font: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "BIZ UDPGothic", "Noto Sans JP", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: var(--font);
-      background: var(--bg);
-      color: var(--ink);
-      line-height: 1.7;
-      padding: 0 0 64px;
-    }
-    header {
-      background: linear-gradient(135deg, #1F2437 0%, #372B59 100%);
-      color: #FFFFFF;
-      padding: 36px 20px 30px;
-      text-align: center;
-    }
-    header .badge {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 999px;
-      background: rgba(255, 228, 122, 0.18);
-      color: #FFE47A;
-      font-size: 0.78rem;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      margin-bottom: 10px;
-    }
-    header h1 {
-      margin: 0 0 8px;
-      font-size: clamp(1.5rem, 4.5vw, 2.2rem);
-      font-weight: 900;
-    }
-    header p {
-      margin: 0 auto 18px;
-      max-width: 600px;
-      color: rgba(255, 255, 255, 0.85);
-      font-size: 0.94rem;
-    }
-    .back-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 10px 20px;
-      border-radius: 999px;
-      background: #FFB830;
-      color: #1F2437;
-      font-weight: 900;
-      font-size: 0.9rem;
-      text-decoration: none;
-    }
-    main {
-      max-width: 860px;
-      margin: 26px auto 0;
-      padding: 0 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-    nav.toc {
-      background: var(--surface);
-      border: 1.5px solid var(--line);
-      border-radius: 18px;
-      padding: 16px 20px;
-    }
-    nav.toc strong {
-      display: block;
-      margin-bottom: 8px;
-      font-size: 0.92rem;
-    }
-    nav.toc ul {
-      margin: 0;
-      padding-left: 18px;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 4px 16px;
-      font-size: 0.88rem;
-    }
-    nav.toc a {
-      color: var(--indigo);
-      text-decoration: none;
-      font-weight: 700;
-    }
-    section {
-      background: var(--surface);
-      border: 1.5px solid var(--line);
-      border-radius: 20px;
-      padding: 22px 22px 20px;
-      box-shadow: 0 4px 14px rgba(31, 36, 55, 0.05);
-    }
-    h2 {
-      margin: 0 0 12px;
-      font-size: 1.2rem;
-      font-weight: 900;
-      padding-bottom: 8px;
-      border-bottom: 2px solid var(--soft);
-    }
-    h3 {
-      margin: 16px 0 6px;
-      font-size: 1rem;
-      font-weight: 800;
-      color: var(--ink);
-    }
-    p, li {
-      font-size: 0.92rem;
-      color: var(--ink);
-    }
-    ul, ol {
-      margin: 6px 0 10px;
-      padding-left: 20px;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 12px;
-      margin-top: 10px;
-    }
-    .card {
-      background: var(--soft);
-      border-radius: 14px;
-      padding: 14px;
-      border: 1px solid var(--line);
-    }
-    .card strong {
-      display: block;
-      font-size: 0.96rem;
-      margin-bottom: 4px;
-    }
-    .tip {
-      margin-top: 12px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: #FFF8DC;
-      border: 1.5px solid #FDE68A;
-      font-size: 0.86rem;
-    }
-    .kbd {
-      display: inline-block;
-      padding: 1px 7px;
-      border-radius: 6px;
-      border: 1px solid #CBD5E1;
-      background: #F8FAFC;
-      font-size: 0.82rem;
-      font-weight: 800;
-    }
-    footer {
-      text-align: center;
-      margin-top: 28px;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
+    body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--ink); line-height: 1.7; padding: 0 0 64px; }
+    header { background: linear-gradient(135deg, #1F2437 0%, #372B59 100%); color: #FFFFFF; padding: 36px 20px 30px; text-align: center; }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,228,122,0.18); color: #FFE47A; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.08em; margin-bottom: 10px; }
+    header h1 { margin: 0 0 8px; font-size: clamp(1.5rem, 4.5vw, 2.2rem); font-weight: 900; }
+    header p { margin: 0 auto 18px; max-width: 620px; color: rgba(255,255,255,0.86); font-size: 0.94rem; }
+    .back-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 20px; border-radius: 999px; background: #FFB830; color: #1F2437; font-weight: 900; font-size: 0.9rem; text-decoration: none; }
+    main { max-width: 880px; margin: 26px auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: 20px; }
+    section, nav.toc { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px 22px; box-shadow: 0 4px 14px rgba(31,36,55,0.05); }
+    nav.toc ul { margin: 8px 0 0; padding-left: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 16px; font-size: 0.88rem; }
+    nav.toc a { color: var(--indigo); text-decoration: none; font-weight: 700; }
+    h2 { margin: 0 0 12px; font-size: 1.18rem; font-weight: 900; padding-bottom: 8px; border-bottom: 2px solid var(--soft); }
+    h3 { margin: 14px 0 6px; font-size: 0.98rem; font-weight: 800; }
+    p, li { font-size: 0.92rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 10px; }
+    .card { background: var(--soft); border-radius: 14px; padding: 14px; border: 1px solid var(--line); }
+    .card strong { display: block; font-size: 0.98rem; margin-bottom: 4px; }
+    .tip { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #FFF8DC; border: 1.5px solid #FDE68A; font-size: 0.86rem; }
+    footer { text-align: center; margin-top: 28px; font-size: 0.8rem; color: var(--muted); }
   </style>
 </head>
 <body>
   <header>
-    <div class="badge">✦ ONLINE MANUAL v1.0.0</div>
+    <div class="badge">✦ ONLINE MANUAL v2.0.0</div>
     <h1>KirariPick（キラリピ）</h1>
-    <p>イベント・会議・授業で使える、順番決め・多機能抽選Webアプリの使い方ガイドです。</p>
+    <p>全画面ステージで楽しめる、6種類の順番決め・多機能抽選Webアプリの使い方ガイドです。</p>
     <a class="back-btn" href="../index.html">← アプリに戻る</a>
   </header>
 
   <main>
-    <nav class="toc" aria-label="目次">
+    <nav class="toc">
       <strong>目次</strong>
       <ul>
-        <li><a href="#features">1. 主な特徴と対応環境</a></li>
-        <li><a href="#modes">2. 4つの抽選モード</a></li>
-        <li><a href="#participants">3. 参加者リストとルール設定</a></li>
-        <li><a href="#history">4. 履歴の確認・やり直し・リセット</a></li>
-        <li><a href="#fullscreen">5. 全画面表示・アプリインストール</a></li>
-        <li><a href="#qr">6. QRコードでの共有</a></li>
-        <li><a href="#cache">7. キャッシュ削除・最新化</a></li>
-        <li><a href="#faq">8. よくある質問（Q&amp;A）</a></li>
-        <li><a href="#license">9. ライセンス</a></li>
+        <li><a href="#layout">1. 画面構成（全画面レイアウト）</a></li>
+        <li><a href="#modes">2. 6つの抽選モード</a></li>
+        <li><a href="#controls">3. 重複切替・リセット・結果ポップアップ</a></li>
+        <li><a href="#color">4. 参加者リストと文字色の変更</a></li>
+        <li><a href="#pwa">5. 全画面・インストール・QRコード</a></li>
+        <li><a href="#cache">6. キャッシュ削除・最新化</a></li>
+        <li><a href="#license">7. ライセンス</a></li>
       </ul>
     </nav>
 
-    <section id="features">
-      <h2>1. 主な特徴と対応環境</h2>
+    <section id="layout">
+      <h2>1. 画面構成（全画面レイアウト）</h2>
       <ul>
-        <li><strong>サーバーレス・外部依存なし</strong>：HTML5 / CSS3 / Vanilla JS のみで動作します。</li>
-        <li><strong>対応ブラウザ</strong>：PC版 Chrome、iPad Safari（横向き・縦向き）、Android Chrome、iPhone / Android スマホ縦向き。</li>
-        <li><strong>誤操作防止</strong>：意図しないピンチイン・ピンチアウト、画面スクロール、画像ドラッグを抑制して、タッチ操作でも崩れません。</li>
-        <li><strong>自動保存</strong>：入力した参加者リストや設定、履歴はお使いの端末のブラウザ（<code>localStorage</code>）に自動保存されます。</li>
-        <li><strong>PCキーボード操作</strong>：<span class="kbd">Space</span> で抽選スタート／結果モーダルを閉じる、<span class="kbd">Esc</span> でメニューやモーダルを閉じる。</li>
+        <li><strong>左側の縦インデックスタブ</strong>：ルーレット／スロット／カード／あみだ／ガラポン／ガシャをいつでも切り替えられます。</li>
+        <li><strong>中央フルスクリーンステージ</strong>：下部の大きなスタートボタンを廃止し、各抽選機を直接タップ／ドラッグして直感的に操作できます。</li>
+        <li><strong>右側の結果ボード</strong>：当選した順番が大きく見やすく並びます（右上のボード切替アイコンで表示／非表示も可能）。</li>
+        <li><strong>左下のクイック操作</strong>：「重複なし／重複あり」切替ボタン、「リセット」ボタン、残り件数表示をまとめています。</li>
+        <li><strong>右上のツールアイコン</strong>：結果ポップアップON/OFF、結果ボードON/OFF、効果音ON/OFF、QRコード、全画面切替、設定メニュー（≡）。</li>
       </ul>
     </section>
 
     <section id="modes">
-      <h2>2. 4つの抽選モード</h2>
-      <p>画面上部（スマホ縦向きではバー直下）のモードボタンでいつでも切り替えられます。</p>
+      <h2>2. 6つの抽選モード</h2>
       <div class="grid-2">
         <div class="card">
           <strong>🎡 ルーレット</strong>
-          円盤を回して針の位置で停止します。下部の「まわす！」ボタンのほか、<strong>円盤や中央のSPINボタンを直接タップ</strong>しても回せます。
+          画面いっぱいの円盤に大きくくっきりした黒文字で表示（文字色は自由変更可）。中央の「<strong>SPIN</strong>」または円盤をタップして回します。
         </div>
         <div class="card">
           <strong>🎰 スロット</strong>
-          数値（0〜999の整数のみ）のときは<strong>桁ごとのドラムリール</strong>が左から順に止まります。名前などのテキスト時は<strong>ジャンボ縦型リール</strong>になります。途中で「ストップ！」も押せます。
+          縦にクルクル回る本格ドラムリール！右の<strong>赤いレバー（PULL）</strong>を引いてスタートし、各リールの<strong>STOP</strong>ボタンで好きなタイミングで止められます（「1班〜8班」のような接尾辞付き数値も桁別リール対応）。
         </div>
         <div class="card">
           <strong>🃏 カード</strong>
-          裏向きのカードをシャッフルして1枚めくります。上部のスイッチで「タップでめくる（参加者が選ぶ）」と「自動でめくる」を切り替えられます。20件を超える場合はランダムに20枚を表示します。
+          「シャッフル」を押すと、カードゲームのように中央に集めてぐちゃぐちゃに混ぜてから配り直します。「タップでめくる / 自動でめくる」切替対応。
         </div>
         <div class="card">
           <strong>🪜 あみだくじ</strong>
-          上に参加者、下に「?」ボックスが並びます。「たどる！」ボタンまたは下の「?」をタップすると、光るラインが下から上へ辿って当選者が決まります。「線を引き直す」で横線を何度でも作り直せます。
+          右側のチーム一覧から上の枠へ<strong>ドラッグ＆ドロップ</strong>（またはタップ／「自動ではめる」）で配置。はめた後でもドラッグで入れ替え可能です。<strong>上のチームをタップ</strong>すると上から下へ光るラインが辿ります。「線を引き直す」と「？⇄番号切替（切替ごとにランダム再シャッフル）」も右パネルにあります。
+        </div>
+        <div class="card">
+          <strong>🥁 ガラポン</strong>
+          商店街の回転式抽選器！ドラムまたはハンドルをタップするとカラコロ回って、お皿の上に番号入りの玉が<strong>コロリン♪</strong>と出てきます。
+        </div>
+        <div class="card">
+          <strong>🪙 ガシャポン</strong>
+          右側の<strong>チームコイン</strong>を投入口へドラッグ（またはタップ）して入れ、光ったハンドルを回すとカプセルが登場。パカッと開いて可愛いマスコットが当選番号を発表します！
         </div>
       </div>
     </section>
 
-    <section id="participants">
-      <h2>3. 参加者リストとルール設定</h2>
-      <ol>
-        <li>画面右上の <strong>≡（メニュー）</strong> ボタンをタップし、「参加者・ルール」タブを開きます。</li>
-        <li><strong>抽選ルール</strong>を選びます。
-          <ul>
-            <li><strong>重複なし（除外）</strong>：当選した番号・名前を次回から自動で除外します（順番決め向け）。</li>
-            <li><strong>重複あり（残す）</strong>：当選後も対象に残り続けます（何度でも当選する抽選向け）。</li>
-          </ul>
-        </li>
-        <li><strong>リスト入力方法</strong>を選びます。
-          <ul>
-            <li><strong>数値の範囲</strong>：開始〜終了の番号（最大500件）を指定できます。「第」「班」「番」などの接頭辞・接尾辞も付けられます。</li>
-            <li><strong>テキスト入力</strong>：名前やチーム名などを<strong>1行に1つ</strong>ずつ入力します。プリセットボタンでサンプルもすぐ呼び出せます。</li>
-          </ul>
-        </li>
-        <li>「<strong>この内容で反映（履歴リセット）</strong>」を押すと即座に反映されます。</li>
-      </ol>
-      <div class="tip">
-        <strong>ヒント</strong>：全員が「重複なし」で選ばれ終わると完了画面が表示されます。「全員を復活させて最初から」を押せばすぐに次のラウンドを始められます。
-      </div>
-    </section>
-
-    <section id="history">
-      <h2>4. 履歴の確認・やり直し・リセット</h2>
+    <section id="controls">
+      <h2>3. 重複切替・リセット・結果ポップアップ</h2>
       <ul>
-        <li>画面下部の時計アイコン、またはメニューの「<strong>履歴</strong>」タブから、これまでに出た順番・モード・時刻を一覧確認できます。</li>
-        <li>誤って引いたときは「<strong>1つ戻す</strong>」で直前の1件だけ取り消し、対象に復活させられます。</li>
-        <li>「<strong>全員を復活（履歴リセット）</strong>」で履歴を消去し、全員を再び抽選対象に戻せます。</li>
+        <li><strong>重複なし → 残り1組は自動確定</strong>：最後の2択が終わると、1択のルーレットを回す必要なく最後の1組も自動で結果に確定します。</li>
+        <li><strong>左下の「重複なし / 重複あり」ボタン</strong>：タップして確認OKすると、ルールを切り替えて履歴をリセットします。</li>
+        <li><strong>左下の「リセット」ボタン</strong>：確認の上、抽選履歴を消して全員を復活させます。</li>
+        <li><strong>結果ポップアップ ON / OFF</strong>：右上のアイコンまたは設定メニューで切り替えできます。OFFにするとポップアップを出さず、当たった場所を盤面上で強調表示しつつ右側の結果ボードに追加します。</li>
       </ul>
     </section>
 
-    <section id="fullscreen">
-      <h2>5. 全画面表示・アプリインストール</h2>
-      <h3>PC / Android Chrome</h3>
+    <section id="color">
+      <h2>4. 参加者リストと文字色の変更</h2>
+      <p>右上のメニュー（≡）→「参加者・設定」タブから設定できます。</p>
       <ul>
-        <li>画面右上の<strong>全画面アイコン</strong>で全画面表示を切り替えられます。</li>
-        <li>メニュー「アプリ」タブ →「<strong>アプリとしてインストール</strong>」（またはアドレスバーのインストールアイコン）で、ホーム画面／デスクトップからアプリのように全画面で起動できます。</li>
-      </ul>
-      <h3>iPad / iPhone Safari</h3>
-      <ul>
-        <li>Safari の「<strong>共有ボタン（□に↑）</strong>」→「<strong>ホーム画面に追加</strong>」を選ぶと、ホーム画面にアイコンが追加され、アドレスバーなしの全画面アプリとして快適に利用できます。</li>
+        <li><strong>初期サンプル</strong>：<code>1班</code>〜<code>8班</code>（数値範囲・接尾辞「班」）。プリセットから <code>1班〜12班</code>・<code>1〜10</code>・<code>1〜30</code> もすぐ呼び出せます。</li>
+        <li><strong>文字の色</strong>：黒（初期値）・濃紺・白・赤・青・黄のほか、カラーピッカーで自由な色を選べます。ルーレット・あみだくじ・ガラポンの玉などに即反映されます。</li>
       </ul>
     </section>
 
-    <section id="qr">
-      <h2>6. QRコードでの共有</h2>
-      <p>画面右上の <strong>QRアイコン</strong>（またはメニュー「アプリ」タブ →「QRコードを表示」）を押すと、このアプリのURLのQRコードが表示されます。</p>
+    <section id="pwa">
+      <h2>5. 全画面・インストール・QRコード</h2>
       <ul>
-        <li>URLは自由に編集でき、その場でQRコードが再生成されます。</li>
-        <li>「URLをコピー」「画像を保存（PNG）」にも対応しています。</li>
-        <li>ローカルファイル（<code>file://</code>）で開いている場合は、公開URLを入力するとQRコードが生成されます。</li>
+        <li><strong>PC / Android Chrome</strong>：右上の全画面アイコン、またはメニュー「アプリ」→「アプリとしてインストール」で全画面起動できます。</li>
+        <li><strong>iPad / iPhone Safari</strong>：「共有（□↑）」→「ホーム画面に追加」で全画面アプリとして起動できます。</li>
+        <li><strong>QRコード</strong>：右上のQRアイコンからアプリのQRコードを表示・URL編集・コピー・PNG保存できます。</li>
       </ul>
     </section>
 
     <section id="cache">
-      <h2>7. キャッシュ削除・最新化</h2>
-      <p>KirariPick は常に最新ファイルを読み込む設計（ネットワーク優先 <code>no-store</code>）ですが、ブラウザ側に古いデータが残っている場合は次の手順で即座に最新化できます。</p>
-      <ol>
-        <li>右上の <strong>≡（メニュー）</strong> →「<strong>アプリ</strong>」タブを開きます。</li>
-        <li>「<strong>キャッシュ削除＆最新化</strong>」をタップします。</li>
-        <li>参加者リストなどの入力データは残したまま、キャッシュを削除して最新バージョンを再読み込みします。</li>
-      </ol>
-    </section>
-
-    <section id="faq">
-      <h2>8. よくある質問（Q&amp;A）</h2>
-      <h3>Q. iPad / iPhone で効果音が鳴りません。</h3>
-      <ul>
-        <li>画面右上のスピーカーアイコンが ON になっているか確認してください。</li>
-        <li>端末本体のサイレントモード（消音スイッチ）や音量が0になっていないかご確認ください。</li>
-        <li>Safari の仕様上、最初の1タップ後から音が鳴るようになります。</li>
-      </ul>
-      <h3>Q. 参加者リストが消えました。</h3>
-      <p>ブラウザの履歴・サイトデータを削除した場合や、シークレット／プライベートブラウズで開いた場合は保存内容が消えることがあります。</p>
-      <h3>Q. 画面が回転したり拡大されたりしませんか？</h3>
-      <p>縦向き・横向きの両方に自動対応しています。また、ピンチイン・ピンチアウトや不要なスクロールが誤作動しないよう制御しています。</p>
+      <h2>6. キャッシュ削除・最新化</h2>
+      <p>メニュー（≡）→「アプリ」→「<strong>キャッシュ削除＆最新化</strong>」で、参加者リストを残したままブラウザのキャッシュを削除して最新版を読み込めます。</p>
     </section>
 
     <section id="license">
-      <h2>9. ライセンス</h2>
-      <p>KirariPick（キラリピ）は <strong>MIT License</strong> で公開されています。アプリ画面右下の丸い <strong>ⓘ</strong> ボタンから著作権表示とライセンス全文を確認できます。外部ライブラリやCDNは一切使用していません。</p>
+      <h2>7. ライセンス</h2>
+      <p>KirariPick（キラリピ）は <strong>MIT License</strong> です。右下の丸い <strong>ⓘ</strong> ボタンから全文を確認できます。外部ライブラリ・CDNは一切使用していません。</p>
     </section>
   </main>
 
-  <footer>
-    KirariPick（キラリピ）Project &copy; 2026 — MIT License
-  </footer>
+  <footer>KirariPick（キラリピ）Project &copy; 2026 — MIT License</footer>
 </body>
 </html>

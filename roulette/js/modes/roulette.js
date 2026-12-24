@@ -1,5 +1,6 @@
 /**
- * KirariPick Mode: Roulette (ルーレット)
+ * KirariPick Mode: Roulette (ルーレット v2)
+ * 大画面フルフィット・黒文字デフォルト（文字色自由変更）・約2倍のビッグ文字・直接SPIN操作
  */
 (function (global) {
   'use strict';
@@ -12,6 +13,15 @@
     return s.slice(0, Math.max(1, maxChars - 1)) + '…';
   }
 
+  function isDarkColor(hex) {
+    const h = String(hex || '#111827').replace('#', '');
+    if (h.length !== 6) return true;
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return (r * 0.299 + g * 0.587 + b * 0.114) < 140;
+  }
+
   function createRoulette(container, ctx) {
     const wrap = document.createElement('div');
     wrap.className = 'mode-roulette';
@@ -20,7 +30,7 @@
         <div class="roulette-glow" aria-hidden="true"></div>
         <canvas class="roulette-canvas" role="img" aria-label="ルーレット盤"></canvas>
         <div class="roulette-pointer" aria-hidden="true">
-          <svg viewBox="0 0 48 56" width="44" height="52">
+          <svg viewBox="0 0 52 60" width="48" height="56">
             <defs>
               <linearGradient id="kpPtrGrad" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stop-color="#FFE680"/>
@@ -28,14 +38,15 @@
                 <stop offset="100%" stop-color="#F59E0B"/>
               </linearGradient>
             </defs>
-            <path d="M24 52 L5 10 Q24 2 43 10 Z" fill="url(#kpPtrGrad)" stroke="#1F2437" stroke-width="3.5" stroke-linejoin="round"/>
-            <circle cx="24" cy="14" r="5" fill="#FFFFFF" stroke="#1F2437" stroke-width="2.5"/>
+            <path d="M26 56 L5 11 Q26 2 47 11 Z" fill="url(#kpPtrGrad)" stroke="#1F2437" stroke-width="3.5" stroke-linejoin="round"/>
+            <circle cx="26" cy="15" r="5" fill="#FFFFFF" stroke="#1F2437" stroke-width="2.5"/>
           </svg>
         </div>
         <button type="button" class="roulette-center-btn" aria-label="ルーレットを回す">
           <span class="center-star" aria-hidden="true">✦</span>
           <span class="center-text">SPIN</span>
         </button>
+        <div class="inline-winner-banner" hidden></div>
       </div>
     `;
     container.appendChild(wrap);
@@ -44,29 +55,52 @@
     const canvas = wrap.querySelector('.roulette-canvas');
     const pointer = wrap.querySelector('.roulette-pointer');
     const centerBtn = wrap.querySelector('.roulette-center-btn');
+    const banner = wrap.querySelector('.inline-winner-banner');
     const g = canvas.getContext('2d');
 
     let items = [];
-    let angle = 0; // radians, 0 = default slice 0 starts at -90deg (top)
+    let angle = 0;
     let spinning = false;
     let highlightIndex = -1;
     let rafId = null;
     let lastPegIndex = -1;
     let pointerKick = 0;
-    let sizePx = 320;
+    let sizePx = 420;
     let spinTimeout = null;
+    let pulseRaf = null;
+    let pulsePhase = 0;
 
     function syncItems() {
       items = ctx.getRemaining();
       highlightIndex = -1;
+      banner.hidden = true;
+      stopPulse();
       draw();
+    }
+
+    function stopPulse() {
+      if (pulseRaf) {
+        global.cancelAnimationFrame(pulseRaf);
+        pulseRaf = null;
+      }
+    }
+
+    function startPulse() {
+      stopPulse();
+      pulsePhase = 0;
+      function pLoop() {
+        pulsePhase += 0.12;
+        draw();
+        pulseRaf = global.requestAnimationFrame(pLoop);
+      }
+      pulseRaf = global.requestAnimationFrame(pLoop);
     }
 
     function resize() {
       const rect = container.getBoundingClientRect();
-      const pad = Math.min(rect.width, rect.height) < 340 ? 12 : 20;
-      const maxDim = Math.min(rect.width - pad * 2, rect.height - pad * 2, 580);
-      sizePx = Math.max(180, Math.floor(maxDim));
+      /* 画面いっぱいに大きく表示（上下左右の最小余白のみ） */
+      const maxDim = Math.min(rect.width - 12, rect.height - 12, 820);
+      sizePx = Math.max(200, Math.floor(maxDim));
       stage.style.width = sizePx + 'px';
       stage.style.height = sizePx + 'px';
 
@@ -75,10 +109,10 @@
       canvas.height = Math.floor(sizePx * dpr);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const centerSize = Math.max(54, Math.min(82, Math.floor(sizePx * 0.21)));
+      const centerSize = Math.max(60, Math.min(106, Math.floor(sizePx * 0.19)));
       centerBtn.style.width = centerSize + 'px';
       centerBtn.style.height = centerSize + 'px';
-      centerBtn.style.fontSize = Math.max(11, Math.floor(centerSize * 0.2)) + 'px';
+      centerBtn.style.fontSize = Math.max(12, Math.floor(centerSize * 0.22)) + 'px';
 
       draw();
     }
@@ -87,15 +121,17 @@
       const w = sizePx;
       const cx = w / 2;
       const cy = w / 2;
-      const outerR = Math.max(60, w / 2 - 12);
+      const outerR = Math.max(65, w / 2 - 10);
       const wheelR = outerR - 8;
+      const textColor = (ctx.getState && ctx.getState().labelTextColor) || '#111827';
+      const darkText = isDarkColor(textColor);
 
       g.clearRect(0, 0, w, w);
 
       /* Outer soft bezel */
       g.save();
-      g.shadowColor = 'rgba(31, 36, 55, 0.18)';
-      g.shadowBlur = 22;
+      g.shadowColor = 'rgba(31, 36, 55, 0.20)';
+      g.shadowBlur = 24;
       g.shadowOffsetY = 8;
       g.beginPath();
       g.arc(cx, cy, outerR, 0, Math.PI * 2);
@@ -109,10 +145,10 @@
         g.fillStyle = '#EFECE5';
         g.fill();
         g.fillStyle = '#6B7280';
-        g.font = '700 ' + Math.max(14, Math.floor(w * 0.055)) + 'px sans-serif';
+        g.font = '800 ' + Math.max(16, Math.floor(w * 0.055)) + 'px sans-serif';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText('対象がありません', cx, cy);
+        g.fillText('全員決定しました！', cx, cy);
         return;
       }
 
@@ -135,32 +171,32 @@
         g.fill();
 
         if (isHi) {
+          const glowAlpha = 0.24 + 0.18 * (0.5 + 0.5 * Math.sin(pulsePhase));
           g.save();
-          g.fillStyle = 'rgba(255, 255, 255, 0.34)';
+          g.fillStyle = `rgba(255, 255, 255, ${glowAlpha})`;
           g.fill();
+          g.strokeStyle = '#FF5C5C';
+          g.lineWidth = 6;
+          g.stroke();
           g.strokeStyle = '#FFE47A';
-          g.lineWidth = 4;
+          g.lineWidth = 3;
           g.stroke();
           g.restore();
         } else {
           g.strokeStyle = 'rgba(255,255,255,0.92)';
-          g.lineWidth = n > 30 ? 1 : 2.2;
+          g.lineWidth = n > 30 ? 1.2 : 2.8;
           g.stroke();
         }
 
-        /* Label */
+        /* 大きくくっきりした文字（旧版の約2倍！） */
         const showLabel = n <= 48 || i % Math.ceil(n / 24) === 0 || isHi;
         if (showLabel) {
           const mid = a0 + slice / 2;
-          const fontSize = Math.max(
-            9,
-            Math.min(
-              n <= 8 ? 22 : n <= 16 ? 17 : n <= 24 ? 13 : 11,
-              Math.floor((wheelR * slice) * 0.56),
-              Math.floor(wheelR * 0.145)
-            )
-          );
-          const maxChars = n <= 10 ? 9 : n <= 20 ? 7 : 5;
+          const chordLimit = wheelR * 0.64 * slice * 0.78;
+          const radialLimit = wheelR * 0.22;
+          const desired = n <= 6 ? 56 : n <= 8 ? 48 : n <= 12 ? 38 : n <= 16 ? 30 : n <= 24 ? 22 : 16;
+          const fontSize = Math.max(11, Math.min(desired, Math.floor(chordLimit), Math.floor(radialLimit)));
+          const maxChars = n <= 8 ? 8 : n <= 16 ? 7 : n <= 24 ? 6 : 4;
           const text = truncateLabel(item.label, maxChars);
 
           g.save();
@@ -168,33 +204,34 @@
           g.rotate(mid);
           g.textAlign = 'right';
           g.textBaseline = 'middle';
-          g.font = '800 ' + fontSize + 'px "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif';
-          g.fillStyle = '#FFFFFF';
-          g.shadowColor = 'rgba(20, 24, 42, 0.38)';
-          g.shadowBlur = 3;
-          g.shadowOffsetY = 1;
-          g.fillText(text, wheelR - Math.max(14, wheelR * 0.095), 0);
+          g.font = `900 ${fontSize}px "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif`;
+          g.lineJoin = 'round';
+          /* コントラスト用の縁取り */
+          g.strokeStyle = darkText ? 'rgba(255, 255, 255, 0.72)' : 'rgba(17, 24, 39, 0.48)';
+          g.lineWidth = Math.max(2, fontSize * 0.14);
+          g.strokeText(text, wheelR - Math.max(16, wheelR * 0.085), 0);
+          g.fillStyle = textColor;
+          g.fillText(text, wheelR - Math.max(16, wheelR * 0.085), 0);
           g.restore();
         }
       }
 
-      /* Rim dots (pegs) */
+      /* Rim pegs */
       const pegCount = Math.min(n, 48);
       for (let i = 0; i < pegCount; i++) {
         const a = startBase + (i / pegCount) * Math.PI * 2;
-        const px = cx + Math.cos(a) * (wheelR + 3.5);
-        const py = cy + Math.sin(a) * (wheelR + 3.5);
+        const px = cx + Math.cos(a) * (wheelR + 4);
+        const py = cy + Math.sin(a) * (wheelR + 4);
         g.beginPath();
-        g.arc(px, py, n > 30 ? 2 : 3.2, 0, Math.PI * 2);
+        g.arc(px, py, n > 30 ? 2.2 : 3.8, 0, Math.PI * 2);
         g.fillStyle = i % 2 === 0 ? '#FFB830' : '#1F2437';
         g.fill();
       }
 
-      /* Crisp inner rim stroke */
       g.beginPath();
       g.arc(cx, cy, wheelR, 0, Math.PI * 2);
       g.strokeStyle = '#1F2437';
-      g.lineWidth = 2.5;
+      g.lineWidth = 3;
       g.stroke();
     }
 
@@ -217,6 +254,8 @@
 
     function start() {
       if (spinning) return;
+      stopPulse();
+      banner.hidden = true;
       items = ctx.getRemaining();
       if (items.length === 0) {
         ctx.onEmpty();
@@ -234,7 +273,6 @@
       const winner = items[winIndex];
       const slice = (Math.PI * 2) / n;
 
-      /* Target angle so the pointer (-PI/2) lands safely inside slice winIndex */
       const margin = 0.22;
       const offsetInSlice = (margin + Math.random() * (1 - margin * 2)) * slice;
       const desiredNorm = winIndex * slice + offsetInSlice;
@@ -246,7 +284,7 @@
       const extraSpins = 6 + Math.floor(Math.random() * 3);
       const startAngle = angle;
       const targetAngle = startAngle + extraSpins * Math.PI * 2 + delta;
-      const duration = 3600 + Math.random() * 900;
+      const duration = 3500 + Math.random() * 800;
       const startTime = performance.now();
       lastPegIndex = currentTopIndex(angle);
 
@@ -259,7 +297,7 @@
         const pegNow = currentTopIndex(angle);
         if (pegNow !== lastPegIndex) {
           lastPegIndex = pegNow;
-          pointerKick = -24 + Math.random() * -4;
+          pointerKick = -26 + Math.random() * -4;
           const speedRatio = 1 - t;
           ctx.sound.tick(0.85 + speedRatio * 0.4);
         }
@@ -273,16 +311,29 @@
           pointerKick = 0;
           updatePointer();
           highlightIndex = winIndex;
-          draw();
+          startPulse();
+          const showPopup = ctx.getState().showResultPopup;
+          if (!showPopup) {
+            banner.innerHTML = `<span class="iwb-star">★</span> ${escapeHtml(winner.label)}`;
+            banner.style.borderColor = winner.color || '#FFB830';
+            banner.hidden = false;
+          }
           spinTimeout = global.setTimeout(() => {
             spinning = false;
             ctx.setBusy(false);
-            ctx.onWin(winner, 'roulette');
-          }, 420);
+            ctx.onWin(winner, 'roulette', { inlineOnly: !showPopup });
+          }, showPopup ? 420 : 120);
         }
       }
 
       rafId = global.requestAnimationFrame(frame);
+    }
+
+    function escapeHtml(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
     }
 
     function onWheelClick(e) {
@@ -302,30 +353,34 @@
       reset() {
         if (rafId) global.cancelAnimationFrame(rafId);
         if (spinTimeout) global.clearTimeout(spinTimeout);
+        stopPulse();
         spinning = false;
         angle = 0;
         pointerKick = 0;
         updatePointer();
         highlightIndex = -1;
+        banner.hidden = true;
         ctx.setBusy(false);
         syncItems();
       },
       resize,
-      onStateChange() {
-        if (!spinning) {
+      onStateChange(reason) {
+        if (reason === 'textColor') {
+          draw();
+          return;
+        }
+        if (reason === 'win' && !ctx.getState().showResultPopup) {
+          /* ポップアップOFF時は強調表示を残す */
+          return;
+        }
+        if (!spinning && reason !== 'resultsPanel' && reason !== 'popupOption' && reason !== 'sound') {
           syncItems();
         }
-      },
-      getActionState() {
-        return {
-          label: spinning ? '回転中…' : 'まわす！',
-          disabled: spinning,
-          isStop: false
-        };
       },
       destroy() {
         if (rafId) global.cancelAnimationFrame(rafId);
         if (spinTimeout) global.clearTimeout(spinTimeout);
+        stopPulse();
         centerBtn.removeEventListener('click', onWheelClick);
         canvas.removeEventListener('click', onWheelClick);
       }
@@ -337,7 +392,6 @@
     label: 'ルーレット',
     fullLabel: 'ルーレット抽選',
     order: 1,
-    actionLabel: 'まわす！',
     iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>',
     create: createRoulette
   });

@@ -42,7 +42,6 @@
     } catch (_) {}
   }
 
-  /* 初回タッチ／クリックで確実にアンロック */
   ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((ev) => {
     global.addEventListener(ev, unlock, { passive: true, once: false });
   });
@@ -87,8 +86,13 @@
     },
 
     slotTick(step) {
-      const freq = 340 + (step % 5) * 45;
-      tone(freq, 0.028, 'square', 0.028, 0, freq * 0.85);
+      const freq = 320 + (step % 6) * 42;
+      tone(freq, 0.026, 'square', 0.024, 0, freq * 0.85);
+    },
+
+    slotLever() {
+      tone(220, 0.12, 'sawtooth', 0.05, 0, 120);
+      tone(520, 0.08, 'triangle', 0.06, 0.09, 680);
     },
 
     slotStop(index) {
@@ -99,8 +103,8 @@
     },
 
     shuffle() {
-      tone(420, 0.045, 'sine', 0.04, 0, 560);
-      tone(520, 0.045, 'sine', 0.035, 0.035, 420);
+      tone(420, 0.04, 'triangle', 0.045, 0, 560);
+      tone(540, 0.04, 'sine', 0.032, 0.03, 380);
     },
 
     flip() {
@@ -113,14 +117,47 @@
       tone(f, 0.065, 'sine', 0.055, 0, f * 1.06);
     },
 
+    /* ガラポン木製ドラムのカランコロン音 */
+    garaponRattle(step) {
+      const base = 190 + (step % 4) * 35 + Math.random() * 25;
+      tone(base, 0.055, 'triangle', 0.065, 0, base * 0.55);
+      tone(base * 2.4, 0.03, 'sine', 0.025, 0.015, base * 1.8);
+    },
+
+    /* お皿にコロリン♪と落ちる音 */
+    ballDrop() {
+      tone(880, 0.08, 'sine', 0.08, 0, 620);
+      tone(740, 0.07, 'sine', 0.065, 0.11, 560);
+      tone(1046, 0.09, 'triangle', 0.055, 0.21, 900);
+    },
+
+    /* ガシャポンのコイン投入 チャリン♪ */
+    coinInsert() {
+      tone(1568, 0.12, 'sine', 0.075, 0, 1760);
+      tone(2093, 0.22, 'sine', 0.07, 0.07, 2093);
+      tone(2637, 0.28, 'triangle', 0.03, 0.12);
+    },
+
+    /* ガシャポンハンドル ガチャガチャ音 */
+    gachaCrank(step) {
+      const f = step % 2 === 0 ? 290 : 210;
+      tone(f, 0.07, 'square', 0.045, 0, f * 0.7);
+      tone(f * 1.9, 0.04, 'triangle', 0.03, 0.02);
+    },
+
+    /* カプセル パカッ♪ */
+    capsulePop() {
+      tone(280, 0.08, 'sine', 0.08, 0, 820);
+      tone(1174, 0.18, 'triangle', 0.06, 0.07, 1568);
+    },
+
     win() {
-      /* キラリと光るファンファーレ和音 */
       const notes = [
-        [523.25, 0.18, 0.00], // C5
-        [659.25, 0.18, 0.09], // E5
-        [783.99, 0.18, 0.18], // G5
-        [1046.5, 0.55, 0.28], // C6
-        [1318.5, 0.45, 0.34]  // E6
+        [523.25, 0.18, 0.00],
+        [659.25, 0.18, 0.09],
+        [783.99, 0.18, 0.18],
+        [1046.5, 0.55, 0.28],
+        [1318.5, 0.45, 0.34]
       ];
       notes.forEach(([f, d, delay]) => {
         tone(f, d, 'triangle', 0.095, delay);

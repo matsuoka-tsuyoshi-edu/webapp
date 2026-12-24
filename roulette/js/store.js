@@ -1,65 +1,44 @@
 /**
- * KirariPick State Store
- * 参加者リスト（数値範囲／テキスト）、除外設定、履歴、UI設定を localStorage に自動保存
+ * KirariPick State Store (v2)
+ * 参加者リスト（数値範囲／テキスト）、除外設定、履歴、表示設定を localStorage に自動保存
  */
 (function (global) {
   'use strict';
 
   const KP = (global.KirariPick = global.KirariPick || {});
-  const STORAGE_KEY = 'kiraripick_v1_state';
+  const STORAGE_KEY = 'kiraripick_v2_state';
 
+  /* 黒文字でも白文字でも映える、明るく爽やかなフェスティバルパレット */
   const PALETTE = [
-    '#FF6B6B', '#FFB830', '#20C997', '#4D96FF',
-    '#845EF7', '#FF78B4', '#FFA94D', '#38BDF8',
-    '#51CF66', '#F06595', '#748FFC', '#FCC419'
+    '#FF9AA2', '#FFD166', '#8CE99A', '#74C0FC',
+    '#C5A3FF', '#FFA8D5', '#FFC078', '#66D9E8',
+    '#B2F2BB', '#FCC2D7', '#A5D8FF', '#FFE066'
+  ];
+
+  const TEXT_COLOR_PRESETS = [
+    { label: '黒', value: '#111827' },
+    { label: '濃紺', value: '#1E293B' },
+    { label: '白', value: '#FFFFFF' },
+    { label: '赤', value: '#B91C1C' },
+    { label: '青', value: '#1D4ED8' },
+    { label: '黄', value: '#FEF08A' }
   ];
 
   function uid() {
     return 'i_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
   }
 
-  function createDefaultState() {
-    const start = 1;
-    const end = 12;
-    return {
-      inputMode: 'range', // 'range' | 'text'
-      rangeStart: start,
-      rangeEnd: end,
-      rangePrefix: '',
-      rangeSuffix: '',
-      textInput: [
-        'りんごチーム',
-        'みかんチーム',
-        'ぶどうチーム',
-        'めろんチーム',
-        'ももチーム',
-        'いちごチーム',
-        'れもんチーム',
-        'さくらチーム'
-      ].join('\n'),
-      allowDuplicate: false,
-      activeMode: 'roulette',
-      soundEnabled: true,
-      cardAutoFlip: false,
-      participants: buildRangeItems(start, end, '', ''),
-      history: [] // { id, itemId, label, color, mode, timestamp, excluded }
-    };
-  }
-
   function buildRangeItems(start, end, prefix, suffix) {
     let s = parseInt(start, 10);
     let e = parseInt(end, 10);
     if (isNaN(s)) s = 1;
-    if (isNaN(e)) e = 12;
+    if (isNaN(e)) e = 8;
     if (s > e) {
       const tmp = s;
       s = e;
       e = tmp;
     }
-    /* パフォーマンス保護のため上限 500 */
-    if (e - s + 1 > 500) {
-      e = s + 499;
-    }
+    if (e - s + 1 > 500) e = s + 499;
     const p = (prefix || '').toString();
     const sf = (suffix || '').toString();
     const items = [];
@@ -88,6 +67,29 @@
     }));
   }
 
+  function createDefaultState() {
+    return {
+      inputMode: 'range', // 'range' | 'text'
+      rangeStart: 1,
+      rangeEnd: 8,
+      rangePrefix: '',
+      rangeSuffix: '班',
+      textInput: [
+        '1班', '2班', '3班', '4班',
+        '5班', '6班', '7班', '8班'
+      ].join('\n'),
+      allowDuplicate: false,
+      activeMode: 'roulette',
+      soundEnabled: true,
+      cardAutoFlip: false,
+      showResultPopup: true,
+      labelTextColor: '#111827',
+      resultsPanelOpen: true,
+      participants: buildRangeItems(1, 8, '', '班'),
+      history: [] // { id, itemId, label, color, mode, timestamp, excluded, autoLast?, note? }
+    };
+  }
+
   function loadState() {
     try {
       const raw = global.localStorage.getItem(STORAGE_KEY);
@@ -113,9 +115,7 @@
   function saveState() {
     try {
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (_) {
-      /* 容量不足やプライベートモード等の場合は無視 */
-    }
+    } catch (_) {}
   }
 
   function emit(reason) {
@@ -131,6 +131,7 @@
 
   KP.store = {
     PALETTE,
+    TEXT_COLOR_PRESETS,
     STORAGE_KEY,
 
     getState() {
@@ -169,8 +170,28 @@
       emit('cardOption');
     },
 
-    setAllowDuplicate(allow) {
+    setShowResultPopup(show) {
+      state.showResultPopup = Boolean(show);
+      emit('popupOption');
+    },
+
+    setLabelTextColor(hex) {
+      if (!hex) return;
+      state.labelTextColor = String(hex);
+      emit('textColor');
+    },
+
+    setResultsPanelOpen(open) {
+      state.resultsPanelOpen = Boolean(open);
+      emit('resultsPanel');
+    },
+
+    setAllowDuplicate(allow, resetNow) {
       state.allowDuplicate = Boolean(allow);
+      if (resetNow) {
+        state.participants.forEach((p) => { p.excluded = false; });
+        state.history = [];
+      }
       emit('rule');
     },
 
@@ -184,15 +205,13 @@
       let s = parseInt(start, 10);
       let e = parseInt(end, 10);
       if (isNaN(s)) s = 1;
-      if (isNaN(e)) e = 12;
+      if (isNaN(e)) e = 8;
       if (s > e) {
         const tmp = s;
         s = e;
         e = tmp;
       }
-      if (e - s + 1 > 500) {
-        e = s + 499;
-      }
+      if (e - s + 1 > 500) e = s + 499;
       state.inputMode = 'range';
       state.rangeStart = s;
       state.rangeEnd = e;
@@ -227,8 +246,12 @@
       emit('participants');
     },
 
-    recordWin(item, modeId) {
-      if (!item) return null;
+    /**
+     * 当選を記録。重複なしモードで残り1件になった場合は自動的に最後の1件も確定！
+     * @returns {{ entry: Object, autoLastEntry: Object|null }}
+     */
+    recordWin(item, modeId, extra) {
+      if (!item) return { entry: null, autoLastEntry: null };
       const shouldExclude = !state.allowDuplicate;
       if (shouldExclude) {
         const target = state.participants.find((p) => p.id === item.id);
@@ -241,11 +264,36 @@
         color: item.color,
         mode: modeId || state.activeMode,
         timestamp: new Date().toISOString(),
-        excluded: shouldExclude
+        excluded: shouldExclude,
+        autoLast: false,
+        note: extra && extra.note ? String(extra.note) : ''
       };
       state.history.push(entry);
+
+      /* 残り1件だけになったら自動で最後も確定（1択ルーレットを回さない） */
+      let autoLastEntry = null;
+      if (shouldExclude && !(extra && extra.skipAutoLast)) {
+        const left = state.participants.filter((p) => !p.excluded);
+        if (left.length === 1 && state.participants.length >= 2) {
+          const lastItem = left[0];
+          lastItem.excluded = true;
+          autoLastEntry = {
+            id: uid(),
+            itemId: lastItem.id,
+            label: lastItem.label,
+            color: lastItem.color,
+            mode: modeId || state.activeMode,
+            timestamp: new Date().toISOString(),
+            excluded: true,
+            autoLast: true,
+            note: '最後の1組（自動確定）'
+          };
+          state.history.push(autoLastEntry);
+        }
+      }
+
       emit('win');
-      return entry;
+      return { entry, autoLastEntry };
     },
 
     undoLastWin() {
@@ -255,14 +303,22 @@
         const target = state.participants.find((p) => p.id === last.itemId);
         if (target) target.excluded = false;
       }
+      /* 直前が自動確定のラスト1件だったら、その1つ前も一緒に戻す */
+      if (last && last.autoLast && state.history.length > 0) {
+        const prev = state.history.pop();
+        if (prev && prev.excluded) {
+          const t2 = state.participants.find((p) => p.id === prev.itemId);
+          if (t2) t2.excluded = false;
+        }
+        emit('undo');
+        return prev;
+      }
       emit('undo');
       return last;
     },
 
     resetHistory() {
-      state.participants.forEach((p) => {
-        p.excluded = false;
-      });
+      state.participants.forEach((p) => { p.excluded = false; });
       state.history = [];
       emit('reset');
     },
