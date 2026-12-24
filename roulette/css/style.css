@@ -995,6 +995,7 @@ button {
 }
 
 .amida-slot {
+  position: relative;
   height: 52px;
   border-radius: 13px;
   display: flex;
@@ -1009,7 +1010,7 @@ button {
   padding: 0 4px;
   touch-action: none;
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.2s ease;
 }
 
 .amida-slot.has-team {
@@ -1025,8 +1026,30 @@ button {
 }
 
 .amida-slot.is-traced {
-  opacity: 0.68;
-  box-shadow: 0 0 0 3px #FFB830;
+  opacity: 0.92;
+  box-shadow: 0 0 0 2.5px #FFB830;
+}
+
+.amida-slot.is-spotlight {
+  opacity: 1;
+  transform: translateY(-3px) scale(1.06);
+  box-shadow: 0 0 0 4px #FF5C5C, 0 0 20px rgba(255, 184, 48, 0.85);
+  z-index: 5;
+}
+
+.slot-done-badge {
+  position: absolute;
+  top: -10px;
+  right: -6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #1F2437;
+  color: #FFE47A;
+  font-size: 0.68rem;
+  font-weight: 900;
+  border: 2px solid #FFFFFF;
+  text-shadow: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
 }
 
 .amida-slot.is-dragging { opacity: 0.35; }
@@ -1050,12 +1073,28 @@ button {
   font-size: 1.25rem;
   font-weight: 900;
   color: #1F2437;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
 .amida-goal.is-revealed {
   background: #FFE47A;
   border-color: #D97706;
   box-shadow: 0 0 0 3px rgba(255, 184, 48, 0.4);
+}
+
+.amida-goal.is-spotlight {
+  background: linear-gradient(135deg, #FFF59D 0%, #FFB830 100%);
+  border-color: #FF5C5C;
+  border-width: 3.5px;
+  transform: scale(1.12);
+  box-shadow: 0 0 0 4px rgba(255, 92, 92, 0.35), 0 0 24px rgba(255, 184, 48, 0.95);
+  animation: kp-goal-glow 0.75s ease-in-out infinite alternate;
+  z-index: 6;
+}
+
+@keyframes kp-goal-glow {
+  from { box-shadow: 0 0 0 4px rgba(255, 92, 92, 0.3), 0 0 14px rgba(255, 184, 48, 0.75); }
+  to { box-shadow: 0 0 0 7px rgba(255, 92, 92, 0.45), 0 0 28px rgba(255, 228, 122, 1); }
 }
 
 .amida-sub-hint {

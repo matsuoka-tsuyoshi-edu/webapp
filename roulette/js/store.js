@@ -82,7 +82,8 @@
       activeMode: 'roulette',
       soundEnabled: true,
       cardAutoFlip: false,
-      showResultPopup: true,
+      showResultPopup: false,
+      v21PopupDefaultSet: true,
       labelTextColor: '#111827',
       resultsPanelOpen: true,
       participants: buildRangeItems(1, 8, '', '班'),
@@ -97,6 +98,11 @@
       const parsed = JSON.parse(raw);
       const def = createDefaultState();
       const merged = Object.assign(def, parsed);
+      /* v2.1: 結果ポップアップは標準OFFへ一度だけ移行（オプションでON可） */
+      if (!parsed.v21PopupDefaultSet) {
+        merged.showResultPopup = false;
+        merged.v21PopupDefaultSet = true;
+      }
       if (!Array.isArray(merged.participants) || merged.participants.length === 0) {
         merged.participants = merged.inputMode === 'text'
           ? buildTextItems(merged.textInput)

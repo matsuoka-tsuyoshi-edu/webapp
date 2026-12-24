@@ -1,9 +1,10 @@
 /**
- * KirariPick Mode: Amidakuji (あみだくじ v2)
+ * KirariPick Mode: Amidakuji (あみだくじ v2.1)
  * ・上から下へ辿る王道あみだ！
- * ・右側にチーム一覧＋「自動ではめる」「線を引き直す」「?⇄番号切替」ボタン
+ * ・右側にチーム一覧＋「自動ではめる」「線を引き直す」「？⇄番号切替」ボタン
  * ・ドラッグ＆ドロップ（PCマウス／iPad・スマホタッチ対応）で自由配置＆入れ替え
- * ・上の配置済みチームをタップしてそのままスタート（「たどる」ボタン廃止）
+ * ・1つ目を引いてもリセットされず、続けて全員ぶん辿れる！
+ * ・決まったチームをもう一度タップすると、その経路と下の順番がキラリと光る！
  * ・黒文字デフォルト（文字色自由変更対応）
  */
 (function (global) {
@@ -53,7 +54,7 @@
           <svg class="amida-svg-v2" preserveAspectRatio="none"></svg>
           <div class="amida-bot-slots" role="group" aria-label="ゴール番号"></div>
         </div>
-        <div class="amida-sub-hint">チームを上にドラッグ（または「自動ではめる」）→ 上のチームをタップでスタート！</div>
+        <div class="amida-sub-hint">チームを上にドラッグ（または「自動ではめる」）→ 上のチームをタップでスタート！決まったチームをタップすると順番が光ります♪</div>
       </div>
       <aside class="amida-side-panel" aria-label="あみだくじ操作パネル">
         <div class="amida-panel-title">チーム一覧</div>
@@ -67,7 +68,6 @@
     `;
     container.appendChild(wrap);
 
-    const boardEl = wrap.querySelector('.amida-board-v2');
     const topSlotsEl = wrap.querySelector('.amida-top-slots');
     const botSlotsEl = wrap.querySelector('.amida-bot-slots');
     const svg = wrap.querySelector('.amida-svg-v2');
@@ -76,13 +76,15 @@
     const rebuildBtn = wrap.querySelector('.amida-rebuild-btn');
     const numToggleBtn = wrap.querySelector('.amida-num-toggle');
 
-    let pool = [];         // 今回の対象全チーム（上限10レーン）
-    let slotAssign = [];   // index -> item or null
-    let bottomNums = [];   // index -> number (1..N)
-    let revealedBots = new Set(); // index of revealed bottom slots
-    let tracedCols = new Set();   // index of already traced top columns
-    let showNumbers = false;      // false='?', true=numbers
-    let rungs = [];               // { col, yNorm (0.08..0.92) }
+    let pool = [];
+    let slotAssign = [];
+    let bottomNums = [];
+    let revealedBots = new Set();
+    let tracedResults = new Map(); // startCol -> { endCol, resultNum, pts, teamColor }
+    let spotlightCol = -1;
+    let spotlightBot = -1;
+    let showNumbers = false;
+    let rungs = [];
     let tracing = false;
     let rafId = null;
     let selectedTrayItemId = null;
@@ -105,11 +107,20 @@
       pool = rem.slice(0, limit);
       slotAssign = new Array(pool.length).fill(null);
       revealedBots.clear();
-      tracedCols.clear();
+      tracedResults.clear();
+      spotlightCol = -1;
+      spotlightBot = -1;
       selectedTrayItemId = null;
       shuffleBottomNumbers();
       generateRungs();
       renderAll();
+    }
+
+    function clearTraceState() {
+      revealedBots.clear();
+      tracedResults.clear();
+      spotlightCol = -1;
+      spotlightBot = -1;
     }
 
     function shuffleBottomNumbers() {
@@ -134,7 +145,6 @@
           }
         }
       }
-      /* 各隣接列ペアに最低1本を保証 */
       for (let c = 0; c < n - 1; c++) {
         if (!rungs.some((rg) => rg.col === c)) {
           const y = 0.14 + Math.random() * 0.72;
@@ -144,6 +154,47 @@
         }
       }
       rungs.sort((a, b) => a.y - b.y);
+    }
+
+    function computePath(startCol) {
+      const n = pool.length;
+      const vw = 1000;
+      const vh = 500;
+      const colX = (c) => ((c + 0.5) / n) * vw;
+      let col = startCol;
+      let curY = 0;
+      const pts = [{ x: colX(col), y: 0 }];
+      const asc = rungs.slice().sort((a, b) => a.y - b.y);
+      for (let i = 0; i < asc.length; i++) {
+        const rg = asc[i];
+        const ry = rg.y * vh;
+        if (ry <= curY + 0.5) continue;
+        if (rg.col === col) {
+          pts.push({ x: colX(col), y: ry });
+          col = col + 1;
+          pts.push({ x: colX(col), y: ry });
+          curY = ry;
+        } else if (rg.col === col - 1) {
+          pts.push({ x: colX(col), y: ry });
+          col = col - 1;
+          pts.push({ x: colX(col), y: ry });
+          curY = ry;
+        }
+      }
+      pts.push({ x: colX(col), y: vh });
+      return { pts, endCol: col };
+    }
+
+    function buildStaticTraceSvg() {
+      const active = spotlightCol >= 0 ? tracedResults.get(spotlightCol) : null;
+      if (!active || !active.pts || active.pts.length < 2) return '';
+      const pStr = active.pts.map((p) => `${p.x},${p.y}`).join(' ');
+      const last = active.pts[active.pts.length - 1];
+      return `
+        <polyline fill="none" stroke="${active.teamColor || '#FFE47A'}" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" opacity="0.58" points="${pStr}"/>
+        <polyline fill="none" stroke="#FF5C5C" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" points="${pStr}"/>
+        <circle cx="${last.x}" cy="${last.y - 10}" r="14" fill="#FFC233" stroke="#1F2437" stroke-width="4"/>
+      `;
     }
 
     function renderAll() {
@@ -156,7 +207,6 @@
 
       numToggleBtn.textContent = showNumbers ? '番号 → ？ (再シャッフル)' : '？ → 番号 (シャッフル)';
 
-      /* 未配置チーム一覧（右側トレイ） */
       const assignedIds = new Set(slotAssign.filter(Boolean).map((it) => it.id));
       const unplaced = pool.filter((it) => !assignedIds.has(it.id));
 
@@ -169,7 +219,10 @@
       }
 
       if (unplaced.length === 0) {
-        trayEl.innerHTML = '<div class="amida-empty-note">全員セット済み！<br>上のチームをタップ♪</div>';
+        const leftCount = slotAssign.filter((it, idx) => it && !tracedResults.has(idx)).length;
+        trayEl.innerHTML = leftCount > 0
+          ? `<div class="amida-empty-note">全員セット済み！<br>上のチームをタップ♪<br><small>（残り ${leftCount} 組）</small></div>`
+          : `<div class="amida-empty-note">🎉 全員決定！<br><small>上のチームをタップすると下の順番が光ります</small></div>`;
       } else {
         trayEl.innerHTML = '';
         unplaced.forEach((it) => {
@@ -181,7 +234,6 @@
           chip.textContent = it.label;
           chip.dataset.itemId = it.id;
 
-          /* ドラッグ開始 (Pointer Events: マウス・タッチ両対応) */
           chip.addEventListener('pointerdown', (e) => beginDrag(e, { type: 'tray', item: it }, chip));
           chip.addEventListener('click', () => {
             if (tracing) return;
@@ -196,23 +248,42 @@
       topSlotsEl.innerHTML = '';
       for (let i = 0; i < n; i++) {
         const it = slotAssign[i];
+        const doneInfo = tracedResults.get(i);
+        const isSpotlight = spotlightCol === i;
         const slot = document.createElement('div');
-        slot.className = 'amida-slot' + (it ? ' has-team' : ' is-empty') + (tracedCols.has(i) ? ' is-traced' : '');
+        slot.className =
+          'amida-slot' +
+          (it ? ' has-team' : ' is-empty') +
+          (doneInfo ? ' is-traced' : '') +
+          (isSpotlight ? ' is-spotlight' : '');
         slot.dataset.slotIdx = String(i);
 
         if (it) {
           slot.style.background = it.color || '#FFD166';
           slot.style.color = textColor;
           if (!darkText) slot.style.textShadow = '0 1px 2px rgba(17,24,39,0.45)';
-          slot.innerHTML = `<span class="slot-team-text">${escapeHtml(truncate(it.label, n >= 8 ? 5 : 8))}</span>`;
-          /* ドラッグで入れ替え or タップで上から下へトレース！ */
-          slot.addEventListener('pointerdown', (e) => {
-            if (tracing) return;
-            beginDrag(e, { type: 'slot', fromIdx: i, item: it }, slot, () => {
-              /* ドラッグしなかった＝タップ：あみだを上から下へ辿る！ */
-              traceFromTop(i);
+          const badgeHtml = doneInfo ? `<span class="slot-done-badge">${doneInfo.resultNum}番</span>` : '';
+          slot.innerHTML = `<span class="slot-team-text">${escapeHtml(truncate(it.label, n >= 8 ? 5 : 8))}</span>${badgeHtml}`;
+
+          if (doneInfo) {
+            /* すでに決まったチーム：タップで下の順番＆経路をキラリと光らせる！ */
+            slot.addEventListener('click', () => {
+              if (tracing) return;
+              ctx.sound.unlock();
+              ctx.sound.step(doneInfo.resultNum);
+              spotlightCol = i;
+              spotlightBot = doneInfo.endCol;
+              renderAll();
             });
-          });
+          } else {
+            /* まだ決まっていないチーム：ドラッグで入れ替え or タップで上から下へトレース！ */
+            slot.addEventListener('pointerdown', (e) => {
+              if (tracing) return;
+              beginDrag(e, { type: 'slot', fromIdx: i, item: it }, slot, () => {
+                traceFromTop(i);
+              });
+            });
+          }
         } else {
           slot.innerHTML = `<span class="slot-placeholder">${i + 1}</span>`;
           slot.addEventListener('click', () => {
@@ -234,22 +305,28 @@
       for (let i = 0; i < n; i++) {
         const box = document.createElement('div');
         const isRev = revealedBots.has(i);
-        box.className = 'amida-goal' + (isRev ? ' is-revealed' : '');
+        const isSpot = spotlightBot === i;
+        box.className = 'amida-goal' + (isRev ? ' is-revealed' : '') + (isSpot ? ' is-spotlight' : '');
         box.dataset.botIdx = String(i);
         box.textContent = (showNumbers || isRev) ? String(bottomNums[i]) : '?';
         botSlotsEl.appendChild(box);
       }
 
-      drawSvgLines();
+      drawSvgLines(true);
     }
 
-    function drawSvgLines() {
+    function drawSvgLines(useStaticHighlight) {
       const n = pool.length;
       const vw = 1000;
       const vh = 500;
       svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
-      const oldTrace = svg.querySelector('#kp-amida-trace-layer');
-      const traceMarkup = oldTrace ? oldTrace.innerHTML : '';
+      let traceMarkup = '';
+      if (useStaticHighlight) {
+        traceMarkup = buildStaticTraceSvg();
+      } else {
+        const oldTrace = svg.querySelector('#kp-amida-trace-layer');
+        traceMarkup = oldTrace ? oldTrace.innerHTML : '';
+      }
 
       const parts = [];
       for (let i = 0; i < n; i++) {
@@ -267,7 +344,7 @@
       svg.innerHTML = parts.join('');
     }
 
-    /* Pointer Events によるユニバーサル・ドラッグ＆ドロップ */
+    /* Pointer Events ドラッグ＆ドロップ */
     function beginDrag(e, source, srcEl, onTapFallback) {
       if (tracing || e.button > 0) return;
       const startX = e.clientX;
@@ -296,7 +373,10 @@
           document.querySelectorAll('.amida-slot.is-drop-hover').forEach((el) => el.classList.remove('is-drop-hover'));
           const hit = document.elementFromPoint(mv.clientX, mv.clientY);
           const dropSlot = hit && hit.closest && hit.closest('.amida-slot');
-          if (dropSlot && wrap.contains(dropSlot)) dropSlot.classList.add('is-drop-hover');
+          if (dropSlot && wrap.contains(dropSlot)) {
+            const idx = parseInt(dropSlot.dataset.slotIdx, 10);
+            if (!tracedResults.has(idx)) dropSlot.classList.add('is-drop-hover');
+          }
         }
       }
 
@@ -306,10 +386,7 @@
         document.removeEventListener('pointercancel', onUp);
         srcEl.classList.remove('is-dragging');
         document.querySelectorAll('.amida-slot.is-drop-hover').forEach((el) => el.classList.remove('is-drop-hover'));
-        if (dragGhost) {
-          dragGhost.remove();
-          dragGhost = null;
-        }
+        if (dragGhost) { dragGhost.remove(); dragGhost = null; }
 
         if (!moved) {
           if (typeof onTapFallback === 'function') onTapFallback();
@@ -322,6 +399,7 @@
 
         if (dropSlot && wrap.contains(dropSlot)) {
           const toIdx = parseInt(dropSlot.dataset.slotIdx, 10);
+          if (tracedResults.has(toIdx)) return; // 確定済み枠は保護
           if (source.type === 'tray') {
             slotAssign[toIdx] = source.item;
           } else if (source.type === 'slot' && source.fromIdx !== toIdx) {
@@ -346,41 +424,16 @@
     }
 
     function traceFromTop(startCol) {
-      if (tracing || !slotAssign[startCol]) return;
+      if (tracing || !slotAssign[startCol] || tracedResults.has(startCol)) return;
       const team = slotAssign[startCol];
       tracing = true;
+      spotlightCol = startCol;
+      spotlightBot = -1;
       ctx.setBusy(true);
       ctx.sound.unlock();
       ctx.sound.click();
 
-      const n = pool.length;
-      const vw = 1000;
-      const vh = 500;
-      const colX = (c) => ((c + 0.5) / n) * vw;
-
-      /* 上から下へ横線を辿る */
-      let col = startCol;
-      let curY = 0;
-      const pts = [{ x: colX(col), y: 0 }];
-      const asc = rungs.slice().sort((a, b) => a.y - b.y);
-      for (let i = 0; i < asc.length; i++) {
-        const rg = asc[i];
-        const ry = rg.y * vh;
-        if (ry <= curY + 0.5) continue;
-        if (rg.col === col) {
-          pts.push({ x: colX(col), y: ry });
-          col = col + 1;
-          pts.push({ x: colX(col), y: ry });
-          curY = ry;
-        } else if (rg.col === col - 1) {
-          pts.push({ x: colX(col), y: ry });
-          col = col - 1;
-          pts.push({ x: colX(col), y: ry });
-          curY = ry;
-        }
-      }
-      pts.push({ x: colX(col), y: vh });
-      const endCol = col;
+      const { pts, endCol } = computePath(startCol);
       const resultNum = bottomNums[endCol];
 
       const segs = [];
@@ -396,15 +449,15 @@
       const glow = document.createElementNS(ns, 'polyline');
       glow.setAttribute('fill', 'none');
       glow.setAttribute('stroke', team.color || '#FFE47A');
-      glow.setAttribute('stroke-width', '20');
+      glow.setAttribute('stroke-width', '22');
       glow.setAttribute('stroke-linecap', 'round');
       glow.setAttribute('stroke-linejoin', 'round');
-      glow.setAttribute('opacity', '0.55');
+      glow.setAttribute('opacity', '0.58');
 
       const line = document.createElementNS(ns, 'polyline');
       line.setAttribute('fill', 'none');
       line.setAttribute('stroke', '#FF5C5C');
-      line.setAttribute('stroke-width', '10');
+      line.setAttribute('stroke-width', '10.5');
       line.setAttribute('stroke-linecap', 'round');
       line.setAttribute('stroke-linejoin', 'round');
 
@@ -419,7 +472,7 @@
       layer.appendChild(line);
       layer.appendChild(runner);
 
-      const duration = Math.min(3000, Math.max(1500, totalLen * 2.1));
+      const duration = Math.min(2800, Math.max(1400, totalLen * 2.0));
       const t0 = performance.now();
       let lastSeg = -1;
 
@@ -460,8 +513,17 @@
           rafId = null;
           tracing = false;
           ctx.setBusy(false);
-          tracedCols.add(startCol);
+
+          /* 結果を盤面に記録（絶対にリセットしない！） */
+          tracedResults.set(startCol, {
+            endCol,
+            resultNum,
+            pts,
+            teamColor: team.color || '#FFE47A'
+          });
           revealedBots.add(endCol);
+          spotlightCol = startCol;
+          spotlightBot = endCol;
           renderAll();
 
           const showPopup = ctx.getState().showResultPopup;
@@ -475,6 +537,12 @@
             skipAutoLast: true,
             note: `あみだ結果: ${resultNum}番`
           });
+
+          const totalPlaced = slotAssign.filter(Boolean).length;
+          if (totalPlaced > 0 && tracedResults.size >= pool.length) {
+            ctx.sound.allDone();
+            ctx.toast('🎉 全員の順番が決まりました！チームをタップすると下の順番が光ります', 3800);
+          }
         }
       }
 
@@ -486,11 +554,8 @@
       ctx.sound.unlock();
       ctx.sound.shuffle();
       slotAssign = shuffleArray(pool);
-      tracedCols.clear();
-      revealedBots.clear();
+      clearTraceState();
       selectedTrayItemId = null;
-      const layer = svg.querySelector('#kp-amida-trace-layer');
-      if (layer) layer.innerHTML = '';
       renderAll();
     });
 
@@ -498,10 +563,7 @@
       if (tracing) return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
-      tracedCols.clear();
-      revealedBots.clear();
-      const layer = svg.querySelector('#kp-amida-trace-layer');
-      if (layer) layer.innerHTML = '';
+      clearTraceState();
       generateRungs();
       renderAll();
     });
@@ -510,13 +572,9 @@
       if (tracing) return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
-      /* 切替ボタンを押すたびに下の番号をランダムでシャッフル！ */
       showNumbers = !showNumbers;
       shuffleBottomNumbers();
-      revealedBots.clear();
-      tracedCols.clear();
-      const layer = svg.querySelector('#kp-amida-trace-layer');
-      if (layer) layer.innerHTML = '';
+      clearTraceState();
       renderAll();
       ctx.toast(showNumbers ? '番号をランダムにシャッフルしました！' : '「?」表示に切り替えました（順番を再シャッフル済み）');
     });
@@ -524,10 +582,14 @@
     initRound();
 
     return {
-      render: initRound,
+      /* 結果モーダル閉じ等で呼ばれても盤面をリセットしない！ */
+      render() {
+        if (pool.length === 0) initRound();
+        else renderAll();
+      },
       start() {},
       reset: initRound,
-      resize() { drawSvgLines(); },
+      resize() { drawSvgLines(true); },
       onStateChange(reason) {
         if (reason === 'textColor') {
           renderAll();

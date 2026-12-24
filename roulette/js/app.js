@@ -83,7 +83,6 @@
     resultAutoLast: document.getElementById('kp-result-autolast'),
     resultMeta: document.getElementById('kp-result-meta'),
     resultNext: document.getElementById('kp-result-next'),
-    resultAgain: document.getElementById('kp-result-again'),
 
     doneModal: document.getElementById('kp-done-modal'),
     doneReset: document.getElementById('kp-done-reset'),
@@ -322,7 +321,7 @@
     el.resultModal.hidden = false;
   }
 
-  function closeResultModal(spinAgain) {
+  function closeResultModal() {
     el.resultModal.hidden = true;
     KP.confetti.clear();
     const remaining = store.getRemaining().length;
@@ -332,9 +331,6 @@
     }
     if (activeModeInstance && typeof activeModeInstance.render === 'function' && !MODES_WITH_OWN_SIDE_PANEL.has(activeModeId)) {
       activeModeInstance.render();
-    }
-    if (spinAgain && activeModeInstance && typeof activeModeInstance.start === 'function') {
-      global.setTimeout(() => activeModeInstance.start(), 180);
     }
   }
 
@@ -483,8 +479,8 @@
     toast(`${label} に切り替えました（履歴リセット済み）`);
   }
 
-  function syncUI(reason) {
-    const st = store.getState();
+  function syncUI(state, reason) {
+    const st = state || store.getState();
     const total = st.participants.length;
     const rem = store.getRemaining().length;
 
@@ -630,8 +626,7 @@
       store.clearAllData(); syncFormFromState(); toast('初期状態にリセットしました');
     });
 
-    el.resultNext.addEventListener('click', () => { sound.click(); closeResultModal(false); });
-    el.resultAgain.addEventListener('click', () => { sound.click(); closeResultModal(true); });
+    el.resultNext.addEventListener('click', () => { sound.click(); closeResultModal(); });
     el.doneReset.addEventListener('click', () => {
       sound.click(); el.doneModal.hidden = true; KP.confetti.clear(); store.resetHistory(); toast('全員を復活させました！');
     });
@@ -686,7 +681,7 @@
     updateInstallHint();
     bindEvents();
     store.subscribe(syncUI);
-    syncUI('init');
+    syncUI(store.getState(), 'init');
     registerServiceWorker();
   }
 
