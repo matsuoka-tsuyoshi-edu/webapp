@@ -33,37 +33,42 @@
     let marbles = [];
     let pegs = [];
     let ramps = [];
+    let jumpPad = null; // { x, y, w, dir, pulse, roofY }
     let state = 'idle'; // 'idle' | 'running' | 'finished'
     let rafId = null;
     let cw = 720, ch = 520;
     let finishCount = 0;
     let lastClinkTime = 0;
     let gateOpen = false;
-
     let mirrorCourse = false;
 
     function buildCourse() {
       pegs = [];
       ramps = [];
-      /* 斜めに落ちていく → 逆側から斜めに落ちていく → ピン＆ゴール！（王道ジグザグ） */
-      const tilt1 = 0.12 + Math.random() * 0.03;
-      const tilt2 = 0.12 + Math.random() * 0.03;
-      const gap = 0.18 + Math.random() * 0.04;
+      /* 1段目：しっかり斜めに転がるスロープ
+       * 2段目：思いっきり短い逆斜めスラローム → 出口に「ビョーン♪」ジャンプ台！ */
+      const tilt1 = 0.12 + Math.random() * 0.025;
+      const tilt2 = 0.09 + Math.random() * 0.02;
+      const gap = 0.19;
+      const y1End = 0.18 + tilt1;
+      const y2Start = 0.44;
+      const y2End = y2Start + tilt2;
 
       if (!mirrorCourse) {
-        // 1段目：左 → 右下へ斜め
-        ramps.push({ x1: 0.01, y1: 0.18, x2: 1.0 - gap, y2: 0.18 + tilt1 });
-        // 2段目：右 → 左下へ逆斜め
-        ramps.push({ x1: 0.99, y1: 0.43, x2: gap, y2: 0.43 + tilt2 });
+        ramps.push({ x1: 0.01, y1: 0.18, x2: 1.0 - gap, y2: y1End });
+        /* 2段目は思いっきり短く（右端 0.99 → 0.56） */
+        ramps.push({ x1: 0.99, y1: y2Start, x2: 0.56, y2: y2End });
+        jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.11, dir: -1, pulse: 0, roofY: y1End };
       } else {
-        // 反転コース：右 → 左下 → 右下
-        ramps.push({ x1: 0.99, y1: 0.18, x2: gap, y2: 0.18 + tilt1 });
-        ramps.push({ x1: 0.01, y1: 0.43, x2: 1.0 - gap, y2: 0.43 + tilt2 });
+        ramps.push({ x1: 0.99, y1: 0.18, x2: gap, y2: y1End });
+        /* 2段目は思いっきり短く（左端 0.01 → 0.44） */
+        ramps.push({ x1: 0.01, y1: y2Start, x2: 0.44, y2: y2End });
+        jumpPad = { x: 0.50, y: y2End + 0.012, w: 0.11, dir: 1, pulse: 0, roofY: y1End };
       }
 
       /* 下段ピンゾーン（ビー玉2.5個分以上の広めの間隔で絶対に挟まらない） */
       const pinBands = [
-        { y: 0.69, cols: 5, span: 0.72 },
+        { y: 0.70, cols: 5, span: 0.72 },
         { y: 0.80, cols: 4, span: 0.58 }
       ];
       pinBands.forEach((band) => {
@@ -106,6 +111,7 @@
           rank: 0,
           lastX: 0,
           lastY: 0,
+          jumpCooldown: 0,
           stuckFrames: 0
         };
       });
@@ -195,6 +201,26 @@
             collideSegment(m, rp.x1 * cw, rp.y1 * ch, rp.x2 * cw, rp.y2 * ch);
           }
 
+          /* ジャンプ台「ビョーン♪」（ビー玉ごとに高さランダム＆1段目より絶対下！） */
+          if (jumpPad && m.jumpCooldown <= 0) {
+            const jpx = jumpPad.x * cw;
+            const jpy = jumpPad.y * ch;
+            const jpw = jumpPad.w * cw;
+            if (Math.abs(m.x - jpx) <= jpw * 0.55 + m.r * 0.4 && m.y + m.r >= jpy - 10 && m.y - m.r <= jpy + 18) {
+              /* 1段目スロープ下端を絶対に超えない安全上限の高さを計算 */
+              const safeHeightPx = Math.max(26, (jpy - (jumpPad.roofY * ch)) - m.r * 3.0);
+              const randRatio = 0.28 + Math.random() * 0.66; // 玉ごとに大きく異なるジャンプ高！
+              const targetH = safeHeightPx * randRatio;
+              const frameGrav = 0.22;
+              const launchVy = -Math.sqrt(2 * frameGrav * targetH);
+              m.vy = launchVy;
+              m.vx = jumpPad.dir * (2.6 + Math.random() * 3.2);
+              m.jumpCooldown = 28;
+              jumpPad.pulse = 1.0;
+              ctx.sound.springJump();
+            }
+          }
+
           /* 真鍮ピンとの衝突 */
           for (let p = 0; p < pegs.length; p++) {
             const pg = pegs[p];
@@ -248,11 +274,19 @@
         }
       }
 
-      /* ゴール判定＆完全停止のみを救済（バーをすり抜けワープさせない！） */
+      /* ジャンプ台スプリングアニメーション減衰 */
+      if (jumpPad && jumpPad.pulse > 0) {
+        jumpPad.pulse = Math.max(0, jumpPad.pulse - 0.08);
+      }
+
+      /* ゴール判定＆完全停止救済＆最後の1玉自動落下！ */
+      const unfinished = [];
       for (let i = 0; i < marbles.length; i++) {
         const m = marbles[i];
         if (m.finished) continue;
+        unfinished.push(m);
         allDone = false;
+        if (m.jumpCooldown > 0) m.jumpCooldown--;
 
         const moved = Math.hypot(m.x - m.lastX, m.y - m.lastY);
         m.lastX = m.x;
@@ -260,7 +294,6 @@
         if (moved < 0.35) {
           m.stuckFrames++;
           if (m.stuckFrames > 55) {
-            /* スロープ上なら下り方向へそっと転がすだけ（ワープなし） */
             m.vx += (m.x < cw * 0.5 ? 1 : -1) * 1.1;
             m.vy -= 0.4;
             m.stuckFrames = 0;
@@ -282,6 +315,32 @@
             note: `ビー玉:${m.rank}着`
           });
           infoEl.textContent = `${finishCount} / ${marbles.length} ゴール！`;
+        }
+      }
+
+      /* 最後の1玉になったら自動的にゴールへスッと落下！ */
+      if (marbles.length >= 2 && unfinished.length === 1) {
+        const lastM = unfinished[0];
+        lastM.vy = Math.max(lastM.vy, 7.5);
+        lastM.vx *= 0.8;
+        if (lastM.y < finishY - 12) {
+          lastM.y += 9;
+        }
+        /* コースの障害物を気にせず自然にゴールまで落とす */
+        if (lastM.y >= finishY - 12) {
+          lastM.finished = true;
+          lastM.y = finishY + 14;
+          finishCount++;
+          lastM.rank = finishCount;
+          ctx.sound.slotStop((lastM.rank - 1) % 3);
+          ctx.onWin(lastM.item, 'marble', {
+            inlineOnly: true,
+            skipAutoLast: true,
+            orderNum: lastM.rank,
+            note: `ビー玉:${lastM.rank}着`
+          });
+          infoEl.textContent = `${finishCount} / ${marbles.length} ゴール！`;
+          allDone = true;
         }
       }
 
@@ -328,6 +387,39 @@
         g.lineTo(rp.x2 * cw, rp.y2 * ch);
         g.stroke();
       });
+
+      /* ビョーン♪ ジャンプ台 */
+      if (jumpPad) {
+        const jpx = jumpPad.x * cw;
+        const jpy = jumpPad.y * ch;
+        const jpw = jumpPad.w * cw;
+        const bounceOff = Math.sin(jumpPad.pulse * Math.PI) * 12;
+
+        // 下のバネ
+        g.strokeStyle = '#475569';
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.moveTo(jpx - jpw * 0.25, jpy + 14);
+        g.lineTo(jpx + jpw * 0.25, jpy + 7 - bounceOff * 0.4);
+        g.lineTo(jpx - jpw * 0.25, jpy + 1 - bounceOff * 0.7);
+        g.lineTo(jpx + jpw * 0.25, jpy - 3 - bounceOff);
+        g.stroke();
+
+        // 発射プレート
+        g.fillStyle = jumpPad.pulse > 0.1 ? '#FFE47A' : '#FF5C5C';
+        g.strokeStyle = '#1F2437';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(jpx - jpw / 2, jpy - 10 - bounceOff, jpw, 14, 7);
+        g.fill();
+        g.stroke();
+
+        g.fillStyle = '#FFFFFF';
+        g.font = '900 10px sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('JUMP', jpx, jpy - 3 - bounceOff);
+      }
 
       /* 真鍮ピン */
       pegs.forEach((pg) => {
