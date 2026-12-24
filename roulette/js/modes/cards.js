@@ -8,7 +8,6 @@
   'use strict';
 
   const KP = (global.KirariPick = global.KirariPick || {});
-  const MAX_DECK = 20;
 
   function shuffleArray(arr) {
     const a = arr.slice();
@@ -40,11 +39,14 @@
         </div>
         <span class="cards-deck-info"></span>
       </div>
-      <div class="cards-grid" role="list"></div>
+      <div class="cards-scroll scrollable">
+        <div class="cards-grid" role="list"></div>
+      </div>
       <div class="cards-next-hint" hidden>もう一度タップすると次のカードへ進みます♪</div>
     `;
     container.appendChild(wrap);
 
+    const scrollEl = wrap.querySelector('.cards-scroll');
     const gridEl = wrap.querySelector('.cards-grid');
     const shuffleBtn = wrap.querySelector('.cards-shuffle-btn');
     const infoEl = wrap.querySelector('.cards-deck-info');
@@ -71,9 +73,8 @@
 
     function buildDeck() {
       const remaining = ctx.getRemaining();
-      deck = shuffleArray(remaining).slice(0, MAX_DECK);
+      deck = shuffleArray(remaining);
       if (remaining.length === 0) infoEl.textContent = '';
-      else if (remaining.length > MAX_DECK) infoEl.textContent = `ランダム${deck.length}枚（残り${remaining.length}）`;
       else infoEl.textContent = `残り ${remaining.length}枚`;
     }
 
@@ -193,7 +194,8 @@
       renderGrid();
 
       const cards = Array.from(gridEl.querySelectorAll('.lottery-card'));
-      const gRect = gridEl.getBoundingClientRect();
+      scrollEl.scrollTop = 0;
+      const gRect = scrollEl.getBoundingClientRect();
       const centerX = gRect.left + gRect.width / 2;
       const centerY = gRect.top + gRect.height / 2;
       const origins = cards.map((c) => {

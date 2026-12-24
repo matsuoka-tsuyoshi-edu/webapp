@@ -59,6 +59,14 @@ input, textarea {
   touch-action: pan-y;
 }
 
+.scrollable-xy {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+
 button, a {
   font-family: inherit;
   color: inherit;
@@ -315,10 +323,13 @@ button {
 
 .rb-list {
   flex: 1 1 auto;
+  min-height: 0;
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .rb-empty {
@@ -839,9 +850,10 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 50px 10px 44px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 52px 10px 46px;
+  overflow: hidden;
 }
 
 .cards-toolbar {
@@ -851,6 +863,7 @@ button {
   justify-content: center;
   gap: 10px;
   flex-wrap: wrap;
+  z-index: 5;
 }
 
 .cards-mode-toggle {
@@ -872,23 +885,30 @@ button {
 .toggle-chip.is-active { background: var(--ink); color: #FFFFFF; }
 .cards-deck-info { font-size: 0.78rem; font-weight: 800; color: var(--ink-muted); }
 
-.cards-grid {
+.cards-scroll {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  max-width: 820px;
+  max-width: 960px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 6px 24px;
+}
+
+.cards-grid {
+  width: 100%;
   display: grid;
   gap: 12px;
-  align-content: center;
+  align-content: start;
   justify-content: center;
-  padding: 10px;
+  padding: 4px;
   position: relative;
 }
 
 .cards-grid[data-count="sm"] { grid-template-columns: repeat(2, minmax(105px, 160px)); }
 .cards-grid[data-count="md"] { grid-template-columns: repeat(3, minmax(84px, 138px)); }
-.cards-grid[data-count="lg"] { grid-template-columns: repeat(4, minmax(72px, 122px)); }
-.cards-grid[data-count="xl"] { grid-template-columns: repeat(5, minmax(60px, 108px)); }
+.cards-grid[data-count="lg"] { grid-template-columns: repeat(auto-fill, minmax(96px, 126px)); }
+.cards-grid[data-count="xl"] { grid-template-columns: repeat(auto-fill, minmax(88px, 114px)); }
 
 .lottery-card {
   position: relative;
@@ -997,6 +1017,24 @@ button {
   border-radius: 22px;
   box-shadow: var(--shadow-md);
   padding: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.amida-board-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+}
+
+.amida-scroll-inner {
+  flex: 1 0 auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1119,7 +1157,8 @@ button {
 }
 
 .amida-side-panel, .gasha-coin-panel {
-  flex: 0 0 clamp(160px, 21vw, 228px);
+  flex: 0 0 clamp(168px, 21vw, 232px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1128,6 +1167,7 @@ button {
   border-radius: 22px;
   padding: 12px;
   box-shadow: var(--shadow-md);
+  overflow: hidden;
 }
 
 .amida-panel-title {
@@ -1157,7 +1197,7 @@ button {
   text-align: center;
   box-shadow: var(--shadow-sm);
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 .amida-team-chip.is-selected {
@@ -1544,12 +1584,15 @@ button {
 /* Coins panel */
 .gasha-coins {
   flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
   justify-content: center;
   gap: 10px;
-  padding: 6px 2px;
+  padding: 6px 2px 18px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .team-coin {
@@ -1563,7 +1606,7 @@ button {
   align-items: center;
   justify-content: center;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   transition: transform 0.14s ease, opacity 0.15s ease;
 }
 

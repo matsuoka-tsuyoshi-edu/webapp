@@ -170,10 +170,20 @@
     function beginCoinDrag(e, item, srcEl) {
       if (spinning || awaitingTapNext || insertedTeam || e.button > 0) return;
       const sx = e.clientX, sy = e.clientY;
+      const isTouch = e.pointerType === 'touch';
       let moved = false;
+      let abortedForScroll = false;
 
       function onMove(mv) {
-        if (!moved && Math.hypot(mv.clientX - sx, mv.clientY - sy) > 8) {
+        if (abortedForScroll) return;
+        const dx = mv.clientX - sx;
+        const dy = mv.clientY - sy;
+        if (!moved && Math.hypot(dx, dy) > 9) {
+          /* タッチで縦スワイプした時はコイン一覧のスクロールを優先！ */
+          if (isTouch && Math.abs(dy) > Math.abs(dx) * 1.15) {
+            abortedForScroll = true;
+            return;
+          }
           moved = true;
           dragGhost = document.createElement('div');
           dragGhost.className = 'amida-drag-ghost is-coin';

@@ -172,16 +172,16 @@
         g.fill();
 
         if (isHi) {
-          const glowAlpha = 0.22 + 0.22 * (0.5 + 0.5 * Math.sin(pulsePhase));
+          const glowAlpha = 0.22 + 0.20 * (0.5 + 0.5 * Math.sin(pulsePhase));
           g.save();
           g.fillStyle = `rgba(255, 255, 255, ${glowAlpha})`;
           g.fill();
-          /* ピカピカに目立つ黄色の太枠！ */
-          g.strokeStyle = '#1F2437';
-          g.lineWidth = 14;
+          /* ピカピカに目立つ赤の太枠！ */
+          g.strokeStyle = '#FFFFFF';
+          g.lineWidth = 15;
           g.lineJoin = 'round';
           g.stroke();
-          g.strokeStyle = Math.sin(pulsePhase * 1.4) > 0 ? '#FFE600' : '#FFB800';
+          g.strokeStyle = Math.sin(pulsePhase * 1.4) > 0 ? '#EF4444' : '#FF2D55';
           g.lineWidth = 10;
           g.lineJoin = 'round';
           g.stroke();

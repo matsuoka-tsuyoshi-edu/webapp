@@ -50,11 +50,15 @@
     wrap.innerHTML = `
       <div class="amida-stage-col">
         <div class="amida-board-v2">
-          <div class="amida-top-slots" role="group" aria-label="チーム配置スロット"></div>
-          <svg class="amida-svg-v2" preserveAspectRatio="none"></svg>
-          <div class="amida-bot-slots" role="group" aria-label="ゴール番号"></div>
+          <div class="amida-board-scroll scrollable-xy">
+            <div class="amida-scroll-inner">
+              <div class="amida-top-slots" role="group" aria-label="チーム配置スロット"></div>
+              <svg class="amida-svg-v2" preserveAspectRatio="none"></svg>
+              <div class="amida-bot-slots" role="group" aria-label="ゴール番号"></div>
+            </div>
+          </div>
         </div>
-        <div class="amida-sub-hint">チームを上にドラッグ（または「自動ではめる」）→ 上のチームをタップでスタート！決まったチームをタップすると順番が光ります♪</div>
+        <div class="amida-sub-hint">チームを上にドラッグ（または「自動ではめる」）→ 上のチームをタップ！大人数の場合は横スクロールできます♪</div>
       </div>
       <aside class="amida-side-panel" aria-label="あみだくじ操作パネル">
         <div class="amida-panel-title">チーム一覧</div>
@@ -69,7 +73,8 @@
     container.appendChild(wrap);
 
     const panelTitleEl = wrap.querySelector('.amida-panel-title');
-
+    const boardScrollEl = wrap.querySelector('.amida-board-scroll');
+    const scrollInnerEl = wrap.querySelector('.amida-scroll-inner');
     const topSlotsEl = wrap.querySelector('.amida-top-slots');
     const botSlotsEl = wrap.querySelector('.amida-bot-slots');
     const svg = wrap.querySelector('.amida-svg-v2');
@@ -92,21 +97,14 @@
     let selectedTrayItemId = null;
     let dragGhost = null;
 
-    function maxLanes() {
-      const w = container.clientWidth || global.innerWidth;
-      if (w < 480) return 6;
-      if (w < 780) return 8;
-      return 10;
-    }
-
+    /* 何人でも対応（横スクロールであみだを全幅表示） */
     function initRound() {
       if (rafId) { global.cancelAnimationFrame(rafId); rafId = null; }
       tracing = false;
       ctx.setBusy(false);
 
       const rem = ctx.getRemaining();
-      const limit = maxLanes();
-      pool = rem.slice(0, limit);
+      pool = rem.slice();
       slotAssign = new Array(pool.length).fill(null);
       revealedBots.clear();
       tracedResults.clear();
@@ -129,11 +127,15 @@
       bottomNums = shuffleArray(pool.map((_, i) => i + 1));
     }
 
+    function svgWidth() {
+      return Math.max(1000, pool.length * 100);
+    }
+
     function generateRungs() {
       const n = pool.length;
       rungs = [];
       if (n < 2) return;
-      const rows = Math.max(7, Math.min(13, n + 4));
+      const rows = Math.max(8, Math.min(18, Math.floor(n * 0.75) + 5));
       for (let r = 1; r <= rows; r++) {
         const yBase = r / (rows + 1);
         let c = 0;
@@ -160,7 +162,7 @@
 
     function computePath(startCol) {
       const n = pool.length;
-      const vw = 1000;
+      const vw = svgWidth();
       const vh = 500;
       const colX = (c) => ((c + 0.5) / n) * vw;
       let col = startCol;
@@ -199,13 +201,27 @@
       `;
     }
 
+    function scrollLaneIntoView(colIdx) {
+      if (!boardScrollEl || pool.length === 0) return;
+      const target = botSlotsEl.querySelector(`[data-bot-idx="${colIdx}"]`);
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
+    }
+
     function renderAll() {
       const n = pool.length;
       const textColor = (ctx.getState && ctx.getState().labelTextColor) || '#111827';
       const darkText = isDarkColor(textColor);
 
-      topSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
-      botSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
+      /* 大人数時は各レーンの幅を確保して横スクロール対応 */
+      const laneMinPx = 82;
+      if (scrollInnerEl) {
+        scrollInnerEl.style.minWidth = n > 0 ? (n * laneMinPx) + 'px' : '100%';
+      }
+
+      topSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, minmax(${laneMinPx}px, 1fr))`;
+      botSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, minmax(${laneMinPx}px, 1fr))`;
 
       numToggleBtn.textContent = showNumbers ? '番号 → ？ (再シャッフル)' : '？ → 番号 (シャッフル)';
 
@@ -253,6 +269,7 @@
               spotlightCol = d.colIdx;
               spotlightBot = tracedResults.get(d.colIdx).endCol;
               renderAll();
+              scrollLaneIntoView(spotlightBot);
             });
             trayEl.appendChild(row);
           });
@@ -317,6 +334,7 @@
               spotlightCol = i;
               spotlightBot = doneInfo.endCol;
               renderAll();
+              scrollLaneIntoView(doneInfo.endCol);
             });
           } else {
             /* まだ決まっていないチーム：ドラッグで入れ替え or タップで上から下へトレース！ */
@@ -360,7 +378,7 @@
 
     function drawSvgLines(useStaticHighlight) {
       const n = pool.length;
-      const vw = 1000;
+      const vw = svgWidth();
       const vh = 500;
       svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
       let traceMarkup = '';
@@ -387,17 +405,26 @@
       svg.innerHTML = parts.join('');
     }
 
-    /* Pointer Events ドラッグ＆ドロップ */
+    /* Pointer Events ドラッグ＆ドロップ（トレイ内の縦スクロールと両立！） */
     function beginDrag(e, source, srcEl, onTapFallback) {
       if (tracing || e.button > 0) return;
       const startX = e.clientX;
       const startY = e.clientY;
+      const isTouch = e.pointerType === 'touch';
       let moved = false;
+      let abortedForScroll = false;
 
       function onMove(mv) {
+        if (abortedForScroll) return;
         const dx = mv.clientX - startX;
         const dy = mv.clientY - startY;
-        if (!moved && Math.hypot(dx, dy) > 8) {
+        if (!moved && Math.hypot(dx, dy) > 9) {
+          /* タッチ操作でトレイ内を縦スワイプした時はスクロールを優先！ */
+          if (isTouch && source.type === 'tray' && Math.abs(dy) > Math.abs(dx) * 1.15) {
+            abortedForScroll = true;
+            return;
+          }
+          /* タッチ操作であみだ上枠を横スワイプした時は横スクロールを優先？ -> 枠間ドラッグ優先は mouse or 上下動き */
           moved = true;
           if (!dragGhost) {
             dragGhost = document.createElement('div');
@@ -571,6 +598,7 @@
           spotlightCol = startCol;
           spotlightBot = endCol;
           renderAll();
+          scrollLaneIntoView(endCol);
 
           const showPopup = ctx.getState().showResultPopup;
           const winnerLabelObj = {

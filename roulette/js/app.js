@@ -132,7 +132,7 @@
         e.preventDefault();
         return;
       }
-      const allowed = e.target && e.target.closest && e.target.closest('.scrollable, textarea, input, .amida-team-chip, .amida-slot, .team-coin');
+      const allowed = e.target && e.target.closest && e.target.closest('.scrollable, .scrollable-xy, textarea, input, .amida-team-chip, .amida-slot, .team-coin');
       if (!allowed) e.preventDefault();
     }, { passive: false });
 

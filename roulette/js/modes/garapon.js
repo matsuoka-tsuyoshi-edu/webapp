@@ -82,33 +82,47 @@
       }
     }
 
-    /* 重力＋ドラム回転による本物の攪拌物理ステップ */
+    let settling = false;
+    let settleStart = 0;
+
+    /* 重力＋ドラム回転による攪拌物理ステップ（速度上限＆停止後1秒以内の確実な減衰停止） */
     function stepBallPhysics() {
-      const gravity = 0.0028;
+      const gravity = settling ? 0.0046 : 0.0028;
       const boundary = 0.96;
-      const drag = 0.992;
+      const drag = settling ? 0.84 : 0.965;
+      const maxSpeed = settling ? 0.042 : 0.052;
+      const isDrumSpinning = Math.abs(angVel) > 0.003 && !settling;
 
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i];
         b.vy += gravity;
 
-        /* 回転中：ドラム内壁がボールを持ち上げてかき混ぜる！ */
-        if (Math.abs(angVel) > 0.003) {
+        /* 回転中のみドラム内壁がボールを持ち上げてかき混ぜる */
+        if (isDrumSpinning) {
           const dist = Math.hypot(b.x, b.y);
-          if (dist > 0.35) {
+          if (dist > 0.32) {
             const tx = -b.y / Math.max(0.01, dist);
             const ty = b.x / Math.max(0.01, dist);
-            const push = angVel * (0.28 + dist * 0.42);
+            const push = angVel * (0.14 + dist * 0.18);
             b.vx += tx * push;
             b.vy += ty * push;
           }
-          if (b.y > 0.25 && Math.random() < 0.08) {
-            b.vy -= Math.abs(angVel) * 0.32;
+          if (b.y > 0.25 && Math.random() < 0.06) {
+            b.vy -= Math.abs(angVel) * 0.16;
           }
         }
 
         b.vx *= drag;
         b.vy *= drag;
+
+        /* 過度な慣性で暴走しないよう速度上限を適用 */
+        const spd = Math.hypot(b.vx, b.vy);
+        if (spd > maxSpeed) {
+          const k = maxSpeed / spd;
+          b.vx *= k;
+          b.vy *= k;
+        }
+
         b.x += b.vx;
         b.y += b.vy;
 
@@ -122,13 +136,13 @@
           b.y = ny * maxDist;
           const dot = b.vx * nx + b.vy * ny;
           if (dot > 0) {
-            b.vx -= 1.48 * dot * nx;
-            b.vy -= 1.48 * dot * ny;
+            const bounce = settling ? 1.18 : 1.38;
+            b.vx -= bounce * dot * nx;
+            b.vy -= bounce * dot * ny;
           }
-          /* 壁の回転接線方向への引きずり */
-          if (Math.abs(angVel) > 0.002) {
-            b.vx += -ny * angVel * 0.55;
-            b.vy += nx * angVel * 0.55;
+          if (isDrumSpinning) {
+            b.vx += -ny * angVel * 0.22;
+            b.vy += nx * angVel * 0.22;
           }
         }
       }
@@ -155,7 +169,7 @@
             const rvy = b.vy - a.vy;
             const velAlongNormal = rvx * nx + rvy * ny;
             if (velAlongNormal < 0) {
-              const imp = -0.68 * velAlongNormal;
+              const imp = (settling ? -0.35 : -0.58) * velAlongNormal;
               a.vx -= imp * nx;
               a.vy -= imp * ny;
               b.vx += imp * nx;
@@ -164,6 +178,24 @@
           }
         }
       }
+
+      /* 停止後フェーズで全ボールが十分静かになったら完全停止 */
+      if (settling) {
+        const elapsed = performance.now() - settleStart;
+        if (elapsed >= 900) {
+          for (let i = 0; i < balls.length; i++) {
+            balls[i].vx = 0;
+            balls[i].vy = 0;
+          }
+        }
+      }
+    }
+
+    function allBallsStopped() {
+      for (let i = 0; i < balls.length; i++) {
+        if (Math.hypot(balls[i].vx, balls[i].vy) > 0.004) return false;
+      }
+      return true;
     }
 
     function startPhysicsLoop() {
@@ -461,28 +493,47 @@
         } else {
           spinRaf = null;
           angVel = 0;
+          /* ドラム停止 → 中のボールを1秒以内にピタッと静止させてから玉を出す！ */
+          settling = true;
+          settleStart = performance.now();
+          hintEl.textContent = 'ボールが止まっています…';
 
-          const textColor = (ctx.getState && ctx.getState().labelTextColor) || '#111827';
-          const bg = winner.color || '#FFD166';
-          dishBall.style.background = `radial-gradient(circle at 32% 28%, #FFFFFF 0%, ${bg} 34%, ${bg} 100%)`;
-          dishBallLabel.style.color = textColor;
-          dishBallLabel.textContent = winner.label;
-          dishBallLabel.style.textShadow = isDarkColor(textColor)
-            ? '0 1px 2px rgba(255,255,255,0.65)'
-            : '0 2px 4px rgba(17,24,39,0.5)';
-          dishBall.hidden = false;
-          void dishBall.offsetWidth;
-          dishBall.classList.add('is-dropping');
-          ctx.sound.ballDrop();
-          hintEl.textContent = `コロリン♪「${winner.label}」が出ました！`;
+          function waitSettle() {
+            const elapsed = performance.now() - settleStart;
+            if (elapsed < 950 && !allBallsStopped()) {
+              spinRaf = global.requestAnimationFrame(waitSettle);
+              return;
+            }
+            spinRaf = null;
+            for (let i = 0; i < balls.length; i++) {
+              balls[i].vx = 0;
+              balls[i].vy = 0;
+            }
+            settling = false;
 
-          const showPopup = ctx.getState().showResultPopup;
-          timers.push(global.setTimeout(() => {
-            spinning = false;
-            hotspot.disabled = false;
-            ctx.setBusy(false);
-            ctx.onWin(winner, 'garapon', { inlineOnly: !showPopup });
-          }, showPopup ? 780 : 240));
+            const textColor = (ctx.getState && ctx.getState().labelTextColor) || '#111827';
+            const bg = winner.color || '#FFD166';
+            dishBall.style.background = `radial-gradient(circle at 32% 28%, #FFFFFF 0%, ${bg} 34%, ${bg} 100%)`;
+            dishBallLabel.style.color = textColor;
+            dishBallLabel.textContent = winner.label;
+            dishBallLabel.style.textShadow = isDarkColor(textColor)
+              ? '0 1px 2px rgba(255,255,255,0.65)'
+              : '0 2px 4px rgba(17,24,39,0.5)';
+            dishBall.hidden = false;
+            void dishBall.offsetWidth;
+            dishBall.classList.add('is-dropping');
+            ctx.sound.ballDrop();
+            hintEl.textContent = `コロリン♪「${winner.label}」が出ました！`;
+
+            const showPopup = ctx.getState().showResultPopup;
+            timers.push(global.setTimeout(() => {
+              spinning = false;
+              hotspot.disabled = false;
+              ctx.setBusy(false);
+              ctx.onWin(winner, 'garapon', { inlineOnly: !showPopup });
+            }, showPopup ? 780 : 240));
+          }
+          spinRaf = global.requestAnimationFrame(waitSettle);
         }
       }
 
@@ -505,6 +556,7 @@
       reset() {
         clearAll();
         spinning = false;
+        settling = false;
         angVel = 0;
         hotspot.disabled = false;
         dishBall.hidden = true;
