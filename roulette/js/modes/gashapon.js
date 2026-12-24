@@ -73,7 +73,7 @@
             </div>
           </div>
         </div>
-        <div class="gasha-status">左のコインを投入口へドラッグ（またはタップ）してね！</div>
+        <div class="gasha-status">左のコインをタップすると投入口に入ります！（縦スクロールOK）</div>
       </div>
     `;
     container.appendChild(wrap);
@@ -134,16 +134,40 @@
         coin.innerHTML = `<span class="coin-inner">${escapeHtml(it.label)}</span>`;
         coin.dataset.itemId = it.id;
 
-        coin.addEventListener('pointerdown', (e) => beginCoinDrag(e, it, coin));
         coin.addEventListener('click', () => {
-          if (!spinning && !awaitingTapNext && !insertedTeam) insertCoin(it);
+          if (!spinning && !awaitingTapNext && !insertedTeam) {
+            animateCoinToSlot(coin, it);
+          }
         });
         coinsEl.appendChild(coin);
       });
 
       if (!insertedTeam && !spinning && !awaitingTapNext) {
-        statusEl.textContent = '左のコインを投入口へドラッグ（またはタップ）してね！';
+        statusEl.textContent = '左のコインをタップすると投入口に入ります！（縦スクロールOK）';
       }
+    }
+
+    function animateCoinToSlot(coinEl, item) {
+      if (spinning || awaitingTapNext || insertedTeam) return;
+      const cRect = coinEl.getBoundingClientRect();
+      const sRect = coinSlot.getBoundingClientRect();
+      const flyer = document.createElement('div');
+      flyer.className = 'amida-drag-ghost is-coin is-flying-coin';
+      flyer.style.background = item.color || '#FFD166';
+      flyer.style.left = (cRect.left + cRect.width / 2) + 'px';
+      flyer.style.top = (cRect.top + cRect.height / 2) + 'px';
+      flyer.textContent = item.label;
+      document.body.appendChild(flyer);
+
+      /* 強制リフローして投入口へスーッと飛ばす！ */
+      void flyer.offsetWidth;
+      flyer.style.left = (sRect.left + sRect.width / 2) + 'px';
+      flyer.style.top = (sRect.top + sRect.height / 2) + 'px';
+      flyer.style.transform = 'translate(-50%, -50%) scale(0.32)';
+      flyer.style.opacity = '0.2';
+
+      insertCoin(item);
+      timers.push(global.setTimeout(() => flyer.remove(), 380));
     }
 
     function dismissReveal() {
@@ -165,59 +189,6 @@
       handleBtn.classList.add('is-ready');
       statusEl.textContent = `「${item.label}」のコイン投入OK！ハンドルをタップしてね！`;
       syncCoins();
-    }
-
-    function beginCoinDrag(e, item, srcEl) {
-      if (spinning || awaitingTapNext || insertedTeam || e.button > 0) return;
-      const sx = e.clientX, sy = e.clientY;
-      const isTouch = e.pointerType === 'touch';
-      let moved = false;
-      let abortedForScroll = false;
-
-      function onMove(mv) {
-        if (abortedForScroll) return;
-        const dx = mv.clientX - sx;
-        const dy = mv.clientY - sy;
-        if (!moved && Math.hypot(dx, dy) > 9) {
-          /* タッチで縦スワイプした時はコイン一覧のスクロールを優先！ */
-          if (isTouch && Math.abs(dy) > Math.abs(dx) * 1.15) {
-            abortedForScroll = true;
-            return;
-          }
-          moved = true;
-          dragGhost = document.createElement('div');
-          dragGhost.className = 'amida-drag-ghost is-coin';
-          dragGhost.style.background = item.color || '#FFD166';
-          dragGhost.textContent = item.label;
-          document.body.appendChild(dragGhost);
-          srcEl.classList.add('is-dragging');
-        }
-        if (moved && dragGhost) {
-          mv.preventDefault();
-          dragGhost.style.left = mv.clientX + 'px';
-          dragGhost.style.top = mv.clientY + 'px';
-          const hit = document.elementFromPoint(mv.clientX, mv.clientY);
-          coinSlot.classList.toggle('is-drop-hover', Boolean(hit && hit.closest && hit.closest('.gasha-coin-slot')));
-        }
-      }
-
-      function onUp(up) {
-        document.removeEventListener('pointermove', onMove);
-        document.removeEventListener('pointerup', onUp);
-        document.removeEventListener('pointercancel', onUp);
-        srcEl.classList.remove('is-dragging');
-        coinSlot.classList.remove('is-drop-hover');
-        if (dragGhost) { dragGhost.remove(); dragGhost = null; }
-        if (!moved) { insertCoin(item); return; }
-        const hit = document.elementFromPoint(up.clientX, up.clientY);
-        if (hit && hit.closest && hit.closest('.gasha-coin-slot')) {
-          insertCoin(item);
-        }
-      }
-
-      document.addEventListener('pointermove', onMove, { passive: false });
-      document.addEventListener('pointerup', onUp);
-      document.addEventListener('pointercancel', onUp);
     }
 
     function crankHandle() {

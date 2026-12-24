@@ -58,7 +58,7 @@
             </div>
           </div>
         </div>
-        <div class="amida-sub-hint">チームを上にドラッグ（または「自動ではめる」）→ 上のチームをタップ！大人数の場合は横スクロールできます♪</div>
+        <div class="amida-sub-hint">線の間をタップで線を追加／線をタップで削除できます（開始後はロック）</div>
       </div>
       <aside class="amida-side-panel" aria-label="あみだくじ操作パネル">
         <div class="amida-panel-title">チーム一覧</div>
@@ -131,29 +131,56 @@
       return Math.max(1000, pool.length * 100);
     }
 
+    function hasCollision(col, y) {
+      const minGap = 0.048;
+      return rungs.some((rg) => {
+        if (rg.col === col && Math.abs(rg.y - y) < minGap) return true;
+        if (Math.abs(rg.col - col) === 1 && Math.abs(rg.y - y) < minGap) return true;
+        return false;
+      });
+    }
+
+    function countRungsOnLine(lineIdx) {
+      let cnt = 0;
+      for (let i = 0; i < rungs.length; i++) {
+        if (rungs[i].col === lineIdx || rungs[i].col === lineIdx - 1) cnt++;
+      }
+      return cnt;
+    }
+
     function generateRungs() {
       const n = pool.length;
       rungs = [];
       if (n < 2) return;
-      const rows = Math.max(8, Math.min(18, Math.floor(n * 0.75) + 5));
+      const rows = Math.max(9, Math.min(18, Math.floor(n * 0.75) + 6));
       for (let r = 1; r <= rows; r++) {
         const yBase = r / (rows + 1);
         let c = 0;
         while (c < n - 1) {
-          if (Math.random() < 0.52) {
-            const jitter = (Math.random() - 0.5) * (0.4 / (rows + 1));
-            rungs.push({ col: c, y: Math.max(0.06, Math.min(0.94, yBase + jitter)) });
-            c += 2;
-          } else {
-            c += 1;
+          if (Math.random() < 0.56) {
+            const jitter = (Math.random() - 0.5) * (0.35 / (rows + 1));
+            const y = Math.max(0.06, Math.min(0.94, yBase + jitter));
+            if (!hasCollision(c, y)) {
+              rungs.push({ col: c, y });
+              c += 2;
+              continue;
+            }
           }
+          c += 1;
         }
       }
-      for (let c = 0; c < n - 1; c++) {
-        if (!rungs.some((rg) => rg.col === c)) {
-          const y = 0.14 + Math.random() * 0.72;
-          if (!rungs.some((rg) => Math.abs(rg.col - c) === 1 && Math.abs(rg.y - y) < 0.05)) {
-            rungs.push({ col: c, y });
+      /* すべての縦線に最低2本以上の横線を必ず入れる（一直線の子ゼロ！） */
+      for (let lineIdx = 0; lineIdx < n; lineIdx++) {
+        let guard = 0;
+        while (countRungsOnLine(lineIdx) < 2 && guard < 40) {
+          guard++;
+          const candCols = [];
+          if (lineIdx > 0) candCols.push(lineIdx - 1);
+          if (lineIdx < n - 1) candCols.push(lineIdx);
+          const col = candCols[Math.floor(Math.random() * candCols.length)];
+          const y = 0.08 + Math.random() * 0.84;
+          if (!hasCollision(col, y)) {
+            rungs.push({ col, y });
           }
         }
       }
@@ -382,11 +409,18 @@
       drawSvgLines(true);
     }
 
+    function isEditable() {
+      return !tracing && tracedResults.size === 0 && pool.length >= 2;
+    }
+
     function drawSvgLines(useStaticHighlight) {
       const n = pool.length;
       const vw = svgWidth();
       const vh = 500;
+      const editable = isEditable();
       svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+      svg.classList.toggle('is-editable', editable);
+
       let traceMarkup = '';
       if (useStaticHighlight) {
         traceMarkup = buildStaticTraceSvg();
@@ -405,11 +439,70 @@
         const x1 = ((rg.col + 0.5) / n) * vw;
         const x2 = ((rg.col + 1.5) / n) * vw;
         const y = rg.y * vh;
-        parts.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#94A3B8" stroke-width="6.5" stroke-linecap="round"/>`);
+        parts.push(`<g class="amida-rung-group" data-rung-idx="${i}">`);
+        parts.push(`<line class="amida-rung-vis" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#94A3B8" stroke-width="6.5" stroke-linecap="round"/>`);
+        if (editable) {
+          /* タップで消しやすい透明ヒット領域 */
+          parts.push(`<line class="amida-rung-hit" data-rung-idx="${i}" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="transparent" stroke-width="28" stroke-linecap="round"/>`);
+        }
+        parts.push(`</g>`);
       }
       parts.push(`<g id="kp-amida-trace-layer">${traceMarkup}</g>`);
       svg.innerHTML = parts.join('');
     }
+
+    /* SVG タップで横線の追加・削除（開始前のみ許可） */
+    svg.addEventListener('click', (e) => {
+      if (!isEditable()) return;
+      const hitEl = e.target && e.target.closest && e.target.closest('.amida-rung-hit');
+      if (hitEl) {
+        const idx = parseInt(hitEl.getAttribute('data-rung-idx'), 10);
+        if (!isNaN(idx) && idx >= 0 && idx < rungs.length) {
+          rungs.splice(idx, 1);
+          ctx.sound.unlock();
+          ctx.sound.click();
+          drawSvgLines(false);
+        }
+        return;
+      }
+
+      /* 空いている場所をクリック/タップ → その間に横線を追加！ */
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const relX = (e.clientX - rect.left) / rect.width;
+      const relY = (e.clientY - rect.top) / rect.height;
+      if (relY < 0.05 || relY > 0.95) return;
+
+      const n = pool.length;
+      const colFloat = relX * n - 0.5;
+      const col = Math.floor(colFloat);
+      if (col < 0 || col >= n - 1) return;
+
+      /* 近接衝突を避けてわずかに自動補正を試みる */
+      let y = relY;
+      if (hasCollision(col, y)) {
+        const nudges = [-0.035, 0.035, -0.055, 0.055];
+        let foundY = null;
+        for (let k = 0; k < nudges.length; k++) {
+          const cand = relY + nudges[k];
+          if (cand >= 0.05 && cand <= 0.95 && !hasCollision(col, cand)) {
+            foundY = cand;
+            break;
+          }
+        }
+        if (foundY === null) {
+          ctx.toast('すぐ隣に線があるため置けません');
+          return;
+        }
+        y = foundY;
+      }
+
+      rungs.push({ col, y });
+      rungs.sort((a, b) => a.y - b.y);
+      ctx.sound.unlock();
+      ctx.sound.step(col);
+      drawSvgLines(false);
+    });
 
     /* Pointer Events ドラッグ＆ドロップ（トレイ内の縦スクロールと両立！） */
     function beginDrag(e, source, srcEl, onTapFallback) {
