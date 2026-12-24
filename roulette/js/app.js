@@ -378,11 +378,25 @@
       return;
     }
 
-    /* 順番 → 名前（チーム色付き）のシンプル表示！ */
-    const rbEntries = list.map((entry, idx) => ({
-      entry,
-      dispOrder: (typeof entry.orderNum === 'number') ? entry.orderNum : (idx + 1)
-    }));
+    /* 順番 → 名前（チーム色付き）のシンプル表示！重複なし時は表示番号も一意に保証 */
+    const explicitUsed = new Set();
+    list.forEach((e) => { if (typeof e.orderNum === 'number') explicitUsed.add(e.orderNum); });
+    const allowDup = Boolean(st.allowDuplicate);
+    let fallbackCursor = 1;
+    const rbEntries = list.map((entry, idx) => {
+      let dispOrder;
+      if (typeof entry.orderNum === 'number') {
+        dispOrder = entry.orderNum;
+      } else if (allowDup) {
+        dispOrder = idx + 1;
+      } else {
+        while (explicitUsed.has(fallbackCursor)) fallbackCursor++;
+        dispOrder = fallbackCursor;
+        explicitUsed.add(fallbackCursor);
+        fallbackCursor++;
+      }
+      return { entry, dispOrder };
+    });
     if (rbEntries.length > 1 && rbEntries.every((x) => typeof x.entry.orderNum === 'number')) {
       rbEntries.sort((a, b) => a.dispOrder - b.dispOrder);
     }

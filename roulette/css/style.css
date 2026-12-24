@@ -1194,6 +1194,35 @@ button {
   box-shadow: 0 0 0 3px rgba(255, 184, 48, 0.4);
 }
 
+.amida-goal.is-draggable {
+  cursor: grab;
+  touch-action: none;
+  background: #FFFDF5;
+}
+
+.amida-goal.is-draggable:active {
+  cursor: grabbing;
+}
+
+.amida-goal.is-drop-hover {
+  border-color: #FF5C5C;
+  background: #FFF1F2;
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px rgba(255, 92, 92, 0.35);
+}
+
+.amida-goal.is-dragging {
+  opacity: 0.35;
+}
+
+.amida-drag-ghost.is-goal-ghost {
+  background: #FFE47A;
+  color: #1F2437;
+  min-width: 64px;
+  text-align: center;
+  border-color: #1F2437;
+}
+
 .amida-goal.is-spotlight {
   background: linear-gradient(135deg, #FFF59D 0%, #FFB830 100%);
   border-color: #FF5C5C;

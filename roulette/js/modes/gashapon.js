@@ -212,12 +212,20 @@
       if (ctx.getState().allowDuplicate) {
         chosenNumber = 1 + Math.floor(Math.random() * Math.max(1, totalAll));
       } else {
-        const usedNums = new Set(
-          ctx.getState().history
-            .map((h) => h.note && /番号:(\d+)/.exec(h.note))
-            .filter(Boolean)
-            .map((m) => parseInt(m[1], 10))
-        );
+        /* 他モード(ルーレット/スロット/カード/ガラポン/あみだ)で既に使われた番号も確実に除外！ */
+        const hist = ctx.getState().history || [];
+        const usedNums = new Set();
+        hist.forEach((h, idx) => {
+          if (typeof h.orderNum === 'number') {
+            usedNums.add(h.orderNum);
+          } else if (h.note) {
+            const m = /番号:(\d+)/.exec(h.note) || /順番:(\d+)/.exec(h.note);
+            if (m) usedNums.add(parseInt(m[1], 10));
+            else usedNums.add(idx + 1);
+          } else {
+            usedNums.add(idx + 1);
+          }
+        });
         const candidates = [];
         for (let k = 1; k <= totalAll; k++) {
           if (!usedNums.has(k)) candidates.push(k);

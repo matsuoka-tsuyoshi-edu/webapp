@@ -90,7 +90,7 @@
     let tracedResults = new Map(); // startCol -> { endCol, resultNum, pts, teamColor }
     let spotlightCol = -1;
     let spotlightBot = -1;
-    let showNumbers = false;
+    let bottomMode = 'hidden'; // 'hidden' | 'random' | 'ordered'
     let rungs = [];
     let tracing = false;
     let rafId = null;
@@ -256,7 +256,13 @@
       topSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
       botSlotsEl.style.gridTemplateColumns = `repeat(${Math.max(1, n)}, 1fr)`;
 
-      numToggleBtn.textContent = showNumbers ? '番号 → ？ (再シャッフル)' : '？ → 番号 (シャッフル)';
+      if (bottomMode === 'hidden') {
+        numToggleBtn.textContent = '？ → ランダム番号';
+      } else if (bottomMode === 'random') {
+        numToggleBtn.textContent = 'ランダム → 順番どおり';
+      } else {
+        numToggleBtn.textContent = '順番どおり → ？';
+      }
 
       const assignedIds = new Set(slotAssign.filter(Boolean).map((it) => it.id));
       const unplaced = pool.filter((it) => !assignedIds.has(it.id));
@@ -394,15 +400,24 @@
         topSlotsEl.appendChild(slot);
       }
 
-      /* 下部ゴール（? または 番号） */
+      /* 下部ゴール（? / ランダム / 順番どおり）＋番号表示中＆開始前はD&Dで入れ替えOK！ */
+      const botDraggable = bottomMode !== 'hidden' && isEditable();
       botSlotsEl.innerHTML = '';
       for (let i = 0; i < n; i++) {
         const box = document.createElement('div');
         const isRev = revealedBots.has(i);
         const isSpot = spotlightBot === i;
-        box.className = 'amida-goal' + (isRev ? ' is-revealed' : '') + (isSpot ? ' is-spotlight' : '');
+        box.className =
+          'amida-goal' +
+          (isRev ? ' is-revealed' : '') +
+          (isSpot ? ' is-spotlight' : '') +
+          (botDraggable ? ' is-draggable' : '');
         box.dataset.botIdx = String(i);
-        box.textContent = (showNumbers || isRev) ? String(bottomNums[i]) : '?';
+        box.textContent = (bottomMode !== 'hidden' || isRev) ? String(bottomNums[i]) : '?';
+        if (botDraggable) {
+          box.title = 'ドラッグで番号を入れ替えできます';
+          box.addEventListener('pointerdown', (e) => beginGoalDrag(e, i, box));
+        }
         botSlotsEl.appendChild(box);
       }
 
@@ -592,6 +607,66 @@
       document.addEventListener('pointercancel', onUp);
     }
 
+    /* 下部ゴール番号のドラッグ＆ドロップ入れ替え（番号表示中・開始前のみ） */
+    function beginGoalDrag(e, fromIdx, srcEl) {
+      if (tracing || !isEditable() || bottomMode === 'hidden' || e.button > 0) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let moved = false;
+
+      function onMove(mv) {
+        const dx = mv.clientX - startX;
+        const dy = mv.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 7) {
+          moved = true;
+          if (!dragGhost) {
+            dragGhost = document.createElement('div');
+            dragGhost.className = 'amida-drag-ghost is-goal-ghost';
+            dragGhost.textContent = String(bottomNums[fromIdx]);
+            document.body.appendChild(dragGhost);
+          }
+          srcEl.classList.add('is-dragging');
+        }
+        if (moved && dragGhost) {
+          mv.preventDefault();
+          dragGhost.style.left = mv.clientX + 'px';
+          dragGhost.style.top = mv.clientY + 'px';
+          document.querySelectorAll('.amida-goal.is-drop-hover').forEach((el) => el.classList.remove('is-drop-hover'));
+          const hit = document.elementFromPoint(mv.clientX, mv.clientY);
+          const dropGoal = hit && hit.closest && hit.closest('.amida-goal');
+          if (dropGoal && wrap.contains(dropGoal)) dropGoal.classList.add('is-drop-hover');
+        }
+      }
+
+      function onUp(up) {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
+        srcEl.classList.remove('is-dragging');
+        document.querySelectorAll('.amida-goal.is-drop-hover').forEach((el) => el.classList.remove('is-drop-hover'));
+        if (dragGhost) { dragGhost.remove(); dragGhost = null; }
+        if (!moved) return;
+
+        const hit = document.elementFromPoint(up.clientX, up.clientY);
+        const dropGoal = hit && hit.closest && hit.closest('.amida-goal');
+        if (dropGoal && wrap.contains(dropGoal)) {
+          const toIdx = parseInt(dropGoal.dataset.botIdx, 10);
+          if (!isNaN(toIdx) && toIdx !== fromIdx) {
+            const tmp = bottomNums[toIdx];
+            bottomNums[toIdx] = bottomNums[fromIdx];
+            bottomNums[fromIdx] = tmp;
+            ctx.sound.unlock();
+            ctx.sound.click();
+            renderAll();
+          }
+        }
+      }
+
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onUp);
+    }
+
     function traceFromTop(startCol) {
       if (tracing || !slotAssign[startCol] || tracedResults.has(startCol)) return;
       const team = slotAssign[startCol];
@@ -746,11 +821,22 @@
       if (tracing) return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
-      showNumbers = !showNumbers;
-      shuffleBottomNumbers();
+      /* ランダム番号 → 左から順番どおり → ？ の3段階サイクル！ */
+      if (bottomMode === 'hidden') {
+        bottomMode = 'random';
+        shuffleBottomNumbers();
+        ctx.toast('ランダム番号を表示しました（ドラッグで入れ替えOK）');
+      } else if (bottomMode === 'random') {
+        bottomMode = 'ordered';
+        bottomNums = pool.map((_, i) => i + 1);
+        ctx.toast('左から順番どおりに表示しました（ドラッグで入れ替えOK）');
+      } else {
+        bottomMode = 'hidden';
+        shuffleBottomNumbers();
+        ctx.toast('「？」表示に戻しました（番号はランダム再シャッフル済み）');
+      }
       clearTraceState();
       renderAll();
-      ctx.toast(showNumbers ? '番号をランダムにシャッフルしました！' : '「?」表示に切り替えました（順番を再シャッフル済み）');
     });
 
     initRound();
