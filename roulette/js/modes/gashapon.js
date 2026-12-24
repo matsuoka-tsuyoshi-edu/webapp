@@ -330,6 +330,7 @@
     id: 'gashapon',
     label: 'ガチャ',
     fullLabel: 'コイン式ガチャ',
+    category: 'order',
     order: 6,
     iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><rect x="6" y="13" width="12" height="8" rx="2"/><circle cx="12" cy="17" r="1.5"/><path d="M7 8h10"/></svg>',
     create: createGashapon

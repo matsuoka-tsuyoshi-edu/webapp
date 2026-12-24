@@ -216,24 +216,51 @@
   document.addEventListener('fullscreenchange', updateFullscreenIcon);
   document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
 
-  /* Side Index Mode Tabs */
+  /* Side Index Mode Tabs（うっすら2カテゴリ分け：次は誰かな？／順番ぎめ） */
   function buildModeNav() {
     el.modeTabs.innerHTML = '';
-    registry.getAll().forEach((m) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'index-tab';
-      btn.dataset.mode = m.id;
-      btn.innerHTML = `${m.iconSvg}<span>${m.label}</span>`;
-      btn.addEventListener('click', () => {
-        if (isBusy) {
-          toast('抽選中は切り替えられません');
-          return;
-        }
-        sound.unlock(); sound.click();
-        store.setMode(m.id);
+    const groups = [
+      { id: 'pick', label: '次は誰かな？', short: '誰かな' },
+      { id: 'order', label: '順番ぎめ', short: '順番' }
+    ];
+    const allModes = registry.getAll();
+
+    groups.forEach((grp) => {
+      const members = allModes.filter((m) => (m.category || 'pick') === grp.id);
+      if (members.length === 0) return;
+
+      const box = document.createElement('div');
+      box.className = `index-group index-group-${grp.id}`;
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', grp.label);
+
+      const caption = document.createElement('div');
+      caption.className = 'index-group-label';
+      caption.innerHTML = `<span class="lbl-full">${grp.label}</span><span class="lbl-short">${grp.short}</span>`;
+      box.appendChild(caption);
+
+      const stack = document.createElement('div');
+      stack.className = 'index-group-stack';
+
+      members.forEach((m) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'index-tab';
+        btn.dataset.mode = m.id;
+        btn.innerHTML = `${m.iconSvg}<span>${m.label}</span>`;
+        btn.addEventListener('click', () => {
+          if (isBusy) {
+            toast('抽選中は切り替えられません');
+            return;
+          }
+          sound.unlock(); sound.click();
+          store.setMode(m.id);
+        });
+        stack.appendChild(btn);
       });
-      el.modeTabs.appendChild(btn);
+
+      box.appendChild(stack);
+      el.modeTabs.appendChild(box);
     });
   }
 

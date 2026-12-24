@@ -410,6 +410,7 @@
     id: 'slot',
     label: 'スロット',
     fullLabel: 'スロット抽選',
+    category: 'pick',
     order: 2,
     iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="17" height="14" rx="3"/><line x1="7.7" y1="5" x2="7.7" y2="19"/><line x1="13.3" y1="5" x2="13.3" y2="19"/><path d="M21 8v6"/><circle cx="21" cy="6.5" r="1.5" fill="currentColor"/></svg>',
     create: createSlot

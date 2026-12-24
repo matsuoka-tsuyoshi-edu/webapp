@@ -600,7 +600,8 @@
     id: 'garapon',
     label: 'ガラポン',
     fullLabel: '商店街のガラポン抽選',
-    order: 5,
+    category: 'pick',
+    order: 4,
     iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 18 6 20 12 17 17 11 18 6 14 5 8 8 4"/><circle cx="12.5" cy="10.5" r="2"/><path d="M5 21h14M9 17l-2 4M16 17l2 4"/></svg>',
     create: createGarapon
   });

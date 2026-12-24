@@ -435,6 +435,7 @@
     id: 'roulette',
     label: 'ルーレット',
     fullLabel: 'ルーレット抽選',
+    category: 'pick',
     order: 1,
     iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>',
     create: createRoulette

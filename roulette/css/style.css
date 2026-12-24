@@ -106,15 +106,15 @@ button {
   overflow: hidden;
 }
 
-/* Left Vertical Index Tab Rail */
+/* Left Vertical Index Tab Rail（2カテゴリがうっすら背景に広がる縦長タブ） */
 .index-rail {
   flex: 0 0 auto;
-  width: 72px;
+  width: 78px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  padding: 10px 0 12px 6px;
+  padding: 8px 0 10px 6px;
   z-index: 40;
   pointer-events: auto;
 }
@@ -129,21 +129,67 @@ button {
 
 .index-tabs {
   flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  gap: 10px;
+}
+
+.index-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0 6px 5px;
+  border-radius: 16px 0 0 16px;
+  border: 1px solid rgba(31, 36, 55, 0.08);
+  border-right: none;
+}
+
+.index-group-pick {
+  flex: 4 1 0;
+  max-height: 410px;
+  background: linear-gradient(180deg, rgba(255, 193, 7, 0.14) 0%, rgba(255, 107, 107, 0.10) 100%);
+}
+
+.index-group-order {
+  flex: 2 1 0;
+  max-height: 220px;
+  background: linear-gradient(180deg, rgba(59, 130, 246, 0.12) 0%, rgba(16, 185, 129, 0.12) 100%);
+}
+
+.index-group-label {
+  font-size: 0.60rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-align: center;
+  color: rgba(31, 36, 55, 0.48);
+  padding-right: 4px;
+  line-height: 1.1;
+  user-select: none;
+}
+
+.index-group-label .lbl-short { display: none; }
+
+.index-group-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
 .index-tab {
   position: relative;
+  flex: 1 1 0;
+  min-height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 10px 4px;
-  background: rgba(255, 255, 255, 0.86);
+  gap: 4px;
+  padding: 12px 3px;
+  background: rgba(255, 255, 255, 0.88);
   border: 1.5px solid var(--line);
   border-right: none;
   border-radius: 14px 0 0 14px;
@@ -2023,11 +2069,21 @@ button {
  * ============================================================================ */
 @media (max-width: 760px), (orientation: portrait) {
   .index-rail {
-    width: 54px;
+    width: 58px;
     padding: 8px 0 10px 3px;
   }
 
+  .index-group {
+    padding: 4px 0 4px 3px;
+    border-radius: 12px 0 0 12px;
+  }
+
+  .index-group-label { font-size: 0.54rem; padding-right: 2px; }
+  .index-group-label .lbl-full { display: none; }
+  .index-group-label .lbl-short { display: inline; }
+
   .index-tab {
+    min-height: 44px;
     padding: 8px 2px;
     font-size: 0.58rem;
   }
