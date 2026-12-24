@@ -91,18 +91,21 @@
       const n = items.length;
       const rad = n <= 8 ? 19 : n <= 16 ? 15 : n <= 24 ? 12.5 : 10.5;
       marbles = items.map((it, i) => {
-        const span = Math.min(0.62, Math.max(0.24, n * 0.055));
-        const baseCenter = mirrorCourse ? 0.64 : 0.36;
+        const span = Math.min(0.46, Math.max(0.20, n * 0.048));
+        /* 必ず1段目の斜めバーの高い方の上から全員スタート！ */
+        const baseCenter = mirrorCourse ? 0.72 : 0.28;
         const startX = n === 1 ? baseCenter : (baseCenter - span / 2) + (i / (n - 1)) * span;
         return {
           item: it,
           x: Math.max(0.06, Math.min(0.94, startX)) * cw + (Math.random() - 0.5) * 3,
-          y: ch * 0.065,
-          vx: (Math.random() - 0.5) * 0.6,
+          y: ch * 0.075,
+          vx: (Math.random() - 0.5) * 0.25,
           vy: 0,
           r: rad,
           finished: false,
           rank: 0,
+          lastX: 0,
+          lastY: 0,
           stuckFrames: 0
         };
       });
@@ -133,91 +136,139 @@
       const cy = y1 + t * dy;
       const distX = m.x - cx, distY = m.y - cy;
       const dist = Math.hypot(distX, distY);
-      const minD = m.r + 5;
-      if (dist > 0.001 && dist < minD) {
+      const rampHalfThick = 6;
+      const minD = m.r + rampHalfThick;
+      if (dist > 0.0001 && dist < minD) {
         const nx = distX / dist, ny = distY / dist;
         m.x = cx + nx * minD;
         m.y = cy + ny * minD;
         const vn = m.vx * nx + m.vy * ny;
         if (vn < 0) {
-          m.vx -= 1.38 * vn * nx;
-          m.vy -= 1.38 * vn * ny;
+          /* スロープ上では跳ねすぎず、ピタッと転がる自然な反発 (1.03)！ */
+          m.vx -= 1.03 * vn * nx;
+          m.vy -= 1.03 * vn * ny;
+        }
+        /* 下り方向へのなめらかな転がりアシスト */
+        const len = Math.sqrt(lenSq);
+        let tx = dx / len, ty = dy / len;
+        if (ty < 0) { tx = -tx; ty = -ty; }
+        if (ny < 0) {
+          m.vx += tx * 0.025;
+          m.vy += ty * 0.025;
         }
       }
     }
 
     function stepPhysics() {
-      const gravity = 0.24;
+      const SUBSTEPS = 4;
+      const gravity = 0.22 / SUBSTEPS;
       const finishY = ch * 0.90;
+      const maxSpd = 8.0 / SUBSTEPS;
       let allDone = true;
 
-      for (let i = 0; i < marbles.length; i++) {
-        const m = marbles[i];
-        if (m.finished) continue;
-        allDone = false;
+      for (let step = 0; step < SUBSTEPS; step++) {
+        for (let i = 0; i < marbles.length; i++) {
+          const m = marbles[i];
+          if (m.finished) continue;
 
-        m.vy += gravity;
-        m.vx *= 0.996;
-        m.vy *= 0.996;
+          m.vy += gravity;
+          m.vx *= 0.999;
+          m.vy *= 0.999;
 
-        /* 過度な加速防止 */
-        const spd = Math.hypot(m.vx, m.vy);
-        if (spd > 9.5) { m.vx *= 9.5 / spd; m.vy *= 9.5 / spd; }
+          const spd = Math.hypot(m.vx, m.vy);
+          if (spd > 8.5) {
+            const k = 8.5 / spd;
+            m.vx *= k;
+            m.vy *= k;
+          }
 
-        m.x += m.vx;
-        m.y += m.vy;
+          m.x += m.vx / SUBSTEPS;
+          m.y += m.vy / SUBSTEPS;
 
-        /* 左右の壁 */
-        if (m.x < m.r + 10) { m.x = m.r + 10; m.vx = Math.abs(m.vx) * 0.72 + 0.3; }
-        if (m.x > cw - m.r - 10) { m.x = cw - m.r - 10; m.vx = -Math.abs(m.vx) * 0.72 - 0.3; }
+          /* 左右の壁 */
+          if (m.x < m.r + 10) { m.x = m.r + 10; m.vx = Math.abs(m.vx) * 0.65; }
+          if (m.x > cw - m.r - 10) { m.x = cw - m.r - 10; m.vx = -Math.abs(m.vx) * 0.65; }
 
-        /* スロープとの衝突 */
-        for (let r = 0; r < ramps.length; r++) {
-          const rp = ramps[r];
-          collideSegment(m, rp.x1 * cw, rp.y1 * ch, rp.x2 * cw, rp.y2 * ch);
-        }
+          /* スロープとの衝突（4サブステップで絶対にすり抜けない！） */
+          for (let r = 0; r < ramps.length; r++) {
+            const rp = ramps[r];
+            collideSegment(m, rp.x1 * cw, rp.y1 * ch, rp.x2 * cw, rp.y2 * ch);
+          }
 
-        /* 真鍮ピンとの衝突 */
-        for (let p = 0; p < pegs.length; p++) {
-          const pg = pegs[p];
-          const px = pg.x * cw, py = pg.y * ch;
-          const pr = pg.r * Math.min(cw, ch);
-          const dx = m.x - px, dy = m.y - py;
-          const d = Math.hypot(dx, dy);
-          const minD = m.r + pr;
-          if (d > 0.001 && d < minD) {
-            const nx = dx / d, ny = dy / d;
-            m.x = px + nx * minD;
-            m.y = py + ny * minD;
-            const vn = m.vx * nx + m.vy * ny;
-            if (vn < 0) {
-              m.vx -= 1.55 * vn * nx + (Math.random() - 0.5) * 0.8;
-              m.vy -= 1.55 * vn * ny;
-              const now = performance.now();
-              if (now - lastClinkTime > 90) {
-                lastClinkTime = now;
-                ctx.sound.marbleClink();
+          /* 真鍮ピンとの衝突 */
+          for (let p = 0; p < pegs.length; p++) {
+            const pg = pegs[p];
+            const px = pg.x * cw, py = pg.y * ch;
+            const pr = pg.r * Math.min(cw, ch);
+            const dx = m.x - px, dy = m.y - py;
+            const d = Math.hypot(dx, dy);
+            const minD = m.r + pr;
+            if (d > 0.0001 && d < minD) {
+              const nx = dx / d, ny = dy / d;
+              m.x = px + nx * minD;
+              m.y = py + ny * minD;
+              const vn = m.vx * nx + m.vy * ny;
+              if (vn < 0) {
+                m.vx -= 1.48 * vn * nx + (Math.random() - 0.5) * 0.45;
+                m.vy -= 1.48 * vn * ny;
+                const now = performance.now();
+                if (now - lastClinkTime > 90) {
+                  lastClinkTime = now;
+                  ctx.sound.marbleClink();
+                }
               }
             }
           }
         }
 
-        /* 挟まり・滞留の完全防止（y方向が進まない場合は確実にすり抜けジャンプ！） */
-        if (typeof m.bestY !== 'number' || m.y > m.bestY + 4) {
-          m.bestY = m.y;
-          m.stuckFrames = 0;
-        } else {
-          m.stuckFrames++;
-          if (m.stuckFrames > 42) {
-            m.y += m.r * 1.45;
-            m.vx = (Math.random() < 0.5 ? -1 : 1) * 2.2;
-            m.vy = 2.8;
-            m.bestY = m.y;
-            m.stuckFrames = 0;
+        /* ビー玉同士の衝突 */
+        for (let i = 0; i < marbles.length; i++) {
+          const a = marbles[i];
+          if (a.finished) continue;
+          for (let j = i + 1; j < marbles.length; j++) {
+            const b = marbles[j];
+            if (b.finished) continue;
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const d = Math.hypot(dx, dy);
+            const minD = a.r + b.r;
+            if (d > 0.0001 && d < minD) {
+              const nx = dx / d, ny = dy / d;
+              const ov = (minD - d) * 0.5;
+              a.x -= nx * ov; a.y -= ny * ov;
+              b.x += nx * ov; b.y += ny * ov;
+              const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+              const vn = rvx * nx + rvy * ny;
+              if (vn < 0) {
+                const imp = -0.68 * vn;
+                a.vx -= imp * nx; a.vy -= imp * ny;
+                b.vx += imp * nx; b.vy += imp * ny;
+              }
+            }
           }
         }
+      }
 
-        /* ゴールライン通過！ */
+      /* ゴール判定＆完全停止のみを救済（バーをすり抜けワープさせない！） */
+      for (let i = 0; i < marbles.length; i++) {
+        const m = marbles[i];
+        if (m.finished) continue;
+        allDone = false;
+
+        const moved = Math.hypot(m.x - m.lastX, m.y - m.lastY);
+        m.lastX = m.x;
+        m.lastY = m.y;
+        if (moved < 0.35) {
+          m.stuckFrames++;
+          if (m.stuckFrames > 55) {
+            /* スロープ上なら下り方向へそっと転がすだけ（ワープなし） */
+            m.vx += (m.x < cw * 0.5 ? 1 : -1) * 1.1;
+            m.vy -= 0.4;
+            m.stuckFrames = 0;
+          }
+        } else {
+          m.stuckFrames = 0;
+        }
+
         if (m.y >= finishY) {
           m.finished = true;
           m.y = finishY + 14;
@@ -231,32 +282,6 @@
             note: `ビー玉:${m.rank}着`
           });
           infoEl.textContent = `${finishCount} / ${marbles.length} ゴール！`;
-        }
-      }
-
-      /* ビー玉同士の衝突 */
-      for (let i = 0; i < marbles.length; i++) {
-        const a = marbles[i];
-        if (a.finished) continue;
-        for (let j = i + 1; j < marbles.length; j++) {
-          const b = marbles[j];
-          if (b.finished) continue;
-          const dx = b.x - a.x, dy = b.y - a.y;
-          const d = Math.hypot(dx, dy);
-          const minD = a.r + b.r;
-          if (d > 0.001 && d < minD) {
-            const nx = dx / d, ny = dy / d;
-            const ov = (minD - d) * 0.5;
-            a.x -= nx * ov; a.y -= ny * ov;
-            b.x += nx * ov; b.y += ny * ov;
-            const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
-            const vn = rvx * nx + rvy * ny;
-            if (vn < 0) {
-              const imp = -0.82 * vn;
-              a.vx -= imp * nx; a.vy -= imp * ny;
-              b.vx += imp * nx; b.vy += imp * ny;
-            }
-          }
         }
       }
 
@@ -293,9 +318,9 @@
         g.setLineDash([]);
       }
 
-      /* 木製スロープ */
+      /* 木製スロープ（少し太めで転がっている感がしっかり見える！） */
       g.strokeStyle = '#78350F';
-      g.lineWidth = 10;
+      g.lineWidth = 12;
       g.lineCap = 'round';
       ramps.forEach((rp) => {
         g.beginPath();
@@ -380,8 +405,10 @@
       ctx.sound.countdownBeep(true);
       infoEl.textContent = 'コロコロ… 誰が1着かな？';
       marbles.forEach((m) => {
-        m.vx = (Math.random() - 0.5) * 2.2;
-        m.vy = 0.6 + Math.random() * 1.1;
+        m.vx = (Math.random() - 0.5) * 0.6;
+        m.vy = 0.4 + Math.random() * 0.5;
+        m.lastX = m.x;
+        m.lastY = m.y;
       });
       rafId = global.requestAnimationFrame(loop);
     }

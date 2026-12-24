@@ -1,5 +1,5 @@
 /* KirariPick Service Worker - Strict Freshness / Network-First (no-store) */
-const CACHE_VERSION = 'kiraripick-v20261224-153025';
+const CACHE_VERSION = 'kiraripick-v20261224-154201';
 
 self.addEventListener('install', (event) => {
   /* Activate immediately without waiting for old tabs to close */
