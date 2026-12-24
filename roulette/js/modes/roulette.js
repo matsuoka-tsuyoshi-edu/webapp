@@ -62,6 +62,7 @@
     let items = [];
     let angle = 0;
     let spinning = false;
+    let awaitingRefresh = false; // 当選表示中 → どこでもタップで新ルーレットを「ポンッ♪」生成
     let highlightIndex = -1;
     let rafId = null;
     let lastPegIndex = -1;
@@ -74,9 +75,34 @@
     function syncItems() {
       items = ctx.getRemaining();
       highlightIndex = -1;
+      awaitingRefresh = false;
       banner.hidden = true;
       stopPulse();
       draw();
+    }
+
+    function playNewWheelPop() {
+      awaitingRefresh = false;
+      banner.hidden = true;
+      stopPulse();
+      items = ctx.getRemaining();
+      highlightIndex = -1;
+      angle = 0;
+      if (items.length === 0) {
+        draw();
+        ctx.onEmpty();
+        return;
+      }
+      ctx.sound.unlock();
+      if (typeof ctx.sound.capsulePop === 'function') ctx.sound.capsulePop();
+      else ctx.sound.click();
+
+      /* 「ポンッ♪」と新しいルーレットが生まれる弾み演出 */
+      stage.classList.remove('is-wheel-pop');
+      void stage.offsetWidth;
+      stage.classList.add('is-wheel-pop');
+      draw();
+      ctx.toast('✨ あたらしいルーレットができました！タップでスタート♪', 2200);
     }
 
     function stopPulse() {
@@ -298,6 +324,10 @@
 
     function start() {
       if (spinning) return;
+      if (awaitingRefresh) {
+        playNewWheelPop();
+        return;
+      }
       stopPulse();
       banner.hidden = true;
       items = ctx.getRemaining();
@@ -358,13 +388,16 @@
           startPulse();
           const showPopup = ctx.getState().showResultPopup;
           if (!showPopup) {
-            banner.innerHTML = `<span class="iwb-star">★</span> ${escapeHtml(winner.label)}`;
+            banner.innerHTML = `<div class="iwb-main"><span class="iwb-star">★</span> ${escapeHtml(winner.label)}</div><div class="iwb-tap">タップしてね ♪</div>`;
             banner.style.borderColor = winner.color || '#FFB830';
             banner.hidden = false;
           }
           spinTimeout = global.setTimeout(() => {
             spinning = false;
             ctx.setBusy(false);
+            if (!showPopup) {
+              awaitingRefresh = true;
+            }
             ctx.onWin(winner, 'roulette', { inlineOnly: !showPopup });
           }, showPopup ? 420 : 120);
         }
@@ -382,11 +415,22 @@
 
     function onWheelClick(e) {
       e.preventDefault();
-      if (!spinning) start();
+      e.stopPropagation();
+      if (spinning) return;
+      if (awaitingRefresh) playNewWheelPop();
+      else start();
     }
 
     centerBtn.addEventListener('click', onWheelClick);
     canvas.addEventListener('click', onWheelClick);
+    banner.addEventListener('click', onWheelClick);
+    /* 当選後はステージのどこをタップしても次の新ルーレットへ！ */
+    wrap.addEventListener('click', (e) => {
+      if (awaitingRefresh && !spinning) {
+        e.preventDefault();
+        playNewWheelPop();
+      }
+    });
 
     syncItems();
     resize();

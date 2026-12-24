@@ -332,8 +332,8 @@
 
     if (inlineOnly) {
       if (res.autoLastEntry) {
-        toast(`★ ${item.label}！ 最後の1組「${res.autoLastEntry.label}」も自動確定しました！`, 4200);
-      } else {
+        toast(`★ ${item.label}！ 最後の1組「${res.autoLastEntry.label}」も自動で確定しました！`, 4200);
+      } else if (modeId !== 'roulette') {
         toast(`★ ${item.label} に決定！`, 2600);
       }
       return;
@@ -348,9 +348,9 @@
       el.resultMeta.textContent = 'これで全員の順番が決まりました！';
     } else {
       el.resultAutoLast.hidden = true;
-      if (st.allowDuplicate) el.resultMeta.textContent = '重複ありモード：次回も対象に残ります';
+      if (st.allowDuplicate) el.resultMeta.textContent = '当たった人を外さない：次回も対象に残ります';
       else if (remainingCount === 0) el.resultMeta.textContent = 'これで全員の抽選が完了しました！';
-      else el.resultMeta.textContent = `対象から除外しました（残り ${remainingCount} 件）`;
+      else el.resultMeta.textContent = `当たった人を外しました（残り ${remainingCount} 件）`;
     }
     el.resultModal.hidden = false;
   }
@@ -530,13 +530,13 @@
   function confirmToggleRule(targetAllowDup) {
     const st = store.getState();
     if (st.allowDuplicate === targetAllowDup) return;
-    const label = targetAllowDup ? '重複あり（残す）' : '重複なし（除外）';
+    const label = targetAllowDup ? '当たった人を外さない' : '当たった人を外す';
     const msg = `「${label}」に切り替えますか？\n（現在の抽選履歴はリセットされます）`;
     if (!global.confirm(msg)) return;
     sound.unlock(); sound.click();
     store.setAllowDuplicate(targetAllowDup, true);
     syncFormFromState();
-    toast(`${label} に切り替えました（履歴リセット済み）`);
+    toast(`「${label}」に切り替えました（履歴リセット済み）`);
   }
 
   function syncUI(state, reason) {
@@ -550,7 +550,7 @@
     el.btnPopupToggle.classList.toggle('is-off', !st.showResultPopup);
     el.btnPopupToggle.querySelector('.icon-slot').innerHTML = st.showResultPopup ? ICONS.popupOn : ICONS.popupOff;
 
-    el.btnRuleToggle.textContent = st.allowDuplicate ? '重複あり' : '重複なし';
+    el.btnRuleToggle.textContent = st.allowDuplicate ? '当たった人を外さない' : '当たった人を外す';
     el.btnRuleToggle.classList.toggle('is-dup', st.allowDuplicate);
     el.remainingPill.innerHTML = `残り <strong>${rem}</strong> / ${total}`;
     el.topBadge.textContent = String(rem);
