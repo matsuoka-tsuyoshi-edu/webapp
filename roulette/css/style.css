@@ -267,16 +267,20 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-/* Floating Right Results Board (does not shrink wheel!) */
+/* Floating Right Results Board (sits cleanly beside the stage on landscape so wheel stays max height with zero overlap!) */
+.app-shell.has-results-board .stage-area {
+  padding-right: calc(clamp(168px, 19vw, 240px) + 22px);
+}
+
 .results-board {
   position: fixed;
   top: calc(max(10px, env(safe-area-inset-top)) + 50px);
   right: max(12px, env(safe-area-inset-right));
   bottom: calc(max(12px, env(safe-area-inset-bottom)) + 34px);
-  width: clamp(160px, 19vw, 250px);
+  width: clamp(168px, 19vw, 240px);
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.90);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 2px solid var(--line);
@@ -1189,11 +1193,19 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
+  background: transparent;
+}
+
+.garapon-spin-hotspot span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(31, 36, 55, 0.84);
+  color: #FFE47A;
+  border: 2px solid #FFFFFF;
   font-weight: 900;
-  font-size: 1rem;
-  text-shadow: 0 2px 6px rgba(31, 36, 55, 0.85);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
 }
 
 .garapon-dish-ball {
@@ -1498,8 +1510,8 @@ button {
 .cap-top { top: 28px; border-radius: 90px 90px 0 0; }
 .cap-bot { bottom: 28px; border-radius: 0 0 90px 90px; }
 
-.gasha-reveal.is-open .cap-top { transform: translateY(-76px) rotate(-22deg); opacity: 0.85; }
-.gasha-reveal.is-open .cap-bot { transform: translateY(72px) rotate(14deg); opacity: 0.85; }
+.gasha-reveal.is-open .cap-top { transform: translateY(-112px) rotate(-22deg); opacity: 0.35; }
+.gasha-reveal.is-open .cap-bot { transform: translateY(108px) rotate(14deg); opacity: 0.35; }
 
 .cap-mascot {
   position: relative;
@@ -1760,7 +1772,11 @@ button {
   .pill-action { padding: 6px 10px; font-size: 0.72rem; }
   .remaining-pill { padding: 5px 9px; font-size: 0.7rem; }
 
-  /* Narrow portrait: Results board becomes compact bottom-upper floating sheet when open */
+  /* Narrow portrait: stage keeps full width; results board floats cleanly when opened */
+  .app-shell.has-results-board .stage-area {
+    padding-right: 8px;
+  }
+
   .results-board {
     top: auto;
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 44px);

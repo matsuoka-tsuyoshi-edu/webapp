@@ -30,7 +30,7 @@
       <div class="garapon-stage">
         <canvas class="garapon-canvas" aria-label="ガラポン抽選器"></canvas>
         <button type="button" class="garapon-spin-hotspot" aria-label="ガラポンのハンドルを回す">
-          <span>回す！</span>
+          <span>回す</span>
         </button>
         <div class="garapon-dish-ball" hidden>
           <span class="gdb-gloss"></span>

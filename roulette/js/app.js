@@ -349,8 +349,13 @@
     const ownPanel = MODES_WITH_OWN_SIDE_PANEL.has(activeModeId);
     const shouldShow = st.resultsPanelOpen && !ownPanel;
     el.resultsBoard.hidden = !shouldShow;
+    const shell = document.getElementById('kp-app');
+    if (shell) shell.classList.toggle('has-results-board', shouldShow);
     el.btnResultsToggle.classList.toggle('is-off', !st.resultsPanelOpen);
     el.btnResultsToggle.hidden = ownPanel;
+    if (activeModeInstance && typeof activeModeInstance.resize === 'function') {
+      global.requestAnimationFrame(() => activeModeInstance.resize());
+    }
   }
 
   function renderResultsAndHistory() {
