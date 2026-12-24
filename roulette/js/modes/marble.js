@@ -40,30 +40,39 @@
     let lastClinkTime = 0;
     let gateOpen = false;
 
+    let mirrorCourse = false;
+
     function buildCourse() {
       pegs = [];
       ramps = [];
-      /* ジグザグ木製スロープ（すべての谷間にビー玉がスイスイ落ちる広い穴を確保！） */
-      const gapTop = 0.085 + Math.random() * 0.03;
-      const gapMid = 0.095 + Math.random() * 0.03;
-      ramps.push({ x1: 0.02, y1: 0.23, x2: 0.50 - gapTop, y2: 0.34 });
-      ramps.push({ x1: 0.98, y1: 0.23, x2: 0.50 + gapTop, y2: 0.34 });
-      ramps.push({ x1: 0.14, y1: 0.50, x2: 0.50 - gapMid, y2: 0.61 });
-      ramps.push({ x1: 0.86, y1: 0.50, x2: 0.50 + gapMid, y2: 0.61 });
-      /* 上段＆中段の振り分けピン（スロープ下と干渉しない高さ） */
+      /* 斜めに落ちていく → 逆側から斜めに落ちていく → ピン＆ゴール！（王道ジグザグ） */
+      const tilt1 = 0.12 + Math.random() * 0.03;
+      const tilt2 = 0.12 + Math.random() * 0.03;
+      const gap = 0.18 + Math.random() * 0.04;
+
+      if (!mirrorCourse) {
+        // 1段目：左 → 右下へ斜め
+        ramps.push({ x1: 0.01, y1: 0.18, x2: 1.0 - gap, y2: 0.18 + tilt1 });
+        // 2段目：右 → 左下へ逆斜め
+        ramps.push({ x1: 0.99, y1: 0.43, x2: gap, y2: 0.43 + tilt2 });
+      } else {
+        // 反転コース：右 → 左下 → 右下
+        ramps.push({ x1: 0.99, y1: 0.18, x2: gap, y2: 0.18 + tilt1 });
+        ramps.push({ x1: 0.01, y1: 0.43, x2: 1.0 - gap, y2: 0.43 + tilt2 });
+      }
+
+      /* 下段ピンゾーン（ビー玉2.5個分以上の広めの間隔で絶対に挟まらない） */
       const pinBands = [
-        { y: 0.16, cols: 7, span: 0.72 },
-        { y: 0.42, cols: 6, span: 0.66 },
-        { y: 0.71, cols: 8, span: 0.78 },
-        { y: 0.80, cols: 7, span: 0.70 }
+        { y: 0.69, cols: 5, span: 0.72 },
+        { y: 0.80, cols: 4, span: 0.58 }
       ];
       pinBands.forEach((band) => {
         for (let c = 0; c < band.cols; c++) {
           const x = (0.5 - band.span / 2) + (c / Math.max(1, band.cols - 1)) * band.span;
           pegs.push({
-            x: x + (Math.random() - 0.5) * 0.028,
-            y: band.y + (Math.random() - 0.5) * 0.02,
-            r: 0.013
+            x: x + (Math.random() - 0.5) * 0.014,
+            y: band.y + (Math.random() - 0.5) * 0.012,
+            r: 0.012
           });
         }
       });
@@ -82,11 +91,12 @@
       const n = items.length;
       const rad = n <= 8 ? 19 : n <= 16 ? 15 : n <= 24 ? 12.5 : 10.5;
       marbles = items.map((it, i) => {
-        const span = Math.min(0.84, Math.max(0.28, n * 0.07));
-        const startX = n === 1 ? 0.5 : (0.5 - span / 2) + (i / (n - 1)) * span;
+        const span = Math.min(0.62, Math.max(0.24, n * 0.055));
+        const baseCenter = mirrorCourse ? 0.64 : 0.36;
+        const startX = n === 1 ? baseCenter : (baseCenter - span / 2) + (i / (n - 1)) * span;
         return {
           item: it,
-          x: startX * cw + (Math.random() - 0.5) * 4,
+          x: Math.max(0.06, Math.min(0.94, startX)) * cw + (Math.random() - 0.5) * 3,
           y: ch * 0.065,
           vx: (Math.random() - 0.5) * 0.6,
           vy: 0,
@@ -192,17 +202,19 @@
           }
         }
 
-        /* 詰まり防止（万が一止まったら中央方向へそっと押して必ずゴール！） */
-        if (Math.hypot(m.vx, m.vy) < 0.45) {
+        /* 挟まり・滞留の完全防止（y方向が進まない場合は確実にすり抜けジャンプ！） */
+        if (typeof m.bestY !== 'number' || m.y > m.bestY + 4) {
+          m.bestY = m.y;
+          m.stuckFrames = 0;
+        } else {
           m.stuckFrames++;
-          if (m.stuckFrames > 10) {
-            const towardCenter = m.x < cw * 0.5 ? 1 : -1;
-            m.vx += towardCenter * 1.8;
-            m.vy += 0.9;
+          if (m.stuckFrames > 42) {
+            m.y += m.r * 1.45;
+            m.vx = (Math.random() < 0.5 ? -1 : 1) * 2.2;
+            m.vy = 2.8;
+            m.bestY = m.y;
             m.stuckFrames = 0;
           }
-        } else {
-          m.stuckFrames = 0;
         }
 
         /* ゴールライン通過！ */
@@ -379,6 +391,7 @@
       if (state === 'running') return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
+      mirrorCourse = !mirrorCourse;
       buildCourse();
       setupMarbles();
     });
