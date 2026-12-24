@@ -1,7 +1,8 @@
 /**
- * KirariPick Mode: Cards (カード抽選 v2)
- * カードゲーム風の本格的な「ぐちゃぐちゃシャッフル」演出！
- * 画面上部のシャッフルボタン＆タップで直接めくり。
+ * KirariPick Mode: Cards (カード抽選 v2.2)
+ * ・円を描くようにグルグル回る本格的なシャッフル演出！
+ * ・1枚めくって結果を表示した後、もう一度タップすると自動で次の抽選へ進める！
+ * ・ダブルタップズームを徹底防止。
  */
 (function (global) {
   'use strict';
@@ -40,17 +41,19 @@
         <span class="cards-deck-info"></span>
       </div>
       <div class="cards-grid" role="list"></div>
+      <div class="cards-next-hint" hidden>もう一度タップすると次のカードへ進みます♪</div>
     `;
     container.appendChild(wrap);
 
     const gridEl = wrap.querySelector('.cards-grid');
     const shuffleBtn = wrap.querySelector('.cards-shuffle-btn');
     const infoEl = wrap.querySelector('.cards-deck-info');
+    const nextHint = wrap.querySelector('.cards-next-hint');
     const toggleBtns = Array.from(wrap.querySelectorAll('.toggle-chip'));
 
     let deck = [];
     let busy = false;
-    let readyToPick = true;
+    let awaitingContinue = false; // 1枚めくり済み：もう一度タップで続行
     let timers = [];
 
     function clearTimers() {
@@ -68,19 +71,15 @@
 
     function buildDeck() {
       const remaining = ctx.getRemaining();
-      const shuffled = shuffleArray(remaining);
-      deck = shuffled.slice(0, MAX_DECK);
-      if (remaining.length === 0) {
-        infoEl.textContent = '';
-      } else if (remaining.length > MAX_DECK) {
-        infoEl.textContent = `ランダム${deck.length}枚（残り${remaining.length}）`;
-      } else {
-        infoEl.textContent = `${deck.length}枚`;
-      }
+      deck = shuffleArray(remaining).slice(0, MAX_DECK);
+      if (remaining.length === 0) infoEl.textContent = '';
+      else if (remaining.length > MAX_DECK) infoEl.textContent = `ランダム${deck.length}枚（残り${remaining.length}）`;
+      else infoEl.textContent = `残り ${remaining.length}枚`;
     }
 
     function renderGrid() {
       gridEl.innerHTML = '';
+      nextHint.hidden = true;
       if (deck.length === 0) {
         gridEl.innerHTML = '<div class="stage-empty-msg">全員決定しました！</div>';
         return;
@@ -104,21 +103,39 @@
               <span class="card-back-mark">✦</span>
               <span class="card-back-num">${idx + 1}</span>
             </div>
-            <div class="card-face card-front" style="--card-accent:${item.color || '#FFB830'}; background:${item.color || '#FFFFFF'}28">
+            <div class="card-face card-front" style="--card-accent:${item.color || '#FFB830'}; background:#FFFFFF">
               <span class="card-front-spark" aria-hidden="true">★</span>
               <span class="card-front-label" style="color:${textColor}">${escapeHtml(item.label)}</span>
             </div>
           </div>
         `;
-        card.addEventListener('click', () => onCardTap(card, idx));
+        card.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onCardTap(card, idx);
+        });
         gridEl.appendChild(card);
       });
+    }
+
+    function continueToNextRound() {
+      awaitingContinue = false;
+      nextHint.hidden = true;
+      const rem = ctx.getRemaining();
+      if (rem.length === 0) {
+        buildDeck();
+        renderGrid();
+        ctx.onEmpty();
+        return;
+      }
+      ctx.sound.click();
+      buildDeck();
+      renderGrid();
     }
 
     function revealCard(cardEl, idx) {
       if (!cardEl || !deck[idx]) return;
       busy = true;
-      readyToPick = false;
       ctx.setBusy(true);
       ctx.sound.flip();
 
@@ -132,18 +149,33 @@
       timers.push(global.setTimeout(() => {
         busy = false;
         ctx.setBusy(false);
+        awaitingContinue = true;
+        if (!showPopup) {
+          nextHint.hidden = false;
+        }
         ctx.onWin(item, 'cards', { inlineOnly: !showPopup });
       }, showPopup ? 680 : 320));
     }
 
     function onCardTap(cardEl, idx) {
-      if (busy || !readyToPick) return;
+      if (busy) return;
       ctx.sound.unlock();
+      if (awaitingContinue) {
+        continueToNextRound();
+        return;
+      }
       revealCard(cardEl, idx);
     }
 
-    /* カードゲーム風の本格的な「ぐちゃぐちゃシャッフル」 */
-    function runMessyShuffle() {
+    /* 盤面の余白タップでも次のカードへ進める */
+    wrap.addEventListener('click', (e) => {
+      if (awaitingContinue && !e.target.closest('button')) {
+        continueToNextRound();
+      }
+    });
+
+    /* 円を描くようにグルグル混ぜ散らかすシャッフル演出！ */
+    function runCircularShuffle() {
       const remaining = ctx.getRemaining();
       if (remaining.length === 0) {
         ctx.onEmpty();
@@ -151,7 +183,8 @@
       }
       if (busy) return;
       busy = true;
-      readyToPick = false;
+      awaitingContinue = false;
+      nextHint.hidden = true;
       shuffleBtn.disabled = true;
       ctx.setBusy(true);
       ctx.sound.unlock();
@@ -163,51 +196,39 @@
       const gRect = gridEl.getBoundingClientRect();
       const centerX = gRect.left + gRect.width / 2;
       const centerY = gRect.top + gRect.height / 2;
-
-      /* 各カードの元の相対中央オフセットを記録 */
       const origins = cards.map((c) => {
         const r = c.getBoundingClientRect();
-        return {
-          cx: r.left + r.width / 2,
-          cy: r.top + r.height / 2
-        };
+        return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
       });
+      const baseAngles = cards.map((_, i) => (i / Math.max(1, cards.length)) * Math.PI * 2);
+      const orbitR = Math.min(gRect.width * 0.36, gRect.height * 0.34, 185);
 
       gridEl.classList.add('is-shuffling');
 
-      /* ステップ1: 中央へぐちゃっと集めて山積みに */
+      /* ステップ1: 中央を囲む円軌道へ吸い込み */
       ctx.sound.shuffle();
-      cards.forEach((c, i) => {
-        const dx = (centerX - origins[i].cx) + (Math.random() - 0.5) * 90;
-        const dy = (centerY - origins[i].cy) + (Math.random() - 0.5) * 70;
-        const rot = (Math.random() - 0.5) * 110;
-        c.style.zIndex = String(Math.floor(Math.random() * 60) + 1);
-        c.style.transition = 'transform 0.34s cubic-bezier(.34,1.35,.64,1)';
-        c.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(1.04)`;
-      });
-
-      /* ステップ2〜5: 机の上で何度も混ぜ散らかす（ウォッシュシャッフル） */
-      const spreadWaves = 4;
-      for (let w = 0; w < spreadWaves; w++) {
+      const steps = 6;
+      const stepMs = 210;
+      for (let s = 0; s < steps; s++) {
         timers.push(global.setTimeout(() => {
           ctx.sound.shuffle();
-          const spreadX = Math.min(gRect.width * 0.42, 240);
-          const spreadY = Math.min(gRect.height * 0.38, 170);
+          const spinOffset = s * (Math.PI * 0.62);
+          const radialPulse = s % 2 === 0 ? 1.0 : 0.42;
           cards.forEach((c, i) => {
-            const ang = (Math.random() * Math.PI * 2);
-            const dist = (w % 2 === 0 ? 0.55 : 0.2) + Math.random() * 0.55;
-            const tx = (centerX - origins[i].cx) + Math.cos(ang) * spreadX * dist;
-            const ty = (centerY - origins[i].cy) + Math.sin(ang) * spreadY * dist;
-            const rot = (Math.random() - 0.5) * 260;
+            const ang = baseAngles[i] + spinOffset + (Math.random() - 0.5) * 0.7;
+            const r = orbitR * radialPulse * (0.65 + Math.random() * 0.55);
+            const tx = (centerX - origins[i].cx) + Math.cos(ang) * r;
+            const ty = (centerY - origins[i].cy) + Math.sin(ang) * r;
+            const rot = (ang * 180) / Math.PI + (Math.random() - 0.5) * 90;
             c.style.zIndex = String(Math.floor(Math.random() * 80) + 1);
-            c.style.transition = 'transform 0.28s cubic-bezier(.25,.9,.35,1.15)';
-            c.style.transform = `translate(${tx}px, ${ty}px) rotate(${rot}deg) scale(${0.92 + Math.random() * 0.16})`;
+            c.style.transition = `transform ${stepMs + 30}ms cubic-bezier(.34,1.1,.5,1)`;
+            c.style.transform = `translate(${tx}px, ${ty}px) rotate(${rot}deg) scale(${0.92 + Math.random() * 0.14})`;
           });
-        }, 320 + w * 250));
+        }, s * stepMs));
       }
 
-      /* ステップ6: 順番にシュパッ！と配り直す */
-      const dealStart = 320 + spreadWaves * 250 + 80;
+      /* ステップ最終: 順番にシュパッ！と元のグリッドへ配り直す */
+      const dealStart = steps * stepMs + 80;
       timers.push(global.setTimeout(() => {
         ctx.sound.shuffle();
         const order = shuffleArray(cards.map((_, i) => i));
@@ -215,13 +236,12 @@
           const c = cards[cardIdx];
           timers.push(global.setTimeout(() => {
             c.style.zIndex = '';
-            c.style.transition = 'transform 0.36s cubic-bezier(.22,1.28,.36,1)';
+            c.style.transition = 'transform 0.34s cubic-bezier(.22,1.25,.36,1)';
             c.style.transform = '';
           }, seq * 28));
         });
       }, dealStart));
 
-      /* 完了 */
       timers.push(global.setTimeout(() => {
         gridEl.classList.remove('is-shuffling');
         cards.forEach((c) => { c.style.transition = ''; c.style.zIndex = ''; });
@@ -233,11 +253,10 @@
           const target = cards[pickIdx];
           if (target) {
             target.classList.add('is-hover-hint');
-            timers.push(global.setTimeout(() => revealCard(target, pickIdx), 320));
+            timers.push(global.setTimeout(() => revealCard(target, pickIdx), 300));
           }
         } else {
           busy = false;
-          readyToPick = true;
           ctx.setBusy(false);
           ctx.toast('好きなカードを1枚タップしてね！');
         }
@@ -247,17 +266,21 @@
     function render() {
       clearTimers();
       busy = false;
-      readyToPick = true;
+      awaitingContinue = false;
       shuffleBtn.disabled = false;
       syncToggleUI();
       buildDeck();
       renderGrid();
     }
 
-    shuffleBtn.addEventListener('click', runMessyShuffle);
+    shuffleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      runCircularShuffle();
+    });
 
     toggleBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         ctx.sound.unlock();
         ctx.sound.click();
         const auto = btn.getAttribute('data-auto') === 'true';
@@ -270,34 +293,29 @@
 
     return {
       render,
-      start: runMessyShuffle,
+      start: runCircularShuffle,
       reset() {
         clearTimers();
         busy = false;
-        readyToPick = true;
+        awaitingContinue = false;
         shuffleBtn.disabled = false;
         ctx.setBusy(false);
         render();
       },
       resize() {},
       onStateChange(reason) {
-        if (reason === 'cardOption') {
-          syncToggleUI();
-          return;
-        }
+        if (reason === 'cardOption') { syncToggleUI(); return; }
         if (reason === 'textColor') {
           const tc = ctx.getState().labelTextColor || '#111827';
           gridEl.querySelectorAll('.card-front-label').forEach((el) => { el.style.color = tc; });
           return;
         }
-        if (reason === 'win' && !ctx.getState().showResultPopup) return;
-        if (!busy && reason !== 'resultsPanel' && reason !== 'popupOption' && reason !== 'sound') {
-          render();
+        if (reason === 'win' || reason === 'resultsPanel' || reason === 'popupOption' || reason === 'sound') {
+          return;
         }
+        if (!busy) render();
       },
-      destroy() {
-        clearTimers();
-      }
+      destroy() { clearTimers(); }
     };
   }
 

@@ -87,6 +87,7 @@
     let running = false;
     let reelObjs = [];
     let winner = null;
+    let lockedWinner = null;
     let rafId = null;
     let timers = [];
 
@@ -179,12 +180,18 @@
         prefixEl.hidden = !numCfg.prefix;
         suffixEl.textContent = numCfg.suffix;
         suffixEl.hidden = !numCfg.suffix;
+        reelsEl.classList.toggle('is-single-digit', numCfg.digits === 1);
 
         const digitValues = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => ({ text: d }));
+        const lockedMatch = lockedWinner ? numCfg.regex.exec(String(lockedWinner.label || '').trim()) : null;
+        const lockedPadded = lockedMatch ? String(parseInt(lockedMatch[2], 10)).padStart(numCfg.digits, '0') : null;
+
         for (let i = 0; i < numCfg.digits; i++) {
           const obj = buildReelStrip(digitValues, ch, true);
-          obj.pos = ((i * 2) % 10) * ch;
+          const initDigit = lockedPadded ? parseInt(lockedPadded[i], 10) : ((i * 2) % 10);
+          obj.pos = initDigit * ch;
           applyTrackPos(obj);
+          if (lockedPadded) obj.reel.classList.add('is-locked');
           const stopBtn = document.createElement('button');
           stopBtn.type = 'button';
           stopBtn.className = 'slot-stop-btn';
@@ -201,10 +208,13 @@
       } else {
         prefixEl.hidden = true;
         suffixEl.hidden = true;
+        reelsEl.classList.remove('is-single-digit');
         const vals = items.map((it) => ({ text: it.label, color: '#111827' }));
         const obj = buildReelStrip(vals, ch, false);
-        obj.pos = 0;
+        const lockedIdx = lockedWinner ? items.findIndex((it) => it.id === lockedWinner.id) : -1;
+        obj.pos = (lockedIdx >= 0 ? lockedIdx : 0) * ch;
         applyTrackPos(obj);
+        if (lockedIdx >= 0) obj.reel.classList.add('is-locked');
         const stopBtn = document.createElement('button');
         stopBtn.type = 'button';
         stopBtn.className = 'slot-stop-btn';
@@ -219,7 +229,9 @@
         reelObjs.push(obj);
       }
 
-      hintEl.textContent = '右のレバーを引くか、リールをタップでスタート！';
+      hintEl.textContent = lockedWinner
+        ? `★ ${lockedWinner.label} に決定！`
+        : '右のレバーを引くか、リールをタップでスタート！';
     }
 
     function requestStopReel(idx) {
@@ -252,6 +264,7 @@
     function finishAll() {
       clearAll();
       running = false;
+      lockedWinner = winner;
       machine.classList.remove('is-spinning');
       machine.classList.add('is-win');
       const winRef = winner;
@@ -329,6 +342,7 @@
         return;
       }
 
+      lockedWinner = null;
       renderIdle();
       winner = items[Math.floor(Math.random() * items.length)];
       running = true;
@@ -370,15 +384,19 @@
       reset() {
         clearAll();
         running = false;
+        lockedWinner = null;
         ctx.setBusy(false);
         renderIdle();
       },
       resize() {
-        if (!running) renderIdle();
+        if (!running && !lockedWinner) renderIdle();
       },
       onStateChange(reason) {
-        if (reason === 'win' && !ctx.getState().showResultPopup) return;
-        if (!running && reason !== 'resultsPanel' && reason !== 'popupOption' && reason !== 'sound' && reason !== 'textColor') {
+        if (reason === 'win' || reason === 'resultsPanel' || reason === 'popupOption' || reason === 'sound' || reason === 'textColor') {
+          return;
+        }
+        if (!running) {
+          lockedWinner = null;
           renderIdle();
         }
       },

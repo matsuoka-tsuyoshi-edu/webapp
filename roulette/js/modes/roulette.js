@@ -30,16 +30,17 @@
         <div class="roulette-glow" aria-hidden="true"></div>
         <canvas class="roulette-canvas" role="img" aria-label="ルーレット盤"></canvas>
         <div class="roulette-pointer" aria-hidden="true">
-          <svg viewBox="0 0 52 60" width="48" height="56">
+          <svg viewBox="0 0 64 116" width="56" height="102">
             <defs>
-              <linearGradient id="kpPtrGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#FFE680"/>
-                <stop offset="55%" stop-color="#FFB830"/>
-                <stop offset="100%" stop-color="#F59E0B"/>
+              <linearGradient id="kpPtrRed" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#FF5C5C"/>
+                <stop offset="55%" stop-color="#E02424"/>
+                <stop offset="100%" stop-color="#991B1B"/>
               </linearGradient>
             </defs>
-            <path d="M26 56 L5 11 Q26 2 47 11 Z" fill="url(#kpPtrGrad)" stroke="#1F2437" stroke-width="3.5" stroke-linejoin="round"/>
-            <circle cx="26" cy="15" r="5" fill="#FFFFFF" stroke="#1F2437" stroke-width="2.5"/>
+            <path d="M32 110 L7 14 Q32 4 57 14 Z" fill="url(#kpPtrRed)" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M32 110 L7 14 Q32 4 57 14 Z" fill="none" stroke="#1F2437" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="32" cy="20" r="6.5" fill="#FFE47A" stroke="#1F2437" stroke-width="2.5"/>
           </svg>
         </div>
         <button type="button" class="roulette-center-btn" aria-label="ルーレットを回す">
@@ -171,15 +172,18 @@
         g.fill();
 
         if (isHi) {
-          const glowAlpha = 0.24 + 0.18 * (0.5 + 0.5 * Math.sin(pulsePhase));
+          const glowAlpha = 0.22 + 0.22 * (0.5 + 0.5 * Math.sin(pulsePhase));
           g.save();
           g.fillStyle = `rgba(255, 255, 255, ${glowAlpha})`;
           g.fill();
-          g.strokeStyle = '#FF5C5C';
-          g.lineWidth = 6;
+          /* ピカピカに目立つ黄色の太枠！ */
+          g.strokeStyle = '#1F2437';
+          g.lineWidth = 14;
+          g.lineJoin = 'round';
           g.stroke();
-          g.strokeStyle = '#FFE47A';
-          g.lineWidth = 3;
+          g.strokeStyle = Math.sin(pulsePhase * 1.4) > 0 ? '#FFE600' : '#FFB800';
+          g.lineWidth = 10;
+          g.lineJoin = 'round';
           g.stroke();
           g.restore();
         } else {

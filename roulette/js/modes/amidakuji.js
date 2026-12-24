@@ -68,6 +68,8 @@
     `;
     container.appendChild(wrap);
 
+    const panelTitleEl = wrap.querySelector('.amida-panel-title');
+
     const topSlotsEl = wrap.querySelector('.amida-top-slots');
     const botSlotsEl = wrap.querySelector('.amida-bot-slots');
     const svg = wrap.querySelector('.amida-svg-v2');
@@ -209,8 +211,15 @@
 
       const assignedIds = new Set(slotAssign.filter(Boolean).map((it) => it.id));
       const unplaced = pool.filter((it) => !assignedIds.has(it.id));
+      const started = tracing || tracedResults.size > 0;
+
+      /* あみだが始まったら「自動ではめる」「線を引き直す」を非表示に！ */
+      autoBtn.hidden = started;
+      rebuildBtn.hidden = started;
+      numToggleBtn.hidden = started;
 
       if (pool.length === 0) {
+        panelTitleEl.textContent = 'チーム一覧';
         topSlotsEl.innerHTML = '';
         botSlotsEl.innerHTML = '';
         svg.innerHTML = '';
@@ -219,11 +228,45 @@
       }
 
       if (unplaced.length === 0) {
-        const leftCount = slotAssign.filter((it, idx) => it && !tracedResults.has(idx)).length;
-        trayEl.innerHTML = leftCount > 0
-          ? `<div class="amida-empty-note">全員セット済み！<br>上のチームをタップ♪<br><small>（残り ${leftCount} 組）</small></div>`
-          : `<div class="amida-empty-note">🎉 全員決定！<br><small>上のチームをタップすると下の順番が光ります</small></div>`;
+        /* すべてはめ終えたら右パネルを「結果一覧」に切り替え！ */
+        panelTitleEl.textContent = '🏆 結果一覧';
+        const decided = [];
+        tracedResults.forEach((info, colIdx) => {
+          const t = slotAssign[colIdx];
+          if (t) decided.push({ num: info.resultNum, label: t.label, color: t.color, colIdx });
+        });
+        decided.sort((a, b) => a.num - b.num);
+
+        if (decided.length === 0) {
+          trayEl.innerHTML = '<div class="amida-empty-note">全員セット済み！<br>上のチームをタップしてスタート♪</div>';
+        } else {
+          trayEl.innerHTML = '';
+          decided.forEach((d) => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'amida-result-row' + (spotlightCol === d.colIdx ? ' is-spotlight' : '');
+            row.innerHTML = `<span class="amida-res-num" style="background:${d.color || '#FFD166'}">${d.num}</span><span class="amida-res-name">${escapeHtml(d.label)}</span>`;
+            row.addEventListener('click', () => {
+              if (tracing) return;
+              ctx.sound.unlock();
+              ctx.sound.step(d.num);
+              spotlightCol = d.colIdx;
+              spotlightBot = tracedResults.get(d.colIdx).endCol;
+              renderAll();
+            });
+            trayEl.appendChild(row);
+          });
+          const leftCount = slotAssign.filter((it, idx) => it && !tracedResults.has(idx)).length;
+          if (leftCount > 0) {
+            const note = document.createElement('div');
+            note.className = 'amida-empty-note';
+            note.style.padding = '8px 4px';
+            note.innerHTML = `<small>残り ${leftCount} 組（上のチームをタップ）</small>`;
+            trayEl.appendChild(note);
+          }
+        }
       } else {
+        panelTitleEl.textContent = 'チーム一覧';
         trayEl.innerHTML = '';
         unplaced.forEach((it) => {
           const chip = document.createElement('div');
@@ -427,6 +470,9 @@
       if (tracing || !slotAssign[startCol] || tracedResults.has(startCol)) return;
       const team = slotAssign[startCol];
       tracing = true;
+      autoBtn.hidden = true;
+      rebuildBtn.hidden = true;
+      numToggleBtn.hidden = true;
       spotlightCol = startCol;
       spotlightBot = -1;
       ctx.setBusy(true);

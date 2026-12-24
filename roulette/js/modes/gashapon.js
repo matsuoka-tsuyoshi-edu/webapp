@@ -1,8 +1,9 @@
 /**
- * KirariPick Mode: Gashapon (チームコインで回すガシャポン)
- * 1. 右のトレイからチームコインを投入口へドラッグ（またはタップ）して投入！
- * 2. ハンドルを回すとカプセルがコロン♪
- * 3. カプセルがパカッと開いて、可愛いマスコットが当選番号を発表！
+ * KirariPick Mode: Gachapon (ガチャ v2.2)
+ * ・メニュー表記は「ガチャ」！
+ * ・左側にチームコイン、中央にガチャ本体、右側に共通の結果ボード！
+ * ・ハンドルの文字は「タップ」
+ * ・出てきたマスコットカードをタップすると、そのまま次のガチャガチャへ進める！
  */
 (function (global) {
   'use strict';
@@ -16,7 +17,6 @@
       .replace(/>/g, '&gt;');
   }
 
-  /* 可愛いオリジナルSVGマスコット集（外部画像ゼロ！） */
   const MASCOTS = [
     { name: 'ねこ', bg: '#FFE0E6', svg: '<svg viewBox="0 0 100 90"><polygon points="22,38 14,10 40,26" fill="#FFB3C1" stroke="#1F2437" stroke-width="4" stroke-linejoin="round"/><polygon points="78,38 86,10 60,26" fill="#FFB3C1" stroke="#1F2437" stroke-width="4" stroke-linejoin="round"/><ellipse cx="50" cy="52" rx="34" ry="29" fill="#FFF0F3" stroke="#1F2437" stroke-width="4"/><circle cx="36" cy="48" r="4.5" fill="#1F2437"/><circle cx="64" cy="48" r="4.5" fill="#1F2437"/><polygon points="50,55 45,60 55,60" fill="#FF6B8B"/><path d="M42,64 Q50,70 58,64" fill="none" stroke="#1F2437" stroke-width="3" stroke-linecap="round"/><ellipse cx="26" cy="58" rx="6" ry="3.5" fill="#FF9AA2" opacity="0.7"/><ellipse cx="74" cy="58" rx="6" ry="3.5" fill="#FF9AA2" opacity="0.7"/></svg>' },
     { name: 'くま', bg: '#FFEEC7', svg: '<svg viewBox="0 0 100 90"><circle cx="24" cy="24" r="13" fill="#D4A373" stroke="#1F2437" stroke-width="4"/><circle cx="76" cy="24" r="13" fill="#D4A373" stroke="#1F2437" stroke-width="4"/><ellipse cx="50" cy="52" rx="34" ry="30" fill="#E6B98A" stroke="#1F2437" stroke-width="4"/><ellipse cx="50" cy="60" rx="14" ry="10" fill="#FFF6E5"/><circle cx="37" cy="47" r="4.5" fill="#1F2437"/><circle cx="63" cy="47" r="4.5" fill="#1F2437"/><ellipse cx="50" cy="56" rx="5" ry="3.5" fill="#1F2437"/><path d="M44,62 Q50,67 56,62" fill="none" stroke="#1F2437" stroke-width="3" stroke-linecap="round"/></svg>' },
@@ -31,9 +31,16 @@
     const wrap = document.createElement('div');
     wrap.className = 'mode-gashapon';
     wrap.innerHTML = `
+      <!-- 左側：チームコイン -->
+      <aside class="gasha-coin-panel" aria-label="チームコイン一覧">
+        <div class="amida-panel-title">チームコイン</div>
+        <div class="gasha-coins scrollable"></div>
+      </aside>
+
+      <!-- 中央：ガチャ本体 -->
       <div class="gasha-machine-col">
         <div class="gasha-machine">
-          <div class="gasha-cap">KIRARI GASHAPON</div>
+          <div class="gasha-cap">KIRARI GACHA</div>
           <div class="gasha-dome">
             <div class="gasha-capsules"></div>
             <div class="gasha-shine" aria-hidden="true"></div>
@@ -43,9 +50,9 @@
               <div class="slot-slit"></div>
               <span class="slot-label">コイン</span>
             </div>
-            <button type="button" class="gasha-handle" disabled aria-label="ハンドルを回す">
+            <button type="button" class="gasha-handle" disabled aria-label="ハンドルをタップして回す">
               <span class="handle-bar"></span>
-              <span class="handle-txt">回す</span>
+              <span class="handle-txt">タップ</span>
             </button>
           </div>
           <div class="gasha-chute">
@@ -53,8 +60,8 @@
           </div>
         </div>
 
-        <!-- 出てきたカプセル＆マスコット表示 -->
-        <div class="gasha-reveal" hidden>
+        <!-- 出てきたカプセル＆マスコットカード（タップで次のガチャへ！） -->
+        <div class="gasha-reveal" hidden role="button" tabindex="0" aria-label="カードをタップして次へ">
           <div class="gasha-capsule-toy">
             <div class="cap-half cap-top"></div>
             <div class="cap-half cap-bot"></div>
@@ -62,16 +69,12 @@
               <div class="mascot-art"></div>
               <div class="mascot-team"></div>
               <div class="mascot-num"></div>
+              <div class="mascot-tap-next">タップでつぎへ ♪</div>
             </div>
           </div>
         </div>
-        <div class="gasha-status">右のコインを投入口へドラッグ（またはタップ）してね！</div>
+        <div class="gasha-status">左のコインを投入口へドラッグ（またはタップ）してね！</div>
       </div>
-
-      <aside class="gasha-coin-panel" aria-label="チームコイン一覧">
-        <div class="amida-panel-title">チームコイン</div>
-        <div class="gasha-coins scrollable"></div>
-      </aside>
     `;
     container.appendChild(wrap);
 
@@ -88,9 +91,9 @@
     const statusEl = wrap.querySelector('.gasha-status');
 
     let items = [];
-    let insertedTeam = null;   // 投入したチームコイン
-    let availableNumbers = []; // 抽選で出る順番番号（重複なし対応）
+    let insertedTeam = null;
     let spinning = false;
+    let awaitingTapNext = false;
     let timers = [];
     let dragGhost = null;
 
@@ -102,8 +105,7 @@
     function fillDome() {
       domeCaps.innerHTML = '';
       const colors = KP.store.PALETTE;
-      const total = 18;
-      for (let i = 0; i < total; i++) {
+      for (let i = 0; i < 18; i++) {
         const c = document.createElement('span');
         c.className = 'dome-cap';
         const col = colors[i % colors.length];
@@ -119,14 +121,9 @@
       items = ctx.getRemaining();
       coinsEl.innerHTML = '';
       if (items.length === 0) {
-        coinsEl.innerHTML = '<div class="amida-empty-note">全員回しました！</div>';
-        statusEl.textContent = '全員のカプセルが開きました！';
+        coinsEl.innerHTML = '<div class="amida-empty-note">🎉 全員回しました！</div>';
+        if (!awaitingTapNext) statusEl.textContent = '全員のカプセルが開きました！';
         return;
-      }
-
-      /* 番号リストも残り数に合わせて初期化 */
-      if (availableNumbers.length !== items.length) {
-        availableNumbers = items.map((_, i) => i + 1);
       }
 
       items.forEach((it) => {
@@ -139,32 +136,39 @@
 
         coin.addEventListener('pointerdown', (e) => beginCoinDrag(e, it, coin));
         coin.addEventListener('click', () => {
-          if (!spinning && !insertedTeam) insertCoin(it);
+          if (!spinning && !awaitingTapNext && !insertedTeam) insertCoin(it);
         });
         coinsEl.appendChild(coin);
       });
 
-      if (!insertedTeam && !spinning) {
-        statusEl.textContent = 'コインを投入口へドラッグ（またはタップ）！';
+      if (!insertedTeam && !spinning && !awaitingTapNext) {
+        statusEl.textContent = '左のコインを投入口へドラッグ（またはタップ）してね！';
       }
     }
 
+    function dismissReveal() {
+      if (!awaitingTapNext) return;
+      awaitingTapNext = false;
+      revealEl.hidden = true;
+      revealEl.classList.remove('is-open');
+      ctx.sound.click();
+      syncCoins();
+    }
+
     function insertCoin(item) {
-      if (spinning || insertedTeam) return;
+      if (spinning || awaitingTapNext || insertedTeam) return;
       insertedTeam = item;
       ctx.sound.unlock();
       ctx.sound.coinInsert();
-      revealEl.hidden = true;
-      revealEl.classList.remove('is-open');
       coinSlot.classList.add('has-coin');
       handleBtn.disabled = false;
       handleBtn.classList.add('is-ready');
-      statusEl.textContent = `「${item.label}」のコイン投入OK！ハンドルを回してね！`;
+      statusEl.textContent = `「${item.label}」のコイン投入OK！ハンドルをタップしてね！`;
       syncCoins();
     }
 
     function beginCoinDrag(e, item, srcEl) {
-      if (spinning || insertedTeam || e.button > 0) return;
+      if (spinning || awaitingTapNext || insertedTeam || e.button > 0) return;
       const sx = e.clientX, sy = e.clientY;
       let moved = false;
 
@@ -194,10 +198,7 @@
         srcEl.classList.remove('is-dragging');
         coinSlot.classList.remove('is-drop-hover');
         if (dragGhost) { dragGhost.remove(); dragGhost = null; }
-        if (!moved) {
-          insertCoin(item);
-          return;
-        }
+        if (!moved) { insertCoin(item); return; }
         const hit = document.elementFromPoint(up.clientX, up.clientY);
         if (hit && hit.closest && hit.closest('.gasha-coin-slot')) {
           insertCoin(item);
@@ -211,7 +212,7 @@
 
     function crankHandle() {
       if (spinning || !insertedTeam) {
-        if (!insertedTeam) ctx.toast('先にチームのコインを入れてね！');
+        if (!insertedTeam && !awaitingTapNext) ctx.toast('先に左のコインを入れてね！');
         return;
       }
 
@@ -225,7 +226,6 @@
       ctx.sound.unlock();
 
       const team = insertedTeam;
-      /* 重複なし時は未出番号からランダム選出 */
       const totalAll = ctx.getAllParticipants().length;
       let chosenNumber;
       if (ctx.getState().allowDuplicate) {
@@ -248,7 +248,6 @@
 
       const mascot = MASCOTS[Math.floor(Math.random() * MASCOTS.length)];
 
-      /* ガチャガチャ音 × 4回 */
       for (let i = 0; i < 4; i++) {
         timers.push(global.setTimeout(() => ctx.sound.gachaCrank(i), i * 260));
       }
@@ -256,7 +255,6 @@
       timers.push(global.setTimeout(() => {
         handleBtn.classList.remove('is-turning');
         domeCaps.classList.remove('is-shaking');
-        /* カプセル登場 → パカッ！ */
         capTop.style.background = team.color || '#FF6B6B';
         capBot.style.background = '#FFFFFF';
         mascotArt.innerHTML = mascot.svg;
@@ -270,25 +268,28 @@
 
         timers.push(global.setTimeout(() => {
           revealEl.classList.add('is-open');
-          statusEl.textContent = `パカッ♪ ${team.label} → ${chosenNumber}番！`;
-        }, 420));
-
-        const showPopup = ctx.getState().showResultPopup;
-        timers.push(global.setTimeout(() => {
+          statusEl.textContent = `出てきたカードをタップすると次のガチャへ進みます♪`;
           spinning = false;
           insertedTeam = null;
+          awaitingTapNext = true;
           ctx.setBusy(false);
+
+          const showPopup = ctx.getState().showResultPopup;
           ctx.onWin(
             { id: team.id, label: `${team.label} → ${chosenNumber}番`, color: team.color },
             'gashapon',
             { inlineOnly: !showPopup, skipAutoLast: true, note: `番号:${chosenNumber} / ${mascot.name}` }
           );
+          if (showPopup) {
+            awaitingTapNext = false;
+          }
           syncCoins();
-        }, showPopup ? 1300 : 720));
-      }, 1150));
+        }, 420));
+      }, 1100));
     }
 
     handleBtn.addEventListener('click', crankHandle);
+    revealEl.addEventListener('click', dismissReveal);
 
     fillDome();
     syncCoins();
@@ -298,6 +299,7 @@
         clearTimers();
         spinning = false;
         insertedTeam = null;
+        awaitingTapNext = false;
         revealEl.hidden = true;
         handleBtn.disabled = true;
         handleBtn.classList.remove('is-ready', 'is-turning');
@@ -305,13 +307,15 @@
         syncCoins();
       },
       start() {
-        if (insertedTeam) crankHandle();
+        if (awaitingTapNext) dismissReveal();
+        else if (insertedTeam) crankHandle();
         else if (items.length > 0) insertCoin(items[0]);
       },
       reset() {
         clearTimers();
         spinning = false;
         insertedTeam = null;
+        awaitingTapNext = false;
         revealEl.hidden = true;
         handleBtn.disabled = true;
         handleBtn.classList.remove('is-ready', 'is-turning');
@@ -321,13 +325,10 @@
       },
       resize() {},
       onStateChange(reason) {
-        if (reason === 'win' && !ctx.getState().showResultPopup) {
-          syncCoins();
+        if (reason === 'win' || reason === 'resultsPanel' || reason === 'popupOption' || reason === 'sound' || reason === 'textColor') {
           return;
         }
-        if (!spinning && reason !== 'resultsPanel' && reason !== 'popupOption' && reason !== 'sound' && reason !== 'textColor') {
-          syncCoins();
-        }
+        if (!spinning) syncCoins();
       },
       destroy() {
         clearTimers();
@@ -338,8 +339,8 @@
 
   KP.registry.register({
     id: 'gashapon',
-    label: 'ガシャ',
-    fullLabel: 'コイン式ガシャポン',
+    label: 'ガチャ',
+    fullLabel: 'コイン式ガチャ',
     order: 6,
     iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><rect x="6" y="13" width="12" height="8" rx="2"/><circle cx="12" cy="17" r="1.5"/><path d="M7 8h10"/></svg>',
     create: createGashapon

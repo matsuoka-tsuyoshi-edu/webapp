@@ -19,8 +19,8 @@
     fsExit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
   };
 
-  /* 独自右パネルを持つモードでは共通結果ボードを自動非表示 */
-  const MODES_WITH_OWN_SIDE_PANEL = new Set(['amidakuji', 'gashapon']);
+  /* 独自右パネルを持つモードでは共通結果ボードを自動非表示（ガチャは右に共通結果ボードを表示！） */
+  const MODES_WITH_OWN_SIDE_PANEL = new Set(['amidakuji']);
 
   const el = {
     modeTabs: document.getElementById('kp-mode-tabs'),
@@ -141,6 +141,13 @@
     }, { passive: false });
 
     document.addEventListener('dragstart', (e) => e.preventDefault());
+
+    /* ダブルタップ拡大の徹底防止 */
+    document.addEventListener('dblclick', (e) => {
+      if (!e.target.closest || !e.target.closest('input, textarea')) {
+        e.preventDefault();
+      }
+    }, { passive: false });
   }
 
   /* Service Worker 厳格キャッシュ無効化 */
@@ -340,16 +347,19 @@
     el.doneModal.hidden = false;
   }
 
+  let lastBoardVisible = null;
   function syncResultsBoardVisibility() {
     const st = store.getState();
     const ownPanel = MODES_WITH_OWN_SIDE_PANEL.has(activeModeId);
     const shouldShow = st.resultsPanelOpen && !ownPanel;
+    const changed = lastBoardVisible !== shouldShow;
+    lastBoardVisible = shouldShow;
     el.resultsBoard.hidden = !shouldShow;
     const shell = document.getElementById('kp-app');
     if (shell) shell.classList.toggle('has-results-board', shouldShow);
     el.btnResultsToggle.classList.toggle('is-off', !st.resultsPanelOpen);
     el.btnResultsToggle.hidden = ownPanel;
-    if (activeModeInstance && typeof activeModeInstance.resize === 'function') {
+    if (changed && activeModeInstance && typeof activeModeInstance.resize === 'function') {
       global.requestAnimationFrame(() => activeModeInstance.resize());
     }
   }
