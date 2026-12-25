@@ -2,7 +2,7 @@
  * お買い物名人 Service Worker
  * 方針: PWAインストール要件を満たしつつ、キャッシュを厳格に無効化・削除する。
  */
-const SW_VERSION = '2026.12.23-04';
+const SW_VERSION = '2026.12.25-05';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

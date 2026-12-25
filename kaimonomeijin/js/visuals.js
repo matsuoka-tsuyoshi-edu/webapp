@@ -1,544 +1,893 @@
 /**
- * 比較定規エンジン（文字すっきり・コマ送り＆「にょーんっ！」縮小アニメ付きテープ図 ＋ 2本の数直線）
+ * テープ図や数直線で考える（v2026.12.25-05）
+ * - ドラッグハンドル廃止 → テープ図のどこをドラッグしても10%単位で伸縮（案A）
+ * - 穴埋めは空のタップ枠（<button>）→ iPadスクリーンキーボードを絶対出さない！
+ * - 自前の「🔢 テンキー ⇔ ✍️ 手書き」別枠ドックで入力
+ * - 割引分のマイナス表記（-200）廃止 → 上段: 割引き / 下段: 金額 の2段表示
  */
 (function (global) {
   'use strict';
 
-  function fmtYen(n) {
-    return Math.round(n).toLocaleString('ja-JP') + '円';
+  function num(n) {
+    return Math.round(n).toLocaleString('ja-JP');
   }
 
-  function fmtRate(ratio, unit) {
-    const pct = Math.round(ratio * 100);
-    if (unit === 'percent') return pct + '%';
-    if (unit === 'wari') {
-      const w = Math.floor(pct / 10);
-      const b = pct % 10;
-      return b === 0 ? `${w}割` : `${w}割${b}分`;
-    }
-    return (pct / 100).toFixed(pct % 10 === 0 ? 1 : 2);
+  function parseNum(v) {
+    const cleaned = String(v || '').replace(/[^\d]/g, '');
+    return cleaned === '' ? NaN : parseInt(cleaned, 10);
+  }
+
+  function isHalfFive(pct) {
+    return pct % 10 === 5;
+  }
+
+  function stepInfo(basePrice, step) {
+    const r = global.GameData.getStepRatio(step);
+    const keepPct = r !== null ? Math.round(r * 100) : 100;
+    const offPct = 100 - keepPct;
+    const finalPrice = global.GameData.calcFinalPrice(basePrice, [step]);
+    const offAmt = basePrice - finalPrice;
+    const tenPctAmt = basePrice / 10;
+    return { basePrice, step, keepPct, offPct, finalPrice, offAmt, tenPctAmt };
+  }
+
+  function createPanelState(item) {
+    const steps = item.steps || [];
+    const s0 = steps.length > 0 ? stepInfo(item.basePrice, steps[0]) : null;
+    const s1 = steps.length > 1 ? stepInfo(s0.finalPrice, steps[1]) : null;
+    return {
+      item,
+      stageIdx: 0,
+      stages: [s0, s1].filter(Boolean),
+      // テープ図
+      tapePhase: 0, // 0:定価, 1:10%, 2:割引分(＋ドラッグ), 3:式穴埋め, 4:完了
+      dragKeepPct: 100,
+      inputs: { base: '', ten: '', off: '', eqBase: '', eqOff: '', eqAns: '' },
+      tapeMsg: '',
+      tapeMsgKind: '',
+      tapeHighlightTrap: false,
+      // 数直線
+      nlPhase: 0, // 0:10%, 1:移動→答え, 2:完了
+      nlInputTen: '',
+      nlInputAns: '',
+      nlMsg: '',
+      nlMsgKind: '',
+      nlTrapVal: null,
+      nlMoved: false
+    };
   }
 
   function createRulerState(items) {
     return {
-      tab: 'tape',          // 'tape' | 'numberline'
-      unit: 'percent',      // 'decimal' | 'percent' | 'wari'
-      selectedIdx: 0,
-      hideAnswer: false,
-      sliderPct: 100,
-      frame: 0,             // コマ送り番号
-      autoTimer: null,
-      items: items || []
+      tab: 'tape',
+      percentOnTop: false,
+      mobileIdx: 0,
+      panels: (items || []).map(createPanelState),
+      // 自前入力ドック状態
+      activeSlot: null,   // { pIdx, kind: 'tape'|'nl', field, label }
+      dockMode: 'calc',   // 'calc' | 'hand'
+      dockPads: []
     };
   }
 
-  function stopAuto(state) {
-    if (state && state.autoTimer) {
-      clearInterval(state.autoTimer);
-      state.autoTimer = null;
-    }
+  function currentStage(ps) {
+    return ps.stages[ps.stageIdx] || null;
   }
 
-  function analyzeItem(item) {
-    const steps = item.steps || [];
-    const base = item.basePrice || 0;
-    if (steps.length === 0) {
-      return {
-        isDouble: false,
-        maxFrame: 0,
-        label: item.label || item.name || '',
-        basePrice: base,
-        keepPct: 100,
-        afterStep1: base,
-        finalPrice: base,
-        steps
-      };
-    }
+  function resetPanelForStage(ps) {
+    ps.tapePhase = 0;
+    ps.dragKeepPct = 100;
+    ps.inputs = { base: '', ten: '', off: '', eqBase: '', eqOff: '', eqAns: '' };
+    ps.tapeMsg = '';
+    ps.tapeMsgKind = '';
+    ps.tapeHighlightTrap = false;
+    ps.nlPhase = 0;
+    ps.nlInputTen = '';
+    ps.nlInputAns = '';
+    ps.nlMsg = '';
+    ps.nlMsgKind = '';
+    ps.nlTrapVal = null;
+    ps.nlMoved = false;
+  }
 
-    const s1 = steps[0];
-    const r1 = global.GameData.getStepRatio(s1);
-    const after1 = global.GameData.calcFinalPrice(base, [s1]);
+  function getSlotValue(state, slot) {
+    if (!slot) return '';
+    const ps = state.panels[slot.pIdx];
+    if (!ps) return '';
+    if (slot.kind === 'tape') return ps.inputs[slot.field] || '';
+    return slot.field === 'ten' ? (ps.nlInputTen || '') : (ps.nlInputAns || '');
+  }
 
-    if (steps.length >= 2) {
-      const s2 = steps[1];
-      const r2 = global.GameData.getStepRatio(s2);
-      const after2 = global.GameData.calcFinalPrice(base, steps);
-      return {
-        isDouble: true,
-        maxFrame: 5,
-        label: item.label || item.name || '',
-        basePrice: base,
-        step1: s1,
-        step2: s2,
-        keepPct1: r1 !== null ? Math.round(r1 * 100) : Math.round((after1 / base) * 100),
-        keepPct2: r2 !== null ? Math.round(r2 * 100) : Math.round((after2 / after1) * 100),
-        keepPctTotal: Math.round((after2 / base) * 100),
-        afterStep1: after1,
-        finalPrice: after2,
-        steps
-      };
-    }
+  function setSlotValue(state, slot, val) {
+    if (!slot) return;
+    const ps = state.panels[slot.pIdx];
+    if (!ps) return;
+    if (slot.kind === 'tape') ps.inputs[slot.field] = val;
+    else if (slot.field === 'ten') ps.nlInputTen = val;
+    else ps.nlInputAns = val;
+  }
 
-    return {
-      isDouble: false,
-      maxFrame: 2,
-      label: item.label || item.name || '',
-      basePrice: base,
-      step1: s1,
-      keepPct: r1 !== null ? Math.round(r1 * 100) : Math.round((after1 / base) * 100),
-      afterStep1: after1,
-      finalPrice: after1,
-      steps
-    };
+  function isSlotActive(state, pIdx, kind, field) {
+    const s = state.activeSlot;
+    return !!(s && s.pIdx === pIdx && s.kind === kind && s.field === field);
+  }
+
+  function renderArcBracketSvg(labelText, isRevealed, isSmall) {
+    const h = isSmall ? 26 : 30;
+    const text = isRevealed ? labelText : '？';
+    return `
+      <div class="arc-wrap ${isRevealed ? 'revealed' : ''}">
+        <svg viewBox="0 0 360 ${h}" class="arc-svg" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M4 ${h - 2} Q4 4 46 4 L145 4" class="arc-path arc-left"/>
+          <path d="M356 ${h - 2} Q356 4 314 4 L215 4" class="arc-path arc-right"/>
+        </svg>
+        <div class="arc-pill">定価 <strong>${text}</strong></div>
+      </div>`;
+  }
+
+  function renderSlotBtn(state, pIdx, kind, field, label, extraClass) {
+    const val = getSlotValue(state, { pIdx, kind, field });
+    const active = isSlotActive(state, pIdx, kind, field);
+    return `<button type="button" class="tp-slot-btn ${extraClass || ''} ${active ? 'active' : ''} ${val !== '' ? 'filled' : ''}" data-slot-pidx="${pIdx}" data-slot-kind="${kind}" data-slot-field="${field}" data-slot-label="${label}" aria-label="${label}">${val !== '' ? Number(val).toLocaleString('ja-JP') : '&nbsp;'}</button>`;
   }
 
   /**
-   * 現在のコマ状態から「にょーんっ！」HTMLテープ図の描画データを計算
+   * 1店舗ぶんのテープ図（ハンドルなし・どこでもドラッグ・10%単位・2段正数表示）
    */
-  function getTapeFrameData(info, frame, hide) {
-    // 割引なし
-    if (info.maxFrame === 0) {
-      return {
-        caption: '割引なし',
-        barWidthPct: 100,
-        keepRatioWithinBar: 100,
-        cutVisible: false,
-        barColor: 'teal',
-        glow: false,
-        centerText: fmtYen(info.basePrice),
-        cutText: '',
-        subFormula: ''
-      };
+  function renderTapePanel(state, ps, pIdx) {
+    const item = ps.item;
+    const st = currentStage(ps);
+    const hasDiscount = !!st;
+    const isDouble = ps.stages.length > 1;
+    const stageLabel = isDouble ? (ps.stageIdx === 0 ? '① 1回目の割引' : '② 2回目の割引（残りが新100%）') : '';
+
+    if (!hasDiscount) {
+      return `
+        <div class="tp-card">
+          <div class="tp-head">
+            <span class="tp-store">${item.label || ''}</span>
+            <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
+          </div>
+          <div class="tp-no-disc">
+            ${renderArcBracketSvg(num(item.basePrice), true, true)}
+            <div class="tp-bar-track static">
+              <div class="tp-bar-keep" style="width:100%"><span>${num(item.basePrice)}</span></div>
+            </div>
+            <div class="tp-note">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
+            <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+          </div>
+        </div>`;
     }
 
-    // 1回割引 (0:満タン -> 1:赤く分ける -> 2:にょーんっ！縮む)
-    if (!info.isDouble) {
-      if (frame <= 0) {
-        return {
-          caption: 'もとの定価',
-          barWidthPct: 100,
-          keepRatioWithinBar: 100,
-          cutVisible: false,
-          barColor: 'blue',
-          glow: false,
-          centerText: fmtYen(info.basePrice),
-          cutText: '',
-          subFormula: `定価 ${fmtYen(info.basePrice)}`
-        };
+    const baseKnown = ps.tapePhase >= 1;
+    const tenKnown = ps.tapePhase >= 2;
+    const offKnown = ps.tapePhase >= 3;
+    const allDone = ps.tapePhase >= 4;
+
+    const gridLines = ps.tapePhase >= 1
+      ? `<div class="tp-grid-10">${Array.from({ length: 10 }, (_, i) => {
+          const isFirst = ps.tapePhase === 1 && i === 0;
+          const isOffZone = ps.tapePhase >= 2 && i >= (10 - Math.ceil(st.offPct / 10));
+          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''} ${isOffZone ? 'off-zone' : ''}"></div>`;
+        }).join('')}</div>`
+      : '';
+
+    const currentKeepW = ps.tapePhase >= 2 ? ps.dragKeepPct : 100;
+    const currentCutW = 100 - currentKeepW;
+    const draggable = ps.tapePhase >= 2 && ps.tapePhase <= 3;
+
+    const keepInnerText = ps.tapePhase === 0
+      ? ''
+      : ps.tapePhase === 1
+        ? num(st.basePrice)
+        : ps.tapePhase === 2
+          ? ''
+          : ps.tapePhase === 3
+            ? `${num(st.basePrice)} − ${num(st.offAmt)}`
+            : `${num(st.finalPrice)}`;
+
+    // マイナス表記なし！上段：割引き / 下段：金額 の2段表示
+    let cutInnerHtml = '';
+    if (ps.tapePhase >= 2 && currentCutW > 0) {
+      if (offKnown) {
+        cutInnerHtml = `<span class="cut-top">${st.step.label}</span><span class="cut-amt">${num(st.offAmt)}</span>`;
+      } else {
+        cutInnerHtml = `<span class="cut-top">${st.step.label}</span>`;
       }
-      if (frame === 1) {
-        const cutPct = 100 - info.keepPct;
-        return {
-          caption: `✂️ ${info.step1.label} を切るよ！`,
-          barWidthPct: 100,
-          keepRatioWithinBar: info.keepPct,
-          cutVisible: true,
-          barColor: 'blue',
-          glow: false,
-          centerText: hide ? '？円' : fmtYen(info.finalPrice),
-          cutText: cutPct >= 16 ? info.step1.label : '',
-          subFormula: `${fmtYen(info.basePrice)} − ${hide ? '？' : fmtYen(info.basePrice - info.finalPrice)}`
-        };
+    }
+
+    let stepUi = '';
+    if (ps.tapePhase === 0) {
+      stepUi = `
+        <div class="tp-step-box">
+          <div class="tp-step-title">① もとの定価をタップして入れよう</div>
+          <div class="tp-inline-form">
+            <span>もとの定価</span>
+            ${renderSlotBtn(state, pIdx, 'tape', 'base', 'もとの定価')}
+            <button type="button" class="mini-btn active" data-tcheck="base" data-pidx="${pIdx}">OK</button>
+          </div>
+        </div>`;
+    } else if (ps.tapePhase === 1) {
+      stepUi = `
+        <div class="tp-step-box">
+          <div class="tp-step-title">② 10等分した <strong>1こ分（10%／1割）</strong> は？</div>
+          <div class="tp-inline-form">
+            <span>10%分 ＝</span>
+            ${renderSlotBtn(state, pIdx, 'tape', 'ten', '10%分')}
+            <button type="button" class="mini-btn active" data-tcheck="ten" data-pidx="${pIdx}">OK</button>
+          </div>
+        </div>`;
+    } else if (ps.tapePhase === 2) {
+      const low = Math.floor(st.offPct / 10) * 10;
+      const betweenMsg = isHalfFive(st.offPct) ? `（${low}%と${low + 10}%の間！）` : '';
+      const halfHint = isHalfFive(st.offPct)
+        ? `10%＝${num(st.tenPctAmt)}、5%＝${num(st.tenPctAmt / 2)}`
+        : `10%＝${num(st.tenPctAmt)}`;
+      stepUi = `
+        <div class="tp-step-box">
+          <div class="tp-step-title">③ <strong>${st.step.label}分</strong> を入れよう（${halfHint}）</div>
+          <div class="tp-drag-hint">↔ テープのどこをドラッグしても10%ずつ伸び縮み！${betweenMsg}</div>
+          <div class="tp-inline-form">
+            <span>${st.step.label}分 ＝</span>
+            ${renderSlotBtn(state, pIdx, 'tape', 'off', `${st.step.label}分`)}
+            <button type="button" class="mini-btn active" data-tcheck="off" data-pidx="${pIdx}">OK</button>
+          </div>
+        </div>`;
+    } else if (ps.tapePhase === 3) {
+      stepUi = `
+        <div class="tp-step-box">
+          <div class="tp-step-title">④ 最後の式を穴埋めしよう</div>
+          <div class="eq-grid-labels">
+            <span>定価</span><span></span><span>割引きぶん</span><span></span><span>求める金額</span>
+          </div>
+          <div class="eq-grid-inputs">
+            ${renderSlotBtn(state, pIdx, 'tape', 'eqBase', '定価', 'sm')}
+            <span class="eq-op">−</span>
+            ${renderSlotBtn(state, pIdx, 'tape', 'eqOff', '割引きぶん', 'sm')}
+            <span class="eq-op">＝</span>
+            ${renderSlotBtn(state, pIdx, 'tape', 'eqAns', '求める金額', 'sm')}
+          </div>
+          <div class="tp-eq-actions">
+            <button type="button" class="mini-btn active" data-tcheck="eq" data-pidx="${pIdx}">たしかめる</button>
+          </div>
+        </div>`;
+    } else {
+      if (isDouble && ps.stageIdx === 0) {
+        stepUi = `
+          <div class="tp-step-box done">
+            <div class="tp-done-text">◯ 1回目クリア！ <strong>${num(st.finalPrice)}</strong> が新100%！</div>
+            <button type="button" class="mini-btn active" data-next-stage="${pIdx}">② 2回目の割引へ →</button>
+          </div>`;
+      } else {
+        stepUi = `
+          <div class="tp-step-box done">
+            <div class="tp-done-text">◯ バッチリ！ <strong>${num(st.finalPrice)}</strong></div>
+            <button type="button" class="mini-btn active" data-apply="${st.finalPrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+          </div>`;
       }
-      return {
-        caption: 'にょーんっ！この長さが答え！',
-        barWidthPct: info.keepPct,
-        keepRatioWithinBar: 100,
-        cutVisible: false,
-        barColor: 'teal',
-        glow: true,
-        centerText: hide ? '？円' : fmtYen(info.finalPrice),
-        cutText: '',
-        subFormula: `${fmtYen(info.basePrice)} × ${(info.keepPct / 100).toFixed(info.keepPct % 10 === 0 ? 1 : 2)} ＝ ${hide ? '？円' : fmtYen(info.finalPrice)}`
-      };
     }
 
-    // 二重割引 (0..5)
-    if (frame <= 0) {
-      return {
-        caption: 'もとの定価',
-        barWidthPct: 100,
-        keepRatioWithinBar: 100,
-        cutVisible: false,
-        barColor: 'blue',
-        glow: false,
-        centerText: fmtYen(info.basePrice),
-        cutText: '',
-        subFormula: `100% ＝ ${fmtYen(info.basePrice)}`
-      };
-    }
-    if (frame === 1) {
-      const cutPct = 100 - info.keepPct1;
-      return {
-        caption: `① まず ${info.step1.label}！`,
-        barWidthPct: 100,
-        keepRatioWithinBar: info.keepPct1,
-        cutVisible: true,
-        barColor: 'blue',
-        glow: false,
-        centerText: hide ? '？円' : fmtYen(info.afterStep1),
-        cutText: cutPct >= 16 ? info.step1.label : '',
-        subFormula: `${fmtYen(info.basePrice)} → ${hide ? '？円' : fmtYen(info.afterStep1)}`
-      };
-    }
-    if (frame === 2) {
-      return {
-        caption: 'にょーんっ！1回目おわり',
-        barWidthPct: info.keepPct1,
-        keepRatioWithinBar: 100,
-        cutVisible: false,
-        barColor: 'teal',
-        glow: false,
-        centerText: hide ? '？円' : fmtYen(info.afterStep1),
-        cutText: '',
-        subFormula: `${fmtYen(info.basePrice)} × ${(info.keepPct1 / 100).toFixed(info.keepPct1 % 10 === 0 ? 1 : 2)} ＝ ${hide ? '？円' : fmtYen(info.afterStep1)}`
-      };
-    }
-    if (frame === 3) {
-      return {
-        caption: '✨ これが「あたらしい100%」！',
-        barWidthPct: info.keepPct1,
-        keepRatioWithinBar: 100,
-        cutVisible: false,
-        barColor: 'gold',
-        glow: true,
-        centerText: hide ? '？円' : fmtYen(info.afterStep1),
-        cutText: '',
-        subFormula: `新100% ＝ ${hide ? '？円' : fmtYen(info.afterStep1)}`
-      };
-    }
-    if (frame === 4) {
-      const cutPct = 100 - info.keepPct2;
-      const showCutLabel = (info.keepPct1 * cutPct / 100) >= 16;
-      return {
-        caption: `② ${info.step2.label}！`,
-        barWidthPct: info.keepPct1,
-        keepRatioWithinBar: info.keepPct2,
-        cutVisible: true,
-        barColor: 'gold',
-        glow: false,
-        centerText: hide ? '？円' : fmtYen(info.finalPrice),
-        cutText: showCutLabel ? info.step2.label : '',
-        subFormula: `${hide ? '？' : fmtYen(info.afterStep1)} × ${(info.keepPct2 / 100).toFixed(info.keepPct2 % 10 === 0 ? 1 : 2)}`
-      };
-    }
-    return {
-      caption: 'にょーんっ！これが答え！',
-      barWidthPct: info.keepPctTotal,
-      keepRatioWithinBar: 100,
-      cutVisible: false,
-      barColor: 'teal',
-      glow: true,
-      centerText: hide ? '？円' : fmtYen(info.finalPrice),
-      cutText: '',
-      subFormula: `${hide ? '？' : fmtYen(info.afterStep1)} × ${(info.keepPct2 / 100).toFixed(info.keepPct2 % 10 === 0 ? 1 : 2)} ＝ ${hide ? '？円' : fmtYen(info.finalPrice)}`
-    };
-  }
-
-  function renderTapeHtml(info, state) {
-    const d = getTapeFrameData(info, state.frame, state.hideAnswer);
-    const keepW = d.cutVisible ? d.keepRatioWithinBar : 100;
-    const cutW = d.cutVisible ? (100 - d.keepRatioWithinBar) : 0;
-    const dots = [];
-    for (let i = 0; i <= info.maxFrame; i++) {
-      dots.push(`<span class="frame-dot ${i === state.frame ? 'active' : i < state.frame ? 'done' : ''}"></span>`);
-    }
+    const trapClass = ps.tapeHighlightTrap ? 'trap-highlight' : '';
 
     return `
-      <div class="nyon-stage">
-        <div class="nyon-caption">${d.caption}</div>
+      <div class="tp-card ${allDone ? 'is-done' : ''}" data-tp-card="${pIdx}">
+        <div class="tp-head">
+          <span class="tp-store">${item.label || ''}</span>
+          <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
+        </div>
+        ${stageLabel ? `<div class="tp-stage-badge">${stageLabel}</div>` : ''}
 
-        <div class="nyon-ruler-track">
-          <!-- 点線の「もとの長さ100%」ガイド -->
-          <div class="nyon-ghost-full">
-            <span class="nyon-ghost-label">${fmtYen(info.basePrice)}</span>
-          </div>
+        ${renderArcBracketSvg(num(st.basePrice), baseKnown, false)}
 
-          <!-- にょーんっ！と縮むテープ本体 -->
-          <div class="nyon-bar-outer" id="nyonBarOuter" style="width: ${d.barWidthPct}%;">
-            <div class="nyon-keep-part color-${d.barColor} ${d.glow ? 'glow' : ''}" id="nyonKeepPart" style="width: ${keepW}%;">
-              <span class="nyon-bar-text" id="nyonBarText">${d.centerText}</span>
-            </div>
-            <div class="nyon-cut-part ${d.cutVisible ? 'show' : ''}" id="nyonCutPart" style="width: ${cutW}%;">
-              <span class="nyon-cut-text">${d.cutText}</span>
-            </div>
+        <!-- ハンドルなし・どこをドラッグしても10%単位で伸び縮み！ -->
+        <div class="tp-bar-track ${draggable ? 'is-draggable' : ''} ${trapClass}" data-drag-track="${pIdx}" ${draggable ? 'title="左右にドラッグして伸縮"' : ''}>
+          ${gridLines}
+          <div class="tp-bar-keep ${ps.tapePhase >= 3 ? 'is-formula' : ''}" style="width:${currentKeepW}%">
+            <span>${keepInnerText}</span>
           </div>
+          ${ps.tapePhase >= 2 ? `
+            <div class="tp-bar-cut ${offKnown ? 'is-filled' : ''}" style="width:${currentCutW}%">
+              ${cutInnerHtml}
+            </div>
+          ` : ''}
         </div>
 
-        <div class="nyon-formula" id="nyonFormula">${d.subFormula}</div>
+        ${ps.tapeMsg ? `<div class="tp-msg ${ps.tapeMsgKind}">${ps.tapeMsg}</div>` : ''}
+        ${stepUi}
+      </div>`;
+  }
 
-        ${info.maxFrame > 0 ? `
-          <div class="nyon-controls">
-            <button type="button" class="mini-btn" id="btnFramePrev" ${state.frame <= 0 ? 'disabled' : ''}>◀ もどる</button>
-            <button type="button" class="mini-btn play" id="btnFramePlay">${state.autoTimer ? '⏸ 止める' : '▶ にょーんっ再生'}</button>
-            <button type="button" class="mini-btn active" id="btnFrameNext" ${state.frame >= info.maxFrame ? 'disabled' : ''}>つぎへ ▶</button>
+  /**
+   * 1店舗ぶんの2本の数直線
+   */
+  function renderNumberLinePanel(state, ps, pIdx, percentOnTop) {
+    const item = ps.item;
+    const st = currentStage(ps);
+    const isDouble = ps.stages.length > 1;
+
+    if (!st) {
+      return `
+        <div class="tp-card">
+          <div class="tp-head">
+            <span class="tp-store">${item.label || ''}</span>
+            <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
           </div>
-          <div class="frame-dots" aria-hidden="true">${dots.join('')}</div>
-        ` : ''}
-      </div>
-    `;
-  }
+          <div class="tp-note">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
+          <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+        </div>`;
+    }
 
-  function updateTapeInPlace(container, info, state) {
-    const d = getTapeFrameData(info, state.frame, state.hideAnswer);
-    const caption = container.querySelector('.nyon-caption');
-    const outer = container.querySelector('#nyonBarOuter');
-    const keep = container.querySelector('#nyonKeepPart');
-    const cut = container.querySelector('#nyonCutPart');
-    const barText = container.querySelector('#nyonBarText');
-    const cutText = container.querySelector('.nyon-cut-text');
-    const formula = container.querySelector('#nyonFormula');
-    const prev = container.querySelector('#btnFramePrev');
-    const next = container.querySelector('#btnFrameNext');
-    const play = container.querySelector('#btnFramePlay');
-
-    if (!outer || !keep || !cut) return false;
-
-    caption.textContent = d.caption;
-    outer.style.width = d.barWidthPct + '%';
-    keep.style.width = (d.cutVisible ? d.keepRatioWithinBar : 100) + '%';
-    keep.className = `nyon-keep-part color-${d.barColor} ${d.glow ? 'glow' : ''}`;
-    cut.style.width = (d.cutVisible ? (100 - d.keepRatioWithinBar) : 0) + '%';
-    cut.className = `nyon-cut-part ${d.cutVisible ? 'show' : ''}`;
-    barText.textContent = d.centerText;
-    cutText.textContent = d.cutText;
-    formula.textContent = d.subFormula;
-
-    if (prev) prev.disabled = state.frame <= 0;
-    if (next) next.disabled = state.frame >= info.maxFrame;
-    if (play) play.textContent = state.autoTimer ? '⏸ 止める' : '▶ にょーんっ再生';
-
-    container.querySelectorAll('.frame-dot').forEach((dot, i) => {
-      dot.className = `frame-dot ${i === state.frame ? 'active' : i < state.frame ? 'done' : ''}`;
-    });
-    return true;
-  }
-
-  function renderNumberLineSvg(info, state) {
-    const W = 540;
-    const hide = state.hideAnswer;
-    const unit = state.unit;
-    const x0 = 56;
-    const x100 = 468;
+    const W = 440;
+    const x0 = 46;
+    const x100 = 398;
     const lineW = x100 - x0;
-    const targetPct = info.isDouble ? info.keepPctTotal : info.keepPct;
-    const pct = state.sliderPct;
-    const markerX = x0 + (lineW * pct) / 100;
-    const currentYen = Math.round((info.basePrice * pct) / 100);
-    const isTarget = pct === targetPct;
+    const yTop = 64;
+    const yBot = 128;
+    const yYen = percentOnTop ? yBot : yTop;
+    const yPct = percentOnTop ? yTop : yBot;
+
+    const tenKnown = ps.nlPhase >= 1;
+    const targetPct = st.keepPct;
+    const markerPct = ps.nlMoved ? targetPct : 100;
+    const markerX = x0 + (lineW * markerPct) / 100;
+    const ansDone = ps.nlPhase >= 2;
+
+    const ticks = Array.from({ length: 11 }, (_, i) => {
+      const tx = x0 + (lineW * i) / 10;
+      const pctTxt = i * 10;
+      const showPctLbl = i === 0 || i === 5 || (i % 2 === 0 && i < 10);
+      const cellMidX = x0 + (lineW * (i + 0.5)) / 10;
+      const cellHint = (tenKnown && i < 10)
+        ? `<text x="${cellMidX}" y="${yYen + (percentOnTop ? 22 : -15)}" font-size="9" fill="#607d8b" opacity="0.6" text-anchor="middle">${num(st.tenPctAmt)}</text>`
+        : '';
+      return `
+        <line x1="${tx}" y1="${yTop - 5}" x2="${tx}" y2="${yBot + 5}" stroke="#cbd5e1" stroke-width="${i === 0 || i === 10 ? 0 : 1}" stroke-dasharray="3 3"/>
+        <line x1="${tx}" y1="${yYen - 6}" x2="${tx}" y2="${yYen + 6}" stroke="#1d3557" stroke-width="${i === 0 || i === 10 ? 2.5 : 1.5}"/>
+        <line x1="${tx}" y1="${yPct - 6}" x2="${tx}" y2="${yPct + 6}" stroke="#1d3557" stroke-width="${i === 0 || i === 10 ? 2.5 : 1.5}"/>
+        ${showPctLbl ? `<text x="${tx}" y="${yPct + (percentOnTop ? -12 : 19)}" font-size="10.5" fill="#334155" text-anchor="middle">${pctTxt}%</text>` : ''}
+        ${cellHint}
+      `;
+    }).join('');
+
+    const trapSvg = (ps.nlTrapVal !== null) ? (() => {
+      const trapPct = Math.round((ps.nlTrapVal / st.basePrice) * 100);
+      const tx = Math.max(x0, Math.min(x100, x0 + (lineW * trapPct) / 100));
+      return `
+        <line x1="${tx}" y1="${yTop - 16}" x2="${tx}" y2="${yBot + 14}" stroke="#e63946" stroke-width="2.5" stroke-dasharray="4 2"/>
+        <rect x="${Math.max(8, Math.min(W - 88, tx - 40))}" y="${yTop - 48}" width="80" height="19" rx="9" fill="#e63946"/>
+        <text x="${Math.max(48, Math.min(W - 48, tx))}" y="${yTop - 35}" font-size="9.5" font-weight="bold" fill="#fff" text-anchor="middle">ここ(${num(ps.nlTrapVal)})</text>
+      `;
+    })() : '';
+
+    let stepUi = '';
+    if (ps.nlPhase === 0) {
+      stepUi = `
+        <div class="tp-step-box">
+          <div class="tp-step-title">① まず <strong>10%分</strong> の金額をタップして入れよう</div>
+          <div class="tp-inline-form">
+            <span>10% ＝</span>
+            ${renderSlotBtn(state, pIdx, 'nl', 'ten', '10%分')}
+            <button type="button" class="mini-btn active" data-nlcheck="ten" data-pidx="${pIdx}">OK</button>
+          </div>
+        </div>`;
+    } else if (ps.nlPhase === 1) {
+      stepUi = `
+        <div class="tp-step-box">
+          <div class="tp-step-title">② <strong>${targetPct}%</strong> のところの金額を入れよう</div>
+          <div class="tp-inline-form">
+            <span>${targetPct}% ＝</span>
+            ${renderSlotBtn(state, pIdx, 'nl', 'ans', `${targetPct}%の金額`)}
+            <button type="button" class="mini-btn active" data-nlcheck="ans" data-pidx="${pIdx}">OK</button>
+          </div>
+        </div>`;
+    } else {
+      if (isDouble && ps.stageIdx === 0) {
+        stepUi = `
+          <div class="tp-step-box done">
+            <div class="tp-done-text">◯ 1回目クリア！ <strong>${num(st.finalPrice)}</strong> が新100%</div>
+            <button type="button" class="mini-btn active" data-next-stage="${pIdx}">② 2回目へ →</button>
+          </div>`;
+      } else {
+        stepUi = `
+          <div class="tp-step-box done">
+            <div class="tp-done-text">◯ せいかい！ <strong>${num(st.finalPrice)}</strong></div>
+            <button type="button" class="mini-btn active" data-apply="${st.finalPrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+          </div>`;
+      }
+    }
+
+    // 100%縦線の上側ラベル（マーカーが100%位置にあるときは重複しないよう非表示！）
+    const hideTop100Yen = (!percentOnTop && !ps.nlMoved && !ansDone);
 
     return `
-    <svg viewBox="0 0 ${W} 195" class="visual-svg" role="img" aria-label="2本の数直線">
-      <rect x="${x100 - 34}" y="18" width="68" height="148" rx="10" fill="#fff3b0" stroke="#e09f3e" stroke-width="2" stroke-dasharray="5 3"/>
-      <text x="${x100}" y="33" font-size="11" font-weight="bold" fill="#9c6644" text-anchor="middle">もと(100%)</text>
+      <div class="tp-card ${ansDone ? 'is-done' : ''}">
+        <div class="tp-head">
+          <span class="tp-store">${item.label || ''}</span>
+          <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
+        </div>
+        ${isDouble ? `<div class="tp-stage-badge">${ps.stageIdx === 0 ? '① 1回目' : '② 2回目（残りが新100%）'}</div>` : ''}
+        ${renderArcBracketSvg(num(st.basePrice), true, true)}
 
-      <line x1="${markerX}" y1="42" x2="${markerX}" y2="154" stroke="${isTarget ? '#2a9d8f' : '#e63946'}" stroke-width="3" stroke-dasharray="4 3"/>
+        <div class="nl-wrap">
+          <svg viewBox="0 -8 ${W} 184" class="visual-svg" role="img" aria-label="2本の数直線">
+            <line x1="${x100}" y1="${yTop - 16}" x2="${x100}" y2="${yBot + 16}" stroke="#e09f3e" stroke-width="3"/>
+            ${hideTop100Yen ? '' : `<text x="${x100}" y="${yTop - 24}" font-size="10.5" font-weight="bold" fill="#b5651d" text-anchor="middle">${percentOnTop ? '100%' : num(st.basePrice)}</text>`}
+            <text x="${x100}" y="${yBot + 31}" font-size="10.5" font-weight="bold" fill="#b5651d" text-anchor="middle">${percentOnTop ? num(st.basePrice) : '100%'}</text>
 
-      <text x="18" y="80" font-size="13" font-weight="bold" fill="#1d3557">円</text>
-      <line x1="${x0}" y1="76" x2="512" y2="76" stroke="#1d3557" stroke-width="3"/>
-      <polygon points="512,70 524,76 512,82" fill="#1d3557"/>
+            <text x="14" y="${yYen + 4}" font-size="12" font-weight="bold" fill="#1d3557">円</text>
+            <line x1="${x0}" y1="${yYen}" x2="${W - 14}" y2="${yYen}" stroke="#1d3557" stroke-width="2.6"/>
+            <polygon points="${W - 16},${yYen - 5} ${W - 6},${yYen} ${W - 16},${yYen + 5}" fill="#1d3557"/>
 
-      <text x="16" y="144" font-size="12" font-weight="bold" fill="#1d3557">${unit === 'percent' ? '%' : unit === 'wari' ? '割' : '倍'}</text>
-      <line x1="${x0}" y1="140" x2="512" y2="140" stroke="#1d3557" stroke-width="3"/>
-      <polygon points="512,134 524,140 512,146" fill="#1d3557"/>
+            <text x="14" y="${yPct + 4}" font-size="12" font-weight="bold" fill="#2a9d8f">％</text>
+            <line x1="${x0}" y1="${yPct}" x2="${W - 14}" y2="${yPct}" stroke="#2a9d8f" stroke-width="2.6"/>
+            <polygon points="${W - 16},${yPct - 5} ${W - 6},${yPct} ${W - 16},${yPct + 5}" fill="#2a9d8f"/>
 
-      <text x="${x0}" y="62" font-size="12" font-weight="bold" fill="#1d3557" text-anchor="middle">0</text>
-      <text x="${x0}" y="162" font-size="12" font-weight="bold" fill="#1d3557" text-anchor="middle">0</text>
+            <text x="${x0}" y="${yTop - 10}" font-size="10" fill="#475569" text-anchor="middle">0</text>
+            <text x="${x0}" y="${yBot + 18}" font-size="10" fill="#475569" text-anchor="middle">0</text>
 
-      ${Array.from({ length: 9 }, (_, idx) => {
-        const i = idx + 1;
-        const mx = x0 + (lineW * i) / 10;
-        return `
-          <line x1="${mx}" y1="71" x2="${mx}" y2="81" stroke="#8d99ae" stroke-width="1.5"/>
-          <line x1="${mx}" y1="135" x2="${mx}" y2="145" stroke="#8d99ae" stroke-width="1.5"/>
-          ${i % 2 === 0 ? `<text x="${mx}" y="162" font-size="11" fill="#495057" text-anchor="middle">${fmtRate(i / 10, unit)}</text>` : ''}
-        `;
-      }).join('')}
+            ${ticks}
+            ${trapSvg}
 
-      <rect x="${x100 - 30}" y="42" width="60" height="22" rx="6" fill="#e09f3e"/>
-      <text x="${x100}" y="57" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">${fmtYen(info.basePrice)}</text>
-      <text x="${x100}" y="162" font-size="12.5" font-weight="bold" fill="#9c6644" text-anchor="middle">${fmtRate(1, unit)}</text>
+            <g class="nl-mover" style="transform: translateX(${markerX - x100}px);">
+              <line x1="${x100}" y1="${yTop - 8}" x2="${x100}" y2="${yBot + 8}" stroke="${ansDone ? '#2a9d8f' : '#ff6b2b'}" stroke-width="3.2"/>
+              <circle cx="${x100}" cy="${yPct}" r="6" fill="${ansDone ? '#2a9d8f' : '#ff6b2b'}" stroke="#fff" stroke-width="2"/>
+              <rect x="${x100 - 24}" y="${yYen - 12}" width="48" height="24" rx="7" fill="${ansDone ? '#2a9d8f' : '#fff'}" stroke="${ansDone ? '#1d6f65' : '#ff6b2b'}" stroke-width="2.5"/>
+              <text x="${x100}" y="${yYen + 4}" font-size="11.5" font-weight="bold" fill="${ansDone ? '#fff' : '#c94812'}" text-anchor="middle">${ansDone ? num(st.finalPrice) : (ps.nlMoved ? '' : num(st.basePrice))}</text>
+            </g>
+          </svg>
+        </div>
 
-      <circle cx="${markerX}" cy="76" r="7" fill="${isTarget ? '#2a9d8f' : '#e63946'}" stroke="#fff" stroke-width="2"/>
-      <circle cx="${markerX}" cy="140" r="7" fill="${isTarget ? '#2a9d8f' : '#e63946'}" stroke="#fff" stroke-width="2"/>
-      <rect x="${Math.max(58, Math.min(395, markerX - 38))}" y="94" width="76" height="24" rx="12" fill="${isTarget ? '#2a9d8f' : '#e63946'}"/>
-      <text x="${Math.max(96, Math.min(433, markerX))}" y="110" font-size="12.5" font-weight="bold" fill="#fff" text-anchor="middle">${hide ? '？円' : fmtYen(currentYen)}</text>
-
-      <text x="270" y="185" font-size="13" font-weight="bold" fill="#1d3557" text-anchor="middle">
-        × ${(pct / 100).toFixed(pct % 10 === 0 ? 1 : 2)}
-      </text>
-    </svg>`;
+        ${ps.nlMsg ? `<div class="tp-msg ${ps.nlMsgKind}">${ps.nlMsg}</div>` : ''}
+        ${stepUi}
+      </div>`;
   }
 
-  function renderRulerBody(container, state, onUpdate) {
-    const items = state.items;
-    if (!items || items.length === 0) return;
-    if (state.selectedIdx >= items.length) state.selectedIdx = 0;
+  /**
+   * 自前の入力ドック（🔢 テンキー ⇔ ✍️ 手書き）を描画
+   * ※OSスクリーンキーボードを絶対出さないための専用別枠！
+   */
+  function renderDock(dockHost, state, rerender) {
+    if (!state.activeSlot) {
+      dockHost.innerHTML = '';
+      dockHost.classList.add('hidden');
+      return;
+    }
+    const slot = state.activeSlot;
+    const curVal = getSlotValue(state, slot);
+    dockHost.classList.remove('hidden');
 
-    const currentItem = items[state.selectedIdx];
-    const info = analyzeItem(currentItem);
-    const targetPct = info.isDouble ? info.keepPctTotal : info.keepPct;
-
-    const itemTabsHtml = items.length > 1 ? `
-      <div class="ruler-items">
-        ${items.map((it, idx) => `
-          <button type="button" class="ruler-chip ${idx === state.selectedIdx ? 'active' : ''}" data-r-item="${idx}">
-            ${it.label || it.name || ('商品' + (idx + 1))}
-          </button>
-        `).join('')}
-      </div>` : '';
-
-    const unitButtonsHtml = state.tab === 'numberline' ? `
-      <div class="ruler-units">
-        <button type="button" class="unit-btn ${state.unit === 'decimal' ? 'active' : ''}" data-r-unit="decimal">小数</button>
-        <button type="button" class="unit-btn ${state.unit === 'percent' ? 'active' : ''}" data-r-unit="percent">％</button>
-        <button type="button" class="unit-btn ${state.unit === 'wari' ? 'active' : ''}" data-r-unit="wari">割</button>
-      </div>` : '';
-
-    container.innerHTML = `
-      <div class="ruler-mode-tabs">
-        <button type="button" class="tab-btn ${state.tab === 'tape' ? 'active' : ''}" data-r-tab="tape">📏 テープ図</button>
-        <button type="button" class="tab-btn ${state.tab === 'numberline' ? 'active' : ''}" data-r-tab="numberline">↔️ 2本の数直線</button>
+    dockHost.innerHTML = `
+      <div class="rdock-head">
+        <span class="rdock-title">入力中：<strong>${slot.label}</strong> ＝ <em id="rdockPreview">${curVal !== '' ? Number(curVal).toLocaleString('ja-JP') : ''}</em></span>
+        <div class="rdock-mode-tabs">
+          <button type="button" class="rdock-mtab ${state.dockMode === 'calc' ? 'active' : ''}" data-dm="calc">🔢 テンキー</button>
+          <button type="button" class="rdock-mtab ${state.dockMode === 'hand' ? 'active' : ''}" data-dm="hand">✍️ 手書き</button>
+        </div>
+        <button type="button" class="rdock-close" id="btnDockClose" aria-label="入力パッドを閉じる">✕</button>
       </div>
-      ${itemTabsHtml}
-      ${unitButtonsHtml}
-      <div class="ruler-stage">
-        ${state.tab === 'tape' ? renderTapeHtml(info, state) : renderNumberLineSvg(info, state)}
-      </div>
-      ${state.tab === 'numberline' ? `
-        <div class="ruler-slider-box">
-          <div class="slider-labels">
-            <span><strong>${fmtRate(state.sliderPct / 100, state.unit)}</strong></span>
-            <button type="button" class="mini-btn snap" data-r-snap="${targetPct}">問題の位置へ</button>
+      ${state.dockMode === 'calc' ? `
+        <div class="rdock-pad">
+          ${['1','2','3','4','5','6','7','8','9','0','00','back'].map((k) =>
+            `<button type="button" class="rdock-key" data-dk="${k}">${k === 'back' ? '⌫' : k}</button>`
+          ).join('')}
+          <button type="button" class="rdock-key clear" data-dk="clear">C</button>
+          <button type="button" class="rdock-key ok" data-dk="ok">OK</button>
+        </div>
+      ` : `
+        <div class="rdock-hand">
+          <div class="rdock-hand-grid">
+            ${['千','百','十','一'].map((lbl, i) => `
+              <div class="rh-slot">
+                <div class="rh-head">${lbl}<button type="button" class="hs-clr" data-rhclr="${i}">✕</button></div>
+                <canvas class="hs-canvas" id="rhCanvas${i}"></canvas>
+                <div class="hs-bubble" id="rhBubble${i}">${i === 0 ? '空OK' : 'かく'}</div>
+              </div>`).join('')}
           </div>
-          <input type="range" id="rulerSlider" class="ruler-range" min="0" max="100" step="5" value="${state.sliderPct}">
-        </div>` : ''}
-      <div class="ruler-footer-tools">
-        <label class="hide-toggle">
-          <input type="checkbox" id="rulerHideAnswer" ${state.hideAnswer ? 'checked' : ''}>
-          <span>金額をかくす</span>
-        </label>
-      </div>
+          <div class="rdock-hand-btns">
+            <button type="button" class="rdock-key clear" id="btnRhClear">ぜんぶ消す</button>
+            <button type="button" class="rdock-key ok" id="btnRhOk">OK（判定する）</button>
+          </div>
+        </div>
+      `}
     `;
 
     // タブ切替
-    container.querySelectorAll('[data-r-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        stopAuto(state);
-        state.tab = btn.dataset.rTab;
+    dockHost.querySelectorAll('[data-dm]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.dockMode = b.dataset.dm;
         if (global.GameAudio) global.GameAudio.click();
-        onUpdate();
+        renderDock(dockHost, state, rerender);
       });
     });
 
-    // 商品切替
-    container.querySelectorAll('[data-r-item]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        stopAuto(state);
-        state.selectedIdx = parseInt(btn.dataset.rItem, 10);
-        const newInfo = analyzeItem(state.items[state.selectedIdx]);
-        state.sliderPct = newInfo.isDouble ? newInfo.keepPctTotal : newInfo.keepPct;
-        state.frame = 0;
+    const closeBtn = dockHost.querySelector('#btnDockClose');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => {
+        state.activeSlot = null;
         if (global.GameAudio) global.GameAudio.click();
-        onUpdate();
-      });
-    });
-
-    // 単位切替
-    container.querySelectorAll('[data-r-unit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.unit = btn.dataset.rUnit;
-        if (global.GameAudio) global.GameAudio.click();
-        onUpdate();
-      });
-    });
-
-    // テープ図コマ送り（DOMをそのまま更新して滑らかな「にょーんっ！」遷移！）
-    const btnPrev = container.querySelector('#btnFramePrev');
-    const btnNext = container.querySelector('#btnFrameNext');
-    const btnPlay = container.querySelector('#btnFramePlay');
-
-    if (btnPrev) {
-      btnPrev.addEventListener('click', () => {
-        stopAuto(state);
-        state.frame = Math.max(0, state.frame - 1);
-        if (global.GameAudio) global.GameAudio.click();
-        updateTapeInPlace(container, info, state);
+        rerender();
       });
     }
-    if (btnNext) {
-      btnNext.addEventListener('click', () => {
-        stopAuto(state);
-        state.frame = Math.min(info.maxFrame, state.frame + 1);
-        if (global.GameAudio) global.GameAudio.key();
-        updateTapeInPlace(container, info, state);
-      });
-    }
-    if (btnPlay) {
-      btnPlay.addEventListener('click', () => {
-        if (state.autoTimer) {
-          stopAuto(state);
-          updateTapeInPlace(container, info, state);
+
+    // テンキー処理
+    dockHost.querySelectorAll('[data-dk]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const k = b.dataset.dk;
+        let v = getSlotValue(state, slot);
+        if (k === 'clear') { v = ''; if (global.GameAudio) global.GameAudio.key(); }
+        else if (k === 'back') { v = v.slice(0, -1); if (global.GameAudio) global.GameAudio.key(); }
+        else if (k === 'ok') {
+          runSlotCheck(state, slot, rerender);
           return;
-        }
-        state.frame = 0;
-        updateTapeInPlace(container, info, state);
-        if (global.GameAudio) global.GameAudio.click();
-        state.autoTimer = setInterval(() => {
-          if (state.frame >= info.maxFrame) {
-            stopAuto(state);
-            updateTapeInPlace(container, info, state);
-            return;
-          }
-          state.frame++;
-          if (global.GameAudio) global.GameAudio.key();
-          if (!updateTapeInPlace(container, info, state)) {
-            stopAuto(state);
-          }
-        }, 1050);
-        updateTapeInPlace(container, info, state);
-      });
-    }
-
-    // スライダー
-    const snapBtn = container.querySelector('[data-r-snap]');
-    if (snapBtn) {
-      snapBtn.addEventListener('click', () => {
-        state.sliderPct = parseInt(snapBtn.dataset.rSnap, 10);
-        if (global.GameAudio) global.GameAudio.select();
-        onUpdate();
-      });
-    }
-    const slider = container.querySelector('#rulerSlider');
-    if (slider) {
-      slider.addEventListener('input', () => {
-        state.sliderPct = parseInt(slider.value, 10);
-        const svgHost = container.querySelector('.ruler-stage');
-        const labelStrong = container.querySelector('.slider-labels strong');
-        if (svgHost) svgHost.innerHTML = renderNumberLineSvg(info, state);
-        if (labelStrong) labelStrong.textContent = fmtRate(state.sliderPct / 100, state.unit);
-      });
-    }
-
-    // 金額かくす
-    const hideCheck = container.querySelector('#rulerHideAnswer');
-    if (hideCheck) {
-      hideCheck.addEventListener('change', () => {
-        state.hideAnswer = hideCheck.checked;
-        if (global.GameAudio) global.GameAudio.click();
-        if (state.tab === 'tape') {
-          updateTapeInPlace(container, info, state);
         } else {
-          onUpdate();
+          if (global.GameAudio) global.GameAudio.key();
+          if (v.length < 5) v = (v === '0' ? '' : v) + k;
         }
+        setSlotValue(state, slot, v);
+        const prev = dockHost.querySelector('#rdockPreview');
+        if (prev) prev.textContent = v !== '' ? Number(v).toLocaleString('ja-JP') : '';
+        updateSlotButtonText(state, slot);
+      });
+    });
+
+    // 手書きパッド初期化
+    if (state.dockMode === 'hand' && global.DigitPad) {
+      state.dockPads = [];
+      const syncHandToSlot = () => {
+        let str = '';
+        let started = false;
+        for (let i = 0; i < state.dockPads.length; i++) {
+          const p = state.dockPads[i];
+          if (!p.hasStrokes) { if (started) str += '0'; continue; }
+          if (!p.prediction) p.recognizeNow();
+          if (p.prediction) { started = true; str += String(p.prediction.digit); }
+        }
+        const val = str === '' ? '' : String(parseInt(str, 10));
+        setSlotValue(state, slot, val);
+        const prev = dockHost.querySelector('#rdockPreview');
+        if (prev) prev.textContent = val !== '' ? Number(val).toLocaleString('ja-JP') : '';
+        updateSlotButtonText(state, slot);
+      };
+
+      for (let i = 0; i < 4; i++) {
+        const c = dockHost.querySelector('#rhCanvas' + i);
+        const bb = dockHost.querySelector('#rhBubble' + i);
+        if (!c) continue;
+        state.dockPads.push(new global.DigitPad({
+          canvas: c,
+          bubbleEl: bb,
+          placeholderText: i === 0 ? '空OK' : 'かく',
+          disallowZero: false,
+          onUpdate: syncHandToSlot
+        }));
+      }
+
+      dockHost.querySelectorAll('[data-rhclr]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (global.GameAudio) global.GameAudio.key();
+          const p = state.dockPads[parseInt(btn.dataset.rhclr, 10)];
+          if (p) p.clear();
+        });
+      });
+      const clrAll = dockHost.querySelector('#btnRhClear');
+      if (clrAll) clrAll.addEventListener('click', () => {
+        if (global.GameAudio) global.GameAudio.key();
+        state.dockPads.forEach((p) => p.clear());
+      });
+      const okHand = dockHost.querySelector('#btnRhOk');
+      if (okHand) okHand.addEventListener('click', () => {
+        syncHandToSlot();
+        runSlotCheck(state, slot, rerender);
       });
     }
+  }
+
+  function updateSlotButtonText(state, slot) {
+    const val = getSlotValue(state, slot);
+    const btn = document.querySelector(`[data-slot-pidx="${slot.pIdx}"][data-slot-kind="${slot.kind}"][data-slot-field="${slot.field}"]`);
+    if (btn) {
+      btn.innerHTML = val !== '' ? Number(val).toLocaleString('ja-JP') : '&nbsp;';
+      btn.classList.toggle('filled', val !== '');
+    }
+  }
+
+  function runSlotCheck(state, slot, rerender) {
+    const kind = slot.kind === 'tape'
+      ? (slot.field.startsWith('eq') ? 'eq' : slot.field)
+      : slot.field;
+    const sel = slot.kind === 'tape'
+      ? `[data-tcheck="${kind}"][data-pidx="${slot.pIdx}"]`
+      : `[data-nlcheck="${kind}"][data-pidx="${slot.pIdx}"]`;
+    const btn = document.querySelector(sel);
+    if (btn) btn.click();
+    else rerender();
+  }
+
+  function renderRulerBody(container, state, onApplyAnswer) {
+    const panels = state.panels;
+    if (!panels || panels.length === 0) return;
+    if (state.mobileIdx >= panels.length) state.mobileIdx = 0;
+
+    const rerender = () => renderRulerBody(container, state, onApplyAnswer);
+
+    const mobileTabs = panels.length > 1 ? `
+      <div class="ruler-mobile-tabs">
+        ${panels.map((ps, idx) => `
+          <button type="button" class="ruler-chip ${idx === state.mobileIdx ? 'active' : ''}" data-m-tab="${idx}">
+            ${ps.item.label || ('商品' + (idx + 1))}
+          </button>`).join('')}
+      </div>` : '';
+
+    const nlOrderSwitch = state.tab === 'numberline' ? `
+      <button type="button" class="mini-btn order-btn" id="btnToggleNlOrder">
+        上下切替：${state.percentOnTop ? '％が上 / 円が下' : '円が上 / ％が下'}
+      </button>` : '';
+
+    container.innerHTML = `
+      <div class="ruler-toolbar">
+        <div class="ruler-mode-tabs">
+          <button type="button" class="tab-btn ${state.tab === 'tape' ? 'active' : ''}" data-r-tab="tape">テープ図</button>
+          <button type="button" class="tab-btn ${state.tab === 'numberline' ? 'active' : ''}" data-r-tab="numberline">2本の数直線</button>
+        </div>
+        ${nlOrderSwitch}
+      </div>
+      ${mobileTabs}
+      <div class="ruler-compare-grid count-${panels.length}">
+        ${panels.map((ps, idx) => `
+          <div class="ruler-col ${idx === state.mobileIdx ? 'mobile-show' : ''}">
+            ${state.tab === 'tape'
+              ? renderTapePanel(state, ps, idx)
+              : renderNumberLinePanel(state, ps, idx, state.percentOnTop)}
+          </div>`).join('')}
+      </div>
+      <div id="rulerKeypadDock" class="ruler-dock hidden"></div>
+    `;
+
+    const dockHost = container.querySelector('#rulerKeypadDock');
+    renderDock(dockHost, state, rerender);
+
+    // タブ切替
+    container.querySelectorAll('[data-r-tab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.tab = b.dataset.rTab;
+        state.activeSlot = null;
+        if (global.GameAudio) global.GameAudio.click();
+        rerender();
+      });
+    });
+    container.querySelectorAll('[data-m-tab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.mobileIdx = parseInt(b.dataset.mTab, 10);
+        state.activeSlot = null;
+        if (global.GameAudio) global.GameAudio.click();
+        rerender();
+      });
+    });
+    const orderBtn = container.querySelector('#btnToggleNlOrder');
+    if (orderBtn) {
+      orderBtn.addEventListener('click', () => {
+        state.percentOnTop = !state.percentOnTop;
+        if (global.GameAudio) global.GameAudio.click();
+        rerender();
+      });
+    }
+
+    // 穴埋め枠タップ → 自前入力ドックを開く（OSキーボード絶対回避！）
+    container.querySelectorAll('[data-slot-pidx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (global.GameAudio) global.GameAudio.click();
+        state.activeSlot = {
+          pIdx: parseInt(btn.dataset.slotPidx, 10),
+          kind: btn.dataset.slotKind,
+          field: btn.dataset.slotField,
+          label: btn.dataset.slotLabel
+        };
+        container.querySelectorAll('.tp-slot-btn').forEach((x) => x.classList.remove('active'));
+        btn.classList.add('active');
+        renderDock(dockHost, state, rerender);
+      });
+    });
+
+    // テープ図チェック
+    container.querySelectorAll('[data-tcheck]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pIdx = parseInt(btn.dataset.pidx, 10);
+        const ps = panels[pIdx];
+        const st = currentStage(ps);
+        const kind = btn.dataset.tcheck;
+        ps.tapeHighlightTrap = false;
+
+        if (kind === 'base') {
+          const val = parseNum(ps.inputs.base);
+          if (val === st.basePrice) {
+            ps.tapePhase = 1;
+            ps.activeSlot = null;
+            state.activeSlot = { pIdx, kind: 'tape', field: 'ten', label: '10%分' };
+            ps.tapeMsg = `◯ もとの定価 ${num(st.basePrice)}！10等分したよ。`;
+            ps.tapeMsgKind = 'good';
+            if (global.GameAudio) global.GameAudio.select();
+          } else {
+            ps.tapeMsg = 'あらら💦 上の商売文句の「定価」を見てみよう！';
+            ps.tapeMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+          }
+          rerender();
+        } else if (kind === 'ten') {
+          const val = parseNum(ps.inputs.ten);
+          if (val === st.tenPctAmt) {
+            ps.tapePhase = 2;
+            ps.dragKeepPct = Math.round(st.keepPct / 10) * 10; // 10%単位
+            state.activeSlot = { pIdx, kind: 'tape', field: 'off', label: `${st.step.label}分` };
+            ps.tapeMsg = `◯ 10%＝${num(st.tenPctAmt)}！テープをドラッグして動かせるよ。`;
+            ps.tapeMsgKind = 'good';
+            if (global.GameAudio) global.GameAudio.select();
+          } else {
+            ps.tapeMsg = `あらら💦 ${num(st.basePrice)} を10等分（÷10）してみよう！`;
+            ps.tapeMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+          }
+          rerender();
+        } else if (kind === 'off') {
+          const val = parseNum(ps.inputs.off);
+          if (val === st.offAmt) {
+            ps.tapePhase = 3;
+            ps.dragKeepPct = Math.round(st.keepPct / 10) * 10;
+            state.activeSlot = { pIdx, kind: 'tape', field: 'eqBase', label: '定価' };
+            ps.tapeMsg = `◯ 割引きぶんは ${num(st.offAmt)}！最後は式を穴埋めしよう。`;
+            ps.tapeMsgKind = 'good';
+            if (global.GameAudio) global.GameAudio.select();
+          } else if (val === st.finalPrice) {
+            ps.tapeMsg = `おっ！${num(val)} は「のこりの金額」だよ！ここは「${st.step.label}分（赤いところ）」を入れよう。`;
+            ps.tapeMsgKind = 'trap';
+            ps.tapeHighlightTrap = true;
+            if (global.GameAudio) global.GameAudio.wrong();
+          } else {
+            ps.tapeMsg = `あらら💦 10%＝${num(st.tenPctAmt)} を使って ${st.offPct}%分を求めよう！`;
+            ps.tapeMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+          }
+          rerender();
+        } else if (kind === 'eq') {
+          const eb = parseNum(ps.inputs.eqBase);
+          const eo = parseNum(ps.inputs.eqOff);
+          const ea = parseNum(ps.inputs.eqAns);
+          if (eb === st.basePrice && eo === st.offAmt && ea === st.finalPrice) {
+            ps.tapePhase = 4;
+            ps.tapeMsg = '';
+            state.activeSlot = null;
+            if (global.GameAudio) global.GameAudio.correct();
+          } else if (ea === st.offAmt) {
+            ps.tapeMsg = `おっ！${num(ea)} は「${st.step.label}分（赤いところ）」だよ！求めたいのは「青いところ（のこり）」だよ！`;
+            ps.tapeMsgKind = 'trap';
+            ps.tapeHighlightTrap = true;
+            if (global.GameAudio) global.GameAudio.wrong();
+          } else {
+            ps.tapeMsg = `あらら💦 ${num(st.basePrice)} − ${num(st.offAmt)} をたしかめよう！`;
+            ps.tapeMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+          }
+          rerender();
+        }
+      });
+    });
+
+    // 数直線チェック
+    container.querySelectorAll('[data-nlcheck]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pIdx = parseInt(btn.dataset.pidx, 10);
+        const ps = panels[pIdx];
+        const st = currentStage(ps);
+        const kind = btn.dataset.nlcheck;
+        ps.nlTrapVal = null;
+
+        if (kind === 'ten') {
+          const val = parseNum(ps.nlInputTen);
+          if (val === st.tenPctAmt) {
+            ps.nlPhase = 1;
+            ps.nlMoved = false;
+            state.activeSlot = { pIdx, kind: 'nl', field: 'ans', label: `${st.keepPct}%の金額` };
+            ps.nlMsg = `◯ 10%＝${num(st.tenPctAmt)}！目盛りに入るよ。ゆっくり ${st.keepPct}% へ移動！`;
+            ps.nlMsgKind = 'good';
+            if (global.GameAudio) global.GameAudio.select();
+            rerender();
+            setTimeout(() => {
+              ps.nlMoved = true;
+              const mover = container.querySelectorAll('.nl-mover')[pIdx];
+              if (mover) {
+                const mx = 46 + ((398 - 46) * st.keepPct) / 100;
+                mover.style.transform = `translateX(${mx - 398}px)`;
+                const t = mover.querySelector('text');
+                if (t) t.textContent = '';
+              }
+            }, 80);
+          } else {
+            ps.nlMsg = `あらら💦 ${num(st.basePrice)} ÷ 10 を入れてみよう！`;
+            ps.nlMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+            rerender();
+          }
+        } else if (kind === 'ans') {
+          const val = parseNum(ps.nlInputAns);
+          if (val === st.finalPrice) {
+            ps.nlPhase = 2;
+            ps.nlMoved = true;
+            ps.nlMsg = '';
+            state.activeSlot = null;
+            if (global.GameAudio) global.GameAudio.correct();
+          } else if (val === st.offAmt) {
+            ps.nlTrapVal = val;
+            ps.nlMsg = `おっ！${num(val)} は「${st.offPct}%（ひく分）」のところだよ！求めたいのはオレンジ線の ${st.keepPct}% だよ！`;
+            ps.nlMsgKind = 'trap';
+            if (global.GameAudio) global.GameAudio.wrong();
+          } else {
+            ps.nlMsg = `あらら💦 10%＝${num(st.tenPctAmt)} の仕切りを数えてみよう！`;
+            ps.nlMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+          }
+          rerender();
+        }
+      });
+    });
+
+    // 二重割引の次段階
+    container.querySelectorAll('[data-next-stage]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ps = panels[parseInt(btn.dataset.nextStage, 10)];
+        ps.stageIdx++;
+        resetPanelForStage(ps);
+        state.activeSlot = null;
+        if (global.GameAudio) global.GameAudio.select();
+        rerender();
+      });
+    });
+
+    // この金額をレジへ
+    container.querySelectorAll('[data-apply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeSlot = null;
+        const val = parseInt(btn.dataset.apply, 10);
+        const pIdx = parseInt(btn.dataset.pidx, 10);
+        if (onApplyAnswer) onApplyAnswer(pIdx, val);
+      });
+    });
+
+    // ハンドルなし！テープ図のどこをドラッグしても10%単位で伸び縮み！
+    container.querySelectorAll('[data-drag-track].is-draggable').forEach((track) => {
+      const pIdx = parseInt(track.dataset.dragTrack, 10);
+      const updateFromClientX = (clientX) => {
+        const rect = track.getBoundingClientRect();
+        if (!rect.width) return;
+        let pct = Math.round(((clientX - rect.left) / rect.width) * 10) * 10; // 10%単位
+        pct = Math.max(10, Math.min(90, pct));
+        const ps = panels[pIdx];
+        if (ps.dragKeepPct === pct) return;
+        ps.dragKeepPct = pct;
+        const keepEl = track.querySelector('.tp-bar-keep');
+        const cutEl = track.querySelector('.tp-bar-cut');
+        if (keepEl) keepEl.style.width = pct + '%';
+        if (cutEl) cutEl.style.width = (100 - pct) + '%';
+      };
+
+      track.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        try { track.setPointerCapture(e.pointerId); } catch (_) {}
+        updateFromClientX(e.clientX);
+        const onMove = (ev) => { ev.preventDefault(); updateFromClientX(ev.clientX); };
+        const onUp = () => {
+          track.removeEventListener('pointermove', onMove);
+          track.removeEventListener('pointerup', onUp);
+          track.removeEventListener('pointercancel', onUp);
+        };
+        track.addEventListener('pointermove', onMove);
+        track.addEventListener('pointerup', onUp);
+        track.addEventListener('pointercancel', onUp);
+      });
+    });
   }
 
   global.GameVisuals = {
     createRulerState,
-    stopAuto,
-    analyzeItem,
+    stopAuto() {},
     renderRulerBody
   };
 })(window);

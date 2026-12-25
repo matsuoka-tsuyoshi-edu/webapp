@@ -1,5 +1,5 @@
 /**
- * 問題データ・割引道場データ・ライバル定義（全5名）
+ * 問題データ・割引道場データ・日豊本線駅名プール・シャッフル性格定義
  */
 (function (global) {
   'use strict';
@@ -31,109 +31,270 @@
     return null;
   }
 
-  // 全5キャラクター
-  const RIVALS = {
-    obasama: {
-      id: 'obasama',
-      name: '勢い派のオバサマ',
-      shortName: 'オバサマ',
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // 日豊本線の駅名プール（大分県・佐伯市〜延岡エリア中心）
+  const NIPPO_STATIONS = [
+    { name: '佐伯', kana: 'さいき' },
+    { name: '上岡', kana: 'かみおか' },
+    { name: '直見', kana: 'なおみ' },
+    { name: '直川', kana: 'なおかわ' },
+    { name: '重岡', kana: 'しげおか' },
+    { name: '宗太郎', kana: 'そうたろう' },
+    { name: '海崎', kana: 'かいざき' },
+    { name: '狩生', kana: 'かりう' },
+    { name: '浅海井', kana: 'あざむい' },
+    { name: '日代', kana: 'ひしろ' },
+    { name: '津久見', kana: 'つくみ' },
+    { name: '臼杵', kana: 'うすき' },
+    { name: '上臼杵', kana: 'かみうすき' },
+    { name: '熊崎', kana: 'くまさき' },
+    { name: '佐志生', kana: 'さしう' },
+    { name: '幸崎', kana: 'こうざき' },
+    { name: '坂ノ市', kana: 'さかのいち' },
+    { name: '大在', kana: 'おおざい' },
+    { name: '鶴崎', kana: 'つるさき' },
+    { name: '高城', kana: 'たかじょう' },
+    { name: '牧', kana: 'まき' },
+    { name: '大分', kana: 'おおいた' },
+    { name: '西大分', kana: 'にしおおいた' },
+    { name: '東別府', kana: 'ひがしべっぷ' },
+    { name: '別府', kana: 'べっぷ' },
+    { name: '亀川', kana: 'かめがわ' },
+    { name: '日出', kana: 'ひじ' },
+    { name: '杵築', kana: 'きつき' },
+    { name: '宇佐', kana: 'うさ' },
+    { name: '中津', kana: 'なかつ' },
+    { name: '延岡', kana: 'のべおか' }
+  ];
+
+  // 見た目アバター5種（画面上は見た目の名前を出さない。口癖・語尾のみ固有）
+  const AVATAR_IDS = ['obasama', 'ojisama', 'oneesan', 'salaryman', 'okochama'];
+
+  // 性格（買い物のクセ・AIの強さ）5種（毎回シャッフルして最初からオープン表示）
+  const PERSONALITIES = {
+    sticker: {
+      id: 'sticker',
       badge: 'シール大好き',
       desc: '大きな割引シールに目がない！',
       color: '#e76f51',
       strategy: 'normal',
-      mistakeChance: 0.45,
-      lines: {
-        start: '特売シールをガンガン見つけるわよ！',
-        winRound: 'オホホ！あたしの目にくるいなし！',
-        loseRound: 'あらら〜！シールにつられちゃったわ！',
-        kanteiWin: 'やったわ！大当たり〜！',
-        kanteiLose: 'うわっ、定価を見落としちゃった！',
-        resultWin: 'オホホ！まだまだあたしの勝ちね！',
-        resultLose: 'やるわね〜！あなたこそ買い物名人！',
-        draw: 'まぁ！ピタリ同じ残金だわ！'
-      }
+      mistakeChance: 0.45
     },
-    ojisama: {
-      id: 'ojisama',
-      name: '堅実派のオジサマ',
-      shortName: 'オジサマ',
+    steady: {
+      id: 'steady',
       badge: '1円単位の達人',
       desc: '落ち着いて実額で比べる堅実派。',
       color: '#2a6f97',
       strategy: 'normal',
-      mistakeChance: 0.16,
-      lines: {
-        start: 'まず100%の基準を確かめよう。',
-        winRound: '計算どおり。実額で見ればカンタンだ。',
-        loseRound: 'むむっ…少し急ぎすぎたかな。',
-        kanteiWin: 'ふむ、鑑定もバッチリだね。',
-        kanteiLose: 'ぐぬぬ、一本取られたよ。',
-        resultWin: 'ふむ、堅実な買い物の勝利だね。',
-        resultLose: '素晴らしい計算力だ！完敗だよ。',
-        draw: 'なんと同額か！いい勝負だった。'
-      }
+      mistakeChance: 0.16
     },
-    oneesan: {
-      id: 'oneesan',
-      name: '高級志向のおねえさん',
-      shortName: 'おねえさん',
+    brand: {
+      id: 'brand',
       badge: 'ブランド派',
       desc: '高い定価につられがち。たまに大当たり！',
       color: '#b56576',
       strategy: 'prefer_high_base',
-      mistakeChance: 0.55,
-      lines: {
-        start: 'せっかくなら高級なほうにしましょ♪',
-        winRound: '高級品がお得って最高ですわ〜♪',
-        loseRound: 'ええっ…高いのが安いわけじゃなかったの？',
-        kanteiWin: 'うふふ、目利きには自信がありますわ！',
-        kanteiLose: 'あら…お値段のチェックが甘かったですわ。',
-        resultWin: '優雅なお買い物の勝利ですわ♪',
-        resultLose: 'お見事ね！次は負けないわよ〜！',
-        draw: 'あら、センスが同じですわね♪'
-      }
+      mistakeChance: 0.55
     },
-    salaryman: {
-      id: 'salaryman',
-      name: 'よく考えないサラリーマン',
-      shortName: 'サラリーマン',
+    impulse: {
+      id: 'impulse',
       badge: '直感ダイブ',
-      desc: '計算せず勢いで決めるうっかり派！',
+      desc: 'あまり考えず勢いで決めちゃう派！',
       color: '#5c6b73',
       strategy: 'impulse',
-      mistakeChance: 0.72,
-      lines: {
-        start: '時間ないんで、えいっ！直感でいきます！',
-        winRound: 'おおっ！？勘がドンピシャ！ラッキー！',
-        loseRound: 'あちゃ〜！またよく考えず買っちまった！',
-        kanteiWin: '奇跡だ！上司にじまんしよう！',
-        kanteiLose: 'うぅ…電卓たたくべきだった〜！',
-        resultWin: 'まさかの勝利！？運も実力のうちです！',
-        resultLose: 'ですよね〜…次はちゃんと計算します！',
-        draw: '引き分け！今日はいい仕事した気分だ！'
-      }
+      mistakeChance: 0.72
     },
-    okochama: {
-      id: 'okochama',
-      name: 'はじめてのお使いのおこちゃま',
-      shortName: 'おこちゃま',
+    master: {
+      id: 'master',
       badge: '実は最強！',
-      desc: 'テープ図でピッタリ最安を見抜く強敵！',
-      color: '#f4a261',
+      desc: 'テープ図でピッタリ最安を見抜く！',
+      color: '#d97706',
       strategy: 'normal',
-      mistakeChance: 0.04,
-      lines: {
-        start: 'おかあさんのため、やすいのえらぶよ！',
-        winRound: 'えへへ！こっちのほうがやすかったよ！',
-        loseRound: 'あうっ、ちょっとまちがえちゃった…',
-        kanteiWin: 'わーい！ぴったんこ大せいかい！',
-        kanteiLose: 'う〜ん、むずかしかったなぁ…',
-        resultWin: 'やったー！1ばんとれたよ！えへへ！',
-        resultLose: 'おにいちゃん・おねえちゃん、すごいなぁ！',
-        draw: 'おなじだね！いっしょにうれしいな！'
-      }
+      mistakeChance: 0.04
     }
   };
+  const PERSONALITY_IDS = Object.keys(PERSONALITIES);
+
+  // 口癖（アバター固有）× 性格（シャッフル）のセリフ生成
+  const VOICE_STYLE = {
+    obasama: {
+      start: {
+        sticker: '特売シールをガンガン見つけるわよ！',
+        steady: '今日は1円単位でしっかり比べるわよ！',
+        brand: 'せっかくなら高級なほうを選ぶわよ♪',
+        impulse: '時間ないから、えいっ！直感でいくわよ！',
+        master: 'テープ図でバッチリ最安を見抜くわよ！'
+      },
+      winRound: {
+        sticker: 'オホホ！あたしの目にくるいなし！',
+        steady: '計算どおりよ！実額で見ればカンタン！',
+        brand: '高級品がお得なんて最高だわ〜！',
+        impulse: 'オホホ！勘がドンピシャだったわ！',
+        master: 'ほらね！最安はバッチリお見通しよ！'
+      },
+      loseRound: {
+        sticker: 'あらら〜！シールにつられちゃったわ！',
+        steady: 'むむっ…少し急ぎすぎちゃったわ！',
+        brand: 'あらやだ、高いのが安いわけじゃないのね！',
+        impulse: 'あちゃ〜！よく考えず買っちゃったわ！',
+        master: 'まぁ！めずらしく計算ミスしちゃったわ！'
+      },
+      kanteiWin: 'やったわ！大当たりよ〜！',
+      kanteiLose: 'うわっ、定価を見落としちゃったわ！',
+      resultWin: 'オホホ！今日はあたしの勝ちね！',
+      resultLose: 'やるわね〜！あなたこそ買い物名人だわ！'
+    },
+    ojisama: {
+      start: {
+        sticker: 'ふむ、大きい割引シールを探すとしよう。',
+        steady: 'まず100%の基準を確かめるとしよう。',
+        brand: 'せっかくだ、いい品を選びたいものだね。',
+        impulse: 'よし、今日は勘を信じてみるかな。',
+        master: 'テープ図を使えば、迷わず最安がわかるね。'
+      },
+      winRound: {
+        sticker: 'ふむ、シールにねらいをつけた甲斐があった！',
+        steady: '計算どおり。実額で見ればカンタンだね。',
+        brand: 'おっ、いい品が安く買えて大満足だね。',
+        impulse: 'おおっ、直感が冴えているじゃないか！',
+        master: 'やはり最安。計算どおりの買い物だね。'
+      },
+      loseRound: {
+        sticker: 'おっと、シールにつられてしまったよ。',
+        steady: 'むむっ…少し急ぎすぎたかな。',
+        brand: 'うむ、定価が高いだけではお得でないな。',
+        impulse: 'あちゃー、ちゃんと計算すべきだったね。',
+        master: 'おっと、珍しくうっかりしてしまったよ。'
+      },
+      kanteiWin: 'ふむ、鑑定もバッチリだね。',
+      kanteiLose: 'ぐぬぬ、一本取られたよ。',
+      resultWin: 'ふむ、今日は私の勝利のようだね。',
+      resultLose: '素晴らしい計算力だ！完敗だよ。'
+    },
+    oneesan: {
+      start: {
+        sticker: '大きな割引シール、見逃さないですわ♪',
+        steady: '1円単位でスマートに比べますわ♪',
+        brand: 'せっかくなら高級なほうにしましょ♪',
+        impulse: '今日は直感におまかせですわ♪',
+        master: 'テープ図で完璧にお得を見抜きますわ♪'
+      },
+      winRound: {
+        sticker: 'うふふ、シール選び大成功ですわ♪',
+        steady: 'エレガントに計算どおりですわ♪',
+        brand: '高級品がお得って最高ですわ〜♪',
+        impulse: 'うふふ、勘が冴えていますわ〜♪',
+        master: 'おほほ、最安なんて余裕ですわ♪'
+      },
+      loseRound: {
+        sticker: 'あら…割引シールにつられましたわ！',
+        steady: 'あら…今回は少し急いでしまいましたわ。',
+        brand: 'ええっ…高いのが安いわけじゃないの？',
+        impulse: 'あちゃ…よく考えず買っちゃいましたわ！',
+        master: 'あらやだ、珍しいミスですわ…！'
+      },
+      kanteiWin: 'うふふ、目利きには自信がありますわ！',
+      kanteiLose: 'あら…お値段のチェックが甘かったですわ。',
+      resultWin: '優雅なお買い物の勝利ですわ♪',
+      resultLose: 'お見事ね！次は負けないわよ〜！'
+    },
+    salaryman: {
+      start: {
+        sticker: 'デカい割引シール、ねらっていきます！',
+        steady: '1円単位でキッチリ計算します！',
+        brand: 'せっかくなので高級品でいきます！',
+        impulse: '時間ないんで、えいっ！直感でいきます！',
+        master: 'テープ図で完璧に最安を取ります！'
+      },
+      winRound: {
+        sticker: 'よっしゃ！シールねらい的中です！',
+        steady: '計算どおり！バッチリです！',
+        brand: 'おおっ、いい品がお得に買えました！',
+        impulse: 'おおっ！？勘がドンピシャ！ラッキー！',
+        master: '完璧！最安をピタリ当てました！'
+      },
+      loseRound: {
+        sticker: 'あちゃ〜、シールにつられました…！',
+        steady: 'むむっ、確認不足でした…！',
+        brand: 'うぅ…定価が高いのにだまされた〜！',
+        impulse: 'あちゃ〜！よく考えず買っちまった！',
+        master: 'うそっ！？たまにはミスしますね…！'
+      },
+      kanteiWin: 'やった！上司にじまんしよう！',
+      kanteiLose: 'うぅ…電卓たたくべきだった〜！',
+      resultWin: 'よっしゃー！勝利ゲットです！',
+      resultLose: 'お見事です…次はちゃんと計算します！'
+    },
+    okochama: {
+      start: {
+        sticker: 'おおきいシール、みつけるよ！',
+        steady: '1えんずつ、ちゃんとくらべるよ！',
+        brand: 'たかそうな、いいのがほしいな！',
+        impulse: 'えいっ、ちょっかんで いくよ！',
+        master: 'テープ図で やすいのえらぶよ！'
+      },
+      winRound: {
+        sticker: 'わーい！シールえらび あたったよ！',
+        steady: 'えへへ！けいさんどおり だったよ！',
+        brand: 'やったー！いいのが やすかったよ！',
+        impulse: 'わーい！かんが あたったよ！',
+        master: 'えへへ！こっちが やすかったよ！'
+      },
+      loseRound: {
+        sticker: 'あうっ、シールにつられちゃった…',
+        steady: 'う〜ん、ちょっと急いじゃった…',
+        brand: 'ええっ、たかいほうが やすくないの？',
+        impulse: 'あうっ、よくかんがえなかったよ…',
+        master: 'あうっ、ちょっとまちがえちゃった…'
+      },
+      kanteiWin: 'わーい！ぴったんこ大せいかい！',
+      kanteiLose: 'う〜ん、むずかしかったなぁ…',
+      resultWin: 'やったー！1ばんとれたよ！えへへ！',
+      resultLose: 'すごいなぁ！つぎはがんばるよ！'
+    }
+  };
+
+  function getLine(avatarId, personalityId, kind) {
+    const style = VOICE_STYLE[avatarId] || VOICE_STYLE.obasama;
+    const entry = style[kind];
+    if (!entry) return '';
+    if (typeof entry === 'string') return entry;
+    return entry[personalityId] || entry.steady || '';
+  }
+
+  /**
+   * 見た目5人 × 日豊本線駅名5つ × 性格5種 をシャッフルしたメンバーリストを生成
+   */
+  function generateRoster() {
+    const pickedStations = shuffle(NIPPO_STATIONS).slice(0, AVATAR_IDS.length);
+    const pickedPersonalities = shuffle(PERSONALITY_IDS);
+    return AVATAR_IDS.map((avatarId, idx) => {
+      const st = pickedStations[idx];
+      const p = PERSONALITIES[pickedPersonalities[idx]];
+      return {
+        id: 'r' + idx,
+        avatarId,
+        stationName: st.name,
+        kana: st.kana,
+        shortName: st.name + 'さん',
+        name: st.name + 'さん',
+        personalityId: p.id,
+        badge: p.badge,
+        desc: p.desc,
+        color: p.color,
+        strategy: p.strategy,
+        mistakeChance: p.mistakeChance
+      };
+    });
+  }
 
   // お買い物レース（やさしい1本構成・全7問：後半に二重割引が登場！）
   const RACE_EVENTS = [
@@ -352,7 +513,6 @@
     }
   ];
 
-  // 正解金額を事前計算
   RACE_EVENTS.forEach((ev) => {
     if (ev.type === 'race') {
       ev.stores.forEach((st) => {
@@ -409,15 +569,6 @@
     ]
   };
 
-  function shuffle(arr) {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-
   function buildDojoSet(modeId) {
     let source = [];
     if (modeId === 'mix') {
@@ -434,7 +585,11 @@
   global.GameData = {
     INITIAL_BUDGET,
     DOJO_SET_SIZE,
-    RIVALS,
+    NIPPO_STATIONS,
+    PERSONALITIES,
+    AVATAR_IDS,
+    getLine,
+    generateRoster,
     RACE_EVENTS,
     DOJO_MODES,
     buildDojoSet,
