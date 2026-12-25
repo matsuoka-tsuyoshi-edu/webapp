@@ -170,6 +170,7 @@
     const offKnown = ps.tapePhase >= 3 || (ps.tapePhase === 2 && ps.tapeConfirmed);
     const allDone = ps.tapePhase >= 4;
 
+    const isFiveStep = isHalfFive(st.offPct);
     const showTenGrid = ps.tapePhase >= 1;
     const showTenNums = (ps.tapePhase === 1 && ps.tapeConfirmed) || (ps.tapePhase === 2 && ps.showCellNums);
     const gridLines = showTenGrid
@@ -178,7 +179,7 @@
           const cellNum = showTenNums
             ? `<span class="tp-cell-num ${isFirst ? 'main' : 'sub'}"><span class="cn-top">10%</span><span class="cn-yen">${num(st.tenPctAmt)}円</span></span>`
             : '';
-          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''}">${cellNum}</div>`;
+          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''} ${isFiveStep ? 'has-half' : ''}">${cellNum}</div>`;
         }).join('')}</div>`
       : '';
 
@@ -220,7 +221,7 @@
     }
 
     const draggedOffPct = 100 - currentKeepW;
-    const isDragTarget = !isHalfFive(st.offPct) && draggedOffPct === st.offPct;
+    const isDragTarget = draggedOffPct === st.offPct;
 
     let stepUi = '';
     if (ps.tapeConfirmed) {
@@ -250,16 +251,15 @@
           </div>
         </div>`;
     } else if (ps.tapePhase === 2) {
-      const low = Math.floor(st.offPct / 10) * 10;
-      const betweenMsg = isHalfFive(st.offPct) ? `（${low}%と${low + 10}%の間！）` : '';
       const halfHint = isHalfFive(st.offPct)
         ? `10%＝${num(st.tenPctAmt)}、5%＝${num(st.tenPctAmt / 2)}`
         : `10%＝${num(st.tenPctAmt)}`;
+      const unitNote = isHalfFive(st.offPct) ? '（5%ずつ）' : '';
       stepUi = `
         <div class="tp-step-box">
           <div class="tp-step-title">③ テープをドラッグして <strong>${st.step.label}</strong> にし、金額を入れよう（${halfHint}）</div>
           <div class="tp-drag-row">
-            <span class="tp-drag-hint" data-drag-status="${pIdx}">↔ いま：<strong>${draggedOffPct}%引き</strong>${isDragTarget ? ' ✨ピッタリ！' : betweenMsg}</span>
+            <span class="tp-drag-hint" data-drag-status="${pIdx}">↔ いま：<strong>${draggedOffPct}%引き</strong>${isDragTarget ? ' ✨ピッタリ！' : unitNote}</span>
             <button type="button" class="tp-mini-toggle ${ps.showCellNums ? 'active' : ''}" data-toggle-cells="${pIdx}">10%表示 ${ps.showCellNums ? 'ON' : 'OFF'}</button>
           </div>
           <div class="tp-inline-form">
@@ -661,6 +661,26 @@
   }
 
   function runSlotCheck(state, slot, rerender) {
+    // 式穴埋め（eqBase / eqOff / eqAns）でドック内OKを押したときは、未入力枠があれば自動で次へ進む！
+    if (slot.kind === 'tape' && slot.field.startsWith('eq')) {
+      const ps = state.panels[slot.pIdx];
+      if (ps) {
+        const order = [
+          { field: 'eqBase', label: '定価' },
+          { field: 'eqOff', label: '割引きぶん' },
+          { field: 'eqAns', label: '求める金額' }
+        ];
+        const curIdx = order.findIndex((o) => o.field === slot.field);
+        const nextEmpty = order.slice(curIdx + 1).concat(order.slice(0, curIdx))
+          .find((o) => (ps.inputs[o.field] || '') === '');
+        if (nextEmpty) {
+          state.activeSlot = { pIdx: slot.pIdx, kind: 'tape', field: nextEmpty.field, label: nextEmpty.label };
+          if (global.GameAudio) global.GameAudio.click();
+          rerender();
+          return;
+        }
+      }
+    }
     const kind = slot.kind === 'tape'
       ? (slot.field.startsWith('eq') ? 'eq' : slot.field)
       : slot.field;
@@ -816,9 +836,10 @@
         } else if (kind === 'off') {
           const val = parseNum(ps.inputs.off);
           if (val === st.offAmt) {
+            const unit = isHalfFive(st.offPct) ? 5 : 10;
             ps.tapeConfirmed = true;
             state.activeSlot = null;
-            ps.dragKeepPct = Math.round(st.keepPct / 10) * 10;
+            ps.dragKeepPct = Math.round(st.keepPct / unit) * unit;
             ps.tapeMsg = '';
             ps.tapeMsgKind = '';
             if (global.GameAudio) global.GameAudio.select();
@@ -837,7 +858,15 @@
           const eb = parseNum(ps.inputs.eqBase);
           const eo = parseNum(ps.inputs.eqOff);
           const ea = parseNum(ps.inputs.eqAns);
-          if (eb === st.basePrice && eo === st.offAmt && ea === st.finalPrice) {
+          const missing = [];
+          if (Number.isNaN(eb)) missing.push('定価');
+          if (Number.isNaN(eo)) missing.push('割引きぶん');
+          if (Number.isNaN(ea)) missing.push('求める金額');
+          if (missing.length > 0) {
+            ps.tapeMsg = `まだ空いている枠（${missing.join('・')}）も入れてね！`;
+            ps.tapeMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+          } else if (eb === st.basePrice && eo === st.offAmt && ea === st.finalPrice) {
             ps.tapePhase = 4;
             ps.tapeMsg = '';
             state.activeSlot = null;
@@ -847,8 +876,16 @@
             ps.tapeMsgKind = 'trap';
             ps.tapeHighlightTrap = true;
             if (global.GameAudio) global.GameAudio.wrong();
+          } else if (eb !== st.basePrice) {
+            ps.tapeMsg = `あらら💦「定価」は ${num(st.basePrice)} だよ！`;
+            ps.tapeMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
+          } else if (eo !== st.offAmt) {
+            ps.tapeMsg = `あらら💦「割引きぶん」は ${num(st.offAmt)} だよ！`;
+            ps.tapeMsgKind = 'warn';
+            if (global.GameAudio) global.GameAudio.wrong();
           } else {
-            ps.tapeMsg = `あらら💦 ${num(st.basePrice)} − ${num(st.offAmt)} をたしかめよう！`;
+            ps.tapeMsg = `あらら💦 ${num(st.basePrice)} − ${num(st.offAmt)} の答えをたしかめよう！`;
             ps.tapeMsgKind = 'warn';
             if (global.GameAudio) global.GameAudio.wrong();
           }
@@ -883,8 +920,9 @@
           ps.dragKeepPct = 100; // あらかじめ縮めない！満タンから自分で動かす！
           state.activeSlot = { pIdx, kind: 'tape', field: 'off', label: `${st.step.label}分` };
         } else if (ps.tapePhase === 2) {
+          const unit = isHalfFive(st.offPct) ? 5 : 10;
           ps.tapePhase = 3;
-          ps.dragKeepPct = Math.round(st.keepPct / 10) * 10;
+          ps.dragKeepPct = Math.round(st.keepPct / unit) * unit;
           state.activeSlot = { pIdx, kind: 'tape', field: 'eqBase', label: '定価' };
         }
         if (global.GameAudio) global.GameAudio.select();
@@ -987,16 +1025,17 @@
       });
     });
 
-    // ハンドルなし！テープ図のどこをドラッグしても10%単位で伸び縮み！
+    // ハンドルなし！テープ図のどこをドラッグしても伸び縮み（◯5%問題は5%単位、他は10%単位！）
     container.querySelectorAll('[data-drag-track].is-draggable').forEach((track) => {
       const pIdx = parseInt(track.dataset.dragTrack, 10);
       const ps = panels[pIdx];
       const st = currentStage(ps);
+      const stepUnit = (st && isHalfFive(st.offPct)) ? 5 : 10;
       const updateFromClientX = (clientX) => {
         const rect = track.getBoundingClientRect();
         if (!rect.width) return;
-        let pct = Math.round(((clientX - rect.left) / rect.width) * 10) * 10; // 10%単位
-        pct = Math.max(10, Math.min(100, pct));
+        let pct = Math.round(((clientX - rect.left) / rect.width) * (100 / stepUnit)) * stepUnit;
+        pct = Math.max(stepUnit, Math.min(100, pct));
         if (ps.dragKeepPct === pct) return;
         ps.dragKeepPct = pct;
         const offPctNow = 100 - pct;
@@ -1015,10 +1054,9 @@
         }
         const statusEl = container.querySelector(`[data-drag-status="${pIdx}"]`);
         if (statusEl && st) {
-          const hit = !isHalfFive(st.offPct) && offPctNow === st.offPct;
-          const low = Math.floor(st.offPct / 10) * 10;
-          const betweenMsg = isHalfFive(st.offPct) ? `（${low}%と${low + 10}%の間！）` : '';
-          statusEl.innerHTML = `↔ いま：<strong>${offPctNow}%引き</strong>${hit ? ' ✨ピッタリ！' : betweenMsg}`;
+          const hit = offPctNow === st.offPct;
+          const unitNote = isHalfFive(st.offPct) ? '（5%ずつ）' : '';
+          statusEl.innerHTML = `↔ いま：<strong>${offPctNow}%引き</strong>${hit ? ' ✨ピッタリ！' : unitNote}`;
         }
       };
 

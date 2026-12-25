@@ -359,7 +359,7 @@
       category: 'basic_discount',
       itemName: 'こだわりパンセット',
       itemIcon: 'bread',
-      story: '25%引きと1割引の対決！計算してみると…？',
+      story: '25%引きと2割引の対決！10円の差を見抜こう！',
       stores: [
         {
           id: 'A',
@@ -373,14 +373,14 @@
         {
           id: 'B',
           name: 'B店（スマイルマート）',
-          basePrice: 500,
-          displayTag: '1割引！',
-          displaySub: '定価 500円から',
-          steps: [{ type: 'wari_off', value: 1, label: '1割引' }],
-          hint: '500円の1割引は 500 × 0.9 だよ。'
+          basePrice: 550,
+          displayTag: '2割引！',
+          displaySub: '定価 550円から',
+          steps: [{ type: 'wari_off', value: 2, label: '2割引' }],
+          hint: '550円の2割引は 550 × 0.8 だよ。'
         }
       ],
-      tip: 'どちらもピッタリ 450円！同じ値段だったね！'
+      tip: 'A店は450円、B店は440円。B店が10円お得！'
     },
     {
       type: 'kantei',
