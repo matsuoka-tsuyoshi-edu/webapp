@@ -42,6 +42,7 @@
       // テープ図
       tapePhase: 0, // 0:定価, 1:10%, 2:割引分(＋ドラッグ), 3:式穴埋め, 4:完了
       tapeConfirmed: false, // 正解後に「つぎへ →」で確認待ちにするフラグ
+      showCellNums: true,   // ドラッグ中も小部屋の「10% / ◯円」を表示するトグル
       dragKeepPct: 100,
       inputs: { base: '', ten: '', off: '', eqBase: '', eqOff: '', eqAns: '' },
       tapeMsg: '',
@@ -79,6 +80,7 @@
   function resetPanelForStage(ps) {
     ps.tapePhase = 0;
     ps.tapeConfirmed = false;
+    ps.showCellNums = true;
     ps.dragKeepPct = 100;
     ps.inputs = { base: '', ten: '', off: '', eqBase: '', eqOff: '', eqAns: '' };
     ps.tapeMsg = '';
@@ -169,15 +171,14 @@
     const allDone = ps.tapePhase >= 4;
 
     const showTenGrid = ps.tapePhase >= 1;
-    const showTenNums = (ps.tapePhase === 1 && ps.tapeConfirmed);
+    const showTenNums = (ps.tapePhase === 1 && ps.tapeConfirmed) || (ps.tapePhase === 2 && ps.showCellNums);
     const gridLines = showTenGrid
       ? `<div class="tp-grid-10">${Array.from({ length: 10 }, (_, i) => {
           const isFirst = ps.tapePhase === 1 && i === 0;
-          const isOffZone = ps.tapePhase >= 2 && i >= (10 - Math.ceil(st.offPct / 10));
           const cellNum = showTenNums
-            ? `<span class="tp-cell-num ${i === 0 ? 'main' : 'sub'}">${num(st.tenPctAmt)}</span>`
+            ? `<span class="tp-cell-num ${isFirst ? 'main' : 'sub'}"><span class="cn-top">10%</span><span class="cn-yen">${num(st.tenPctAmt)}円</span></span>`
             : '';
-          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''} ${isOffZone ? 'off-zone' : ''}">${cellNum}</div>`;
+          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''}">${cellNum}</div>`;
         }).join('')}</div>`
       : '';
 
@@ -208,11 +209,12 @@
     }
 
     // マイナス表記なし！上段：割引き / 下段：金額 の2段表示
+    // ドラッグ中に10%表示ONのときは小部屋文字と重ならないようカット内テキストを控えめに
     let cutInnerHtml = '';
     if (ps.tapePhase >= 2 && currentCutW > 0) {
       if (offKnown) {
         cutInnerHtml = `<span class="cut-top">${st.step.label}</span><span class="cut-amt">${num(st.offAmt)}</span>`;
-      } else {
+      } else if (!ps.showCellNums) {
         cutInnerHtml = `<span class="cut-top">${currentCutW}%引き</span>`;
       }
     }
@@ -256,7 +258,10 @@
       stepUi = `
         <div class="tp-step-box">
           <div class="tp-step-title">③ テープをドラッグして <strong>${st.step.label}</strong> にし、金額を入れよう（${halfHint}）</div>
-          <div class="tp-drag-hint" data-drag-status="${pIdx}">↔ いま：<strong>${draggedOffPct}%引き</strong>${isDragTarget ? ' ✨ピッタリ！' : betweenMsg}</div>
+          <div class="tp-drag-row">
+            <span class="tp-drag-hint" data-drag-status="${pIdx}">↔ いま：<strong>${draggedOffPct}%引き</strong>${isDragTarget ? ' ✨ピッタリ！' : betweenMsg}</span>
+            <button type="button" class="tp-mini-toggle ${ps.showCellNums ? 'active' : ''}" data-toggle-cells="${pIdx}">10%表示 ${ps.showCellNums ? 'ON' : 'OFF'}</button>
+          </div>
           <div class="tp-inline-form">
             <span>${st.step.label}分 ＝</span>
             ${renderSlotBtn(state, pIdx, 'tape', 'off', `${st.step.label}分`)}
@@ -314,11 +319,11 @@
         <!-- ハンドルなし・どこをドラッグしても10%単位で伸び縮み！ -->
         <div class="tp-bar-track ${draggable ? 'is-draggable' : ''} ${trapClass} ${focusTarget === 'base' ? 'red-focus' : ''}" data-drag-track="${pIdx}" ${draggable ? 'title="左右にドラッグして伸縮"' : ''}>
           ${gridLines}
-          <div class="tp-bar-keep ${ps.tapePhase >= 3 ? 'is-formula' : ''} ${focusTarget === 'ans' ? 'red-focus' : ''}" style="width:${currentKeepW}%">
+          <div class="tp-bar-keep ${ps.tapePhase >= 3 ? 'is-formula' : ''} ${currentCutW === 0 ? 'is-full' : ''} ${focusTarget === 'ans' ? 'red-focus' : ''}" style="width:${currentKeepW}%">
             <span>${keepInnerText}</span>
           </div>
           ${ps.tapePhase >= 2 ? `
-            <div class="tp-bar-cut ${offKnown ? 'is-filled' : ''} ${focusTarget === 'off' ? 'red-focus' : ''}" style="width:${currentCutW}%">
+            <div class="tp-bar-cut ${offKnown ? 'is-filled' : ''} ${currentCutW === 0 ? 'is-empty' : ''} ${focusTarget === 'off' ? 'red-focus' : ''}" style="width:${currentCutW}%">
               ${cutInnerHtml}
             </div>
           ` : ''}
@@ -785,8 +790,8 @@
           if (val === st.basePrice) {
             ps.tapeConfirmed = true;
             state.activeSlot = null;
-            ps.tapeMsg = 'よく確認できたら「つぎへ」を押そう！';
-            ps.tapeMsgKind = 'good';
+            ps.tapeMsg = '';
+            ps.tapeMsgKind = '';
             if (global.GameAudio) global.GameAudio.select();
           } else {
             ps.tapeMsg = 'あらら💦 上の商売文句の「定価」を見てみよう！';
@@ -799,8 +804,8 @@
           if (val === st.tenPctAmt) {
             ps.tapeConfirmed = true;
             state.activeSlot = null;
-            ps.tapeMsg = 'よく確認できたら「つぎへ」を押そう！';
-            ps.tapeMsgKind = 'good';
+            ps.tapeMsg = '';
+            ps.tapeMsgKind = '';
             if (global.GameAudio) global.GameAudio.select();
           } else {
             ps.tapeMsg = `あらら💦 ${num(st.basePrice)} を10等分（÷10）してみよう！`;
@@ -814,8 +819,8 @@
             ps.tapeConfirmed = true;
             state.activeSlot = null;
             ps.dragKeepPct = Math.round(st.keepPct / 10) * 10;
-            ps.tapeMsg = 'よく確認できたら「つぎへ」を押そう！';
-            ps.tapeMsgKind = 'good';
+            ps.tapeMsg = '';
+            ps.tapeMsgKind = '';
             if (global.GameAudio) global.GameAudio.select();
           } else if (val === st.finalPrice) {
             ps.tapeMsg = `おっ！${num(val)} は「のこりの金額」だよ！ここは「${st.step.label}分（赤いところ）」を入れよう。`;
@@ -849,6 +854,16 @@
           }
           rerender();
         }
+      });
+    });
+
+    // 10%表示 ON/OFF トグル
+    container.querySelectorAll('[data-toggle-cells]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ps = panels[parseInt(btn.dataset.toggleCells, 10)];
+        ps.showCellNums = !ps.showCellNums;
+        if (global.GameAudio) global.GameAudio.click();
+        rerender();
       });
     });
 
@@ -987,11 +1002,15 @@
         const offPctNow = 100 - pct;
         const keepEl = track.querySelector('.tp-bar-keep');
         const cutEl = track.querySelector('.tp-bar-cut');
-        if (keepEl) keepEl.style.width = pct + '%';
+        if (keepEl) {
+          keepEl.style.width = pct + '%';
+          keepEl.classList.toggle('is-full', offPctNow === 0);
+        }
         if (cutEl) {
           cutEl.style.width = offPctNow + '%';
+          cutEl.classList.toggle('is-empty', offPctNow === 0);
           if (ps.tapePhase === 2) {
-            cutEl.innerHTML = offPctNow > 0 ? `<span class="cut-top">${offPctNow}%引き</span>` : '';
+            cutEl.innerHTML = (offPctNow > 0 && !ps.showCellNums) ? `<span class="cut-top">${offPctNow}%引き</span>` : '';
           }
         }
         const statusEl = container.querySelector(`[data-drag-status="${pIdx}"]`);
