@@ -41,6 +41,7 @@
       stages: [s0, s1].filter(Boolean),
       // テープ図
       tapePhase: 0, // 0:定価, 1:10%, 2:割引分(＋ドラッグ), 3:式穴埋め, 4:完了
+      tapeConfirmed: false, // 正解後に「つぎへ →」で確認待ちにするフラグ
       dragKeepPct: 100,
       inputs: { base: '', ten: '', off: '', eqBase: '', eqOff: '', eqAns: '' },
       tapeMsg: '',
@@ -48,6 +49,7 @@
       tapeHighlightTrap: false,
       // 数直線
       nlPhase: 0, // 0:10%, 1:移動→答え, 2:完了
+      nlConfirmed: false,
       nlInputTen: '',
       nlInputAns: '',
       nlMsg: '',
@@ -76,12 +78,14 @@
 
   function resetPanelForStage(ps) {
     ps.tapePhase = 0;
+    ps.tapeConfirmed = false;
     ps.dragKeepPct = 100;
     ps.inputs = { base: '', ten: '', off: '', eqBase: '', eqOff: '', eqAns: '' };
     ps.tapeMsg = '';
     ps.tapeMsgKind = '';
     ps.tapeHighlightTrap = false;
     ps.nlPhase = 0;
+    ps.nlConfirmed = false;
     ps.nlInputTen = '';
     ps.nlInputAns = '';
     ps.nlMsg = '';
@@ -159,32 +163,49 @@
         </div>`;
     }
 
-    const baseKnown = ps.tapePhase >= 1;
-    const tenKnown = ps.tapePhase >= 2;
-    const offKnown = ps.tapePhase >= 3;
+    const baseKnown = ps.tapePhase >= 1 || (ps.tapePhase === 0 && ps.tapeConfirmed);
+    const tenKnown = ps.tapePhase >= 2 || (ps.tapePhase === 1 && ps.tapeConfirmed);
+    const offKnown = ps.tapePhase >= 3 || (ps.tapePhase === 2 && ps.tapeConfirmed);
     const allDone = ps.tapePhase >= 4;
 
-    const gridLines = ps.tapePhase >= 1
+    const showTenGrid = ps.tapePhase >= 1;
+    const showTenNums = (ps.tapePhase === 1 && ps.tapeConfirmed);
+    const gridLines = showTenGrid
       ? `<div class="tp-grid-10">${Array.from({ length: 10 }, (_, i) => {
           const isFirst = ps.tapePhase === 1 && i === 0;
           const isOffZone = ps.tapePhase >= 2 && i >= (10 - Math.ceil(st.offPct / 10));
-          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''} ${isOffZone ? 'off-zone' : ''}"></div>`;
+          const cellNum = showTenNums
+            ? `<span class="tp-cell-num ${i === 0 ? 'main' : 'sub'}">${num(st.tenPctAmt)}</span>`
+            : '';
+          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''} ${isOffZone ? 'off-zone' : ''}">${cellNum}</div>`;
         }).join('')}</div>`
       : '';
 
     const currentKeepW = ps.tapePhase >= 2 ? ps.dragKeepPct : 100;
     const currentCutW = 100 - currentKeepW;
-    const draggable = ps.tapePhase >= 2 && ps.tapePhase <= 3;
+    const draggable = ps.tapePhase >= 2 && !ps.tapeConfirmed && ps.tapePhase <= 3;
 
-    const keepInnerText = ps.tapePhase === 0
+    const keepInnerText = (ps.tapePhase === 0 && !ps.tapeConfirmed)
       ? ''
-      : ps.tapePhase === 1
+      : (ps.tapePhase === 0 && ps.tapeConfirmed)
         ? num(st.basePrice)
-        : ps.tapePhase === 2
-          ? ''
-          : ps.tapePhase === 3
-            ? `${num(st.basePrice)} − ${num(st.offAmt)}`
-            : `${num(st.finalPrice)}`;
+        : (ps.tapePhase === 1 && ps.tapeConfirmed)
+          ? '' // 10マス内の数字を見やすくするため中央は空に
+          : ps.tapePhase === 1
+            ? num(st.basePrice)
+            : ps.tapePhase === 2
+              ? ''
+              : ps.tapePhase === 3
+                ? `${num(st.basePrice)} − ${num(st.offAmt)}`
+                : `${num(st.finalPrice)}`;
+
+    // 最後の式穴埋め時の赤枠フォーカス連動
+    let focusTarget = '';
+    if (ps.tapePhase === 3) {
+      if (isSlotActive(state, pIdx, 'tape', 'eqBase')) focusTarget = 'base';
+      else if (isSlotActive(state, pIdx, 'tape', 'eqOff')) focusTarget = 'off';
+      else focusTarget = 'ans'; // eqAns選択中またはデフォルトは「求める金額（青い残り）」
+    }
 
     // マイナス表記なし！上段：割引き / 下段：金額 の2段表示
     let cutInnerHtml = '';
@@ -192,12 +213,21 @@
       if (offKnown) {
         cutInnerHtml = `<span class="cut-top">${st.step.label}</span><span class="cut-amt">${num(st.offAmt)}</span>`;
       } else {
-        cutInnerHtml = `<span class="cut-top">${st.step.label}</span>`;
+        cutInnerHtml = `<span class="cut-top">${currentCutW}%引き</span>`;
       }
     }
 
+    const draggedOffPct = 100 - currentKeepW;
+    const isDragTarget = !isHalfFive(st.offPct) && draggedOffPct === st.offPct;
+
     let stepUi = '';
-    if (ps.tapePhase === 0) {
+    if (ps.tapeConfirmed) {
+      stepUi = `
+        <div class="tp-step-box done">
+          <div class="tp-done-text">${ps.tapePhase === 0 ? `◯ もとの定価 ${num(st.basePrice)}！` : ps.tapePhase === 1 ? `◯ 10%分 ＝ ${num(st.tenPctAmt)}！` : `◯ ${st.step.label}分 ＝ ${num(st.offAmt)}！`}</div>
+          <button type="button" class="mini-btn active" data-tadvance="${pIdx}">つぎへ →</button>
+        </div>`;
+    } else if (ps.tapePhase === 0) {
       stepUi = `
         <div class="tp-step-box">
           <div class="tp-step-title">① もとの定価をタップして入れよう</div>
@@ -225,8 +255,8 @@
         : `10%＝${num(st.tenPctAmt)}`;
       stepUi = `
         <div class="tp-step-box">
-          <div class="tp-step-title">③ <strong>${st.step.label}分</strong> を入れよう（${halfHint}）</div>
-          <div class="tp-drag-hint">↔ テープのどこをドラッグしても10%ずつ伸び縮み！${betweenMsg}</div>
+          <div class="tp-step-title">③ テープをドラッグして <strong>${st.step.label}</strong> にし、金額を入れよう（${halfHint}）</div>
+          <div class="tp-drag-hint" data-drag-status="${pIdx}">↔ いま：<strong>${draggedOffPct}%引き</strong>${isDragTarget ? ' ✨ピッタリ！' : betweenMsg}</div>
           <div class="tp-inline-form">
             <span>${st.step.label}分 ＝</span>
             ${renderSlotBtn(state, pIdx, 'tape', 'off', `${st.step.label}分`)}
@@ -277,16 +307,18 @@
         </div>
         ${stageLabel ? `<div class="tp-stage-badge">${stageLabel}</div>` : ''}
 
-        ${renderArcBracketSvg(num(st.basePrice), baseKnown, false)}
+        <div class="${focusTarget === 'base' ? 'arc-red-focus' : ''}">
+          ${renderArcBracketSvg(num(st.basePrice), baseKnown, false)}
+        </div>
 
         <!-- ハンドルなし・どこをドラッグしても10%単位で伸び縮み！ -->
-        <div class="tp-bar-track ${draggable ? 'is-draggable' : ''} ${trapClass}" data-drag-track="${pIdx}" ${draggable ? 'title="左右にドラッグして伸縮"' : ''}>
+        <div class="tp-bar-track ${draggable ? 'is-draggable' : ''} ${trapClass} ${focusTarget === 'base' ? 'red-focus' : ''}" data-drag-track="${pIdx}" ${draggable ? 'title="左右にドラッグして伸縮"' : ''}>
           ${gridLines}
-          <div class="tp-bar-keep ${ps.tapePhase >= 3 ? 'is-formula' : ''}" style="width:${currentKeepW}%">
+          <div class="tp-bar-keep ${ps.tapePhase >= 3 ? 'is-formula' : ''} ${focusTarget === 'ans' ? 'red-focus' : ''}" style="width:${currentKeepW}%">
             <span>${keepInnerText}</span>
           </div>
           ${ps.tapePhase >= 2 ? `
-            <div class="tp-bar-cut ${offKnown ? 'is-filled' : ''}" style="width:${currentCutW}%">
+            <div class="tp-bar-cut ${offKnown ? 'is-filled' : ''} ${focusTarget === 'off' ? 'red-focus' : ''}" style="width:${currentCutW}%">
               ${cutInnerHtml}
             </div>
           ` : ''}
@@ -360,7 +392,13 @@
     })() : '';
 
     let stepUi = '';
-    if (ps.nlPhase === 0) {
+    if (ps.nlConfirmed) {
+      stepUi = `
+        <div class="tp-step-box done">
+          <div class="tp-done-text">◯ 10%分 ＝ <strong>${num(st.tenPctAmt)}</strong>！目盛りに入ったね。</div>
+          <button type="button" class="mini-btn active" data-nladvance="${pIdx}">つぎへ →</button>
+        </div>`;
+    } else if (ps.nlPhase === 0) {
       stepUi = `
         <div class="tp-step-box">
           <div class="tp-step-title">① まず <strong>10%分</strong> の金額をタップして入れよう</div>
@@ -530,22 +568,41 @@
       });
     });
 
-    // 手書きパッド初期化
+    // 手書きパッド初期化（下位桁が未記入なら自動0補完せず全部書かせる！）
     if (state.dockMode === 'hand' && global.DigitPad) {
       state.dockPads = [];
-      const syncHandToSlot = () => {
-        let str = '';
-        let started = false;
-        for (let i = 0; i < state.dockPads.length; i++) {
-          const p = state.dockPads[i];
-          if (!p.hasStrokes) { if (started) str += '0'; continue; }
-          if (!p.prediction) p.recognizeNow();
-          if (p.prediction) { started = true; str += String(p.prediction.digit); }
+      const readDockHand = () => {
+        const len = state.dockPads.length;
+        let firstFilled = -1;
+        for (let i = 0; i < len; i++) {
+          if (state.dockPads[i].hasStrokes) { firstFilled = i; break; }
         }
-        const val = str === '' ? '' : String(parseInt(str, 10));
-        setSlotValue(state, slot, val);
+        if (firstFilled < 0) return { val: '', incomplete: false, display: '' };
+        let missing = false;
+        let str = '';
+        let disp = [];
+        for (let i = firstFilled; i < len; i++) {
+          const p = state.dockPads[i];
+          if (!p.hasStrokes) {
+            missing = true;
+            disp.push('_');
+          } else {
+            if (!p.prediction) p.recognizeNow();
+            const d = p.prediction ? String(p.prediction.digit) : '_';
+            if (d === '_') missing = true;
+            str += d;
+            disp.push(d);
+          }
+        }
+        if (missing) return { val: '', incomplete: true, display: disp.join(' ') };
+        return { val: String(parseInt(str, 10)), incomplete: false, display: Number(parseInt(str, 10)).toLocaleString('ja-JP') };
+      };
+
+      const syncHandToSlot = () => {
+        const res = readDockHand();
+        setSlotValue(state, slot, res.val);
         const prev = dockHost.querySelector('#rdockPreview');
-        if (prev) prev.textContent = val !== '' ? Number(val).toLocaleString('ja-JP') : '';
+        if (prev) prev.textContent = res.display;
         updateSlotButtonText(state, slot);
       };
 
@@ -576,6 +633,13 @@
       });
       const okHand = dockHost.querySelector('#btnRhOk');
       if (okHand) okHand.addEventListener('click', () => {
+        const res = readDockHand();
+        if (res.incomplete) {
+          if (global.GameAudio) global.GameAudio.wrong();
+          const prev = dockHost.querySelector('#rdockPreview');
+          if (prev) prev.textContent = `${res.display}（全部かこう！）`;
+          return;
+        }
         syncHandToSlot();
         runSlotCheck(state, slot, rerender);
       });
@@ -684,11 +748,30 @@
         };
         container.querySelectorAll('.tp-slot-btn').forEach((x) => x.classList.remove('active'));
         btn.classList.add('active');
+        // 最後の式穴埋め時はタップした欄に対応するテープ図領域を赤枠フォーカス！
+        if (state.activeSlot.kind === 'tape' && state.activeSlot.field.startsWith('eq')) {
+          const card = container.querySelector(`[data-tp-card="${state.activeSlot.pIdx}"]`);
+          if (card) {
+            card.querySelectorAll('.red-focus, .arc-red-focus').forEach((el) => el.classList.remove('red-focus', 'arc-red-focus'));
+            if (state.activeSlot.field === 'eqBase') {
+              const arc = card.querySelector('.arc-wrap')?.parentElement;
+              const trk = card.querySelector('.tp-bar-track');
+              if (arc) arc.classList.add('arc-red-focus');
+              if (trk) trk.classList.add('red-focus');
+            } else if (state.activeSlot.field === 'eqOff') {
+              const cut = card.querySelector('.tp-bar-cut');
+              if (cut) cut.classList.add('red-focus');
+            } else if (state.activeSlot.field === 'eqAns') {
+              const keep = card.querySelector('.tp-bar-keep');
+              if (keep) keep.classList.add('red-focus');
+            }
+          }
+        }
         renderDock(dockHost, state, rerender);
       });
     });
 
-    // テープ図チェック
+    // テープ図チェック（正解したら確認待ち → 「つぎへ →」で進む！）
     container.querySelectorAll('[data-tcheck]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const pIdx = parseInt(btn.dataset.pidx, 10);
@@ -700,10 +783,9 @@
         if (kind === 'base') {
           const val = parseNum(ps.inputs.base);
           if (val === st.basePrice) {
-            ps.tapePhase = 1;
-            ps.activeSlot = null;
-            state.activeSlot = { pIdx, kind: 'tape', field: 'ten', label: '10%分' };
-            ps.tapeMsg = `◯ もとの定価 ${num(st.basePrice)}！10等分したよ。`;
+            ps.tapeConfirmed = true;
+            state.activeSlot = null;
+            ps.tapeMsg = 'よく確認できたら「つぎへ」を押そう！';
             ps.tapeMsgKind = 'good';
             if (global.GameAudio) global.GameAudio.select();
           } else {
@@ -715,10 +797,9 @@
         } else if (kind === 'ten') {
           const val = parseNum(ps.inputs.ten);
           if (val === st.tenPctAmt) {
-            ps.tapePhase = 2;
-            ps.dragKeepPct = Math.round(st.keepPct / 10) * 10; // 10%単位
-            state.activeSlot = { pIdx, kind: 'tape', field: 'off', label: `${st.step.label}分` };
-            ps.tapeMsg = `◯ 10%＝${num(st.tenPctAmt)}！テープをドラッグして動かせるよ。`;
+            ps.tapeConfirmed = true;
+            state.activeSlot = null;
+            ps.tapeMsg = 'よく確認できたら「つぎへ」を押そう！';
             ps.tapeMsgKind = 'good';
             if (global.GameAudio) global.GameAudio.select();
           } else {
@@ -730,10 +811,10 @@
         } else if (kind === 'off') {
           const val = parseNum(ps.inputs.off);
           if (val === st.offAmt) {
-            ps.tapePhase = 3;
+            ps.tapeConfirmed = true;
+            state.activeSlot = null;
             ps.dragKeepPct = Math.round(st.keepPct / 10) * 10;
-            state.activeSlot = { pIdx, kind: 'tape', field: 'eqBase', label: '定価' };
-            ps.tapeMsg = `◯ 割引きぶんは ${num(st.offAmt)}！最後は式を穴埋めしよう。`;
+            ps.tapeMsg = 'よく確認できたら「つぎへ」を押そう！';
             ps.tapeMsgKind = 'good';
             if (global.GameAudio) global.GameAudio.select();
           } else if (val === st.finalPrice) {
@@ -771,7 +852,32 @@
       });
     });
 
-    // 数直線チェック
+    // テープ図「つぎへ →」ボタン（1割の後は満タン100%から子どもが自分でドラッグ！）
+    container.querySelectorAll('[data-tadvance]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pIdx = parseInt(btn.dataset.tadvance, 10);
+        const ps = panels[pIdx];
+        const st = currentStage(ps);
+        ps.tapeConfirmed = false;
+        ps.tapeMsg = '';
+        if (ps.tapePhase === 0) {
+          ps.tapePhase = 1;
+          state.activeSlot = { pIdx, kind: 'tape', field: 'ten', label: '10%分' };
+        } else if (ps.tapePhase === 1) {
+          ps.tapePhase = 2;
+          ps.dragKeepPct = 100; // あらかじめ縮めない！満タンから自分で動かす！
+          state.activeSlot = { pIdx, kind: 'tape', field: 'off', label: `${st.step.label}分` };
+        } else if (ps.tapePhase === 2) {
+          ps.tapePhase = 3;
+          ps.dragKeepPct = Math.round(st.keepPct / 10) * 10;
+          state.activeSlot = { pIdx, kind: 'tape', field: 'eqBase', label: '定価' };
+        }
+        if (global.GameAudio) global.GameAudio.select();
+        rerender();
+      });
+    });
+
+    // 数直線チェック（10%正解時は「つぎへ →」で確認してから移動！）
     container.querySelectorAll('[data-nlcheck]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const pIdx = parseInt(btn.dataset.pidx, 10);
@@ -783,29 +889,17 @@
         if (kind === 'ten') {
           const val = parseNum(ps.nlInputTen);
           if (val === st.tenPctAmt) {
-            ps.nlPhase = 1;
-            ps.nlMoved = false;
-            state.activeSlot = { pIdx, kind: 'nl', field: 'ans', label: `${st.keepPct}%の金額` };
-            ps.nlMsg = `◯ 10%＝${num(st.tenPctAmt)}！目盛りに入るよ。ゆっくり ${st.keepPct}% へ移動！`;
+            ps.nlConfirmed = true;
+            state.activeSlot = null;
+            ps.nlMsg = `10%＝${num(st.tenPctAmt)} をたしかめて「つぎへ」を押そう！`;
             ps.nlMsgKind = 'good';
             if (global.GameAudio) global.GameAudio.select();
-            rerender();
-            setTimeout(() => {
-              ps.nlMoved = true;
-              const mover = container.querySelectorAll('.nl-mover')[pIdx];
-              if (mover) {
-                const mx = 46 + ((398 - 46) * st.keepPct) / 100;
-                mover.style.transform = `translateX(${mx - 398}px)`;
-                const t = mover.querySelector('text');
-                if (t) t.textContent = '';
-              }
-            }, 80);
           } else {
             ps.nlMsg = `あらら💦 ${num(st.basePrice)} ÷ 10 を入れてみよう！`;
             ps.nlMsgKind = 'warn';
             if (global.GameAudio) global.GameAudio.wrong();
-            rerender();
           }
+          rerender();
         } else if (kind === 'ans') {
           const val = parseNum(ps.nlInputAns);
           if (val === st.finalPrice) {
@@ -826,6 +920,33 @@
           }
           rerender();
         }
+      });
+    });
+
+    // 数直線「つぎへ →」ボタン（ここでゆっくり割引位置へ移動！）
+    container.querySelectorAll('[data-nladvance]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pIdx = parseInt(btn.dataset.nladvance, 10);
+        const ps = panels[pIdx];
+        const st = currentStage(ps);
+        ps.nlConfirmed = false;
+        ps.nlPhase = 1;
+        ps.nlMoved = false;
+        ps.nlMsg = `ゆっくり ${st.keepPct}% へ移動したよ！`;
+        ps.nlMsgKind = 'good';
+        state.activeSlot = { pIdx, kind: 'nl', field: 'ans', label: `${st.keepPct}%の金額` };
+        if (global.GameAudio) global.GameAudio.select();
+        rerender();
+        setTimeout(() => {
+          ps.nlMoved = true;
+          const mover = container.querySelectorAll('.nl-mover')[pIdx];
+          if (mover) {
+            const mx = 46 + ((398 - 46) * st.keepPct) / 100;
+            mover.style.transform = `translateX(${mx - 398}px)`;
+            const t = mover.querySelector('text');
+            if (t) t.textContent = '';
+          }
+        }, 80);
       });
     });
 
@@ -854,18 +975,32 @@
     // ハンドルなし！テープ図のどこをドラッグしても10%単位で伸び縮み！
     container.querySelectorAll('[data-drag-track].is-draggable').forEach((track) => {
       const pIdx = parseInt(track.dataset.dragTrack, 10);
+      const ps = panels[pIdx];
+      const st = currentStage(ps);
       const updateFromClientX = (clientX) => {
         const rect = track.getBoundingClientRect();
         if (!rect.width) return;
         let pct = Math.round(((clientX - rect.left) / rect.width) * 10) * 10; // 10%単位
-        pct = Math.max(10, Math.min(90, pct));
-        const ps = panels[pIdx];
+        pct = Math.max(10, Math.min(100, pct));
         if (ps.dragKeepPct === pct) return;
         ps.dragKeepPct = pct;
+        const offPctNow = 100 - pct;
         const keepEl = track.querySelector('.tp-bar-keep');
         const cutEl = track.querySelector('.tp-bar-cut');
         if (keepEl) keepEl.style.width = pct + '%';
-        if (cutEl) cutEl.style.width = (100 - pct) + '%';
+        if (cutEl) {
+          cutEl.style.width = offPctNow + '%';
+          if (ps.tapePhase === 2) {
+            cutEl.innerHTML = offPctNow > 0 ? `<span class="cut-top">${offPctNow}%引き</span>` : '';
+          }
+        }
+        const statusEl = container.querySelector(`[data-drag-status="${pIdx}"]`);
+        if (statusEl && st) {
+          const hit = !isHalfFive(st.offPct) && offPctNow === st.offPct;
+          const low = Math.floor(st.offPct / 10) * 10;
+          const betweenMsg = isHalfFive(st.offPct) ? `（${low}%と${low + 10}%の間！）` : '';
+          statusEl.innerHTML = `↔ いま：<strong>${offPctNow}%引き</strong>${hit ? ' ✨ピッタリ！' : betweenMsg}`;
+        }
       };
 
       track.addEventListener('pointerdown', (e) => {

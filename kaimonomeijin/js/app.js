@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2026.12.25-05';
+  const APP_VERSION = '2026.12.25-07';
   const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
   const Art = window.GameArt;
   const Audio = window.GameAudio;
@@ -166,29 +166,45 @@
     }
   }
 
-  function getHandValueString() {
-    if (state.digitPads.length === 0) return '';
-    let str = '';
-    let started = false;
+  function readHandState() {
+    if (state.digitPads.length === 0) return { val: '', incomplete: false, display: '0', missingLabels: [] };
+    const labels = ['千の位', '百の位', '十の位', '一の位'];
+    let firstFilled = -1;
     for (let i = 0; i < state.digitPads.length; i++) {
+      if (state.digitPads[i].hasStrokes) { firstFilled = i; break; }
+    }
+    if (firstFilled < 0) return { val: '', incomplete: false, display: '0', missingLabels: [] };
+
+    let str = '';
+    const disp = [];
+    const missingLabels = [];
+    for (let i = firstFilled; i < state.digitPads.length; i++) {
       const p = state.digitPads[i];
       if (!p.hasStrokes) {
-        if (started) str += '0';
-        continue;
-      }
-      if (!p.prediction) p.recognizeNow();
-      if (p.prediction) {
-        started = true;
-        str += String(p.prediction.digit);
+        disp.push('_');
+        missingLabels.push(labels[i]);
+      } else {
+        if (!p.prediction) p.recognizeNow();
+        if (p.prediction) {
+          const d = String(p.prediction.digit);
+          str += d;
+          disp.push(d);
+        } else {
+          disp.push('_');
+          missingLabels.push(labels[i]);
+        }
       }
     }
-    if (str === '') return '';
-    return String(parseInt(str, 10));
+    if (missingLabels.length > 0) {
+      return { val: '', incomplete: true, display: disp.join(' '), missingLabels };
+    }
+    const n = parseInt(str, 10);
+    return { val: String(n), incomplete: false, display: n.toLocaleString('ja-JP'), missingLabels: [] };
   }
 
   function updateHandPreview() {
-    const val = getHandValueString();
-    $('handPreviewVal').textContent = val === '' ? '0' : Number(val).toLocaleString('ja-JP');
+    const res = readHandState();
+    $('handPreviewVal').textContent = res.display;
   }
 
   function clearAllHandPads() {
@@ -747,7 +763,16 @@
   }
 
   function submitPrice() {
-    const rawStr = state.inputMode === 'hand' ? getHandValueString() : state.inputDigits;
+    let rawStr = state.inputDigits;
+    if (state.inputMode === 'hand') {
+      const hs = readHandState();
+      if (hs.incomplete) {
+        Audio.wrong();
+        showFeedback(`あらら💦 ${hs.missingLabels.join('・')} もかいてね！（0の位も自分でかこう！）`, 'error');
+        return;
+      }
+      rawStr = hs.val;
+    }
     if (rawStr === '') {
       Audio.wrong();
       showFeedback(state.inputMode === 'hand' ? '数字をかいて「ピッ！」を押してね！' : 'テンキーで金額を入れて「ピッ！」を押してね！', 'error');

@@ -614,10 +614,32 @@ html, body {
   border-radius: 8px;
   overflow: hidden;
 }
-.tp-cell { border-right: 1px dashed rgba(255, 255, 255, 0.7); }
+.tp-cell {
+  border-right: 1px dashed rgba(255, 255, 255, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .tp-cell:last-child { border-right: none; }
-.tp-cell.glow-first { background: rgba(255, 209, 102, 0.55); box-shadow: inset 0 0 0 2px #d97706; }
+.tp-cell.glow-first { background: rgba(255, 209, 102, 0.65); box-shadow: inset 0 0 0 2px #d97706; }
 .tp-cell.off-zone { background: rgba(230, 57, 70, 0.14); }
+.tp-cell-num { font-size: 0.68rem; font-weight: 900; line-height: 1; }
+.tp-cell-num.main { color: #7c2d12; font-size: 0.78rem; }
+.tp-cell-num.sub { color: rgba(255, 255, 255, 0.78); }
+
+/* 最後の式穴埋め時の赤枠ハイライト（どこを求めているか一目で分かる！） */
+.red-focus {
+  outline: 4px solid #e63946;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 4px rgba(230, 57, 70, 0.25);
+  z-index: 5 !important;
+}
+.arc-red-focus .arc-pill {
+  border-color: #e63946;
+  border-width: 2.5px;
+  background: #ffe5e8;
+}
+.arc-red-focus .arc-path { stroke: #e63946; stroke-width: 3; }
 
 .tp-bar-keep {
   height: 100%;
