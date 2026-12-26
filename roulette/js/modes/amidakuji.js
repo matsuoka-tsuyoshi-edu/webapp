@@ -1,11 +1,9 @@
 /**
- * KirariPick Mode: Amidakuji (あみだくじ v2.1)
- * ・上から下へ辿る王道あみだ！
- * ・右側にチーム一覧＋「自動ではめる」「線を引き直す」「？⇄番号切替」ボタン
- * ・ドラッグ＆ドロップ（PCマウス／iPad・スマホタッチ対応）で自由配置＆入れ替え
- * ・1つ目を引いてもリセットされず、続けて全員ぶん辿れる！
+ * KirariPick Mode: Amidakuji (あみだくじ v3.5)
+ * ・開いた時点で全員を上の枠にランダム配置済み！（手間ゼロですぐ遊べる♪）
+ * ・開始前は上のチームをドラッグ＆ドロップで入れ替えOK／横線の追加・削除もOK／下番号のD&D入れ替えもOK
+ * ・縦向きスマホでは「？⇄番号切替」「並び替え」「線を引き直す」を盤面の上の1行バーに表示し、下のゴールが見切れない！
  * ・決まったチームをもう一度タップすると、その経路と下の順番がキラリと光る！
- * ・黒文字デフォルト（文字色自由変更対応）
  */
 (function (global) {
   'use strict';
@@ -49,6 +47,11 @@
     wrap.className = 'mode-amida-v2';
     wrap.innerHTML = `
       <div class="amida-stage-col">
+        <div class="amida-top-bar" role="toolbar" aria-label="あみだくじ操作">
+          <button type="button" class="stage-pill-btn amida-top-num-toggle">？ → ランダム</button>
+          <button type="button" class="stage-pill-btn primary amida-top-shuffle-btn">並び替え</button>
+          <button type="button" class="stage-pill-btn amida-top-rebuild-btn">引き直し</button>
+        </div>
         <div class="amida-board-v2">
           <div class="amida-board-scroll scrollable-xy">
             <div class="amida-scroll-inner">
@@ -58,21 +61,26 @@
             </div>
           </div>
         </div>
-        <div class="amida-sub-hint">線の間をタップで線を追加／線をタップで削除できます（開始後はロック）</div>
+        <div class="amida-sub-hint">上のチームはドラッグで入れ替えOK・タップでスタート！線の間タップで追加／線タップで削除（開始後はロック）</div>
       </div>
       <aside class="amida-side-panel" aria-label="あみだくじ操作パネル">
-        <div class="amida-panel-title">チーム一覧</div>
-        <div class="amida-tray scrollable" aria-label="未配置チーム"></div>
+        <div class="amida-panel-title">🏆 結果一覧</div>
+        <div class="amida-tray scrollable" aria-label="結果一覧"></div>
         <div class="amida-panel-actions">
-          <button type="button" class="stage-pill-btn primary amida-auto-btn">自動ではめる</button>
+          <button type="button" class="stage-pill-btn amida-num-toggle">？ → ランダム番号</button>
+          <button type="button" class="stage-pill-btn primary amida-auto-btn">並び替え</button>
           <button type="button" class="stage-pill-btn amida-rebuild-btn">線を引き直す</button>
-          <button type="button" class="stage-pill-btn amida-num-toggle">？ ⇄ 番号切替</button>
         </div>
       </aside>
     `;
     container.appendChild(wrap);
 
     const panelTitleEl = wrap.querySelector('.amida-panel-title');
+    const subHintEl = wrap.querySelector('.amida-sub-hint');
+    const topBarEl = wrap.querySelector('.amida-top-bar');
+    const topNumToggleBtn = wrap.querySelector('.amida-top-num-toggle');
+    const topShuffleBtn = wrap.querySelector('.amida-top-shuffle-btn');
+    const topRebuildBtn = wrap.querySelector('.amida-top-rebuild-btn');
     const boardScrollEl = wrap.querySelector('.amida-board-scroll');
     const scrollInnerEl = wrap.querySelector('.amida-scroll-inner');
     const topSlotsEl = wrap.querySelector('.amida-top-slots');
@@ -105,7 +113,8 @@
 
       const rem = ctx.getRemaining();
       pool = rem.slice();
-      slotAssign = new Array(pool.length).fill(null);
+      /* 開いた時点ですでに上の枠に全員ランダム配置！（手動ドラッグで入れ替えOK） */
+      slotAssign = shuffleArray(pool);
       revealedBots.clear();
       tracedResults.clear();
       spotlightCol = -1;
@@ -258,20 +267,29 @@
 
       if (bottomMode === 'hidden') {
         numToggleBtn.textContent = '？ → ランダム番号';
+        if (topNumToggleBtn) topNumToggleBtn.textContent = '？ → ランダム';
       } else if (bottomMode === 'random') {
         numToggleBtn.textContent = 'ランダム → 順番どおり';
+        if (topNumToggleBtn) topNumToggleBtn.textContent = 'ランダム → 順番';
       } else {
         numToggleBtn.textContent = '順番どおり → ？';
+        if (topNumToggleBtn) topNumToggleBtn.textContent = '順番 → ？';
       }
 
       const assignedIds = new Set(slotAssign.filter(Boolean).map((it) => it.id));
       const unplaced = pool.filter((it) => !assignedIds.has(it.id));
       const started = tracing || tracedResults.size > 0;
 
-      /* あみだが始まったら「自動ではめる」「線を引き直す」を非表示に！ */
+      /* あみだが始まったら編集ボタンを非表示にして盤面をロック！ */
       autoBtn.hidden = started;
       rebuildBtn.hidden = started;
       numToggleBtn.hidden = started;
+      if (topBarEl) topBarEl.hidden = started;
+      if (subHintEl) {
+        subHintEl.textContent = started
+          ? '決まったチームをタップすると下の順番と経路が光ります！'
+          : '上のチームはドラッグで入れ替えOK・タップでスタート！';
+      }
 
       if (pool.length === 0) {
         panelTitleEl.textContent = 'チーム一覧';
@@ -293,7 +311,7 @@
         decided.sort((a, b) => a.num - b.num);
 
         if (decided.length === 0) {
-          trayEl.innerHTML = '<div class="amida-empty-note">全員セット済み！<br>上のチームをタップしてスタート♪</div>';
+          trayEl.innerHTML = '<div class="amida-empty-note">全員セット済み！<br>上のチームは<strong>ドラッグで入れ替え</strong>できます。<br>タップするとスタート♪</div>';
         } else {
           trayEl.innerHTML = '';
           decided.forEach((d) => {
@@ -674,6 +692,7 @@
       autoBtn.hidden = true;
       rebuildBtn.hidden = true;
       numToggleBtn.hidden = true;
+      if (topBarEl) topBarEl.hidden = true;
       spotlightCol = startCol;
       spotlightBot = -1;
       ctx.setBusy(true);
@@ -798,7 +817,7 @@
       rafId = global.requestAnimationFrame(frame);
     }
 
-    autoBtn.addEventListener('click', () => {
+    function onShuffleTeams() {
       if (tracing || pool.length === 0) return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
@@ -806,18 +825,19 @@
       clearTraceState();
       selectedTrayItemId = null;
       renderAll();
-    });
+      ctx.toast('上のチームを並び替えました（ドラッグで入れ替えOK）');
+    }
 
-    rebuildBtn.addEventListener('click', () => {
+    function onRebuildRungs() {
       if (tracing) return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
       clearTraceState();
       generateRungs();
       renderAll();
-    });
+    }
 
-    numToggleBtn.addEventListener('click', () => {
+    function onToggleBottomMode() {
       if (tracing) return;
       ctx.sound.unlock();
       ctx.sound.shuffle();
@@ -837,7 +857,14 @@
       }
       clearTraceState();
       renderAll();
-    });
+    }
+
+    autoBtn.addEventListener('click', onShuffleTeams);
+    rebuildBtn.addEventListener('click', onRebuildRungs);
+    numToggleBtn.addEventListener('click', onToggleBottomMode);
+    if (topShuffleBtn) topShuffleBtn.addEventListener('click', onShuffleTeams);
+    if (topRebuildBtn) topRebuildBtn.addEventListener('click', onRebuildRungs);
+    if (topNumToggleBtn) topNumToggleBtn.addEventListener('click', onToggleBottomMode);
 
     initRound();
 

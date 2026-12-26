@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2026.12.25-11';
+  const APP_VERSION = '2026.12.25-16';
   const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
   const Art = window.GameArt;
   const Audio = window.GameAudio;
@@ -358,6 +358,14 @@
   /* --------------------------------------------------
    * 解いている最中のライバル事前予想（バラバラ＆時間差）
    * -------------------------------------------------- */
+  const THINK_LINES = {
+    sticker: ['特売!?', '迷う〜', 'おおっ!', 'シール?'],
+    steady:  ['計算中…', 'うーん…', '検算中!', 'なるほど'],
+    brand:   ['いい品♪', '迷うわ', '高級感!', 'ステキ'],
+    impulse: ['ピーン!', 'えいっ!', '直感で!', 'これだ!'],
+    master:  ['ふむふむ', 'うーん…', '見えた!', 'よしっ!']
+  };
+
   function scheduleRivalThinking(ev) {
     clearThinkTimers();
     state.rivalStates.forEach((rs) => {
@@ -373,16 +381,14 @@
         rs.pendingChoice = decideRivalKantei(rs, ev);
       }
 
+      // 解答中はお店（A店/B店/①②③）を出さず、性格に合った短い独り言だけ表示！
+      const lines = THINK_LINES[rs.member.personalityId] || THINK_LINES.steady;
+      const pickedLine = lines[Math.floor(Math.random() * lines.length)];
       const delay = 850 + Math.random() * 2400;
       const t = setTimeout(() => {
         if (state.phase !== 'input') return;
         rs.thinkStatus = 'picked';
-        if (ev.type === 'race') {
-          rs.thinkLabel = rs.pendingChoice.store.id + '店?';
-        } else {
-          const idx = ev.options.indexOf(rs.pendingChoice.option);
-          rs.thinkLabel = ['①', '②', '③'][idx] || '?';
-        }
+        rs.thinkLabel = pickedLine;
         rs.mood = 'happy';
         renderHud();
       }, delay);
@@ -662,13 +668,16 @@
    * -------------------------------------------------- */
   function initRulerForCurrentEvent() {
     let items = [];
+    let titleText = '';
     if (state.mode === 'dojo') {
       const q = state.dojoQuestions[state.eventIndex];
       if (!q) return;
+      titleText = `定価 ${q.basePrice.toLocaleString('ja-JP')}円 ${q.displayTag}`;
       items = [{ label: '問題', pitch: `定価 ${q.basePrice.toLocaleString('ja-JP')}円から ${q.displayTag}`, basePrice: q.basePrice, steps: q.steps }];
     } else {
       const ev = RACE_EVENTS[state.eventIndex];
       if (!ev) return;
+      titleText = ev.itemName;
       if (ev.type === 'race') {
         items = ev.stores.map((s) => ({
           label: s.name,
@@ -685,7 +694,7 @@
         }));
       }
     }
-    state.rulerState = Visuals.createRulerState(items);
+    state.rulerState = Visuals.createRulerState(items, titleText);
   }
 
   function openRuler() {
@@ -694,26 +703,41 @@
     if (state.selectedChoiceIdx !== null && state.selectedChoiceIdx < state.rulerState.panels.length) {
       state.rulerState.mobileIdx = state.selectedChoiceIdx;
     }
+    clearThinkTimers();
     renderRuler();
-    openModal('modalRuler');
+    showScreen('screenRuler');
   }
 
   function renderRuler() {
-    Visuals.renderRulerBody($('rulerBody'), state.rulerState, (pIdx, val) => {
-      closeModal('modalRuler');
-      Audio.select();
-      if (state.mode === 'race') {
-        state.selectedChoiceIdx = pIdx;
-        const area = $('cardsArea');
-        area.querySelectorAll('[data-choice]').forEach((b) => b.classList.remove('selected'));
-        const btn = area.querySelector(`[data-choice="${pIdx}"]`);
-        if (btn) btn.classList.add('selected');
+    Visuals.renderRulerBody(
+      $('rulerPageRoot'),
+      state.rulerState,
+      (pIdx, val) => {
+        Audio.select();
+        if (state.mode === 'race') {
+          state.selectedChoiceIdx = pIdx;
+          const area = $('cardsArea');
+          area.querySelectorAll('[data-choice]').forEach((b) => b.classList.remove('selected'));
+          const btn = area.querySelector(`[data-choice="${pIdx}"]`);
+          if (btn) btn.classList.add('selected');
+        }
+        setInputMode('calc');
+        state.inputDigits = String(val);
+        updateRegisterDisplay();
+        hideFeedback();
+        showScreen('screenGame');
+      },
+      () => {
+        Audio.click();
+        // 「← もどる」で画面を離れたら手書きメモをリセット＆ツールOFF
+        if (state.rulerState) {
+          state.rulerState.memoTool = 'none';
+          state.rulerState.confirmClearMemo = false;
+          state.rulerState.memoCanvases = { tape: null, numberline: null };
+        }
+        showScreen('screenGame');
       }
-      setInputMode('calc');
-      state.inputDigits = String(val);
-      updateRegisterDisplay();
-      hideFeedback();
-    });
+    );
   }
 
   function renderRivalReactions(reactions) {
@@ -918,6 +942,9 @@
     const reactions = state.rivalStates.map((rs) => {
       const m = rs.member;
       const decision = rs.pendingChoice || decideRivalKantei(rs, ev);
+      const optIdx = ev.options.indexOf(decision.option);
+      const optMark = ['①', '②', '③'][optIdx] || '';
+      rs.thinkStatus = 'done';
       if (decision.isWin) {
         rs.budget += bonus; rs.bonus += bonus; rs.mood = 'happy';
         rs.line = getLine(m.avatarId, m.personalityId, 'kanteiWin');
@@ -925,7 +952,7 @@
         rs.mood = 'shock';
         rs.line = getLine(m.avatarId, m.personalityId, 'kanteiLose');
       }
-      return { member: m, mood: rs.mood, line: `${decision.isWin ? `+${bonus}円` : '+0円'}「${rs.line}」` };
+      return { member: m, mood: rs.mood, line: `${optMark}${decision.isWin ? `+${bonus}円` : '+0円'}「${rs.line}」` };
     });
 
     state.receipt.push({ type: 'kantei', item: ev.itemName, shop: chosen.label, paid: 0, bonus, saved: 0, note: `最安 ${fmtYen(chosen.finalPrice)}！` });
@@ -1113,6 +1140,13 @@
     $('brandMini').addEventListener('click', () => { Audio.click(); showScreen('screenTitle'); });
     $('btnSound').addEventListener('click', () => { const on = Audio.toggle(); $('btnSound').textContent = on ? '🔊' : '🔇'; });
     $('btnQR').addEventListener('click', openQR);
+    const loiloWebBtn = $('btnLoiloWeb');
+    if (loiloWebBtn) {
+      loiloWebBtn.addEventListener('click', () => {
+        Audio.unlock(); Audio.click();
+        if (window.BoardShare) window.BoardShare.openWebCardModal();
+      });
+    }
     $('btnQrUpdate').addEventListener('click', () => { Audio.click(); renderQR($('qrUrlInput').value); });
     $('qrUrlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); renderQR($('qrUrlInput').value); } });
     $('btnFullscreen').addEventListener('click', toggleFullscreen);
@@ -1147,7 +1181,6 @@
 
     document.addEventListener('keydown', (e) => {
       if (!$('screenGame').classList.contains('active')) return;
-      if (!$('modalRuler').classList.contains('hidden')) return;
       if (!$('modalQR').classList.contains('hidden')) return;
       if (!$('modalInfo').classList.contains('hidden')) return;
       if (state.inputMode !== 'calc' && state.phase === 'input') return;

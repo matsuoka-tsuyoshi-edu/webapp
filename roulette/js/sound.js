@@ -164,6 +164,18 @@
       notes.forEach((f, i) => tone(f, 0.08, 'triangle', 0.06, i * 0.045, f * 1.12));
     },
 
+    /* 魚釣り：同時ヒット・横取りビックリ音 */
+    fishAlert() {
+      tone(660, 0.09, 'triangle', 0.09, 0, 990);
+      tone(880, 0.14, 'triangle', 0.095, 0.08, 1320);
+    },
+
+    /* 魚釣り：落ちちゃった！逃げられた！ヒューン */
+    fishSlip() {
+      tone(620, 0.24, 'sine', 0.08, 0, 210);
+      tone(420, 0.18, 'triangle', 0.04, 0.08, 160);
+    },
+
     /* レース・ビー玉：カウントダウン */
     countdownBeep(isGo) {
       if (isGo) {

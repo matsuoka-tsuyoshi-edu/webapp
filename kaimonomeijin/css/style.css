@@ -371,8 +371,9 @@ html, body {
   display: flex;
   align-items: center;
   gap: 4px;
-  overflow: hidden;
+  overflow: visible;
 }
+.hrc-txt { min-width: 0; overflow: hidden; }
 /* 正解の「◯」（線4倍＆1.7倍大のSVG太線！） */
 .big-o-svg {
   width: min(175px, 68%);
@@ -389,18 +390,19 @@ html, body {
   transform: translateX(-50%);
   min-width: 24px;
   height: 14px;
-  padding: 0 3px;
+  padding: 0 4px;
   border-radius: 999px;
   background: #fff;
   border: 1.5px solid #94a3b8;
   color: #1e293b;
-  font-size: 0.52rem;
+  font-size: 0.48rem;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   line-height: 1;
   white-space: nowrap;
+  z-index: 2;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
 }
 .think-badge.picked {
@@ -523,32 +525,268 @@ html, body {
 .key-enter-btn { background: linear-gradient(180deg, #ff914d, #ff6b2b); color: #fff; box-shadow: 0 3px 0 #c94812; }
 
 /* --------------------------------------------------------------------------
-   「テープ図や数直線で考える」（ワイドモーダル・A店/B店左右対比）
+   専用フルスクリーン「テープ図や数直線で考える」画面（1pxも動かない固定ボード）
    -------------------------------------------------------------------------- */
-.modal-ruler { max-width: 1040px; }
-.ruler-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.ruler-toolbar .ruler-mode-tabs { flex: 1 1 260px; margin-bottom: 0; }
-.order-btn { background: #fff3b0; border-color: #e09f3e; color: #7f4f24; }
-.ruler-mobile-tabs { display: none; gap: 6px; justify-content: center; margin-bottom: 8px; flex-wrap: wrap; }
+.screen-ruler {
+  padding: 0;
+  overflow: hidden;
+  background-color: #fbf7ed;
+  background-image:
+    linear-gradient(rgba(186, 170, 140, 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(186, 170, 140, 0.18) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.ruler-page-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px 10px;
+  gap: 8px;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.rp-header {
+  flex: 0 0 46px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.rp-back-btn {
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 #cbd5e1;
+}
+.rp-back-btn:active { transform: translateY(1px); box-shadow: none; }
+.rp-tabs { max-width: 420px; width: 100%; justify-self: center; margin-bottom: 0; }
+.rp-right-slot { min-width: 132px; display: flex; justify-content: flex-end; }
+.rp-header-spacer { display: inline-block; width: 1px; height: 1px; }
+
+.rp-board {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-bottom: 4px;
+}
+
+/* 鉛筆・消しゴム・ゴミ箱・ロイロ送信ボタン */
+.rp-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+  position: relative;
+}
+.memo-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 0 #cbd5e1;
+}
+.memo-btn.active {
+  border-color: var(--primary);
+  background: #fff3e0;
+  box-shadow: 0 0 0 3px rgba(255, 123, 59, 0.28);
+}
+.memo-btn.share-btn {
+  border-color: #2a9d8f;
+  background: #e6f7f4;
+  box-shadow: 0 2px 0 #8ecdc4;
+}
+
+.memo-trash-wrap { position: relative; }
+.trash-confirm-pop {
+  position: absolute;
+  top: 42px;
+  right: 0;
+  background: #fff;
+  border: 2px solid #e63946;
+  border-radius: 12px;
+  padding: 7px 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  z-index: 60;
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+.tcp-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.tcp-no, .tcp-yes {
+  border: none;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tcp-no { background: #e2e8f0; color: #334155; }
+.tcp-yes { background: #e63946; color: #fff; }
+
+/* ボード上の手書きメモ透明レイヤー */
+.board-memo-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 25;
+}
+.board-memo-canvas.active {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.board-memo-canvas.active.mode-eraser {
+  cursor: cell;
+}
+.rp-board.is-drawing {
+  overflow: hidden;
+}
+
+/* ロイロ共有プレビュー */
+.loilo-preview {
+  width: 100%;
+  max-height: 52vh;
+  object-fit: contain;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: #fbf7ed;
+}
+.loilo-caution {
+  background: #fff3cd;
+  border-left: 4px solid #f4a261;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+.loilo-url-box {
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.order-btn { background: #fff3b0; border-color: #e09f3e; color: #7f4f24; white-space: nowrap; }
+.ruler-mobile-tabs { display: none; flex: 0 0 auto; gap: 6px; justify-content: center; flex-wrap: wrap; }
 
 .ruler-compare-grid {
   display: grid;
   gap: 10px;
+  align-items: start;
 }
-.ruler-compare-grid.count-1 { grid-template-columns: 1fr; max-width: 620px; margin: 0 auto; }
+.ruler-compare-grid.count-1 { grid-template-columns: 1fr; max-width: 720px; width: 100%; margin: 0 auto; }
 .ruler-compare-grid.count-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ruler-compare-grid.count-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .tp-card {
-  background: #fcfaf5;
-  border: 2px solid #e6d5bc;
-  border-radius: 16px;
-  padding: 10px;
+  background: rgba(255, 253, 248, 0.96);
+  border: 2px solid #e0cfaf;
+  border-radius: 18px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
+  box-shadow: 0 4px 12px rgba(85, 52, 24, 0.08);
 }
 .tp-card.is-done { border-color: var(--teal); background: #f2fbf8; }
+
+/* 絶対動かない固定スロット！ */
+.tp-fixed-visual {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tp-stage-slot {
+  height: 22px;
+  display: flex;
+  align-items: center;
+}
+.tp-msg-slot {
+  flex: 0 0 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+}
+.tp-msg-slot .tp-msg { width: 100%; margin: 0; font-size: 0.74rem; line-height: 1.2; padding: 4px 8px; }
+.tp-step-area {
+  flex: 0 0 144px;
+  height: 144px;
+  display: flex;
+  flex-direction: column;
+}
+.tp-step-area .tp-step-box {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.ruler-compare-grid.count-3 .tp-card { padding: 8px 8px; gap: 5px; }
+.ruler-compare-grid.count-3 .tp-slot-btn.sm { min-width: 48px; height: 32px; font-size: 0.88rem; padding: 0 4px; }
+.ruler-compare-grid.count-3 .eq-grid-inputs { gap: 2px; }
+.ruler-compare-grid.count-3 .eq-op { font-size: 0.9rem; }
+
+/* 常時固定入力ドック */
+.rp-dock {
+  flex: 0 0 auto;
+  margin-top: 0;
+  min-height: 102px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.ruler-dock.is-idle {
+  background: rgba(43, 58, 66, 0.88);
+}
+.rdock-idle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #e2e8f0;
+  padding: 6px 6px;
+}
+.rdock-idle strong { color: #ffe8a3; }
+
+@media (max-width: 720px) {
+  .ruler-page-root { padding: 6px 8px 8px; gap: 6px; }
+  .rp-header { grid-template-columns: auto 1fr; }
+  .rp-tools { grid-column: span 2; justify-content: center; flex-wrap: wrap; }
+  .tp-msg-slot { flex: 0 0 34px; height: 34px; }
+  .tp-step-area { flex: 0 0 132px; height: 132px; }
+}
 .tp-head { display: flex; flex-direction: column; gap: 2px; border-bottom: 1.5px dotted #dfd0b8; padding-bottom: 5px; }
 .tp-store { font-size: 0.85rem; font-weight: 900; color: var(--ink); }
 .tp-pitch { font-size: 0.92rem; font-weight: 900; color: #c1121f; }
@@ -620,15 +858,6 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.tp-cell.has-half::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  border-left: 1px dotted rgba(255, 255, 255, 0.55);
-  pointer-events: none;
 }
 .tp-cell:last-child { border-right: none; }
 .tp-cell.glow-first { background: rgba(255, 209, 102, 0.65); box-shadow: inset 0 0 0 2px #d97706; }
@@ -1469,7 +1698,8 @@ html, body {
   .race-hud.rivals-3 .hud-rivals-wrap { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .race-hud.rivals-4 .hud-rivals-wrap { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .race-hud.rivals-5 .hud-rchip { flex-direction: column; padding: 2px; gap: 1px; text-align: center; }
-  .race-hud.rivals-5 .hrc-av { width: 26px; height: 26px; flex: 0 0 26px; }
+  .race-hud.rivals-5 .hrc-av { width: 26px; height: 26px; flex: 0 0 26px; margin-bottom: 5px; }
+  .race-hud.rivals-5 .think-badge { font-size: 0.43rem; height: 12px; padding: 0 3px; bottom: -5px; }
   .race-hud.rivals-5 .hrc-name { display: none; }
   .race-hud.rivals-5 .hrc-money { font-size: 0.62rem; }
 

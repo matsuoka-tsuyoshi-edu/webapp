@@ -1370,6 +1370,21 @@ button {
   color: var(--ink-muted);
 }
 
+/* Portrait-only compact top toolbar for Amidakuji (hidden on desktop where right panel shows actions) */
+.amida-top-bar {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.amida-top-bar .stage-pill-btn {
+  padding: 6px 11px;
+  font-size: 0.74rem;
+}
+
 .amida-side-panel, .gasha-coin-panel {
   flex: 0 0 clamp(168px, 21vw, 232px);
   min-height: 0;
@@ -1956,6 +1971,49 @@ button {
 .fish-cast-btn:disabled { opacity: 0; pointer-events: none; }
 .fish-caught-banner { bottom: 26px; }
 
+.fish-announce {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: rgba(31, 36, 55, 0.92);
+  color: #FFE47A;
+  border: 3px solid #FFFFFF;
+  font-size: clamp(0.95rem, 2.8vw, 1.38rem);
+  font-weight: 900;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: var(--shadow-lg);
+  z-index: 18;
+  pointer-events: none;
+}
+
+.fish-announce.is-hot {
+  background: linear-gradient(135deg, #FF6B6B 0%, #F59E0B 100%);
+  color: #FFFFFF;
+  border-color: #FFFBEB;
+}
+
+.fish-announce.is-warn {
+  background: linear-gradient(135deg, #2563EB 0%, #7C3AED 100%);
+  color: #FFE47A;
+  border-color: #FFFFFF;
+}
+
+.fish-announce.is-pop {
+  animation: kp-fish-announce 0.28s cubic-bezier(.22, 1.55, .36, 1);
+}
+
+@keyframes kp-fish-announce {
+  0% { transform: translateX(-50%) scale(0.6); opacity: 0.3; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
 /* ============================================================================
  * Mode 8: Race (レース — 出場者統一)
  * ============================================================================ */
@@ -2357,6 +2415,168 @@ button {
   text-overflow: ellipsis;
 }
 
+.rb-toggle-badge {
+  background: #FFB830;
+  color: #1F2437;
+}
+
+/* Fullscreen Results Modal (Portrait / Smartphones) */
+.results-modal-overlay {
+  padding: max(12px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+
+.results-modal-card {
+  width: 100%;
+  max-width: 520px;
+  height: min(92dvh, 860px);
+  max-height: 92dvh;
+  border: 3px solid var(--gold);
+}
+
+.results-modal-head {
+  background: var(--ink);
+  color: #FFFFFF;
+  border-bottom: none;
+}
+
+.results-modal-head h2 { color: #FFFFFF; }
+.results-modal-head .icon-btn {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+}
+
+.rm-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rm-count-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #FFE47A;
+  color: #1F2437;
+  font-size: 0.78rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px;
+  background: var(--bg-base);
+}
+
+.rm-empty {
+  text-align: center;
+  padding: 28px 14px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  line-height: 1.6;
+  background: var(--surface);
+  border: 2px dashed var(--line);
+  border-radius: 18px;
+}
+
+.rm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rm-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+
+.rm-rank {
+  flex: 0 0 auto;
+  min-width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+  color: #FFE47A;
+  font-size: 1.28rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 2px solid rgba(31, 36, 55, 0.22);
+  font-size: clamp(1.18rem, 5vw, 1.55rem);
+  font-weight: 900;
+  color: #111827;
+  text-align: center;
+  word-break: break-word;
+}
+
+.rm-unpicked-wrap {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1.5px solid var(--line);
+}
+
+.rm-unpicked-title {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+.rm-unpicked-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rm-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(31, 36, 55, 0.22);
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.results-modal-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1.5px solid var(--line);
+  background: var(--surface);
+}
+
+.rm-remaining-note {
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
+.rm-close-btn {
+  width: 100%;
+}
+
 /* ============================================================================
  * Responsive: Portrait / Smartphones
  * ============================================================================ */
@@ -2389,33 +2609,78 @@ button {
 
   .corner-status-bar {
     left: calc(max(4px, env(safe-area-inset-left)) + 58px);
-    bottom: max(8px, env(safe-area-inset-bottom));
-    right: 36px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    right: 34px;
+    gap: 4px;
   }
 
-  .pill-action { padding: 6px 10px; font-size: 0.72rem; }
-  .remaining-pill { padding: 5px 9px; font-size: 0.7rem; }
+  .pill-action { padding: 5px 8px; font-size: 0.68rem; }
+  .remaining-pill { padding: 4px 8px; font-size: 0.66rem; }
 
-  /* Narrow portrait: stage keeps full width; results board floats cleanly when opened */
+  /* Narrow portrait: stage keeps full width; results open in fullscreen modal via top button */
   .app-shell.has-results-board .stage-area {
     padding-right: 8px;
   }
 
   .results-board {
-    top: auto;
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 44px);
-    right: 8px;
-    width: min(176px, 48vw);
-    max-height: 36dvh;
+    display: none !important;
   }
 
-  .mode-amida-v2, .mode-gashapon {
+  .mode-amida-v2 {
+    flex-direction: column;
+    padding: 48px 4px 66px;
+    gap: 6px;
+  }
+
+  /* 縦向きでは盤面の上にコンパクト1行操作バーを表示し、右サイドパネルは非表示（結果は全画面モーダルで！） */
+  .amida-top-bar {
+    display: flex;
+  }
+
+  .amida-side-panel {
+    display: none;
+  }
+
+  .amida-board-v2 {
+    padding: 8px 6px;
+  }
+
+  .amida-board-scroll {
+    overflow-y: auto;
+  }
+
+  .amida-scroll-inner {
+    padding-top: 8px;
+  }
+
+  .amida-slot {
+    height: 44px;
+    font-size: 0.82rem;
+    border-radius: 11px;
+  }
+
+  .amida-svg-v2 {
+    min-height: 120px;
+  }
+
+  .amida-goal {
+    height: 42px;
+    font-size: 1.08rem;
+    border-radius: 11px;
+  }
+
+  .amida-sub-hint {
+    font-size: 0.7rem;
+    line-height: 1.25;
+  }
+
+  .mode-gashapon {
     flex-direction: column;
     padding: 46px 4px 48px;
     gap: 8px;
   }
 
-  .amida-side-panel, .gasha-coin-panel {
+  .gasha-coin-panel {
     flex: 0 0 auto;
     max-height: 185px;
     padding: 8px;

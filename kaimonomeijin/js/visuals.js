@@ -60,17 +60,32 @@
     };
   }
 
-  function createRulerState(items) {
+  function createRulerState(items, titleText) {
     return {
       tab: 'tape',
       percentOnTop: false,
       mobileIdx: 0,
+      titleText: titleText || '',
       panels: (items || []).map(createPanelState),
+      // 手書きメモ（タブ別・rerenderや「つぎへ」で絶対に消えない！「← もどる」で戻らない限り保持）
+      memoTool: 'none', // 'none' | 'pen' | 'eraser'
+      confirmClearMemo: false,
+      memoCanvases: { tape: null, numberline: null },
       // 自前入力ドック状態
-      activeSlot: null,   // { pIdx, kind: 'tape'|'nl', field, label }
-      dockMode: 'calc',   // 'calc' | 'hand'
+      activeSlot: null,
+      dockMode: 'calc',
       dockPads: []
     };
+  }
+
+  function ensureOffscreenMemo(state, tabKey) {
+    if (!state.memoCanvases[tabKey]) {
+      const oc = document.createElement('canvas');
+      oc.width = 1280;
+      oc.height = 580;
+      state.memoCanvases[tabKey] = oc;
+    }
+    return state.memoCanvases[tabKey];
   }
 
   function currentStage(ps) {
@@ -113,6 +128,16 @@
     else ps.nlInputAns = val;
   }
 
+  function formatLiveTapeFormula(ps) {
+    if (!ps || !ps.inputs) return '';
+    const eb = String(ps.inputs.eqBase || '').trim();
+    const eo = String(ps.inputs.eqOff || '').trim();
+    if (eb !== '' && eo !== '') return `${num(eb)} − ${num(eo)}`;
+    if (eb !== '') return num(eb);
+    if (eo !== '') return `− ${num(eo)}`;
+    return '';
+  }
+
   function isSlotActive(state, pIdx, kind, field) {
     const s = state.activeSlot;
     return !!(s && s.pIdx === pIdx && s.kind === kind && s.field === field);
@@ -150,17 +175,23 @@
     if (!hasDiscount) {
       return `
         <div class="tp-card">
-          <div class="tp-head">
-            <span class="tp-store">${item.label || ''}</span>
-            <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
-          </div>
-          <div class="tp-no-disc">
-            ${renderArcBracketSvg(num(item.basePrice), true, true)}
-            <div class="tp-bar-track static">
-              <div class="tp-bar-keep" style="width:100%"><span>${num(item.basePrice)}</span></div>
+          <div class="tp-fixed-visual">
+            <div class="tp-head">
+              <span class="tp-store">${item.label || ''}</span>
+              <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
             </div>
-            <div class="tp-note">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
-            <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+            <div class="tp-stage-slot"></div>
+            ${renderArcBracketSvg(num(item.basePrice), true, false)}
+            <div class="tp-bar-track static">
+              <div class="tp-bar-keep is-full" style="width:100%"><span>${num(item.basePrice)}</span></div>
+            </div>
+          </div>
+          <div class="tp-msg-slot"></div>
+          <div class="tp-step-area">
+            <div class="tp-step-box done">
+              <div class="tp-done-text">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
+              <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+            </div>
           </div>
         </div>`;
     }
@@ -170,16 +201,15 @@
     const offKnown = ps.tapePhase >= 3 || (ps.tapePhase === 2 && ps.tapeConfirmed);
     const allDone = ps.tapePhase >= 4;
 
-    const isFiveStep = isHalfFive(st.offPct);
     const showTenGrid = ps.tapePhase >= 1;
-    const showTenNums = (ps.tapePhase === 1 && ps.tapeConfirmed) || (ps.tapePhase === 2 && ps.showCellNums);
+    const showTenNums = (ps.tapePhase === 1 && ps.tapeConfirmed) || (ps.tapePhase === 2 && !ps.tapeConfirmed && ps.showCellNums);
     const gridLines = showTenGrid
       ? `<div class="tp-grid-10">${Array.from({ length: 10 }, (_, i) => {
           const isFirst = ps.tapePhase === 1 && i === 0;
           const cellNum = showTenNums
             ? `<span class="tp-cell-num ${isFirst ? 'main' : 'sub'}"><span class="cn-top">10%</span><span class="cn-yen">${num(st.tenPctAmt)}円</span></span>`
             : '';
-          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''} ${isFiveStep ? 'has-half' : ''}">${cellNum}</div>`;
+          return `<div class="tp-cell ${isFirst ? 'glow-first' : ''}">${cellNum}</div>`;
         }).join('')}</div>`
       : '';
 
@@ -198,7 +228,7 @@
             : ps.tapePhase === 2
               ? ''
               : ps.tapePhase === 3
-                ? `${num(st.basePrice)} − ${num(st.offAmt)}`
+                ? formatLiveTapeFormula(ps)
                 : `${num(st.finalPrice)}`;
 
     // 最後の式穴埋め時の赤枠フォーカス連動
@@ -306,31 +336,33 @@
 
     return `
       <div class="tp-card ${allDone ? 'is-done' : ''}" data-tp-card="${pIdx}">
-        <div class="tp-head">
-          <span class="tp-store">${item.label || ''}</span>
-          <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
-        </div>
-        ${stageLabel ? `<div class="tp-stage-badge">${stageLabel}</div>` : ''}
-
-        <div class="${focusTarget === 'base' ? 'arc-red-focus' : ''}">
-          ${renderArcBracketSvg(num(st.basePrice), baseKnown, false)}
-        </div>
-
-        <!-- ハンドルなし・どこをドラッグしても10%単位で伸び縮み！ -->
-        <div class="tp-bar-track ${draggable ? 'is-draggable' : ''} ${trapClass} ${focusTarget === 'base' ? 'red-focus' : ''}" data-drag-track="${pIdx}" ${draggable ? 'title="左右にドラッグして伸縮"' : ''}>
-          ${gridLines}
-          <div class="tp-bar-keep ${ps.tapePhase >= 3 ? 'is-formula' : ''} ${currentCutW === 0 ? 'is-full' : ''} ${focusTarget === 'ans' ? 'red-focus' : ''}" style="width:${currentKeepW}%">
-            <span>${keepInnerText}</span>
+        <div class="tp-fixed-visual">
+          <div class="tp-head">
+            <span class="tp-store">${item.label || ''}</span>
+            <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
           </div>
-          ${ps.tapePhase >= 2 ? `
-            <div class="tp-bar-cut ${offKnown ? 'is-filled' : ''} ${currentCutW === 0 ? 'is-empty' : ''} ${focusTarget === 'off' ? 'red-focus' : ''}" style="width:${currentCutW}%">
-              ${cutInnerHtml}
+          <div class="tp-stage-slot">${stageLabel ? `<span class="tp-stage-badge">${stageLabel}</span>` : ''}</div>
+
+          <div class="${focusTarget === 'base' ? 'arc-red-focus' : ''}">
+            ${renderArcBracketSvg(num(st.basePrice), baseKnown, false)}
+          </div>
+
+          <!-- ハンドルなし・どこをドラッグしても10%単位で伸び縮み！ -->
+          <div class="tp-bar-track ${draggable ? 'is-draggable' : ''} ${trapClass} ${focusTarget === 'base' ? 'red-focus' : ''}" data-drag-track="${pIdx}" ${draggable ? 'title="左右にドラッグして伸縮"' : ''}>
+            ${gridLines}
+            <div class="tp-bar-keep ${ps.tapePhase >= 3 ? 'is-formula' : ''} ${currentCutW === 0 ? 'is-full' : ''} ${focusTarget === 'ans' ? 'red-focus' : ''}" style="width:${currentKeepW}%">
+              <span>${keepInnerText}</span>
             </div>
-          ` : ''}
+            ${ps.tapePhase >= 2 ? `
+              <div class="tp-bar-cut ${offKnown ? 'is-filled' : ''} ${currentCutW === 0 ? 'is-empty' : ''} ${focusTarget === 'off' ? 'red-focus' : ''}" style="width:${currentCutW}%">
+                ${cutInnerHtml}
+              </div>
+            ` : ''}
+          </div>
         </div>
 
-        ${ps.tapeMsg ? `<div class="tp-msg ${ps.tapeMsgKind}">${ps.tapeMsg}</div>` : ''}
-        ${stepUi}
+        <div class="tp-msg-slot">${ps.tapeMsg ? `<div class="tp-msg ${ps.tapeMsgKind}">${ps.tapeMsg}</div>` : ''}</div>
+        <div class="tp-step-area">${stepUi}</div>
       </div>`;
   }
 
@@ -345,12 +377,24 @@
     if (!st) {
       return `
         <div class="tp-card">
-          <div class="tp-head">
-            <span class="tp-store">${item.label || ''}</span>
-            <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
+          <div class="tp-fixed-visual">
+            <div class="tp-head">
+              <span class="tp-store">${item.label || ''}</span>
+              <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
+            </div>
+            <div class="tp-stage-slot"></div>
+            ${renderArcBracketSvg(num(item.basePrice), true, false)}
+            <div class="tp-bar-track static">
+              <div class="tp-bar-keep is-full" style="width:100%"><span>${num(item.basePrice)}</span></div>
+            </div>
           </div>
-          <div class="tp-note">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
-          <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+          <div class="tp-msg-slot"></div>
+          <div class="tp-step-area">
+            <div class="tp-step-box done">
+              <div class="tp-done-text">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
+              <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+            </div>
+          </div>
         </div>`;
     }
 
@@ -444,60 +488,76 @@
 
     return `
       <div class="tp-card ${ansDone ? 'is-done' : ''}">
-        <div class="tp-head">
-          <span class="tp-store">${item.label || ''}</span>
-          <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
+        <div class="tp-fixed-visual is-nl">
+          <div class="tp-head">
+            <span class="tp-store">${item.label || ''}</span>
+            <span class="tp-pitch">${item.pitch || item.displayTag || ''}</span>
+          </div>
+          <div class="tp-stage-slot">${isDouble ? `<span class="tp-stage-badge">${ps.stageIdx === 0 ? '① 1回目' : '② 2回目（残りが新100%）'}</span>` : ''}</div>
+          ${renderArcBracketSvg(num(st.basePrice), true, true)}
+
+          <div class="nl-wrap">
+            <svg viewBox="0 -8 ${W} 184" class="visual-svg" role="img" aria-label="2本の数直線">
+              <line x1="${x100}" y1="${yTop - 16}" x2="${x100}" y2="${yBot + 16}" stroke="#e09f3e" stroke-width="3"/>
+              ${hideTop100Yen ? '' : `<text x="${x100}" y="${yTop - 24}" font-size="10.5" font-weight="bold" fill="#b5651d" text-anchor="middle">${percentOnTop ? '100%' : num(st.basePrice)}</text>`}
+              <text x="${x100}" y="${yBot + 31}" font-size="10.5" font-weight="bold" fill="#b5651d" text-anchor="middle">${percentOnTop ? num(st.basePrice) : '100%'}</text>
+
+              <text x="14" y="${yYen + 4}" font-size="12" font-weight="bold" fill="#1d3557">円</text>
+              <line x1="${x0}" y1="${yYen}" x2="${W - 14}" y2="${yYen}" stroke="#1d3557" stroke-width="2.6"/>
+              <polygon points="${W - 16},${yYen - 5} ${W - 6},${yYen} ${W - 16},${yYen + 5}" fill="#1d3557"/>
+
+              <text x="14" y="${yPct + 4}" font-size="12" font-weight="bold" fill="#2a9d8f">％</text>
+              <line x1="${x0}" y1="${yPct}" x2="${W - 14}" y2="${yPct}" stroke="#2a9d8f" stroke-width="2.6"/>
+              <polygon points="${W - 16},${yPct - 5} ${W - 6},${yPct} ${W - 16},${yPct + 5}" fill="#2a9d8f"/>
+
+              <text x="${x0}" y="${yTop - 10}" font-size="10" fill="#475569" text-anchor="middle">0</text>
+              <text x="${x0}" y="${yBot + 18}" font-size="10" fill="#475569" text-anchor="middle">0</text>
+
+              ${ticks}
+              ${trapSvg}
+
+              <g class="nl-mover" style="transform: translateX(${markerX - x100}px);">
+                <line x1="${x100}" y1="${yTop - 8}" x2="${x100}" y2="${yBot + 8}" stroke="${ansDone ? '#2a9d8f' : '#ff6b2b'}" stroke-width="3.2"/>
+                <circle cx="${x100}" cy="${yPct}" r="6" fill="${ansDone ? '#2a9d8f' : '#ff6b2b'}" stroke="#fff" stroke-width="2"/>
+                <rect x="${x100 - 24}" y="${yYen - 12}" width="48" height="24" rx="7" fill="${ansDone ? '#2a9d8f' : '#fff'}" stroke="${ansDone ? '#1d6f65' : '#ff6b2b'}" stroke-width="2.5"/>
+                <text x="${x100}" y="${yYen + 4}" font-size="11.5" font-weight="bold" fill="${ansDone ? '#fff' : '#c94812'}" text-anchor="middle">${ansDone ? num(st.finalPrice) : (ps.nlMoved ? '' : num(st.basePrice))}</text>
+              </g>
+            </svg>
+          </div>
         </div>
-        ${isDouble ? `<div class="tp-stage-badge">${ps.stageIdx === 0 ? '① 1回目' : '② 2回目（残りが新100%）'}</div>` : ''}
-        ${renderArcBracketSvg(num(st.basePrice), true, true)}
 
-        <div class="nl-wrap">
-          <svg viewBox="0 -8 ${W} 184" class="visual-svg" role="img" aria-label="2本の数直線">
-            <line x1="${x100}" y1="${yTop - 16}" x2="${x100}" y2="${yBot + 16}" stroke="#e09f3e" stroke-width="3"/>
-            ${hideTop100Yen ? '' : `<text x="${x100}" y="${yTop - 24}" font-size="10.5" font-weight="bold" fill="#b5651d" text-anchor="middle">${percentOnTop ? '100%' : num(st.basePrice)}</text>`}
-            <text x="${x100}" y="${yBot + 31}" font-size="10.5" font-weight="bold" fill="#b5651d" text-anchor="middle">${percentOnTop ? num(st.basePrice) : '100%'}</text>
-
-            <text x="14" y="${yYen + 4}" font-size="12" font-weight="bold" fill="#1d3557">円</text>
-            <line x1="${x0}" y1="${yYen}" x2="${W - 14}" y2="${yYen}" stroke="#1d3557" stroke-width="2.6"/>
-            <polygon points="${W - 16},${yYen - 5} ${W - 6},${yYen} ${W - 16},${yYen + 5}" fill="#1d3557"/>
-
-            <text x="14" y="${yPct + 4}" font-size="12" font-weight="bold" fill="#2a9d8f">％</text>
-            <line x1="${x0}" y1="${yPct}" x2="${W - 14}" y2="${yPct}" stroke="#2a9d8f" stroke-width="2.6"/>
-            <polygon points="${W - 16},${yPct - 5} ${W - 6},${yPct} ${W - 16},${yPct + 5}" fill="#2a9d8f"/>
-
-            <text x="${x0}" y="${yTop - 10}" font-size="10" fill="#475569" text-anchor="middle">0</text>
-            <text x="${x0}" y="${yBot + 18}" font-size="10" fill="#475569" text-anchor="middle">0</text>
-
-            ${ticks}
-            ${trapSvg}
-
-            <g class="nl-mover" style="transform: translateX(${markerX - x100}px);">
-              <line x1="${x100}" y1="${yTop - 8}" x2="${x100}" y2="${yBot + 8}" stroke="${ansDone ? '#2a9d8f' : '#ff6b2b'}" stroke-width="3.2"/>
-              <circle cx="${x100}" cy="${yPct}" r="6" fill="${ansDone ? '#2a9d8f' : '#ff6b2b'}" stroke="#fff" stroke-width="2"/>
-              <rect x="${x100 - 24}" y="${yYen - 12}" width="48" height="24" rx="7" fill="${ansDone ? '#2a9d8f' : '#fff'}" stroke="${ansDone ? '#1d6f65' : '#ff6b2b'}" stroke-width="2.5"/>
-              <text x="${x100}" y="${yYen + 4}" font-size="11.5" font-weight="bold" fill="${ansDone ? '#fff' : '#c94812'}" text-anchor="middle">${ansDone ? num(st.finalPrice) : (ps.nlMoved ? '' : num(st.basePrice))}</text>
-            </g>
-          </svg>
-        </div>
-
-        ${ps.nlMsg ? `<div class="tp-msg ${ps.nlMsgKind}">${ps.nlMsg}</div>` : ''}
-        ${stepUi}
+        <div class="tp-msg-slot">${ps.nlMsg ? `<div class="tp-msg ${ps.nlMsgKind}">${ps.nlMsg}</div>` : ''}</div>
+        <div class="tp-step-area">${stepUi}</div>
       </div>`;
   }
 
   /**
-   * 自前の入力ドック（🔢 テンキー ⇔ ✍️ 手書き）を描画
-   * ※OSスクリーンキーボードを絶対出さないための専用別枠！
+   * 自前の入力ドック（常時固定スペース！開閉で図が上下に一切跳ねない！）
    */
   function renderDock(dockHost, state, rerender) {
+    dockHost.classList.remove('hidden');
     if (!state.activeSlot) {
-      dockHost.innerHTML = '';
-      dockHost.classList.add('hidden');
+      dockHost.classList.add('is-idle');
+      dockHost.innerHTML = `
+        <div class="rdock-idle">
+          <span>✏️ 数字を入れたい <strong>白い枠</strong> をタップすると、ここにテンキー・手書きパッドが出ます</span>
+          <div class="rdock-mode-tabs">
+            <button type="button" class="rdock-mtab ${state.dockMode === 'calc' ? 'active' : ''}" data-dm="calc">🔢 テンキー</button>
+            <button type="button" class="rdock-mtab ${state.dockMode === 'hand' ? 'active' : ''}" data-dm="hand">✍️ 手書き</button>
+          </div>
+        </div>`;
+      dockHost.querySelectorAll('[data-dm]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.dockMode = b.dataset.dm;
+          if (global.GameAudio) global.GameAudio.click();
+          renderDock(dockHost, state, rerender);
+        });
+      });
       return;
     }
+    dockHost.classList.remove('is-idle');
     const slot = state.activeSlot;
     const curVal = getSlotValue(state, slot);
-    dockHost.classList.remove('hidden');
 
     dockHost.innerHTML = `
       <div class="rdock-head">
@@ -658,6 +718,13 @@
       btn.innerHTML = val !== '' ? Number(val).toLocaleString('ja-JP') : '&nbsp;';
       btn.classList.toggle('filled', val !== '');
     }
+    if (slot.kind === 'tape' && (slot.field === 'eqBase' || slot.field === 'eqOff')) {
+      const ps = state.panels[slot.pIdx];
+      if (ps && ps.tapePhase === 3) {
+        const keepSpan = document.querySelector(`[data-tp-card="${slot.pIdx}"] .tp-bar-keep > span`);
+        if (keepSpan) keepSpan.textContent = formatLiveTapeFormula(ps);
+      }
+    }
   }
 
   function runSlotCheck(state, slot, rerender) {
@@ -692,12 +759,12 @@
     else rerender();
   }
 
-  function renderRulerBody(container, state, onApplyAnswer) {
+  function renderRulerBody(container, state, onApplyAnswer, onClose) {
     const panels = state.panels;
     if (!panels || panels.length === 0) return;
     if (state.mobileIdx >= panels.length) state.mobileIdx = 0;
 
-    const rerender = () => renderRulerBody(container, state, onApplyAnswer);
+    const rerender = () => renderRulerBody(container, state, onApplyAnswer, onClose);
 
     const mobileTabs = panels.length > 1 ? `
       <div class="ruler-mobile-tabs">
@@ -707,30 +774,187 @@
           </button>`).join('')}
       </div>` : '';
 
-    const nlOrderSwitch = state.tab === 'numberline' ? `
-      <button type="button" class="mini-btn order-btn" id="btnToggleNlOrder">
-        上下切替：${state.percentOnTop ? '％が上 / 円が下' : '円が上 / ％が下'}
-      </button>` : '';
+    const nlOrderSwitch = state.tab === 'numberline'
+      ? `<button type="button" class="mini-btn order-btn" id="btnToggleNlOrder">${state.percentOnTop ? '％が上 / 円が下' : '円が上 / ％が下'}</button>`
+      : '';
+
+    const activeMemoTool = state.memoTool || 'none';
+    const isDrawingMode = activeMemoTool === 'pen' || activeMemoTool === 'eraser';
 
     container.innerHTML = `
-      <div class="ruler-toolbar">
-        <div class="ruler-mode-tabs">
+      <div class="rp-header">
+        <button type="button" class="rp-back-btn" id="btnRulerBack">← もどる</button>
+        <div class="ruler-mode-tabs rp-tabs">
           <button type="button" class="tab-btn ${state.tab === 'tape' ? 'active' : ''}" data-r-tab="tape">テープ図</button>
           <button type="button" class="tab-btn ${state.tab === 'numberline' ? 'active' : ''}" data-r-tab="numberline">2本の数直線</button>
         </div>
-        ${nlOrderSwitch}
+        <div class="rp-tools">
+          ${nlOrderSwitch}
+          <button type="button" class="memo-btn ${activeMemoTool === 'pen' ? 'active' : ''}" id="btnMemoPen" title="鉛筆でメモを書く（ボタン・テープは一時停止）" aria-label="鉛筆モード">✏️</button>
+          <button type="button" class="memo-btn ${activeMemoTool === 'eraser' ? 'active' : ''}" id="btnMemoEraser" title="消しゴムでメモを消す" aria-label="消しゴムモード">🧽</button>
+          <div class="memo-trash-wrap">
+            <button type="button" class="memo-btn" id="btnMemoTrash" title="メモをぜんぶ消す" aria-label="メモを全消去">🗑️</button>
+            ${state.confirmClearMemo ? `
+              <div class="trash-confirm-pop" role="alert">
+                <span>メモを全部けす？</span>
+                <div class="tcp-btns">
+                  <button type="button" class="tcp-no" id="btnTrashNo">やめる</button>
+                  <button type="button" class="tcp-yes" id="btnTrashYes">けす</button>
+                </div>
+              </div>` : ''}
+          </div>
+          <button type="button" class="memo-btn share-btn" id="btnBoardLoilo" title="ロイロノートに送る" aria-label="画像をロイロノートに送る">📤</button>
+        </div>
       </div>
       ${mobileTabs}
-      <div class="ruler-compare-grid count-${panels.length}">
-        ${panels.map((ps, idx) => `
-          <div class="ruler-col ${idx === state.mobileIdx ? 'mobile-show' : ''}">
-            ${state.tab === 'tape'
-              ? renderTapePanel(state, ps, idx)
-              : renderNumberLinePanel(state, ps, idx, state.percentOnTop)}
-          </div>`).join('')}
+      <div class="rp-board scrollable ${isDrawingMode ? 'is-drawing' : ''}" id="rpBoardWrap">
+        <div class="ruler-compare-grid count-${panels.length}">
+          ${panels.map((ps, idx) => `
+            <div class="ruler-col ${idx === state.mobileIdx ? 'mobile-show' : ''}">
+              ${state.tab === 'tape'
+                ? renderTapePanel(state, ps, idx)
+                : renderNumberLinePanel(state, ps, idx, state.percentOnTop)}
+            </div>`).join('')}
+        </div>
+        <canvas id="boardMemoCanvas" class="board-memo-canvas ${isDrawingMode ? 'active' : ''} mode-${activeMemoTool}"></canvas>
       </div>
-      <div id="rulerKeypadDock" class="ruler-dock hidden"></div>
+      <div id="rulerKeypadDock" class="ruler-dock rp-dock"></div>
     `;
+
+    const backBtn = container.querySelector('#btnRulerBack');
+    if (backBtn && onClose) {
+      backBtn.addEventListener('click', () => onClose());
+    }
+
+    // メモレイヤー復元＆ポインタ描画設定
+    const memoCanvas = container.querySelector('#boardMemoCanvas');
+    const offMemo = ensureOffscreenMemo(state, state.tab);
+    const boardEl = container.querySelector('#rpBoardWrap');
+    if (memoCanvas && boardEl) {
+      memoCanvas.width = offMemo.width;
+      memoCanvas.height = offMemo.height;
+      const mctx = memoCanvas.getContext('2d');
+      mctx.clearRect(0, 0, memoCanvas.width, memoCanvas.height);
+      mctx.drawImage(offMemo, 0, 0);
+
+      let drawing = false;
+      let lastPt = null;
+      const getPt = (e) => {
+        const rect = memoCanvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) * memoCanvas.width) / (rect.width || 1),
+          y: ((e.clientY - rect.top) * memoCanvas.height) / (rect.height || 1)
+        };
+      };
+      const saveBack = () => {
+        const octx = offMemo.getContext('2d');
+        octx.clearRect(0, 0, offMemo.width, offMemo.height);
+        octx.drawImage(memoCanvas, 0, 0);
+      };
+
+      memoCanvas.addEventListener('pointerdown', (e) => {
+        if (state.memoTool === 'none') return;
+        e.preventDefault();
+        drawing = true;
+        try { memoCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        lastPt = getPt(e);
+        mctx.save();
+        if (state.memoTool === 'eraser') {
+          mctx.globalCompositeOperation = 'destination-out';
+          mctx.lineWidth = 34;
+        } else {
+          mctx.globalCompositeOperation = 'source-over';
+          mctx.strokeStyle = '#1e293b';
+          mctx.lineWidth = 5;
+        }
+        mctx.lineCap = 'round';
+        mctx.lineJoin = 'round';
+        mctx.beginPath();
+        mctx.moveTo(lastPt.x, lastPt.y);
+        mctx.lineTo(lastPt.x + 0.1, lastPt.y + 0.1);
+        mctx.stroke();
+        mctx.restore();
+      });
+
+      memoCanvas.addEventListener('pointermove', (e) => {
+        if (!drawing || state.memoTool === 'none') return;
+        e.preventDefault();
+        const pt = getPt(e);
+        mctx.save();
+        if (state.memoTool === 'eraser') {
+          mctx.globalCompositeOperation = 'destination-out';
+          mctx.lineWidth = 34;
+        } else {
+          mctx.globalCompositeOperation = 'source-over';
+          mctx.strokeStyle = '#1e293b';
+          mctx.lineWidth = 5;
+        }
+        mctx.lineCap = 'round';
+        mctx.lineJoin = 'round';
+        mctx.beginPath();
+        mctx.moveTo(lastPt.x, lastPt.y);
+        mctx.lineTo(pt.x, pt.y);
+        mctx.stroke();
+        mctx.restore();
+        lastPt = pt;
+      });
+
+      const endStroke = () => {
+        if (!drawing) return;
+        drawing = false;
+        lastPt = null;
+        saveBack();
+      };
+      memoCanvas.addEventListener('pointerup', endStroke);
+      memoCanvas.addEventListener('pointercancel', endStroke);
+    }
+
+    // 鉛筆・消しゴム（トグル式！押した段階でボード上のボタン＆テープ図を完全停止！）
+    const penBtn = container.querySelector('#btnMemoPen');
+    if (penBtn) penBtn.addEventListener('click', () => {
+      state.memoTool = state.memoTool === 'pen' ? 'none' : 'pen';
+      state.confirmClearMemo = false;
+      if (global.GameAudio) global.GameAudio.click();
+      rerender();
+    });
+    const erBtn = container.querySelector('#btnMemoEraser');
+    if (erBtn) erBtn.addEventListener('click', () => {
+      state.memoTool = state.memoTool === 'eraser' ? 'none' : 'eraser';
+      state.confirmClearMemo = false;
+      if (global.GameAudio) global.GameAudio.click();
+      rerender();
+    });
+
+    // ゴミ箱（直下に小さな確認アラート）
+    const trBtn = container.querySelector('#btnMemoTrash');
+    if (trBtn) trBtn.addEventListener('click', () => {
+      state.confirmClearMemo = !state.confirmClearMemo;
+      if (global.GameAudio) global.GameAudio.click();
+      rerender();
+    });
+    const trNo = container.querySelector('#btnTrashNo');
+    if (trNo) trNo.addEventListener('click', () => {
+      state.confirmClearMemo = false;
+      if (global.GameAudio) global.GameAudio.click();
+      rerender();
+    });
+    const trYes = container.querySelector('#btnTrashYes');
+    if (trYes) trYes.addEventListener('click', () => {
+      const oc = ensureOffscreenMemo(state, state.tab);
+      oc.getContext('2d').clearRect(0, 0, oc.width, oc.height);
+      state.confirmClearMemo = false;
+      if (global.GameAudio) global.GameAudio.key();
+      rerender();
+    });
+
+    // ロイロノートに送る（同期PNG生成 → Web Share API / 保存モーダル）
+    const loiloBtn = container.querySelector('#btnBoardLoilo');
+    if (loiloBtn) loiloBtn.addEventListener('click', () => {
+      if (global.GameAudio) global.GameAudio.select();
+      if (global.BoardShare) {
+        global.BoardShare.shareBoardToLoilo(state, ensureOffscreenMemo(state, state.tab), state.titleText);
+      }
+    });
 
     const dockHost = container.querySelector('#rulerKeypadDock');
     renderDock(dockHost, state, rerender);
@@ -1079,6 +1303,7 @@
 
   global.GameVisuals = {
     createRulerState,
+    formatLiveTapeFormula,
     stopAuto() {},
     renderRulerBody
   };

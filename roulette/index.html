@@ -18,11 +18,11 @@
   <meta name="apple-mobile-web-app-title" content="KirariPick">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="./manifest.json?v=20261224-155802">
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=20261224-155802">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261224-155802">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=20261224-155802">
-  <link rel="stylesheet" href="./css/style.css?v=20261224-155802">
+  <link rel="manifest" href="./manifest.json?v=20261226-090206">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=20261226-090206">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=20261226-090206">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=20261226-090206">
+  <link rel="stylesheet" href="./css/style.css?v=20261226-090206">
 </head>
 <body>
   <div id="kp-app" class="app-shell">
@@ -46,11 +46,12 @@
         <button type="button" id="kp-btn-popup-toggle" class="icon-btn" title="結果ポップアップ ON/OFF" aria-label="結果ポップアップ表示切り替え">
           <span class="icon-slot"></span>
         </button>
-        <button type="button" id="kp-btn-results-toggle" class="icon-btn" title="結果ボード表示 ON/OFF" aria-label="結果ボード表示切り替え">
+        <button type="button" id="kp-btn-results-toggle" class="icon-btn" title="結果を表示" aria-label="結果一覧を表示">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="16" rx="2"/>
             <line x1="15" y1="4" x2="15" y2="20"/>
           </svg>
+          <span id="kp-rb-toggle-badge" class="nav-badge rb-toggle-badge" hidden>0</span>
         </button>
         <button type="button" id="kp-btn-sound" class="icon-btn" title="効果音 ON/OFF" aria-label="効果音切り替え">
           <span class="icon-slot"></span>
@@ -242,11 +243,34 @@
               <small>参加者リスト・設定も初期状態へ</small>
             </button>
           </div>
-          <p class="version-caption">KirariPick v3.4.0 (20261224-155802)</p>
+          <p class="version-caption">KirariPick v3.5.0 (20261226-090206)</p>
         </div>
       </section>
     </div>
   </aside>
+
+  <!-- Fullscreen Results Modal (Portrait / Smartphone) -->
+  <div id="kp-results-modal" class="modal-overlay results-modal-overlay" hidden aria-modal="true" role="dialog" aria-labelledby="kp-results-modal-title">
+    <div class="dialog-card results-modal-card">
+      <div class="dialog-head results-modal-head">
+        <div class="rm-head-left">
+          <h2 id="kp-results-modal-title">🏆 ただ今の結果</h2>
+          <span id="kp-rm-count" class="rm-count-pill">0件</span>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" data-close-modal="kp-results-modal" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="6" y1="6" x2="18" y2="18"/>
+            <line x1="18" y1="6" x2="6" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="kp-rm-body" class="results-modal-body scrollable"></div>
+      <div class="results-modal-foot">
+        <div id="kp-rm-remaining" class="rm-remaining-note"></div>
+        <button type="button" class="btn-solid btn-lg rm-close-btn" data-close-modal="kp-results-modal">とじる</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Result Modal -->
   <div id="kp-result-modal" class="modal-overlay" hidden aria-modal="true" role="dialog" aria-labelledby="kp-result-winner">
@@ -318,7 +342,7 @@
         </button>
       </div>
       <div class="info-body scrollable">
-        <p class="info-app-head"><strong>KirariPick（キラリピ）</strong> <span class="ver-pill">v3.4.0</span></p>
+        <p class="info-app-head"><strong>KirariPick（キラリピ）</strong> <span class="ver-pill">v3.5.0</span></p>
         <p class="field-hint">HTML5 / CSS3 / Vanilla JS（外部ライブラリ・CDN・外部ツール依存なし）で構築されています。他ライセンスのサードパーティ部品は含まれていません。</p>
         <pre class="license-box">MIT License
 
@@ -352,20 +376,20 @@ SOFTWARE.</pre>
   <div id="kp-toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <!-- Scripts (Classic loading so file:// and http:// both work cleanly) -->
-  <script src="./js/registry.js?v=20261224-155802"></script>
-  <script src="./js/store.js?v=20261224-155802"></script>
-  <script src="./js/sound.js?v=20261224-155802"></script>
-  <script src="./js/confetti.js?v=20261224-155802"></script>
-  <script src="./js/qrcode.js?v=20261224-155802"></script>
-  <script src="./js/modes/roulette.js?v=20261224-155802"></script>
-  <script src="./js/modes/slot.js?v=20261224-155802"></script>
-  <script src="./js/modes/cards.js?v=20261224-155802"></script>
-  <script src="./js/modes/amidakuji.js?v=20261224-155802"></script>
-  <script src="./js/modes/garapon.js?v=20261224-155802"></script>
-  <script src="./js/modes/gashapon.js?v=20261224-155802"></script>
-  <script src="./js/modes/fishing.js?v=20261224-155802"></script>
-  <script src="./js/modes/race.js?v=20261224-155802"></script>
-  <script src="./js/modes/marble.js?v=20261224-155802"></script>
-  <script src="./js/app.js?v=20261224-155802"></script>
+  <script src="./js/registry.js?v=20261226-090206"></script>
+  <script src="./js/store.js?v=20261226-090206"></script>
+  <script src="./js/sound.js?v=20261226-090206"></script>
+  <script src="./js/confetti.js?v=20261226-090206"></script>
+  <script src="./js/qrcode.js?v=20261226-090206"></script>
+  <script src="./js/modes/roulette.js?v=20261226-090206"></script>
+  <script src="./js/modes/slot.js?v=20261226-090206"></script>
+  <script src="./js/modes/cards.js?v=20261226-090206"></script>
+  <script src="./js/modes/amidakuji.js?v=20261226-090206"></script>
+  <script src="./js/modes/garapon.js?v=20261226-090206"></script>
+  <script src="./js/modes/gashapon.js?v=20261226-090206"></script>
+  <script src="./js/modes/fishing.js?v=20261226-090206"></script>
+  <script src="./js/modes/race.js?v=20261226-090206"></script>
+  <script src="./js/modes/marble.js?v=20261226-090206"></script>
+  <script src="./js/app.js?v=20261226-090206"></script>
 </body>
 </html>

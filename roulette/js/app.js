@@ -37,6 +37,12 @@
     resultsBoard: document.getElementById('kp-results-board'),
     rbCount: document.getElementById('kp-rb-count'),
     rbList: document.getElementById('kp-rb-list'),
+    rbToggleBadge: document.getElementById('kp-rb-toggle-badge'),
+
+    resultsModal: document.getElementById('kp-results-modal'),
+    rmCount: document.getElementById('kp-rm-count'),
+    rmBody: document.getElementById('kp-rm-body'),
+    rmRemaining: document.getElementById('kp-rm-remaining'),
 
     btnRuleToggle: document.getElementById('kp-btn-rule-toggle'),
     btnQuickReset: document.getElementById('kp-btn-quick-reset'),
@@ -451,18 +457,35 @@
     el.doneModal.hidden = false;
   }
 
+  const portraitMq = global.matchMedia ? global.matchMedia('(max-width: 760px), (orientation: portrait)') : null;
+  function isCompactPortrait() {
+    return portraitMq ? portraitMq.matches : (global.innerWidth <= 760 || global.innerHeight > global.innerWidth);
+  }
+
   let lastBoardVisible = null;
   function syncResultsBoardVisibility() {
     const st = store.getState();
+    const compact = isCompactPortrait();
     const ownPanel = MODES_WITH_OWN_SIDE_PANEL.has(activeModeId);
-    const shouldShow = st.resultsPanelOpen && !ownPanel;
-    const changed = lastBoardVisible !== shouldShow;
-    lastBoardVisible = shouldShow;
-    el.resultsBoard.hidden = !shouldShow;
+    /* 縦向きスマホでは常駐ボードを出さず、全モードで右上の結果ボタン→全画面モーダルに集約！ */
+    const shouldShowDocked = !compact && st.resultsPanelOpen && !ownPanel;
+    const changed = lastBoardVisible !== shouldShowDocked;
+    lastBoardVisible = shouldShowDocked;
+    el.resultsBoard.hidden = !shouldShowDocked;
     const shell = document.getElementById('kp-app');
-    if (shell) shell.classList.toggle('has-results-board', shouldShow);
-    el.btnResultsToggle.classList.toggle('is-off', !st.resultsPanelOpen);
-    el.btnResultsToggle.hidden = ownPanel;
+    if (shell) shell.classList.toggle('has-results-board', shouldShowDocked);
+
+    if (compact) {
+      el.btnResultsToggle.hidden = false;
+      el.btnResultsToggle.classList.remove('is-off');
+      el.btnResultsToggle.title = 'ただ今の結果を大きく表示';
+    } else {
+      el.btnResultsToggle.hidden = ownPanel;
+      el.btnResultsToggle.classList.toggle('is-off', !st.resultsPanelOpen);
+      el.btnResultsToggle.title = '結果ボード表示 ON/OFF';
+      if (el.resultsModal && !el.resultsModal.hidden) el.resultsModal.hidden = true;
+    }
+
     if (changed && activeModeInstance && typeof activeModeInstance.resize === 'function') {
       global.requestAnimationFrame(() => activeModeInstance.resize());
     }
@@ -471,13 +494,37 @@
   function renderResultsAndHistory() {
     const st = store.getState();
     const list = st.history;
+    const total = st.participants.length;
+    const remList = store.getRemaining();
     el.rbCount.textContent = `${list.length}件`;
     el.tabHistCount.textContent = String(list.length);
+    if (el.rbToggleBadge) {
+      el.rbToggleBadge.textContent = String(list.length);
+      el.rbToggleBadge.hidden = list.length === 0;
+    }
+    if (el.rmCount) {
+      el.rmCount.textContent = st.allowDuplicate ? `${list.length}件` : `${list.length} / ${total}件`;
+    }
+    if (el.rmRemaining) {
+      if (st.allowDuplicate) {
+        el.rmRemaining.textContent = '当たった人を外さないモード';
+      } else if (remList.length === 0) {
+        el.rmRemaining.textContent = '🎉 全員の順番が決まりました！';
+      } else {
+        el.rmRemaining.textContent = `あと ${remList.length} 件（未確定）`;
+      }
+    }
     el.btnUndo.disabled = list.length === 0;
-    el.btnResetHist.disabled = list.length === 0 && store.getRemaining().length === st.participants.length;
+    el.btnResetHist.disabled = list.length === 0 && remList.length === total;
 
     if (list.length === 0) {
       el.rbList.innerHTML = '<div class="rb-empty">まだ結果が<br>ありません</div>';
+      if (el.rmBody) {
+        const remChips = remList.length > 0
+          ? `<div class="rm-unpicked-wrap"><div class="rm-unpicked-title">対象（${remList.length}件）</div><div class="rm-unpicked-chips">${remList.map((p) => `<span class="rm-chip" style="background:${p.color || '#FFD166'}">${escapeHtml(p.label)}</span>`).join('')}</div></div>`
+          : '';
+        el.rmBody.innerHTML = `<div class="rm-empty">まだ結果がありません。<br>抽選をスタートするとここに順番が並びます♪</div>${remChips}`;
+      }
       el.historyList.innerHTML = '<div class="history-empty">まだ抽選履歴がありません</div>';
       return;
     }
@@ -505,13 +552,27 @@
       rbEntries.sort((a, b) => a.dispOrder - b.dispOrder);
     }
 
-    el.rbList.innerHTML = rbEntries.map(({ entry, dispOrder }) => `
+    const itemsHtml = rbEntries.map(({ entry, dispOrder }) => `
       <div class="rb-item">
         <span class="rb-rank">${dispOrder}</span>
         <span class="rb-label" style="background:${entry.color || '#FFD166'}">${escapeHtml(entry.label)}</span>
       </div>
     `).join('');
+    el.rbList.innerHTML = itemsHtml;
     el.rbList.scrollTop = el.rbList.scrollHeight;
+
+    if (el.rmBody) {
+      const rmItemsHtml = rbEntries.map(({ entry, dispOrder }) => `
+        <div class="rm-item">
+          <span class="rm-rank">${dispOrder}</span>
+          <span class="rm-label" style="background:${entry.color || '#FFD166'}">${escapeHtml(entry.label)}</span>
+        </div>
+      `).join('');
+      const unpickedHtml = (!allowDup && remList.length > 0)
+        ? `<div class="rm-unpicked-wrap"><div class="rm-unpicked-title">まだ決まっていない（${remList.length}件）</div><div class="rm-unpicked-chips">${remList.map((p) => `<span class="rm-chip" style="background:${p.color || '#FFD166'}">${escapeHtml(p.label)}</span>`).join('')}</div></div>`
+        : '';
+      el.rmBody.innerHTML = `<div class="rm-list">${rmItemsHtml}</div>${unpickedHtml}`;
+    }
 
     const modeLabels = {};
     registry.getAll().forEach((m) => { modeLabels[m.id] = m.label; });
@@ -662,7 +723,12 @@
 
     el.btnResultsToggle.addEventListener('click', () => {
       sound.unlock(); sound.click();
-      store.setResultsPanelOpen(!store.getState().resultsPanelOpen);
+      if (isCompactPortrait()) {
+        renderResultsAndHistory();
+        if (el.resultsModal) el.resultsModal.hidden = false;
+      } else {
+        store.setResultsPanelOpen(!store.getState().resultsPanelOpen);
+      }
     });
 
     el.btnRuleToggle.addEventListener('click', () => confirmToggleRule(!store.getState().allowDuplicate));
@@ -789,11 +855,14 @@
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => { sound.click(); const m = document.getElementById(btn.dataset.closeModal); if (m) m.hidden = true; });
     });
-    [el.qrModal, el.infoModal].forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; }));
+    [el.qrModal, el.infoModal, el.resultsModal].forEach((m) => {
+      if (m) m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; });
+    });
 
     function handleResize() {
       if (resizeTimer) global.clearTimeout(resizeTimer);
       resizeTimer = global.setTimeout(() => {
+        syncResultsBoardVisibility();
         if (activeModeInstance && typeof activeModeInstance.resize === 'function') activeModeInstance.resize();
       }, 90);
     }
@@ -803,6 +872,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
         closeOverflowPopover();
+        if (el.resultsModal && !el.resultsModal.hidden) el.resultsModal.hidden = true;
         if (!el.qrModal.hidden) el.qrModal.hidden = true;
         if (!el.infoModal.hidden) el.infoModal.hidden = true;
         if (!el.resultModal.hidden) closeResultModal(false);
