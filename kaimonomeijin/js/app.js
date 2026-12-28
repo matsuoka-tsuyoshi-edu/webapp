@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2026.12.28-03';
+  const APP_VERSION = '2026.12.28-04';
   const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildRaceSet, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
   const Art = window.GameArt;
   const Audio = window.GameAudio;

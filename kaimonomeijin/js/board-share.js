@@ -256,29 +256,13 @@
             ctx.fillText(i * 10 + '%', tx, yPct + (rulerState.percentOnTop ? -18 : 24));
             ctx.textAlign = 'left';
           }
-          if (tenShown && i >= 1 && i < 10) {
-            ctx.fillStyle = '#475569'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(num(st.tenPctAmt), tx + lw / 20, yYen - 16);
-            ctx.textAlign = 'left';
-          }
         }
-        // 0〜10%区間の「円と％の間いっぱい」の強調枠
+        // 円と％の間の10マス（①入力前は0〜10%強調、①確定後は残り薄く敷き詰め、②以降は全10マス薄く＋0〜◯%強調！）
         const cellW = lw / 10;
-        const mid0 = lx0 + cellW / 2;
         const bandY = Math.min(yYen, yPct) + 6;
         const bandH = Math.abs(yPct - yYen) - 12;
-        if (st && ps.nlPhase >= 1) {
-          const targetX = lx0 + (lw * st.keepPct) / 100;
-          ctx.fillStyle = ps.nlPhase >= 2 ? 'rgba(42,157,143,0.18)' : 'rgba(255,107,43,0.14)';
-          roundRect(ctx, lx0, bandY, Math.max(0, targetX - lx0), bandH, 8);
-          ctx.fill();
-          ctx.strokeStyle = ps.nlPhase >= 2 ? '#2a9d8f' : '#ff6b2b';
-          ctx.lineWidth = 2;
-          if (ps.nlPhase === 1) ctx.setLineDash([6, 4]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
         if (st && !tenShown) {
+          const mid0 = lx0 + cellW / 2;
           ctx.fillStyle = 'rgba(255,224,130,0.55)';
           roundRect(ctx, lx0 + 2, bandY, cellW - 4, bandH, 8);
           ctx.fill();
@@ -289,15 +273,57 @@
           ctx.fillText('ここ！', mid0, yMid + 12);
           ctx.textAlign = 'left';
         } else if (tenShown) {
-          ctx.fillStyle = '#fff8db';
-          roundRect(ctx, lx0 + 2, bandY, cellW - 4, bandH, 8);
-          ctx.fill();
-          ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5; ctx.stroke();
-          ctx.fillStyle = '#b45309'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText('10%分', mid0, yMid - 8);
-          ctx.fillStyle = '#92400e'; ctx.font = 'bold 15px sans-serif';
-          ctx.fillText(num(st.tenPctAmt), mid0, yMid + 12);
+          const highlightFirst = ps.nlConfirmed && ps.nlPhase === 0;
+          for (let i = 0; i < 10; i++) {
+            const cx0 = lx0 + cellW * i;
+            const mid = cx0 + cellW / 2;
+            ctx.save();
+            if (i === 0 && highlightFirst) {
+              ctx.fillStyle = '#fff8db';
+              roundRect(ctx, cx0 + 2, bandY, cellW - 4, bandH, 8);
+              ctx.fill();
+              ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5; ctx.stroke();
+              ctx.fillStyle = '#b45309'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+              ctx.fillText('10%分', mid, yMid - 8);
+              ctx.fillStyle = '#92400e'; ctx.font = 'bold 15px sans-serif';
+              ctx.fillText(num(st.tenPctAmt), mid, yMid + 12);
+            } else {
+              ctx.globalAlpha = ps.nlPhase >= 1 ? 0.30 : 0.36;
+              ctx.fillStyle = '#fef3c7';
+              roundRect(ctx, cx0 + 1, bandY, cellW - 2, bandH, 6);
+              ctx.fill();
+              ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1; ctx.stroke();
+              ctx.fillStyle = '#78350f'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+              ctx.fillText('10%', mid, yMid - 7);
+              ctx.font = 'bold 12px sans-serif';
+              ctx.fillText(num(st.tenPctAmt), mid, yMid + 11);
+            }
+            ctx.restore();
+          }
           ctx.textAlign = 'left';
+        }
+        if (st && ps.nlPhase >= 1) {
+          const targetX = lx0 + (lw * st.keepPct) / 100;
+          ctx.fillStyle = ps.nlPhase >= 2 ? 'rgba(42,157,143,0.20)' : 'rgba(255,107,43,0.14)';
+          roundRect(ctx, lx0, bandY, Math.max(0, targetX - lx0), bandH, 8);
+          ctx.fill();
+          ctx.strokeStyle = ps.nlPhase >= 2 ? '#2a9d8f' : '#ff6b2b';
+          ctx.lineWidth = 2.5;
+          if (ps.nlPhase === 1) ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (ps.nlPhase === 1) {
+            const pw = 88;
+            const px = Math.max(lx0 + 6, Math.min(lx1 - pw - 6, targetX - pw - 8));
+            const py = bandY + bandH - 28;
+            ctx.fillStyle = '#ffffff';
+            roundRect(ctx, px, py, pw, 22, 11);
+            ctx.fill();
+            ctx.strokeStyle = '#ff6b2b'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = '#c94812'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(`${st.keepPct}% ここ！`, px + pw / 2, py + 11);
+            ctx.textAlign = 'left';
+          }
         }
         if (st) {
           const mp = ps.nlMoved ? st.keepPct : 100;

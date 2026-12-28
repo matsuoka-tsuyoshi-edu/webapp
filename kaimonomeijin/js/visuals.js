@@ -506,27 +506,24 @@
       const tx = x0 + (lineW * i) / 10;
       const pctTxt = i * 10;
       const showPctLbl = i === 0 || i === 5 || (i % 2 === 0 && i < 10);
-      const cellMidX = x0 + (lineW * (i + 0.5)) / 10;
-      // 10%ごとの金額ヒントは「円の数直線の上」に統一表示！
-      const cellHint = (tenKnown && i >= 1 && i < 10)
-        ? `<text x="${cellMidX}" y="${yYen - 11}" font-size="9" fill="#475569" opacity="0.65" text-anchor="middle">${num(st.tenPctAmt)}</text>`
-        : '';
       return `
         <line x1="${tx}" y1="${yTop - 5}" x2="${tx}" y2="${yBot + 5}" stroke="#cbd5e1" stroke-width="${i === 0 || i === 10 ? 0 : 1}" stroke-dasharray="3 3"/>
         <line x1="${tx}" y1="${yYen - 6}" x2="${tx}" y2="${yYen + 6}" stroke="#1d3557" stroke-width="${i === 0 || i === 10 ? 2.5 : 1.5}"/>
         <line x1="${tx}" y1="${yPct - 6}" x2="${tx}" y2="${yPct + 6}" stroke="#1d3557" stroke-width="${i === 0 || i === 10 ? 2.5 : 1.5}"/>
         ${showPctLbl ? `<text x="${tx}" y="${yPct + (percentOnTop ? -12 : 19)}" font-size="10.5" fill="#334155" text-anchor="middle">${pctTxt}%</text>` : ''}
-        ${cellHint}
       `;
     }).join('');
 
-    // 0〜10%区間の「円と％の間いっぱい」の強調枠（入力前は「ここ！」、確定後は金額を表示！）
+    // 円と％の間の10マス（テープ図と同じやり口！）
+    // ・①入力前：0〜10%だけ濃い点線枠「10%分／ここ！」
+    // ・①確定直後：0〜10%は濃い枠で金額表示＋残り9マスに薄く「10%／◯」を敷き詰め
+    // ・②以降：濃い10%枠は外し、10マス全部に思いっきり薄い「10%／◯」を敷き詰める！
     const tenBoxSvg = (() => {
       const cellW = lineW / 10;
-      const mid0 = x0 + cellW / 2;
       const bandY = yTop + 4;
       const bandH = yBot - yTop - 8;
       if (!tenKnown) {
+        const mid0 = x0 + cellW / 2;
         return `
           <g class="nl-ten-box is-ask">
             <rect x="${x0 + 1}" y="${bandY}" width="${cellW - 2}" height="${bandH}" rx="6" fill="rgba(255, 224, 130, 0.55)" stroke="#d97706" stroke-width="2.5" stroke-dasharray="5 3"/>
@@ -534,30 +531,47 @@
             <text x="${mid0}" y="${yMid + 12}" font-size="11" font-weight="bold" fill="#b45309" text-anchor="middle">ここ！</text>
           </g>`;
       }
-      return `
-        <g class="nl-ten-box is-filled">
-          <rect x="${x0 + 1}" y="${bandY}" width="${cellW - 2}" height="${bandH}" rx="6" fill="#fff8db" stroke="#d97706" stroke-width="2.2"/>
-          <text x="${mid0}" y="${yMid - 4}" font-size="8.5" font-weight="bold" fill="#b45309" text-anchor="middle">10%分</text>
-          <text x="${mid0}" y="${yMid + 12}" font-size="11" font-weight="bold" fill="#92400e" text-anchor="middle">${num(st.tenPctAmt)}</text>
-        </g>`;
+      const isHighlightFirst = ps.nlConfirmed && ps.nlPhase === 0;
+      return Array.from({ length: 10 }, (_, i) => {
+        const cx = x0 + cellW * i;
+        const mid = cx + cellW / 2;
+        if (i === 0 && isHighlightFirst) {
+          return `
+            <g class="nl-ten-box is-filled">
+              <rect x="${cx + 1}" y="${bandY}" width="${cellW - 2}" height="${bandH}" rx="6" fill="#fff8db" stroke="#d97706" stroke-width="2.2"/>
+              <text x="${mid}" y="${yMid - 4}" font-size="8.5" font-weight="bold" fill="#b45309" text-anchor="middle">10%分</text>
+              <text x="${mid}" y="${yMid + 12}" font-size="11" font-weight="bold" fill="#92400e" text-anchor="middle">${num(st.tenPctAmt)}</text>
+            </g>`;
+        }
+        return `
+          <g class="nl-ten-cell-faint" opacity="${ps.nlPhase >= 1 ? 0.30 : 0.36}">
+            <rect x="${cx + 1}" y="${bandY}" width="${cellW - 2}" height="${bandH}" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="0.9"/>
+            <text x="${mid}" y="${yMid - 5}" font-size="8" font-weight="bold" fill="#78350f" text-anchor="middle">10%</text>
+            <text x="${mid}" y="${yMid + 9}" font-size="9.5" font-weight="bold" fill="#78350f" text-anchor="middle">${num(st.tenPctAmt)}</text>
+          </g>`;
+      }).join('');
     })();
 
-    // ステップ②以降：「0〜targetPct%」の間いっぱい＆到達位置「ここ！」を分かりやすく図示！
+    // ステップ②以降：「0〜targetPct%」の帯＋くっきりピル札で求める場所を主役に！
     const targetBandSvg = (ps.nlPhase >= 1) ? (() => {
       const targetX = x0 + (lineW * targetPct) / 100;
       const bandY = yTop + 4;
       const bandH = yBot - yTop - 8;
       const spanW = Math.max(0, targetX - x0);
       if (ps.nlPhase === 1) {
+        const pillW = 68;
+        const pillX = Math.max(x0 + 4, Math.min(x100 - pillW - 4, targetX - pillW - 6));
+        const pillY = bandY + bandH - 22;
         return `
           <g class="nl-target-band is-ask">
-            <rect x="${x0}" y="${bandY}" width="${spanW}" height="${bandH}" rx="6" fill="rgba(255, 107, 43, 0.14)" stroke="#ff6b2b" stroke-width="2" stroke-dasharray="5 3"/>
-            <text x="${targetX - Math.min(28, spanW / 2)}" y="${yMid + 4}" font-size="10.5" font-weight="bold" fill="#c94812" text-anchor="middle">${targetPct}% ここ！</text>
+            <rect x="${x0}" y="${bandY}" width="${spanW}" height="${bandH}" rx="6" fill="rgba(255, 107, 43, 0.14)" stroke="#ff6b2b" stroke-width="2.4" stroke-dasharray="6 3"/>
+            <rect x="${pillX}" y="${pillY}" width="${pillW}" height="18" rx="9" fill="#ffffff" stroke="#ff6b2b" stroke-width="1.8"/>
+            <text x="${pillX + pillW / 2}" y="${pillY + 12.5}" font-size="10" font-weight="bold" fill="#c94812" text-anchor="middle">${targetPct}% ここ！</text>
           </g>`;
       }
       return `
         <g class="nl-target-band is-done">
-          <rect x="${x0}" y="${bandY}" width="${spanW}" height="${bandH}" rx="6" fill="rgba(42, 157, 143, 0.18)" stroke="#2a9d8f" stroke-width="2"/>
+          <rect x="${x0}" y="${bandY}" width="${spanW}" height="${bandH}" rx="6" fill="rgba(42, 157, 143, 0.2)" stroke="#2a9d8f" stroke-width="2.2"/>
         </g>`;
     })() : '';
 
@@ -647,9 +661,9 @@
               <!-- 0（円軸の上のみ！％軸の0%と重複させない！） -->
               <text x="${x0}" y="${yYen - 11}" font-size="10.5" font-weight="bold" fill="#334155" text-anchor="middle">0</text>
 
+              ${tenBoxSvg}
               ${targetBandSvg}
               ${ticks}
-              ${tenBoxSvg}
               ${trapSvg}
 
               <g class="nl-mover" style="transform: translateX(${markerX - x100}px);">
