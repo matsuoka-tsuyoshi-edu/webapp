@@ -5,6 +5,7 @@
   'use strict';
 
   const INITIAL_BUDGET = 5000;
+  const RACE_SET_SIZE = 3;
   const DOJO_SET_SIZE = 5;
 
   function calcFinalPrice(basePrice, steps) {
@@ -296,7 +297,7 @@
     });
   }
 
-  // お買い物レース（やさしい1本構成・全7問：後半に二重割引が登場！）
+  // お買い物レース問題プール（7問から毎回ランダムで3問出題！）
   const RACE_EVENTS = [
     {
       type: 'race',
@@ -569,6 +570,10 @@
     ]
   };
 
+  function buildRaceSet() {
+    return shuffle(RACE_EVENTS).slice(0, RACE_SET_SIZE);
+  }
+
   function buildDojoSet(modeId) {
     let source = [];
     if (modeId === 'mix') {
@@ -584,6 +589,7 @@
 
   global.GameData = {
     INITIAL_BUDGET,
+    RACE_SET_SIZE,
     DOJO_SET_SIZE,
     NIPPO_STATIONS,
     PERSONALITIES,
@@ -591,6 +597,7 @@
     getLine,
     generateRoster,
     RACE_EVENTS,
+    buildRaceSet,
     DOJO_MODES,
     buildDojoSet,
     calcFinalPrice,

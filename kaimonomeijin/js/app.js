@@ -11,8 +11,8 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2026.12.28-01';
-  const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
+  const APP_VERSION = '2026.12.28-02';
+  const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildRaceSet, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
   const Art = window.GameArt;
   const Audio = window.GameAudio;
   const Visuals = window.GameVisuals;
@@ -27,6 +27,7 @@
     eventIndex: 0,
     phase: 'input',                     // 'input' | 'explained'
     // レース用
+    raceQuestions: [],
     playerBudget: INITIAL_BUDGET,
     playerBonus: 0,
     rivalStates: [],                    // [{ member, budget, bonus, mood, line, thinkPick, isPacer, pendingDecision }]
@@ -309,6 +310,7 @@
     state.mode = 'race';
     state.eventIndex = 0;
     state.phase = 'input';
+    state.raceQuestions = buildRaceSet();
     state.playerBudget = INITIAL_BUDGET;
     state.playerBonus = 0;
     state.receipt = [];
@@ -459,7 +461,8 @@
       return;
     }
 
-    const total = RACE_EVENTS.length;
+    const list = state.raceQuestions.length ? state.raceQuestions : RACE_EVENTS;
+    const total = list.length;
     const count = state.rivalStates.length;
     strip.className = `game-hud-strip race-hud rivals-${count}`;
     const rivalChips = state.rivalStates.map((rs) => {
@@ -616,7 +619,8 @@
       return;
     }
 
-    const ev = RACE_EVENTS[state.eventIndex];
+    const raceList = state.raceQuestions.length ? state.raceQuestions : RACE_EVENTS;
+    const ev = raceList[state.eventIndex];
     if (!ev) { showRaceResult(); return; }
 
     state.selectedChoiceIdx = null;
@@ -627,7 +631,7 @@
     $('itemArt').innerHTML = ev.type === 'kantei' ? Art.getJudgeAvatar() : Art.getItemSvg(ev.itemIcon);
     $('itemBadge').textContent = ev.type === 'kantei'
       ? `✨ ${ev.title}（ボーナス +${ev.bonus}円）`
-      : `🛒 お買い物レース ${state.eventIndex + 1}/${RACE_EVENTS.length}`;
+      : `🛒 お買い物レース ${state.eventIndex + 1}/${raceList.length}`;
     $('itemName').textContent = ev.itemName;
     $('itemStory').textContent = ev.story;
 
@@ -688,7 +692,8 @@
       titleText = `定価 ${q.basePrice.toLocaleString('ja-JP')}円 ${q.displayTag}`;
       items = [{ label: '問題', pitch: `定価 ${q.basePrice.toLocaleString('ja-JP')}円から ${q.displayTag}`, basePrice: q.basePrice, steps: q.steps }];
     } else {
-      const ev = RACE_EVENTS[state.eventIndex];
+      const raceList = state.raceQuestions.length ? state.raceQuestions : RACE_EVENTS;
+    const ev = raceList[state.eventIndex];
       if (!ev) return;
       titleText = ev.itemName;
       if (ev.type === 'race') {
@@ -853,7 +858,8 @@
     }
 
     // お買い物レース / 鑑定団
-    const ev = RACE_EVENTS[state.eventIndex];
+    const raceList = state.raceQuestions.length ? state.raceQuestions : RACE_EVENTS;
+    const ev = raceList[state.eventIndex];
     if (state.selectedChoiceIdx === null) {
       Audio.wrong();
       showFeedback('まずお店（商品）をタップしてえらんでね！', 'error');
@@ -918,7 +924,7 @@
         : diff === 0 ? '◯ 大せいかい！最安ゲット！' : `計算OK！（${other.id}店が${diff}円安かったよ）`;
       $('explainSummary').innerHTML = `${chosen.id}店: <strong>${fmtYen(chosen.finalPrice)}</strong> ／ ${other.id}店: <strong>${fmtYen(other.finalPrice)}</strong>`;
       $('explainTip').textContent = ev.tip;
-      $('btnNextEvent').textContent = state.eventIndex >= RACE_EVENTS.length - 1 ? '🏆 結果・ランキングを見る →' : 'つぎの買い物へ →';
+      $('btnNextEvent').textContent = state.eventIndex >= raceList.length - 1 ? '🏆 結果・ランキングを見る →' : 'つぎの買い物へ →';
       return;
     }
 
@@ -998,7 +1004,8 @@
       else renderCurrentEvent();
       return;
     }
-    if (state.eventIndex >= RACE_EVENTS.length) showRaceResult();
+    const raceTotal = state.raceQuestions.length || RACE_EVENTS.length;
+    if (state.eventIndex >= raceTotal) showRaceResult();
     else renderCurrentEvent();
   }
 
