@@ -108,32 +108,34 @@
 
       const bx = cx + 26;
       const bw = cardW - 52;
+      const isSecondStage = ps.stageIdx > 0 && ps.stages.length > 1;
+      const arcPrefix = isSecondStage ? 'わり引き後' : '定価';
       const basePrice = st ? st.basePrice : ps.item.basePrice;
       const baseKnown = !st || (rulerState.tab === 'numberline') || ps.tapePhase >= 1 || ps.tapeConfirmed;
 
-      // 円弧と定価ラベル
+      // 円弧と基準金額ラベル
       const arcY = cardY + 128;
       ctx.strokeStyle = '#b5651d';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(bx, arcY + 16);
       ctx.quadraticCurveTo(bx, arcY, bx + 28, arcY);
-      ctx.lineTo(bx + bw / 2 - 64, arcY);
+      ctx.lineTo(bx + bw / 2 - 76, arcY);
       ctx.moveTo(bx + bw, arcY + 16);
       ctx.quadraticCurveTo(bx + bw, arcY, bx + bw - 28, arcY);
-      ctx.lineTo(bx + bw / 2 + 64, arcY);
+      ctx.lineTo(bx + bw / 2 + 76, arcY);
       ctx.stroke();
 
       ctx.fillStyle = '#fff3b0';
-      roundRect(ctx, bx + bw / 2 - 64, arcY - 16, 128, 32, 16);
+      roundRect(ctx, bx + bw / 2 - 76, arcY - 16, 152, 32, 16);
       ctx.fill();
       ctx.strokeStyle = '#e09f3e';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fillStyle = '#7f4f24';
-      ctx.font = 'bold 18px sans-serif';
+      ctx.font = 'bold 17px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`定価 ${baseKnown ? num(basePrice) : '？'}`, bx + bw / 2, arcY);
+      ctx.fillText(`${arcPrefix} ${baseKnown ? num(basePrice) : '？'}`, bx + bw / 2, arcY);
       ctx.textAlign = 'left';
 
       if (rulerState.tab === 'tape') {
@@ -221,12 +223,14 @@
           }
         }
       } else {
-        // 2本の数直線
-        const yYen = rulerState.percentOnTop ? cardY + 260 : cardY + 190;
-        const yPct = rulerState.percentOnTop ? cardY + 190 : cardY + 260;
+        // 2本の数直線（0と0%の重なりなし・金額は円の数直線の上・0〜10%の間に四角枠）
+        const yYen = rulerState.percentOnTop ? cardY + 292 : cardY + 206;
+        const yPct = rulerState.percentOnTop ? cardY + 206 : cardY + 292;
+        const yMid = (yYen + yPct) / 2;
         const lx0 = bx + 26;
         const lx1 = bx + bw - 20;
         const lw = lx1 - lx0;
+        const tenShown = st && (ps.nlPhase >= 1 || ps.nlConfirmed);
 
         ctx.font = 'bold 20px sans-serif';
         ctx.fillStyle = '#1d3557'; ctx.fillText('円', bx - 4, yYen);
@@ -236,6 +240,11 @@
         ctx.fillStyle = '#2a9d8f'; ctx.fillText('％', bx - 4, yPct);
         ctx.strokeStyle = '#2a9d8f'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(lx0, yPct); ctx.lineTo(lx1 + 14, yPct); ctx.stroke();
+
+        // 円の0（上の軸に1つだけ！）
+        ctx.fillStyle = '#334155'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('0', lx0, yYen - 16);
+        ctx.textAlign = 'left';
 
         for (let i = 0; i <= 10; i++) {
           const tx = lx0 + (lw * i) / 10;
@@ -247,24 +256,38 @@
             ctx.fillText(i * 10 + '%', tx, yPct + (rulerState.percentOnTop ? -18 : 24));
             ctx.textAlign = 'left';
           }
-          if (st && (ps.nlPhase >= 1 || ps.nlConfirmed) && i < 10) {
-            ctx.fillStyle = '#607d8b'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(num(st.tenPctAmt), tx + lw / 20, yYen + (rulerState.percentOnTop ? 26 : -18));
+          if (tenShown && i >= 1 && i < 10) {
+            ctx.fillStyle = '#475569'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(num(st.tenPctAmt), tx + lw / 20, yYen - 16);
             ctx.textAlign = 'left';
           }
+        }
+        if (tenShown) {
+          const mid0 = lx0 + lw / 20;
+          ctx.fillStyle = '#fff8db';
+          roundRect(ctx, mid0 - 22, yMid - 15, 44, 30, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.fillStyle = '#92400e'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(num(st.tenPctAmt), mid0, yMid);
+          ctx.textAlign = 'left';
         }
         if (st) {
           const mp = ps.nlMoved ? st.keepPct : 100;
           const mx = lx0 + (lw * mp) / 100;
-          ctx.strokeStyle = '#ff6b2b'; ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.moveTo(mx, Math.min(yYen, yPct) - 14); ctx.lineTo(mx, Math.max(yYen, yPct) + 14); ctx.stroke();
+          const boxY = yYen - 58;
+          ctx.strokeStyle = ps.nlPhase >= 2 ? '#2a9d8f' : '#ff6b2b'; ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(mx, Math.min(yPct - 12, boxY + 34));
+          ctx.lineTo(mx, Math.max(yPct + 12, yYen + 12));
+          ctx.stroke();
           ctx.fillStyle = ps.nlPhase >= 2 ? '#2a9d8f' : '#ffffff';
-          roundRect(ctx, mx - 38, yYen - 18, 76, 36, 10);
+          roundRect(ctx, mx - 38, boxY, 76, 36, 10);
           ctx.fill();
           ctx.strokeStyle = ps.nlPhase >= 2 ? '#1d6f65' : '#ff6b2b'; ctx.lineWidth = 3; ctx.stroke();
           ctx.fillStyle = ps.nlPhase >= 2 ? '#fff' : '#c94812';
           ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(ps.nlPhase >= 2 ? num(st.finalPrice) : (ps.nlInputAns ? num(ps.nlInputAns) : ''), mx, yYen);
+          ctx.fillText(ps.nlPhase >= 2 ? num(st.finalPrice) : (ps.nlInputAns ? num(ps.nlInputAns) : (ps.nlMoved ? '' : num(st.basePrice))), mx, boxY + 18);
           ctx.textAlign = 'left';
         }
       }

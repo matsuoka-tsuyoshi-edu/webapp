@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2026.12.25-16';
+  const APP_VERSION = '2026.12.28-01';
   const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
   const Art = window.GameArt;
   const Audio = window.GameAudio;
@@ -543,6 +543,19 @@
     setTimeout(() => { if (stamp.parentNode) stamp.remove(); }, 1600);
   }
 
+  function showCalcOkBadgeOnCard(choiceIdx, subLabel) {
+    const area = $('cardsArea');
+    area.querySelectorAll('.stamp-overlay').forEach((s) => s.remove());
+    const target = state.mode === 'dojo'
+      ? area.querySelector('.dojo-question-card')
+      : area.querySelector(`[data-choice="${choiceIdx}"]`);
+    if (!target) return;
+    const stamp = document.createElement('div');
+    stamp.className = 'stamp-overlay stamp-calc-ok';
+    stamp.innerHTML = `<span class="sco-main">計算OK</span>${subLabel ? `<span class="sco-sub">${subLabel}</span>` : ''}`;
+    target.appendChild(stamp);
+  }
+
   // 線4倍＆1.7倍大の太いSVG「◯」＋花吹雪！
   function showBigCircleOnCard(choiceIdx, subLabel) {
     const area = $('cardsArea');
@@ -874,7 +887,11 @@
         }
       });
 
-      showBigCircleOnCard(state.selectedChoiceIdx, isTie ? 'おなじ値段!' : diff === 0 ? '最安ゲット!' : `＋${diff}円`);
+      if (isTie || diff === 0) {
+        showBigCircleOnCard(state.selectedChoiceIdx, isTie ? 'おなじ値段!' : '最安ゲット!');
+      } else {
+        showCalcOkBadgeOnCard(state.selectedChoiceIdx, `でも＋${diff}円`);
+      }
       if (diff > 0) recordMistake(ev.itemName, 'お店えらび', ev.tip);
 
       // せーので答え合わせ！
@@ -898,7 +915,7 @@
       $('explainBadge').className = 'explain-badge ' + (diff === 0 ? 'good' : 'warn');
       $('explainBadge').textContent = isTie
         ? `◯ せいかい！どちらも ${fmtYen(chosen.finalPrice)}`
-        : diff === 0 ? '◯ 大せいかい！最安ゲット！' : `◯ 計算OK！（${other.id}店が${diff}円安かったよ）`;
+        : diff === 0 ? '◯ 大せいかい！最安ゲット！' : `計算OK！（${other.id}店が${diff}円安かったよ）`;
       $('explainSummary').innerHTML = `${chosen.id}店: <strong>${fmtYen(chosen.finalPrice)}</strong> ／ ${other.id}店: <strong>${fmtYen(other.finalPrice)}</strong>`;
       $('explainTip').textContent = ev.tip;
       $('btnNextEvent').textContent = state.eventIndex >= RACE_EVENTS.length - 1 ? '🏆 結果・ランキングを見る →' : 'つぎの買い物へ →';
@@ -1100,10 +1117,27 @@
     const doc = document;
     const el = doc.documentElement;
     const fsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
-    const canFs = !!(el.requestFullscreen || el.webkitRequestFullscreen);
-    if (!canFs || (isIOS() && !isStandalone() && !fsEl)) { openModal('modalFullscreenGuide'); return; }
-    if (fsEl) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc).catch(() => {});
-    else (el.requestFullscreen || el.webkitRequestFullscreen).call(el).catch(() => openModal('modalFullscreenGuide'));
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+    if (fsEl) {
+      if (exit) {
+        try {
+          const p = exit.call(doc);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+      }
+      return;
+    }
+    if (!req) {
+      openModal('modalFullscreenGuide');
+      return;
+    }
+    try {
+      const p = req.call(el);
+      if (p && typeof p.catch === 'function') p.catch(() => openModal('modalFullscreenGuide'));
+    } catch (_) {
+      openModal('modalFullscreenGuide');
+    }
   }
 
   function setupInstallPrompt() {
