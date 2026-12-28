@@ -74,7 +74,7 @@
       // 自前入力ドック＆フォーカス状態
       focusPanelIdx: null, // null = 並列比較モード / 0,1,2 = 指定店舗の計算フォーカスモード
       activeSlot: null,
-      dockMode: 'calc',
+      dockMode: 'hand',
       dockPads: []
     };
   }
@@ -712,8 +712,8 @@
       <div class="rdock-head">
         <span class="rdock-title">入力中：<strong>${slot.label}</strong> ＝ <em class="js-input-preview" id="rdockPreview">${curVal !== '' ? Number(curVal).toLocaleString('ja-JP') : ''}</em></span>
         <div class="rdock-mode-tabs">
-          <button type="button" class="rdock-mtab ${state.dockMode === 'calc' ? 'active' : ''}" data-dm="calc">🔢 テンキー</button>
           <button type="button" class="rdock-mtab ${state.dockMode === 'hand' ? 'active' : ''}" data-dm="hand">✍️ 手書き</button>
+          <button type="button" class="rdock-mtab ${state.dockMode === 'calc' ? 'active' : ''}" data-dm="calc">🔢 テンキー</button>
         </div>
         <button type="button" class="rdock-close" id="btnDockClose" aria-label="入力パッドを閉じる">✕</button>
       </div>

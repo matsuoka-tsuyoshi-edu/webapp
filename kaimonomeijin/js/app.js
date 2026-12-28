@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2026.12.28-05';
+  const APP_VERSION = '2026.12.28-06';
   const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildRaceSet, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
   const Art = window.GameArt;
   const Audio = window.GameAudio;
@@ -20,7 +20,7 @@
 
   const state = {
     mode: 'race',
-    inputMode: 'calc',                  // 'calc' | 'hand'
+    inputMode: 'hand',                  // 'hand'（初期・第一候補） | 'calc'
     roster: [],
     selectedRivalIds: [],
     selectedDojoMode: 'mix',
