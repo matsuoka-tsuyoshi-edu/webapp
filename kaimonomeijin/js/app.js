@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2026.12.28-02';
+  const APP_VERSION = '2026.12.28-03';
   const { RACE_EVENTS, DOJO_MODES, INITIAL_BUDGET, buildRaceSet, buildDojoSet, generateRoster, getLine, calcFinalPrice } = window.GameData;
   const Art = window.GameArt;
   const Audio = window.GameAudio;
@@ -751,6 +751,8 @@
         if (state.rulerState) {
           state.rulerState.memoTool = 'none';
           state.rulerState.confirmClearMemo = false;
+          state.rulerState.focusPanelIdx = null;
+          state.rulerState.activeSlot = null;
           state.rulerState.memoCanvases = { tape: null, numberline: null };
         }
         showScreen('screenGame');

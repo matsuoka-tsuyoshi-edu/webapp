@@ -735,9 +735,46 @@ html, body {
   flex-direction: column;
   gap: 2px;
 }
+.spb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.spb-back-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.spb-back-btn:hover { background: #e2e8f0; }
 .spb-item { font-size: 0.74rem; font-weight: 800; color: #64748b; }
 .spb-store { font-size: 0.88rem; font-weight: 900; color: var(--ink); }
 .spb-pitch { font-size: 1rem; font-weight: 900; color: #c1121f; }
+.side-status-note {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+.tp-card.is-tappable { cursor: pointer; transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease; }
+.tp-card.is-tappable:hover { border-color: #ff914d; box-shadow: 0 6px 16px rgba(255, 107, 43, 0.16); transform: translateY(-1px); }
+.tp-done-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
+.mini-btn.compare-btn {
+  background: #fff;
+  color: #1d3557;
+  border: 2px solid #2a6f97;
+  box-shadow: 0 2px 0 #a3c4e0;
+}
+.nl-ten-box.is-ask rect { animation: nlAskPulse 1.6s ease-in-out infinite; }
+@keyframes nlAskPulse {
+  0%, 100% { fill-opacity: 0.6; }
+  50% { fill-opacity: 1; }
+}
 
 .rdock-pad.is-calc {
   grid-template-columns: repeat(3, minmax(0, 1fr));

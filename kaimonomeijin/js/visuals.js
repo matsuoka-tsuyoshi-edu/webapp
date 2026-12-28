@@ -71,7 +71,8 @@
       memoTool: 'none', // 'none' | 'pen' | 'eraser'
       confirmClearMemo: false,
       memoCanvases: { tape: null, numberline: null },
-      // 自前入力ドック状態
+      // 自前入力ドック＆フォーカス状態
+      focusPanelIdx: null, // null = 並列比較モード / 0,1,2 = 指定店舗の計算フォーカスモード
       activeSlot: null,
       dockMode: 'calc',
       dockPads: []
@@ -184,6 +185,50 @@
     try { return global.matchMedia('(min-width: 721px)').matches; } catch (_) { return global.innerWidth >= 721; }
   }
 
+  function shortStoreName(item, idx) {
+    if (!item || !item.label) return `商品${idx + 1}`;
+    const cut = String(item.label).split('（')[0].trim();
+    return cut || item.label;
+  }
+
+  function getCompareBtnHtml(state, pIdx) {
+    if (!state || !state.panels || state.panels.length <= 1 || state.focusPanelIdx !== pIdx) return '';
+    if (state.panels.length === 2) {
+      const otherIdx = pIdx === 0 ? 1 : 0;
+      const otherName = shortStoreName(state.panels[otherIdx].item, otherIdx);
+      return `<button type="button" class="mini-btn compare-btn" data-compare-back="${pIdx}">${otherName}と比較する</button>`;
+    }
+    return `<button type="button" class="mini-btn compare-btn" data-compare-back="${pIdx}">ほかのお店と比較する</button>`;
+  }
+
+  function getNextSlotForPanel(state, pIdx) {
+    const ps = state.panels[pIdx];
+    if (!ps) return null;
+    const st = currentStage(ps);
+    if (!st) return null;
+    const terms = getStageTerms(ps);
+    if (state.tab === 'tape') {
+      if (ps.tapeConfirmed || ps.tapePhase >= 4) return null;
+      if (ps.tapePhase === 0) return { pIdx, kind: 'tape', field: 'base', label: terms.baseLong };
+      if (ps.tapePhase === 1) return { pIdx, kind: 'tape', field: 'ten', label: '10%分' };
+      if (ps.tapePhase === 2) return { pIdx, kind: 'tape', field: 'off', label: `いくらお得？（${st.step.label}）` };
+      if (ps.tapePhase === 3) {
+        const order = [
+          { field: 'eqBase', label: terms.baseLong },
+          { field: 'eqOff', label: 'いくらお得？（割引分）' },
+          { field: 'eqAns', label: '求める金額' }
+        ];
+        const nextEmpty = order.find((o) => (ps.inputs[o.field] || '') === '') || order[0];
+        return { pIdx, kind: 'tape', field: nextEmpty.field, label: nextEmpty.label };
+      }
+      return null;
+    }
+    if (ps.nlConfirmed || ps.nlPhase >= 2) return null;
+    if (ps.nlPhase === 0) return { pIdx, kind: 'nl', field: 'ten', label: '10%分' };
+    if (ps.nlPhase === 1) return { pIdx, kind: 'nl', field: 'ans', label: `${st.keepPct}%の金額` };
+    return null;
+  }
+
   function renderSlotBtn(state, pIdx, kind, field, label, extraClass) {
     const val = getSlotValue(state, { pIdx, kind, field });
     const active = isSlotActive(state, pIdx, kind, field);
@@ -203,7 +248,7 @@
 
     if (!hasDiscount) {
       return `
-        <div class="tp-card">
+        <div class="tp-card ${state.focusPanelIdx === null && state.panels.length > 1 ? 'is-tappable' : ''}" data-tp-card="${pIdx}">
           <div class="tp-fixed-visual">
             <div class="tp-head">
               <span class="tp-store">${item.label || ''}</span>
@@ -219,7 +264,10 @@
           <div class="tp-step-area">
             <div class="tp-step-box done">
               <div class="tp-done-text">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
-              <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+              <div class="tp-done-btns">
+                ${getCompareBtnHtml(state, pIdx)}
+                <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+              </div>
             </div>
           </div>
         </div>`;
@@ -359,7 +407,10 @@
         stepUi = `
           <div class="tp-step-box done">
             <div class="tp-done-text">◯ バッチリ！ <strong>${num(st.finalPrice)}</strong></div>
-            <button type="button" class="mini-btn active" data-apply="${st.finalPrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+            <div class="tp-done-btns">
+              ${getCompareBtnHtml(state, pIdx)}
+              <button type="button" class="mini-btn active" data-apply="${st.finalPrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+            </div>
           </div>`;
       }
     }
@@ -367,7 +418,7 @@
     const trapClass = ps.tapeHighlightTrap ? 'trap-highlight' : '';
 
     return `
-      <div class="tp-card ${allDone ? 'is-done' : ''}" data-tp-card="${pIdx}">
+      <div class="tp-card ${allDone ? 'is-done' : ''} ${state.focusPanelIdx === null && state.panels.length > 1 ? 'is-tappable' : ''}" data-tp-card="${pIdx}">
         <div class="tp-fixed-visual">
           <div class="tp-head">
             <span class="tp-store">${item.label || ''}</span>
@@ -409,7 +460,7 @@
 
     if (!st) {
       return `
-        <div class="tp-card">
+        <div class="tp-card ${state.focusPanelIdx === null && state.panels.length > 1 ? 'is-tappable' : ''}" data-tp-card="${pIdx}">
           <div class="tp-fixed-visual">
             <div class="tp-head">
               <span class="tp-store">${item.label || ''}</span>
@@ -425,7 +476,10 @@
           <div class="tp-step-area">
             <div class="tp-step-box done">
               <div class="tp-done-text">割引なし → そのまま <strong>${num(item.basePrice)}</strong></div>
-              <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+              <div class="tp-done-btns">
+                ${getCompareBtnHtml(state, pIdx)}
+                <button type="button" class="mini-btn active" data-apply="${item.basePrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+              </div>
             </div>
           </div>
         </div>`;
@@ -466,13 +520,44 @@
       `;
     }).join('');
 
-    // 0〜10%区間の「円と％の間」に四角い枠で10%分をくっきり表示！
-    const tenBoxSvg = tenKnown ? (() => {
-      const mid0 = x0 + lineW / 20;
+    // 0〜10%区間の「円と％の間いっぱい」の強調枠（入力前は「ここ！」、確定後は金額を表示！）
+    const tenBoxSvg = (() => {
+      const cellW = lineW / 10;
+      const mid0 = x0 + cellW / 2;
+      const bandY = yTop + 4;
+      const bandH = yBot - yTop - 8;
+      if (!tenKnown) {
+        return `
+          <g class="nl-ten-box is-ask">
+            <rect x="${x0 + 1}" y="${bandY}" width="${cellW - 2}" height="${bandH}" rx="6" fill="rgba(255, 224, 130, 0.55)" stroke="#d97706" stroke-width="2.5" stroke-dasharray="5 3"/>
+            <text x="${mid0}" y="${yMid - 4}" font-size="9.5" font-weight="bold" fill="#92400e" text-anchor="middle">10%分</text>
+            <text x="${mid0}" y="${yMid + 12}" font-size="11" font-weight="bold" fill="#b45309" text-anchor="middle">ここ！</text>
+          </g>`;
+      }
       return `
-        <g class="nl-ten-box">
-          <rect x="${mid0 - 18}" y="${yMid - 12}" width="36" height="24" rx="5" fill="#fff8db" stroke="#d97706" stroke-width="2"/>
-          <text x="${mid0}" y="${yMid + 4}" font-size="10.5" font-weight="bold" fill="#92400e" text-anchor="middle">${num(st.tenPctAmt)}</text>
+        <g class="nl-ten-box is-filled">
+          <rect x="${x0 + 1}" y="${bandY}" width="${cellW - 2}" height="${bandH}" rx="6" fill="#fff8db" stroke="#d97706" stroke-width="2.2"/>
+          <text x="${mid0}" y="${yMid - 4}" font-size="8.5" font-weight="bold" fill="#b45309" text-anchor="middle">10%分</text>
+          <text x="${mid0}" y="${yMid + 12}" font-size="11" font-weight="bold" fill="#92400e" text-anchor="middle">${num(st.tenPctAmt)}</text>
+        </g>`;
+    })();
+
+    // ステップ②以降：「0〜targetPct%」の間いっぱい＆到達位置「ここ！」を分かりやすく図示！
+    const targetBandSvg = (ps.nlPhase >= 1) ? (() => {
+      const targetX = x0 + (lineW * targetPct) / 100;
+      const bandY = yTop + 4;
+      const bandH = yBot - yTop - 8;
+      const spanW = Math.max(0, targetX - x0);
+      if (ps.nlPhase === 1) {
+        return `
+          <g class="nl-target-band is-ask">
+            <rect x="${x0}" y="${bandY}" width="${spanW}" height="${bandH}" rx="6" fill="rgba(255, 107, 43, 0.14)" stroke="#ff6b2b" stroke-width="2" stroke-dasharray="5 3"/>
+            <text x="${targetX - Math.min(28, spanW / 2)}" y="${yMid + 4}" font-size="10.5" font-weight="bold" fill="#c94812" text-anchor="middle">${targetPct}% ここ！</text>
+          </g>`;
+      }
+      return `
+        <g class="nl-target-band is-done">
+          <rect x="${x0}" y="${bandY}" width="${spanW}" height="${bandH}" rx="6" fill="rgba(42, 157, 143, 0.18)" stroke="#2a9d8f" stroke-width="2"/>
         </g>`;
     })() : '';
 
@@ -524,7 +609,10 @@
         stepUi = `
           <div class="tp-step-box done">
             <div class="tp-done-text">◯ せいかい！ <strong>${num(st.finalPrice)}</strong></div>
-            <button type="button" class="mini-btn active" data-apply="${st.finalPrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+            <div class="tp-done-btns">
+              ${getCompareBtnHtml(state, pIdx)}
+              <button type="button" class="mini-btn active" data-apply="${st.finalPrice}" data-pidx="${pIdx}">この金額をレジへ</button>
+            </div>
           </div>`;
       }
     }
@@ -533,7 +621,7 @@
     const showStatic100Yen = ps.nlMoved || ansDone;
 
     return `
-      <div class="tp-card ${ansDone ? 'is-done' : ''}">
+      <div class="tp-card ${ansDone ? 'is-done' : ''} ${state.focusPanelIdx === null && state.panels.length > 1 ? 'is-tappable' : ''}" data-tp-card="${pIdx}">
         <div class="tp-fixed-visual is-nl">
           <div class="tp-head">
             <span class="tp-store">${item.label || ''}</span>
@@ -559,6 +647,7 @@
               <!-- 0（円軸の上のみ！％軸の0%と重複させない！） -->
               <text x="${x0}" y="${yYen - 11}" font-size="10.5" font-weight="bold" fill="#334155" text-anchor="middle">0</text>
 
+              ${targetBandSvg}
               ${ticks}
               ${tenBoxSvg}
               ${trapSvg}
@@ -568,7 +657,7 @@
                 <circle cx="${x100}" cy="${yPct}" r="6" fill="${ansDone ? '#2a9d8f' : '#ff6b2b'}" stroke="#fff" stroke-width="2"/>
                 <circle cx="${x100}" cy="${yYen}" r="4.5" fill="${ansDone ? '#2a9d8f' : '#ff6b2b'}"/>
                 <rect x="${x100 - 26}" y="${boxY}" width="52" height="24" rx="7" fill="${ansDone ? '#2a9d8f' : '#fff'}" stroke="${ansDone ? '#1d6f65' : '#ff6b2b'}" stroke-width="2.5"/>
-                <text class="nl-mover-val" x="${x100}" y="${boxY + 16}" font-size="11.5" font-weight="bold" fill="${ansDone ? '#fff' : '#c94812'}" text-anchor="middle">${ansDone ? num(st.finalPrice) : (ps.nlMoved ? '' : num(st.basePrice))}</text>
+                <text class="nl-mover-val" x="${x100}" y="${boxY + 16}" font-size="11.5" font-weight="bold" fill="${ansDone ? '#fff' : '#c94812'}" text-anchor="middle">${ansDone ? num(st.finalPrice) : (ps.nlMoved ? 'ここ？' : num(st.basePrice))}</text>
               </g>
             </svg>
           </div>
@@ -582,16 +671,27 @@
   /**
    * 入力パッドHTML生成（ワイド画面は右サイドパネル・狭幅スマホは下部ドック）
    */
-  function buildPadInnerHtml(state, slot, isSide) {
-    const curVal = getSlotValue(state, slot);
-    const ps = state.panels[slot.pIdx];
+  function buildSideProblemHtml(state, pIdx) {
+    const ps = state.panels[pIdx];
     const item = ps ? ps.item : null;
-    const problemBox = (isSide && item) ? `
+    if (!item) return '';
+    const compareLink = state.panels.length > 1
+      ? `<button type="button" class="spb-back-btn" data-compare-back="${pIdx}">← 比較にもどる</button>`
+      : '';
+    return `
       <div class="side-problem-box">
-        <div class="spb-item">${state.titleText ? `🛒 ${state.titleText}` : '問題'}</div>
+        <div class="spb-top">
+          <div class="spb-item">${state.titleText ? `🛒 ${state.titleText}` : '問題'}</div>
+          ${compareLink}
+        </div>
         <div class="spb-store">${item.label || ''}</div>
         <div class="spb-pitch">${item.pitch || item.displayTag || ''}</div>
-      </div>` : '';
+      </div>`;
+  }
+
+  function buildPadInnerHtml(state, slot, isSide) {
+    const curVal = getSlotValue(state, slot);
+    const problemBox = isSide ? buildSideProblemHtml(state, slot.pIdx) : '';
 
     return `
       ${problemBox}
@@ -756,34 +856,15 @@
   }
 
   /**
-   * 自前の入力ドック（PC/iPad横の入力中は右サイドパネルに収納して下部ドックを非表示！）
+   * 自前の入力ドック（最初は非表示！タップして入力するときだけ表示！）
    */
   function renderDock(dockHost, state, rerender, useSidePanel) {
-    if (useSidePanel) {
+    if (useSidePanel || !state.activeSlot) {
       dockHost.classList.add('hidden');
       dockHost.innerHTML = '';
       return;
     }
     dockHost.classList.remove('hidden');
-    if (!state.activeSlot) {
-      dockHost.classList.add('is-idle');
-      dockHost.innerHTML = `
-        <div class="rdock-idle">
-          <span>✏️ 数字を入れたい <strong>白い枠</strong> をタップすると、ここにテンキー・手書きパッドが出ます</span>
-          <div class="rdock-mode-tabs">
-            <button type="button" class="rdock-mtab ${state.dockMode === 'calc' ? 'active' : ''}" data-dm="calc">🔢 テンキー</button>
-            <button type="button" class="rdock-mtab ${state.dockMode === 'hand' ? 'active' : ''}" data-dm="hand">✍️ 手書き</button>
-          </div>
-        </div>`;
-      dockHost.querySelectorAll('[data-dm]').forEach((b) => {
-        b.addEventListener('click', () => {
-          state.dockMode = b.dataset.dm;
-          if (global.GameAudio) global.GameAudio.click();
-          renderDock(dockHost, state, rerender, false);
-        });
-      });
-      return;
-    }
     dockHost.classList.remove('is-idle');
     dockHost.innerHTML = buildPadInnerHtml(state, state.activeSlot, false);
     bindPadControls(dockHost, state, state.activeSlot, rerender, false);
@@ -859,8 +940,11 @@
 
     const activeMemoTool = state.memoTool || 'none';
     const isDrawingMode = activeMemoTool === 'pen' || activeMemoTool === 'eraser';
-    const useSidePanel = !!(state.activeSlot && isWideBoard());
-    const focusPIdx = useSidePanel ? state.activeSlot.pIdx : -1;
+    // 1問だけのとき（割引道場）は常に1カラム表示、複数店舗は focusPanelIdx に従って比較⇔集中を切替！
+    if (state.focusPanelIdx !== null && state.focusPanelIdx >= panels.length) state.focusPanelIdx = null;
+    const isFocused = state.focusPanelIdx !== null && isWideBoard();
+    const useSidePanel = isFocused;
+    const focusPIdx = isFocused ? state.focusPanelIdx : -1;
 
     container.innerHTML = `
       <div class="rp-header">
@@ -1047,8 +1131,18 @@
     const dockHost = container.querySelector('#rulerKeypadDock');
     const sideHost = container.querySelector('#sideInputHost');
     if (useSidePanel && sideHost) {
-      sideHost.innerHTML = buildPadInnerHtml(state, state.activeSlot, true);
-      bindPadControls(sideHost, state, state.activeSlot, rerender, true);
+      if (state.activeSlot && state.activeSlot.pIdx === focusPIdx) {
+        sideHost.innerHTML = buildPadInnerHtml(state, state.activeSlot, true);
+        bindPadControls(sideHost, state, state.activeSlot, rerender, true);
+      } else {
+        const ps = panels[focusPIdx];
+        const st = currentStage(ps);
+        const isDoneNow = !st || (state.tab === 'tape' ? ps.tapePhase >= 4 : ps.nlPhase >= 2);
+        const guideTxt = isDoneNow
+          ? '計算できたよ！左のボタンで「比較する」か「この金額をレジへ」を押そう。'
+          : '左の図や答えをたしかめて「つぎへ →」を押そう！';
+        sideHost.innerHTML = `${buildSideProblemHtml(state, focusPIdx)}<div class="side-status-note">${guideTxt}</div>`;
+      }
     }
     renderDock(dockHost, state, rerender, useSidePanel);
 
@@ -1057,6 +1151,7 @@
       b.addEventListener('click', () => {
         state.tab = b.dataset.rTab;
         state.activeSlot = null;
+        state.focusPanelIdx = null;
         if (global.GameAudio) global.GameAudio.click();
         rerender();
       });
@@ -1065,6 +1160,7 @@
       b.addEventListener('click', () => {
         state.mobileIdx = parseInt(b.dataset.mTab, 10);
         state.activeSlot = null;
+        state.focusPanelIdx = null;
         if (global.GameAudio) global.GameAudio.click();
         rerender();
       });
@@ -1078,12 +1174,42 @@
       });
     }
 
+    // 「比較にもどる／B店と比較する」ボタン
+    container.querySelectorAll('[data-compare-back]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.focusPanelIdx = null;
+        state.activeSlot = null;
+        if (global.GameAudio) global.GameAudio.click();
+        rerender();
+      });
+    });
+
+    // A店・B店カードをタップ → そのまま計算モード（フォーカス＋最初の入力枠ON）へ！
+    container.querySelectorAll('[data-tp-card]').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (state.memoTool !== 'none') return;
+        if (state.focusPanelIdx !== null) return;
+        if (e.target.closest('button, [data-drag-track].is-draggable')) return;
+        const pIdx = parseInt(card.dataset.tpCard, 10);
+        if (global.GameAudio) global.GameAudio.select();
+        state.focusPanelIdx = pIdx;
+        state.mobileIdx = pIdx;
+        state.activeSlot = getNextSlotForPanel(state, pIdx);
+        rerender();
+      });
+    });
+
     // 穴埋め枠タップ → ワイド画面は右サイドパネル、狭幅スマホは下部ドックを開く（OSキーボード絶対回避！）
     container.querySelectorAll('[data-slot-pidx]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         if (global.GameAudio) global.GameAudio.click();
+        const pIdx = parseInt(btn.dataset.slotPidx, 10);
+        state.focusPanelIdx = pIdx;
+        state.mobileIdx = pIdx;
         state.activeSlot = {
-          pIdx: parseInt(btn.dataset.slotPidx, 10),
+          pIdx,
           kind: btn.dataset.slotKind,
           field: btn.dataset.slotField,
           label: btn.dataset.slotLabel
@@ -1299,7 +1425,7 @@
             const mx = 48 + ((396 - 48) * st.keepPct) / 100;
             mover.style.transform = `translateX(${mx - 396}px)`;
             const t = mover.querySelector('.nl-mover-val');
-            if (t) t.textContent = '';
+            if (t) t.textContent = 'ここ？';
           }
         }, 80);
       });
@@ -1321,6 +1447,7 @@
     container.querySelectorAll('[data-apply]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.activeSlot = null;
+        state.focusPanelIdx = null;
         const val = parseInt(btn.dataset.apply, 10);
         const pIdx = parseInt(btn.dataset.pidx, 10);
         if (onApplyAnswer) onApplyAnswer(pIdx, val);

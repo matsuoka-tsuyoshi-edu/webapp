@@ -262,14 +262,41 @@
             ctx.textAlign = 'left';
           }
         }
-        if (tenShown) {
-          const mid0 = lx0 + lw / 20;
+        // 0〜10%区間の「円と％の間いっぱい」の強調枠
+        const cellW = lw / 10;
+        const mid0 = lx0 + cellW / 2;
+        const bandY = Math.min(yYen, yPct) + 6;
+        const bandH = Math.abs(yPct - yYen) - 12;
+        if (st && ps.nlPhase >= 1) {
+          const targetX = lx0 + (lw * st.keepPct) / 100;
+          ctx.fillStyle = ps.nlPhase >= 2 ? 'rgba(42,157,143,0.18)' : 'rgba(255,107,43,0.14)';
+          roundRect(ctx, lx0, bandY, Math.max(0, targetX - lx0), bandH, 8);
+          ctx.fill();
+          ctx.strokeStyle = ps.nlPhase >= 2 ? '#2a9d8f' : '#ff6b2b';
+          ctx.lineWidth = 2;
+          if (ps.nlPhase === 1) ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (st && !tenShown) {
+          ctx.fillStyle = 'rgba(255,224,130,0.55)';
+          roundRect(ctx, lx0 + 2, bandY, cellW - 4, bandH, 8);
+          ctx.fill();
+          ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = '#92400e'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('10%分', mid0, yMid - 8);
+          ctx.font = 'bold 14px sans-serif';
+          ctx.fillText('ここ！', mid0, yMid + 12);
+          ctx.textAlign = 'left';
+        } else if (tenShown) {
           ctx.fillStyle = '#fff8db';
-          roundRect(ctx, mid0 - 22, yMid - 15, 44, 30, 6);
+          roundRect(ctx, lx0 + 2, bandY, cellW - 4, bandH, 8);
           ctx.fill();
           ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5; ctx.stroke();
-          ctx.fillStyle = '#92400e'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(num(st.tenPctAmt), mid0, yMid);
+          ctx.fillStyle = '#b45309'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('10%分', mid0, yMid - 8);
+          ctx.fillStyle = '#92400e'; ctx.font = 'bold 15px sans-serif';
+          ctx.fillText(num(st.tenPctAmt), mid0, yMid + 12);
           ctx.textAlign = 'left';
         }
         if (st) {
