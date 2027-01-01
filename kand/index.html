@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+
+  <title>KAND — かんたんDTP・やさしいWebワープロ</title>
+  <meta name="description" content="学校のiPad・PC・スマホでそのまま使える、ログイン不要のやさしいWebワープロ＆PageMaker風ミニDTPアプリ">
+  <meta name="theme-color" content="#2f3542">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="KAND">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="manifest" href="./manifest.webmanifest?v=0.1.0">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=0.1.0">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=0.1.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=0.1.0">
+  <link rel="stylesheet" href="./styles.css?v=0.1.0">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 上部ツールバー -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <div class="brand" aria-label="KAND">
+          <img src="./icons/icon.svg?v=0.1.0" alt="" class="brand-icon" width="24" height="24">
+          <span class="brand-name">KAND</span>
+        </div>
+        <input id="docTitle" class="doc-title-input" type="text" value="あたらしい文書" maxlength="60" aria-label="文書のタイトル" placeholder="タイトル">
+      </div>
+
+      <nav class="mode-switch" aria-label="モード切替">
+        <button type="button" id="btnModeWord" class="mode-btn is-active" data-mode="word">
+          <span class="mode-label-full">ワープロ</span>
+        </button>
+        <button type="button" id="btnModeDtp" class="mode-btn" data-mode="dtp">
+          <span class="mode-label-full">DTP（じゆう）</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="btnUndo" class="tb-btn icon-btn" title="もどす (Ctrl+Z)" aria-label="もどす">↶</button>
+        <button type="button" id="btnRedo" class="tb-btn icon-btn" title="やりなおす (Ctrl+Y)" aria-label="やりなおす">↷</button>
+        <button type="button" id="btnTemplate" class="tb-btn hide-xs" title="テンプレート">ひながた</button>
+        <button type="button" id="btnFileMenu" class="tb-btn tb-btn-primary" title="保存・読み込み・印刷・共有">ほぞん・しゅつりょく</button>
+        <button type="button" id="btnFullscreen" class="tb-btn icon-btn" title="ぜんがめん" aria-label="全画面表示">⛶</button>
+        <a href="./manual/index.html" target="_blank" rel="noopener" class="tb-btn icon-btn manual-link" title="つかいかたマニュアル" aria-label="使い方マニュアル">？</a>
+      </div>
+    </header>
+
+    <!-- ワープロモード用 書式バー -->
+    <div id="wordToolbar" class="subbar" role="toolbar" aria-label="ワープロ書式ツール">
+      <div class="subbar-scroll">
+        <select id="wfBlock" class="ctrl-select" aria-label="だんらくの種類">
+          <option value="P">ふつう</option>
+          <option value="H1">おおみだし</option>
+          <option value="H2">こみだし</option>
+        </select>
+        <select id="wfSize" class="ctrl-select" aria-label="もじの大きさ">
+          <option value="14">小</option>
+          <option value="16" selected>中</option>
+          <option value="20">大</option>
+          <option value="26">特大</option>
+        </select>
+        <button type="button" class="fmt-btn" data-cmd="bold" title="太字"><strong>B</strong></button>
+        <button type="button" class="fmt-btn" data-cmd="underline" title="下線"><u>U</u></button>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="color-swatches" aria-label="もじの色">
+          <button type="button" class="swatch" data-color="#1e293b" style="background:#1e293b" title="くろ"></button>
+          <button type="button" class="swatch" data-color="#dc2626" style="background:#dc2626" title="あか"></button>
+          <button type="button" class="swatch" data-color="#2563eb" style="background:#2563eb" title="あお"></button>
+          <button type="button" class="swatch" data-color="#16a34a" style="background:#16a34a" title="みどり"></button>
+          <button type="button" class="swatch" data-color="#d97706" style="background:#d97706" title="オレンジ"></button>
+        </div>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="fmt-btn" data-cmd="justifyLeft" title="左よせ">≡左</button>
+        <button type="button" class="fmt-btn" data-cmd="justifyCenter" title="中央よせ">≡中</button>
+        <button type="button" class="fmt-btn" data-cmd="justifyRight" title="右よせ">≡右</button>
+        <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="箇条書き">・一覧</button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" id="btnWordInsertImg" class="fmt-btn" title="写真を入れる">しゃしん</button>
+        <button type="button" id="btnWordInsertTable" class="fmt-btn" title="表を入れる">ひょう</button>
+        <button type="button" id="btnWordToDtp" class="fmt-btn fmt-accent" title="今の文をDTP紙面へ送る">DTPへ送る</button>
+      </div>
+    </div>
+
+    <!-- 作業エリア（ペーストボード + ルーラー + A4用紙） -->
+    <main id="workspace" class="workspace" role="main">
+      <!-- DTPモード用 簡易ルーラー -->
+      <div id="rulerCorner" class="ruler-corner" aria-hidden="true">mm</div>
+      <div id="rulerTop" class="ruler-top" aria-hidden="true"></div>
+      <div id="rulerLeft" class="ruler-left" aria-hidden="true"></div>
+
+      <!-- スクロール／パン可能なペーストボード -->
+      <div id="pasteboard" class="pasteboard">
+        <div id="paperScaleBox" class="paper-scale-box">
+          <div id="paper" class="a4-paper paper-portrait" data-orientation="portrait">
+            <!-- グリッド表示（DTPモード・スナップON時） -->
+            <div id="paperGrid" class="paper-grid" aria-hidden="true"></div>
+            <!-- 吸着ガイド線 -->
+            <div id="guideV" class="snap-guide snap-guide-v" hidden></div>
+            <div id="guideH" class="snap-guide snap-guide-h" hidden></div>
+
+            <!-- ワープロモード用レイヤー -->
+            <div id="wordLayer" class="word-layer">
+              <div id="wordEditor" class="word-editor" contenteditable="true" spellcheck="false" aria-label="ワープロ本文入力エリア" data-placeholder="ここに文を入力してみよう！右上の「ひながた」からもはじめられます。"></div>
+            </div>
+
+            <!-- DTPモード用レイヤー -->
+            <div id="dtpLayer" class="dtp-layer" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DTPモード用 フローティングメインパレット -->
+      <aside id="mainPalette" class="floating-palette main-palette" hidden aria-label="ツールパレット">
+        <div class="palette-head" data-drag-handle="mainPalette">
+          <span class="palette-title">どうぐ</span>
+          <button type="button" class="palette-min" data-collapse="mainPalette" aria-label="折りたたむ">−</button>
+        </div>
+        <div class="palette-body main-tools">
+          <button type="button" class="tool-btn is-active" data-tool="select" title="えらぶ・うごかす">
+            <span class="tool-ico">↖</span>
+            <span class="tool-txt">えらぶ</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="text-h" title="よこがき枠">
+            <span class="tool-ico">▤</span>
+            <span class="tool-txt">よこ文</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="text-v" title="たてがき枠">
+            <span class="tool-ico">▥</span>
+            <span class="tool-txt">たて文</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="wordart" title="かざり文字">
+            <span class="tool-ico">Ａ</span>
+            <span class="tool-txt">かざり</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="image" title="しゃしん">
+            <span class="tool-ico">▣</span>
+            <span class="tool-txt">しゃしん</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="shape" title="ずけい">
+            <span class="tool-ico">◆</span>
+            <span class="tool-txt">ずけい</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- DTPモード用 サブパレット（コンテキスト式） -->
+      <aside id="subPalette" class="floating-palette sub-palette" hidden aria-label="設定パレット">
+        <div class="palette-head" data-drag-handle="subPalette">
+          <span id="subPaletteTitle" class="palette-title">しあげ</span>
+          <button type="button" class="palette-min" data-collapse="subPalette" aria-label="折りたたむ">−</button>
+        </div>
+        <div id="subPaletteBody" class="palette-body sub-body">
+          <!-- JSで動的生成 -->
+        </div>
+      </aside>
+    </main>
+
+    <!-- 下部ステータスバー -->
+    <footer class="statusbar" role="contentinfo">
+      <div class="status-left">
+        <span id="statusPaper" class="status-chip">A4 たて</span>
+        <button type="button" id="btnRotatePaper" class="status-btn" title="紙の向きをかえる">むき</button>
+        <span class="status-sep hide-xs">|</span>
+        <button type="button" id="btnZoomOut" class="status-btn" aria-label="しゅくしょう">−</button>
+        <button type="button" id="btnZoomFit" class="status-btn" title="画面にぴったり">
+          <span id="statusZoom">100%</span>
+        </button>
+        <button type="button" id="btnZoomIn" class="status-btn" aria-label="かくだい">＋</button>
+        <button type="button" id="btnSnapToggle" class="status-btn dtp-only" hidden title="ますめに吸着">吸着:ON</button>
+        <button type="button" id="btnGridToggle" class="status-btn dtp-only hide-xs" hidden title="ますめ表示">方眼</button>
+      </div>
+
+      <div class="status-right">
+        <span id="statusCount" class="status-count">0文字（0.0枚）</span>
+        <span id="statusSave" class="status-save hide-xs">自動保存OK</span>
+        <button type="button" id="btnInfo" class="info-circle-btn" title="著作権・ライセンス表示" aria-label="著作権・ライセンス情報">i</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 隠しファイル入力 -->
+  <input id="inputImageWord" type="file" accept="image/*" hidden>
+  <input id="inputImageDtp" type="file" accept="image/*" hidden>
+  <input id="inputDocx" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+  <input id="inputJson" type="file" accept=".json,application/json" hidden>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- モーダル共通オーバーレイ -->
+  <div id="modalOverlay" class="modal-overlay" hidden>
+    <div id="modalDialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h2 id="modalTitle" class="modal-title"></h2>
+        <button type="button" id="modalClose" class="modal-close" aria-label="とじる">×</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFooter" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- 外部依存なし・Vanilla JS -->
+  <script src="./js/config.js?v=0.1.0"></script>
+  <script src="./js/zip-docx.js?v=0.1.0"></script>
+  <script src="./js/storage.js?v=0.1.0"></script>
+  <script src="./js/renderer-export.js?v=0.1.0"></script>
+  <script src="./js/word-mode.js?v=0.1.0"></script>
+  <script src="./js/dtp-mode.js?v=0.1.0"></script>
+  <script src="./js/palettes.js?v=0.1.0"></script>
+  <script src="./js/app.js?v=0.1.0"></script>
+</body>
+</html>
