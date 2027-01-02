@@ -432,10 +432,13 @@
           ctx.fillStyle = d.bg;
           ctx.fillRect(0, 0, w, h);
         }
-        if (d.border) {
-          ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(1, 1, w - 2, h - 2);
+        const bw = d.borderWidth !== undefined ? Number(d.borderWidth) : (d.border ? 2 : 0);
+        if (bw > 0) {
+          ctx.strokeStyle = d.borderColor || '#334155';
+          ctx.lineWidth = bw;
+          if (d.border && d.borderWidth === undefined) ctx.setLineDash([6, 4]);
+          ctx.strokeRect(bw / 2, bw / 2, Math.max(1, w - bw), Math.max(1, h - bw));
+          ctx.setLineDash([]);
         }
         if (d.writingMode === 'vertical-rl') {
           drawVerticalText(ctx, d, w, h);
@@ -443,6 +446,12 @@
           drawHorizontalText(ctx, d, w, h);
         }
       } else if (obj.type === 'wordart') {
+        const bw = Math.max(0, Number(d.boxBorderWidth) || 0);
+        if (bw > 0) {
+          ctx.strokeStyle = d.boxBorderColor || '#1e293b';
+          ctx.lineWidth = bw;
+          ctx.strokeRect(bw / 2, bw / 2, Math.max(1, w - bw), Math.max(1, h - bw));
+        }
         const svgStr = KAND.buildWordArtSvg(d, obj.id);
         const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
         const img = await loadImg(svgUrl);
@@ -612,6 +621,9 @@
   // 高解像度 PNG Blob 生成
   KAND.renderPaperToPngBlob = async function (doc, pixelRatio) {
     pixelRatio = pixelRatio || 2;
+    if (doc.meta.mode === 'genkou' && KAND.renderGenkouToPngBlob) {
+      return KAND.renderGenkouToPngBlob(doc, pixelRatio);
+    }
     const p = KAND.PAPER[doc.meta.orientation || 'portrait'];
     const canvas = document.createElement('canvas');
     canvas.width = p.w * pixelRatio;
@@ -657,7 +669,7 @@
   // 印刷実行（ぼかし切り抜き画像を印刷前のみ透過PNGへ一時差し替え）
   KAND.printPaper = async function (doc) {
     const paper = document.getElementById('paper');
-    const isLand = doc.meta.orientation === 'landscape';
+    const isLand = doc.meta.mode === 'genkou' || doc.meta.orientation === 'landscape';
 
     // @page size を動的切替
     let styleEl = document.getElementById('kandDynamicPageStyle');

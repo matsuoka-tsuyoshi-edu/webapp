@@ -520,7 +520,20 @@
     let bodyXml = '';
     const isLandscape = doc.meta.orientation === 'landscape';
 
-    if (doc.meta.mode === 'word' && doc.wordHtml) {
+    if (doc.meta.mode === 'genkou' && doc.genkou) {
+      const gk = doc.genkou;
+      if (gk.title) {
+        bodyXml += '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>' +
+          xmlEscape(gk.title) + '</w:t></w:r></w:p>';
+      }
+      if (gk.author) {
+        bodyXml += '<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">' +
+          xmlEscape(gk.author) + '</w:t></w:r></w:p>';
+      }
+      for (const line of String(gk.body || '').split('\n')) {
+        bodyXml += '<w:p><w:r><w:t xml:space="preserve">' + xmlEscape(line) + '</w:t></w:r></w:p>';
+      }
+    } else if (doc.meta.mode === 'word' && doc.wordHtml) {
       const wrap = document.createElement('div');
       wrap.innerHTML = doc.wordHtml;
 

@@ -137,6 +137,7 @@
     } else {
       const gridOn = KAND.isGridVisible && KAND.isGridVisible();
       const marginOn = KAND.isMarginGuideVisible && KAND.isMarginGuideVisible();
+      const marginMm = KAND.getMarginMm ? KAND.getMarginMm() : (KAND.MARGIN_MM || 15);
       const multiOn = KAND.isMultiSelectMode && KAND.isMultiSelectMode();
       bodyEl.innerHTML =
         '<p class="sub-hint">' + KAND.t('hintDefault') + '</p>' +
@@ -154,7 +155,11 @@
         '<div class="sub-row">' +
         '<button type="button" class="sub-btn' + (gridOn ? ' sub-btn-primary' : '') + '" id="spToggleGrid">' + KAND.t('grid') + ':' + (gridOn ? 'ON' : 'OFF') + '</button>' +
         '<button type="button" class="sub-btn' + (marginOn ? ' sub-btn-primary' : '') + '" id="spToggleMargin">' + KAND.t('marginGuide') + ':' + (marginOn ? 'ON' : 'OFF') + '</button>' +
-        '</div>';
+        '</div>' +
+        (marginOn
+          ? '<div><span class="sub-label">' + KAND.t('marginWidthLabel') + ': <span id="spMmVal">' + marginMm + '</span>mm</span>' +
+            '<input type="range" id="spMarginMm" class="sub-range" min="0" max="35" step="1" value="' + marginMm + '"></div>'
+          : '');
       bodyEl.querySelector('#spToggleMulti').onclick = () => KAND.setMultiSelectMode(!multiOn);
       bodyEl.querySelector('#spAddH').onclick = () => KAND.addDtpText('horizontal-tb');
       bodyEl.querySelector('#spAddV').onclick = () => KAND.addDtpText('vertical-rl');
@@ -162,6 +167,17 @@
       bodyEl.querySelector('#spAddImg').onclick = () => KAND.triggerDtpImagePick();
       bodyEl.querySelector('#spToggleGrid').onclick = () => KAND.setGridVisible(!gridOn);
       bodyEl.querySelector('#spToggleMargin').onclick = () => KAND.setMarginGuideVisible(!marginOn);
+      const spMm = bodyEl.querySelector('#spMarginMm');
+      if (spMm) {
+        spMm.addEventListener('input', () => {
+          const val = Number(spMm.value);
+          bodyEl.querySelector('#spMmVal').textContent = val;
+          if (KAND.setMarginMm) KAND.setMarginMm(val, true);
+        });
+        spMm.addEventListener('change', () => {
+          if (KAND.setMarginMm) KAND.setMarginMm(Number(spMm.value), false);
+        });
+      }
     }
   }
 

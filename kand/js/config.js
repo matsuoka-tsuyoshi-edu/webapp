@@ -8,21 +8,24 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.2.0';
+  KAND.APP_VERSION = '0.3.0';
   KAND.MARGIN_MM = 15;
   KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
-  KAND.BUILD_DATE = '2027-01-01';
+  KAND.BUILD_DATE = '2027-01-02';
   KAND.STORAGE_KEY = 'kand_doc_v1';
   KAND.STORAGE_KEY_PREFS = 'kand_prefs_v1';
 
-  // 表記モード設定（standard: 標準・漢字 / easy: やさしい・かな多め）
-  let currentPrefs = { lang: 'standard' };
+  // 表記モード・余白幅設定（standard: 標準・漢字 / easy: やさしい・かな多め）
+  let currentPrefs = { lang: 'standard', marginMm: 15 };
   try {
     const raw = localStorage.getItem(KAND.STORAGE_KEY_PREFS);
     if (raw) {
       const p = JSON.parse(raw);
       if (p && (p.lang === 'standard' || p.lang === 'easy')) {
-        currentPrefs = p;
+        currentPrefs.lang = p.lang;
+      }
+      if (p && typeof p.marginMm === 'number' && p.marginMm >= 0 && p.marginMm <= 40) {
+        currentPrefs.marginMm = Math.round(p.marginMm);
       }
     }
   } catch (e) { /* noop */ }
@@ -38,11 +41,25 @@
     } catch (e) { /* noop */ }
   };
 
+  KAND.getSavedMarginMm = function () {
+    return typeof currentPrefs.marginMm === 'number' ? currentPrefs.marginMm : KAND.MARGIN_MM;
+  };
+
+  KAND.saveMarginMm = function (mm) {
+    const v = Math.max(0, Math.min(40, Math.round(Number(mm) || 0)));
+    currentPrefs.marginMm = v;
+    try {
+      localStorage.setItem(KAND.STORAGE_KEY_PREFS, JSON.stringify(currentPrefs));
+    } catch (e) { /* noop */ }
+    return v;
+  };
+
   // UI文言辞書（標準＝小学校高学年〜中学生向け／かな＝ひらがな多め）
   KAND.DICT = {
     standard: {
       newDocTitle: '新しい文書',
       modeWord: 'ワープロ',
+      modeGenkou: '原稿用紙',
       modeDtp: 'DTP（自由配置）',
       undo: '戻す',
       redo: 'やり直す',
@@ -143,6 +160,32 @@
       frameReset: '位置をリセット',
       frameChange: '別の写真',
       ctxEmpty: '追加・表示',
+      tabText: '文字',
+      tabColor: '色',
+      tabColorBorder: '色・枠',
+      colorNone: 'なし',
+      bgColorLabel: '背景の色',
+      boxBorderWLabel: '枠の太さ',
+      boxBorderCLabel: '枠の色',
+      marginWidthLabel: '余白の幅',
+      zoomWidth: '幅',
+      zoomFit: '全体',
+      genkouTabEdit: '入力',
+      genkouTabPreview: '原稿用紙',
+      genkouTitleLabel: '題名（3マス下げ）',
+      genkouAuthorLabel: '学年・名前（下揃え）',
+      genkouBodyLabel: '本文（横書きで入力 → 縦書き原稿用紙へ自動配置）',
+      genkouSizeLabel: 'マス数',
+      genkouColorLabel: '罫線色',
+      genkouFontLabel: '書体',
+      genkouColorGreen: '緑',
+      genkouColorBrown: '茶',
+      genkouColorGray: '灰',
+      genkouKinsoku: '句読点・小書きのぶら下げ',
+      genkouAutoHeader: '題名・名前を自動配置',
+      genkouPrintGrid: '印刷・画像にマス目を出す',
+      genkouFromWord: 'ワープロから取込',
+      genkouPageUnit: '枚目',
       saveOk: '自動保存OK',
       saving: '保存中...',
       saveWarn: '容量注意',
@@ -258,6 +301,7 @@
     easy: {
       newDocTitle: 'あたらしい文書',
       modeWord: 'ワープロ',
+      modeGenkou: 'げんこう用紙',
       modeDtp: 'DTP（じゆう）',
       undo: 'もどす',
       redo: 'やりなおす',
@@ -358,6 +402,32 @@
       frameReset: '位置をもどす',
       frameChange: 'べつの写真',
       ctxEmpty: 'ついか・表示',
+      tabText: '文字',
+      tabColor: '色',
+      tabColorBorder: '色・ワク',
+      colorNone: 'なし',
+      bgColorLabel: 'はいけいの色',
+      boxBorderWLabel: 'ワクの太さ',
+      boxBorderCLabel: 'ワクの色',
+      marginWidthLabel: 'よはくの幅',
+      zoomWidth: '幅',
+      zoomFit: '全体',
+      genkouTabEdit: '入力',
+      genkouTabPreview: '用紙',
+      genkouTitleLabel: 'だいめい（3マス下げ）',
+      genkouAuthorLabel: '学年・なまえ（下ぞろえ）',
+      genkouBodyLabel: '本文（よこ書きで入力 → たて書き用紙へ反映）',
+      genkouSizeLabel: 'マス数',
+      genkouColorLabel: 'せんの色',
+      genkouFontLabel: 'しょたい',
+      genkouColorGreen: 'みどり',
+      genkouColorBrown: 'ちゃ',
+      genkouColorGray: 'グレー',
+      genkouKinsoku: '「、。っ」のぶら下げ',
+      genkouAutoHeader: 'だいめい・なまえ自動配置',
+      genkouPrintGrid: 'いんさつにマスを出す',
+      genkouFromWord: 'ワープロから取込',
+      genkouPageUnit: '枚目',
       saveOk: '自動保存OK',
       saving: 'ほぞん中...',
       saveWarn: '容量注意',
@@ -623,6 +693,21 @@
     return 'radial-gradient(ellipse at center, #000 ' + inner + '%, transparent 100%)';
   };
 
+  // 原稿用紙初期データ
+  KAND.createDefaultGenkou = function () {
+    return {
+      title: 'わたしの作文',
+      author: '○年○組　名前',
+      body: '　ここに作文を入力すると、右の原稿用紙に自動で縦書きになって並びます。\n　「、」や「。」、「っ」「ゃ」「ゅ」「ょ」は、行の先頭に来ないように前のマスへぶら下げます。\n「楽しいね！」\n　と、みんなが笑顔になりました。',
+      size: 400,
+      gridColor: 'green',
+      fontFamily: 'mincho',
+      kinsoku: true,
+      autoHeader: true,
+      printGrid: true
+    };
+  };
+
   // 初期ドキュメント生成
   KAND.createEmptyDoc = function () {
     return {
@@ -635,6 +720,7 @@
         updatedAt: new Date().toISOString()
       },
       wordHtml: '',
+      genkou: KAND.createDefaultGenkou(),
       objects: []
     };
   };

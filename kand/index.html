@@ -16,11 +16,11 @@
   <meta name="apple-mobile-web-app-title" content="KAND">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="./manifest.webmanifest?v=0.2.0">
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=0.2.0">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=0.2.0">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=0.2.0">
-  <link rel="stylesheet" href="./styles.css?v=0.2.0">
+  <link rel="manifest" href="./manifest.webmanifest?v=0.3.0">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=0.3.0">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=0.3.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=0.3.0">
+  <link rel="stylesheet" href="./styles.css?v=0.3.0">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -28,7 +28,7 @@
     <header class="topbar" role="banner">
       <div class="topbar-left">
         <div class="brand" aria-label="KAND">
-          <img src="./icons/icon.svg?v=0.2.0" alt="" class="brand-icon" width="24" height="24">
+          <img src="./icons/icon.svg?v=0.3.0" alt="" class="brand-icon" width="24" height="24">
           <span class="brand-name">KAND</span>
         </div>
         <input id="docTitle" class="doc-title-input" type="text" value="新しい文書" maxlength="60" aria-label="文書のタイトル" placeholder="タイトル">
@@ -37,6 +37,9 @@
       <nav class="mode-switch" aria-label="モード切替">
         <button type="button" id="btnModeWord" class="mode-btn is-active" data-mode="word">
           <span class="mode-label-full" data-i18n="modeWord">ワープロ</span>
+        </button>
+        <button type="button" id="btnModeGenkou" class="mode-btn" data-mode="genkou">
+          <span class="mode-label-full" data-i18n="modeGenkou">原稿用紙</span>
         </button>
         <button type="button" id="btnModeDtp" class="mode-btn" data-mode="dtp">
           <span class="mode-label-full" data-i18n="modeDtp">DTP（自由配置）</span>
@@ -126,6 +129,61 @@
         </div>
       </div>
 
+      <!-- 原稿用紙モード ワークスペース -->
+      <section id="genkouWorkspace" class="genkou-workspace" hidden aria-label="原稿用紙編集モード">
+        <div class="genkou-mobile-tabs" role="tablist">
+          <button type="button" class="genkou-mtab is-active" data-gtab="edit" data-i18n="genkouTabEdit">入力</button>
+          <button type="button" class="genkou-mtab" data-gtab="preview" data-i18n="genkouTabPreview">原稿用紙</button>
+        </div>
+        <div class="genkou-panes">
+          <div id="genkouEditorPane" class="genkou-editor-pane">
+            <div class="gk-options">
+              <label class="gk-opt"><span data-i18n="genkouSizeLabel">マス数</span>
+                <select id="gkSize">
+                  <option value="400">400字 (20×20)</option>
+                  <option value="200">200字 (10×20)</option>
+                </select>
+              </label>
+              <label class="gk-opt"><span data-i18n="genkouColorLabel">罫線色</span>
+                <select id="gkColor">
+                  <option value="green" data-i18n="genkouColorGreen">緑</option>
+                  <option value="brown" data-i18n="genkouColorBrown">茶</option>
+                  <option value="gray" data-i18n="genkouColorGray">灰</option>
+                </select>
+              </label>
+              <label class="gk-opt"><span data-i18n="genkouFontLabel">書体</span>
+                <select id="gkFont">
+                  <option value="mincho">明朝</option>
+                  <option value="gothic">ゴシック</option>
+                  <option value="kyokasho">教科書風</option>
+                </select>
+              </label>
+            </div>
+            <div class="gk-checks">
+              <label><input type="checkbox" id="gkKinsoku" checked> <span data-i18n="genkouKinsoku">句読点・小書きのぶら下げ</span></label>
+              <label><input type="checkbox" id="gkAutoHeader" checked> <span data-i18n="genkouAutoHeader">題名・名前を自動配置</span></label>
+              <label><input type="checkbox" id="gkPrintGrid" checked> <span data-i18n="genkouPrintGrid">印刷・画像にマス目を出す</span></label>
+              <button type="button" id="btnGkFromWord" class="gk-import-btn" data-i18n="genkouFromWord">ワープロから取込</button>
+            </div>
+            <div class="gk-field-row">
+              <label class="gk-field"><span data-i18n="genkouTitleLabel">題名（3マス下げ）</span>
+                <input type="text" id="gkTitle" maxlength="40" placeholder="題名を入力">
+              </label>
+              <label class="gk-field"><span data-i18n="genkouAuthorLabel">学年・名前（下揃え）</span>
+                <input type="text" id="gkAuthor" maxlength="30" placeholder="例：5年1組　名前">
+              </label>
+            </div>
+            <label class="gk-body-wrap">
+              <span data-i18n="genkouBodyLabel">本文（横書きで入力 → 縦書き原稿用紙へ自動配置）</span>
+              <textarea id="gkBody" placeholder="ここに作文を書いてください。"></textarea>
+            </label>
+          </div>
+          <div id="genkouPreviewPane" class="genkou-preview-pane">
+            <div id="genkouPages" class="genkou-pages"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- DTPモード用 フローティングメインパレット -->
       <aside id="mainPalette" class="floating-palette main-palette" hidden aria-label="ツールパレット">
         <div class="palette-head" data-drag-handle="mainPalette">
@@ -178,11 +236,13 @@
         <span id="statusPaper" class="status-chip">A4 縦</span>
         <button type="button" id="btnRotatePaper" class="status-btn" title="用紙の向きを切り替える" data-i18n="rotatePaper">向き</button>
         <span class="status-sep hide-xs">|</span>
-        <button type="button" id="btnZoomOut" class="status-btn" aria-label="縮小">−</button>
-        <button type="button" id="btnZoomFit" class="status-btn" title="画面にぴったり合わせる">
+        <button type="button" id="btnZoomOut" class="status-btn zoom-ctrl" aria-label="縮小">−</button>
+        <button type="button" id="btnZoomFit" class="status-btn zoom-ctrl" title="全体を表示">
           <span id="statusZoom">100%</span>
         </button>
-        <button type="button" id="btnZoomIn" class="status-btn" aria-label="拡大">＋</button>
+        <button type="button" id="btnZoomIn" class="status-btn zoom-ctrl" aria-label="拡大">＋</button>
+        <button type="button" id="btnZoomWidth" class="status-btn zoom-ctrl" title="用紙の横幅に合わせる" data-i18n="zoomWidth">幅</button>
+        <button type="button" id="btnZoomAll" class="status-btn zoom-ctrl" title="用紙全体を表示" data-i18n="zoomFit">全体</button>
         <button type="button" id="btnSnapToggle" class="status-btn dtp-only" hidden title="グリッド・中央・余白線に吸着">吸着:ON</button>
         <button type="button" id="btnGridToggle" class="status-btn dtp-only hide-xs" hidden title="方眼グリッド表示" data-i18n="grid">方眼</button>
         <button type="button" id="btnMarginToggle" class="status-btn dtp-only hide-xs is-on" hidden title="余白ガイド線表示（印刷には出ません）" data-i18n="marginGuide">余白</button>
@@ -223,13 +283,14 @@
   </div>
 
   <!-- 外部依存なし・Vanilla JS -->
-  <script src="./js/config.js?v=0.2.0"></script>
-  <script src="./js/zip-docx.js?v=0.2.0"></script>
-  <script src="./js/storage.js?v=0.2.0"></script>
-  <script src="./js/renderer-export.js?v=0.2.0"></script>
-  <script src="./js/word-mode.js?v=0.2.0"></script>
-  <script src="./js/dtp-mode.js?v=0.2.0"></script>
-  <script src="./js/palettes.js?v=0.2.0"></script>
-  <script src="./js/app.js?v=0.2.0"></script>
+  <script src="./js/config.js?v=0.3.0"></script>
+  <script src="./js/zip-docx.js?v=0.3.0"></script>
+  <script src="./js/storage.js?v=0.3.0"></script>
+  <script src="./js/renderer-export.js?v=0.3.0"></script>
+  <script src="./js/word-mode.js?v=0.3.0"></script>
+  <script src="./js/genkou-mode.js?v=0.3.0"></script>
+  <script src="./js/dtp-mode.js?v=0.3.0"></script>
+  <script src="./js/palettes.js?v=0.3.0"></script>
+  <script src="./js/app.js?v=0.3.0"></script>
 </body>
 </html>

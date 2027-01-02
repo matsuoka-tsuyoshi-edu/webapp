@@ -18,6 +18,7 @@
   let toastTimer = null;
   let deferredPrompt = null;
   let marginGuideVisible = true;
+  let marginMm = KAND.getSavedMarginMm ? KAND.getSavedMarginMm() : (KAND.MARGIN_MM || 15);
   let rulerRaf = null;
 
   const app = {
@@ -325,6 +326,12 @@
   }
 
   function updateCounts() {
+    if (doc.meta.mode === 'genkou' && KAND.getGenkouCharCount) {
+      const info = KAND.getGenkouCharCount(doc);
+      const el = document.getElementById('statusCount');
+      if (el) el.textContent = info.chars + KAND.t('unitChar') + '（' + info.pages + KAND.t('unitPage') + '）';
+      return;
+    }
     const count = doc.meta.mode === 'dtp'
       ? KAND.getDtpCharCount(doc)
       : KAND.getWordCharCount();
@@ -337,29 +344,41 @@
   // モード / 用紙向き / 拡大率 / ルーラー
   // ============================================================
   function setMode(mode) {
-    doc.meta.mode = mode === 'dtp' ? 'dtp' : 'word';
-    const isDtp = doc.meta.mode === 'dtp';
+    const m = (mode === 'dtp' || mode === 'genkou') ? mode : 'word';
+    doc.meta.mode = m;
+    const isDtp = m === 'dtp';
+    const isGenkou = m === 'genkou';
+    const isWord = m === 'word';
 
     document.body.classList.toggle('mode-dtp', isDtp);
-    document.getElementById('btnModeWord').classList.toggle('is-active', !isDtp);
+    document.body.classList.toggle('mode-genkou', isGenkou);
+    document.getElementById('btnModeWord').classList.toggle('is-active', isWord);
+    document.getElementById('btnModeGenkou').classList.toggle('is-active', isGenkou);
     document.getElementById('btnModeDtp').classList.toggle('is-active', isDtp);
-    document.getElementById('wordToolbar').hidden = isDtp;
-    document.getElementById('wordLayer').hidden = isDtp;
+    document.getElementById('wordToolbar').hidden = !isWord;
+    document.getElementById('wordLayer').hidden = !isWord;
+    document.getElementById('genkouWorkspace').hidden = !isGenkou;
     document.getElementById('dtpLayer').hidden = !isDtp;
     document.getElementById('mainPalette').hidden = !isDtp;
     document.getElementById('subPalette').hidden = !isDtp;
+    document.getElementById('pasteboard').hidden = isGenkou;
     document.querySelectorAll('.dtp-only').forEach((el) => { el.hidden = !isDtp; });
+    document.querySelectorAll('.zoom-ctrl').forEach((el) => { el.hidden = isGenkou; });
     applyMarginGuide();
 
     if (isDtp) {
       KAND.renderDtpMode(doc);
       KAND.refreshSubPalette();
+    } else if (isGenkou) {
+      KAND.renderGenkouMode(doc);
     } else {
       KAND.renderWordMode(doc);
     }
 
-    fitPaper();
-    scheduleRulers();
+    if (!isGenkou) {
+      fitPaper();
+      scheduleRulers();
+    }
     updateCounts();
     scheduleAutoSave();
   }
@@ -370,11 +389,21 @@
     const show = doc.meta.mode === 'dtp' && marginGuideVisible;
     if (mg) {
       mg.hidden = !show;
-      const mPx = Math.round(KAND.MARGIN_MM * KAND.PX_PER_MM);
+      const mPx = Math.round(marginMm * KAND.PX_PER_MM);
       mg.style.inset = mPx + 'px';
     }
     if (btn) btn.classList.toggle('is-on', marginGuideVisible);
   }
+
+  KAND.getMarginMm = function () {
+    return marginMm;
+  };
+
+  KAND.setMarginMm = function (mm, silent) {
+    marginMm = Math.max(0, Math.min(35, Math.round(Number(mm) || 0)));
+    if (!silent && KAND.saveMarginMm) KAND.saveMarginMm(marginMm);
+    applyMarginGuide();
+  };
 
   KAND.isMarginGuideVisible = function () {
     return marginGuideVisible;
@@ -420,6 +449,16 @@
     const availH = Math.max(160, pb.clientHeight - padY);
     const fit = Math.min(availW / p.w, availH / p.h, 1.15);
     setZoom(Math.round(fit * 100) / 100, true);
+  }
+
+  function fitWidth() {
+    const pb = document.getElementById('pasteboard');
+    if (!pb) return;
+    const p = KAND.PAPER[doc.meta.orientation || 'portrait'];
+    const padX = window.innerWidth <= 680 ? 20 : 48;
+    const availW = Math.max(160, pb.clientWidth - padX);
+    const z = Math.min(2.0, Math.max(0.25, availW / p.w));
+    setZoom(Math.round(z * 100) / 100, false);
   }
 
   function scheduleRulers() {
@@ -720,6 +759,7 @@
     installTouchGuards();
 
     KAND.initWordMode(app);
+    KAND.initGenkouMode(app);
     KAND.initDtpMode(app);
     KAND.initPalettes(app);
 
@@ -732,6 +772,7 @@
 
     // モード切替
     document.getElementById('btnModeWord').addEventListener('click', () => setMode('word'));
+    document.getElementById('btnModeGenkou').addEventListener('click', () => setMode('genkou'));
     document.getElementById('btnModeDtp').addEventListener('click', () => setMode('dtp'));
 
     // Undo / Redo
@@ -785,6 +826,8 @@
     document.getElementById('btnZoomOut').addEventListener('click', () => setZoom(zoom - 0.1, false));
     document.getElementById('btnZoomIn').addEventListener('click', () => setZoom(zoom + 0.1, false));
     document.getElementById('btnZoomFit').addEventListener('click', fitPaper);
+    document.getElementById('btnZoomWidth').addEventListener('click', fitWidth);
+    document.getElementById('btnZoomAll').addEventListener('click', fitPaper);
 
     // 余白ガイド線トグル
     const btnMargin = document.getElementById('btnMarginToggle');

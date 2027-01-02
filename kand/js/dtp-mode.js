@@ -741,19 +741,31 @@
       const inner = isVert
         ? formatVerticalTextHtml(d.text || '', d.autoTcy !== false)
         : KAND.escapeHtml(d.text || '');
+      const bw = d.borderWidth !== undefined ? Math.max(0, Number(d.borderWidth)) : (d.border ? 1.5 : 0);
+      const bStyle = bw > 0
+        ? (bw + 'px ' + (d.border && d.borderWidth === undefined ? 'dashed ' : 'solid ') + (d.borderColor || '#334155'))
+        : 'none';
+      const bgCss = (d.bg && d.bg !== 'none') ? d.bg : 'transparent';
       content.innerHTML =
         '<div class="dtp-text-box ' + (isVert ? 'is-vertical' : '') + '" ' +
         'style="font-size:' + (Number(d.fontSize) || 16) + 'px;' +
         'line-height:' + (Number(d.lineHeight) || 1.7) + ';' +
         'letter-spacing:' + ls + 'px;' +
         'color:' + (d.color || '#1e293b') + ';' +
-        'background:' + (d.bg || 'transparent') + ';' +
-        'border:' + (d.border ? '1.5px dashed #64748b' : 'none') + ';' +
+        'background:' + bgCss + ';' +
+        'border:' + bStyle + ';' +
         'font-family:' + KAND.escapeHtml(fam) + ';' +
         'font-weight:' + (d.bold ? '700' : baseWeight) + ';' +
         'text-align:' + (d.align || 'left') + ';">' + inner + '</div>';
     } else if (obj.type === 'wordart') {
-      content.innerHTML = KAND.buildWordArtSvg(d, obj.id);
+      const bw = Math.max(0, Number(d.boxBorderWidth) || 0);
+      const boxCss = bw > 0
+        ? 'border:' + bw + 'px solid ' + (d.boxBorderColor || '#1e293b') + ';box-sizing:border-box;'
+        : '';
+      content.innerHTML =
+        '<div style="width:100%;height:100%;' + boxCss + '">' +
+        KAND.buildWordArtSvg(d, obj.id) +
+        '</div>';
     } else if (obj.type === 'image') {
       const clip = KAND.getClipCss(d.clip);
       const mask = KAND.getFeatherCss(d.feather);
@@ -766,7 +778,7 @@
     } else if (obj.type === 'shape') {
       content.innerHTML =
         buildShapeSvgHtml(obj, d, '') +
-        (d.text ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;color:#0369a1;font-size:16px;pointer-events:none;">' + KAND.escapeHtml(d.text) + '</div>' : '');
+        ((d.text && !d.fillImage) ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;color:#0369a1;font-size:16px;pointer-events:none;">' + KAND.escapeHtml(d.text) + '</div>' : '');
     }
   }
 
@@ -978,7 +990,8 @@
       if (snapEnabled && dragState.items.length === 1) {
         let nx = dragState.origX + dx;
         let ny = dragState.origY + dy;
-        const mPx = Math.round((KAND.MARGIN_MM || 15) * (KAND.PX_PER_MM || 3.781));
+        const mMm = KAND.getMarginMm ? KAND.getMarginMm() : (KAND.MARGIN_MM || 15);
+        const mPx = Math.round(mMm * (KAND.PX_PER_MM || 3.781));
         const useMargin = KAND.isMarginGuideVisible && KAND.isMarginGuideVisible();
         const centerX = paperSize.w / 2;
         const centerY = paperSize.h / 2;
@@ -1072,19 +1085,24 @@
   }
 
   // ============================================================
-  // 共通ビジュアルピッカー（色 / フォント）
+  // 共通ビジュアルピッカー（色［なし対応］ / フォント / モーダルタブ）
   // ============================================================
-  function buildColorPickerHtml(id, currentHex, includeWhite) {
-    const cur = String(currentHex || '#1e293b').toLowerCase();
+  function buildColorPickerHtml(id, currentHex, includeWhite, includeNone) {
+    const isNone = currentHex === '' || currentHex === 'none' || currentHex === 'transparent';
+    const cur = isNone ? 'none' : String(currentHex || '#1e293b').toLowerCase();
     const list = includeWhite ? KAND.COLORS : KAND.SAMPLE_COLORS;
+    const noneBtn = includeNone
+      ? '<button type="button" class="swatch-none' + (isNone ? ' is-active' : '') + '" data-pcolor="none">' + KAND.t('colorNone') + '</button>'
+      : '';
     const swatches = list.map((c) => {
-      const isAct = cur === c.hex.toLowerCase() ? ' is-active' : '';
+      const isAct = !isNone && cur === c.hex.toLowerCase() ? ' is-active' : '';
       return '<button type="button" class="swatch' + isAct + '" data-pcolor="' + c.hex +
         '" style="background:' + c.hex + ';" title="' + KAND.colorName(c) + '"></button>';
     }).join('');
-    const pkVal = /^#[0-9a-f]{6}$/i.test(currentHex || '') ? currentHex : '#1e293b';
+    const pkVal = (!isNone && /^#[0-9a-f]{6}$/i.test(currentHex || '')) ? currentHex : '#1e293b';
     return (
-      '<div class="modal-color-row" id="' + id + '" data-val="' + KAND.escapeHtml(pkVal) + '">' +
+      '<div class="modal-color-row" id="' + id + '" data-val="' + KAND.escapeHtml(isNone ? 'none' : pkVal) + '">' +
+      noneBtn +
       swatches +
       '<label class="color-picker-btn" title="' + KAND.t('customColorTitle') + '">' +
       '<input type="color" class="modal-color-native" value="' + KAND.escapeHtml(pkVal) + '" aria-label="' + KAND.t('customColorTitle') + '">' +
@@ -1095,23 +1113,40 @@
 
   function bindColorPicker(rootEl, id, onChange) {
     const wrap = rootEl.querySelector('#' + id);
-    if (!wrap) return { getValue: () => '#1e293b' };
+    if (!wrap) return { getValue: () => '#1e293b', setValue: () => {} };
     const nativeInput = wrap.querySelector('.modal-color-native');
-    const setVal = (hex) => {
-      wrap.dataset.val = hex;
-      if (nativeInput && /^#[0-9a-f]{6}$/i.test(hex)) nativeInput.value = hex;
+    const setVal = (val, silent) => {
+      const isNone = val === '' || val === 'none' || val === 'transparent';
+      wrap.dataset.val = isNone ? 'none' : val;
+      if (!isNone && nativeInput && /^#[0-9a-f]{6}$/i.test(val)) nativeInput.value = val;
       wrap.querySelectorAll('[data-pcolor]').forEach((sw) => {
-        sw.classList.toggle('is-active', sw.dataset.pcolor.toLowerCase() === hex.toLowerCase());
+        const sc = sw.dataset.pcolor.toLowerCase();
+        sw.classList.toggle('is-active', isNone ? sc === 'none' : sc === String(val).toLowerCase());
       });
-      if (typeof onChange === 'function') onChange(hex);
+      if (!silent && typeof onChange === 'function') onChange(wrap.dataset.val);
     };
     wrap.querySelectorAll('[data-pcolor]').forEach((btn) => {
-      btn.addEventListener('click', () => setVal(btn.dataset.pcolor));
+      btn.addEventListener('click', () => setVal(btn.dataset.pcolor, false));
     });
     if (nativeInput) {
-      nativeInput.addEventListener('input', () => setVal(nativeInput.value));
+      nativeInput.addEventListener('input', () => setVal(nativeInput.value, false));
     }
-    return { getValue: () => wrap.dataset.val || '#1e293b' };
+    return {
+      getValue: () => wrap.dataset.val || '#1e293b',
+      setValue: (v, silent) => setVal(v, !!silent)
+    };
+  }
+
+  function bindModalTabs(rootEl) {
+    const tabs = rootEl.querySelectorAll('.modal-tab[data-mtab]');
+    const panels = rootEl.querySelectorAll('.modal-tab-panel[data-mpanel]');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const key = tab.dataset.mtab;
+        tabs.forEach((t) => t.classList.toggle('is-active', t.dataset.mtab === key));
+        panels.forEach((p) => { p.hidden = p.dataset.mpanel !== key; });
+      });
+    });
   }
 
   function buildFontPickerHtml(id, currentId) {
@@ -1250,62 +1285,124 @@
   }
 
   // ============================================================
-  // 編集モーダル：テキスト枠
+  // 編集モーダル：テキスト枠（＜文字＞／＜色・枠＞ タブ化＋プレビュー＋サイズ修正）
   // ============================================================
   function openTextEditModal(obj) {
     const d = obj.data;
+    const curSize = Math.max(10, Math.round(Number(d.fontSize) || 18));
     const curLs = Number(d.letterSpacing) || 0;
     const curLh = Number(d.lineHeight) || 1.7;
+    const curBg = (!d.bg || d.bg === 'transparent') ? 'none' : d.bg;
+    const curBw = d.borderWidth !== undefined ? Number(d.borderWidth) : (d.border ? 2 : 0);
+
+    // 現在値を必ず含めたサイズ一覧を生成（14px誤表示バグを完全に解消）
+    const baseSizes = [12, 14, 16, 17, 18, 20, 22, 24, 26, 28, 32, 36, 42, 48];
+    if (!baseSizes.includes(curSize)) baseSizes.push(curSize);
+    baseSizes.sort((a, b) => a - b);
 
     _app.openModal({
       title: d.writingMode === 'vertical-rl' ? KAND.t('textModalTitleV') : KAND.t('textModalTitleH'),
       bodyHtml:
-        '<p class="sub-hint">' + KAND.t('textModalHint') + '</p>' +
-        '<div class="field"><label for="mtText">' + KAND.t('textLabel') + '</label><textarea id="mtText">' + KAND.escapeHtml(d.text || '') + '</textarea></div>' +
+        '<div id="mtPreviewBox" class="text-preview-box"><div id="mtPreviewInner" class="text-preview-inner"></div></div>' +
+        '<div class="modal-tabs">' +
+        '<button type="button" class="modal-tab is-active" data-mtab="text">' + KAND.t('tabText') + '</button>' +
+        '<button type="button" class="modal-tab" data-mtab="color">' + KAND.t('tabColorBorder') + '</button>' +
+        '</div>' +
+        '<div class="modal-tab-panel" data-mpanel="text">' +
+        '<div class="field"><label for="mtText">' + KAND.t('textLabel') + '</label><textarea id="mtText" style="min-height:80px;">' + KAND.escapeHtml(d.text || '') + '</textarea></div>' +
         '<div class="field-grid-2">' +
         '<div class="field"><label for="mtMode">' + KAND.t('dirLabel') + '</label><select id="mtMode">' +
         '<option value="horizontal-tb" ' + (d.writingMode !== 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('dirH') + '</option>' +
         '<option value="vertical-rl" ' + (d.writingMode === 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('dirV') + '</option>' +
         '</select></div>' +
         '<div class="field"><label for="mtSize">' + KAND.t('fontSizeLabel') + '</label><select id="mtSize">' +
-        [14, 16, 18, 22, 26, 32].map((s) => '<option value="' + s + '" ' + (Number(d.fontSize) === s ? 'selected' : '') + '>' + s + 'px</option>').join('') +
+        baseSizes.map((s) => '<option value="' + s + '" ' + (curSize === s ? 'selected' : '') + '>' + s + 'px</option>').join('') +
         '</select></div>' +
         '</div>' +
-        '<div class="field"><label>' + KAND.t('fontLabel') + '</label>' + buildFontPickerHtml('mtFontPick', d.fontFamily || 'gothic') +
-        '<p class="sub-hint" style="margin:4px 0 0;">' + KAND.t('fontNote') + '</p></div>' +
+        '<div class="field"><label>' + KAND.t('fontLabel') + '</label>' + buildFontPickerHtml('mtFontPick', d.fontFamily || 'gothic') + '</div>' +
         '<div class="field-grid-2">' +
         '<div class="field"><label for="mtLs">' + KAND.t('letterSpacingLabel') + ': <span id="mtLsVal">' + curLs + '</span>px</label>' +
         '<input type="range" id="mtLs" class="sub-range" min="-2" max="16" step="0.5" value="' + curLs + '"></div>' +
         '<div class="field"><label for="mtLh">' + KAND.t('lineHeightLabel') + ': <span id="mtLhVal">' + curLh.toFixed(1) + '</span></label>' +
         '<input type="range" id="mtLh" class="sub-range" min="1.0" max="2.8" step="0.1" value="' + curLh.toFixed(1) + '"></div>' +
         '</div>' +
-        '<div class="field"><label>' + KAND.t('fontColorLabel') + '</label>' + buildColorPickerHtml('mtColorPick', d.color || '#1e293b', true) + '</div>' +
-        '<div class="field" style="display:flex;gap:14px;flex-wrap:wrap;">' +
-        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtBorder" ' + (d.border ? 'checked' : '') + '> ' + KAND.t('borderCheck') + '</label>' +
+        '<div class="field" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:0;">' +
         '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtBold" ' + (d.bold ? 'checked' : '') + '> ' + KAND.t('boldCheck') + '</label>' +
         '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtTcy" ' + (d.autoTcy !== false ? 'checked' : '') + '> ' + KAND.t('tcyCheck') + '</label>' +
+        '</div>' +
+        '</div>' +
+        '<div class="modal-tab-panel" data-mpanel="color" hidden>' +
+        '<div class="field"><label>' + KAND.t('fontColorLabel') + '</label>' + buildColorPickerHtml('mtColorPick', d.color || '#1e293b', true, false) + '</div>' +
+        '<div class="field"><label>' + KAND.t('bgColorLabel') + '</label>' + buildColorPickerHtml('mtBgPick', curBg, true, true) + '</div>' +
+        '<div class="field"><label for="mtBorderW">' + KAND.t('boxBorderWLabel') + ': <span id="mtBwVal">' + Math.round(curBw) + '</span>px</label>' +
+        '<input type="range" id="mtBorderW" class="sub-range" min="0" max="12" step="1" value="' + Math.round(curBw) + '"></div>' +
+        '<div class="field" style="margin-bottom:0;"><label>' + KAND.t('boxBorderCLabel') + '</label>' + buildColorPickerHtml('mtBorderCPick', d.borderColor || '#334155', true, false) + '</div>' +
         '</div>',
       footerHtml:
         '<button type="button" class="btn" id="mtCancel">' + KAND.t('cancel') + '</button>' +
         '<button type="button" class="btn btn-primary" id="mtSave">' + KAND.t('saveAndApply') + '</button>',
       onMount: (body, footer, close) => {
-        const fontPicker = bindFontPicker(body, 'mtFontPick');
-        const colorPicker = bindColorPicker(body, 'mtColorPick');
+        bindModalTabs(body);
+        const prevInner = body.querySelector('#mtPreviewInner');
         const lsInput = body.querySelector('#mtLs');
         const lhInput = body.querySelector('#mtLh');
-        lsInput.addEventListener('input', () => { body.querySelector('#mtLsVal').textContent = lsInput.value; });
-        lhInput.addEventListener('input', () => { body.querySelector('#mtLhVal').textContent = Number(lhInput.value).toFixed(1); });
+        const bwInput = body.querySelector('#mtBorderW');
+
+        const refreshPreview = () => {
+          const mode = body.querySelector('#mtMode').value;
+          const isVert = mode === 'vertical-rl';
+          const fi = KAND.getFontInfo(fontPicker.getValue());
+          const sz = Number(body.querySelector('#mtSize').value) || 18;
+          const ls = Number(lsInput.value) || 0;
+          const lh = Number(lhInput.value) || 1.7;
+          const bw = Number(bwInput.value) || 0;
+          const bc = borderCPicker.getValue();
+          const bg = bgPicker.getValue();
+          const bold = body.querySelector('#mtBold').checked;
+          const col = colorPicker.getValue();
+
+          body.querySelector('#mtLsVal').textContent = ls;
+          body.querySelector('#mtLhVal').textContent = lh.toFixed(1);
+          body.querySelector('#mtBwVal').textContent = bw;
+
+          prevInner.className = 'text-preview-inner' + (isVert ? ' is-vertical' : '');
+          prevInner.textContent = (body.querySelector('#mtText').value || 'サンプル文章').slice(0, 80);
+          prevInner.style.fontFamily = fi.css;
+          prevInner.style.fontSize = Math.min(sz, 28) + 'px';
+          prevInner.style.fontWeight = bold ? '700' : (fi.weight === '900' ? '900' : '400');
+          prevInner.style.letterSpacing = ls + 'px';
+          prevInner.style.lineHeight = String(lh);
+          prevInner.style.color = col;
+          prevInner.style.background = bg === 'none' ? 'transparent' : bg;
+          prevInner.style.border = bw > 0 ? bw + 'px solid ' + bc : '1px dashed #94a3b8';
+        };
+
+        const fontPicker = bindFontPicker(body, 'mtFontPick', refreshPreview);
+        const colorPicker = bindColorPicker(body, 'mtColorPick', refreshPreview);
+        const bgPicker = bindColorPicker(body, 'mtBgPick', refreshPreview);
+        const borderCPicker = bindColorPicker(body, 'mtBorderCPick', refreshPreview);
+
+        body.querySelectorAll('#mtText, #mtMode, #mtSize, #mtLs, #mtLh, #mtBorderW, #mtBold, #mtTcy').forEach((el) => {
+          el.addEventListener('input', refreshPreview);
+          el.addEventListener('change', refreshPreview);
+        });
+        refreshPreview();
 
         footer.querySelector('#mtCancel').addEventListener('click', close);
         footer.querySelector('#mtSave').addEventListener('click', () => {
           d.text = body.querySelector('#mtText').value;
           d.writingMode = body.querySelector('#mtMode').value;
           d.fontFamily = fontPicker.getValue();
-          d.fontSize = Number(body.querySelector('#mtSize').value) || 18;
+          d.fontSize = Number(body.querySelector('#mtSize').value) || curSize;
           d.letterSpacing = Number(lsInput.value) || 0;
           d.lineHeight = Number(lhInput.value) || 1.7;
           d.color = colorPicker.getValue();
-          d.border = body.querySelector('#mtBorder').checked;
+          const bgVal = bgPicker.getValue();
+          d.bg = bgVal === 'none' ? 'transparent' : bgVal;
+          const bwVal = Number(bwInput.value) || 0;
+          d.borderWidth = bwVal;
+          d.border = bwVal > 0;
+          d.borderColor = borderCPicker.getValue();
           d.bold = body.querySelector('#mtBold').checked;
           d.autoTcy = body.querySelector('#mtTcy').checked;
           _app.pushHistory();
@@ -1320,16 +1417,25 @@
   }
 
   // ============================================================
-  // 編集モーダル：SVG飾り文字
+  // 編集モーダル：SVG飾り文字（＜文字＞／＜色＞ タブ化＋塗り2「なし」連動＋外枠）
   // ============================================================
   function openWordArtModal(obj) {
     const d = Object.assign({}, obj.data);
     const curLs = Number(d.letterSpacing) || 0;
+    const curBoxBw = Math.max(0, Number(d.boxBorderWidth) || 0);
+    const curBoxBc = d.boxBorderColor || '#1e293b';
+    let lastFill2 = (d.fill2 && d.fill2 !== 'none') ? d.fill2 : '#f59e0b';
+    const initialFill2 = d.useGradient ? lastFill2 : 'none';
 
     _app.openModal({
       title: KAND.t('waTitle'),
       bodyHtml:
         '<div id="waPreview" class="wordart-preview"></div>' +
+        '<div class="modal-tabs">' +
+        '<button type="button" class="modal-tab is-active" data-mtab="text">' + KAND.t('tabText') + '</button>' +
+        '<button type="button" class="modal-tab" data-mtab="color">' + KAND.t('tabColor') + '</button>' +
+        '</div>' +
+        '<div class="modal-tab-panel" data-mpanel="text">' +
         '<div class="field-grid-2">' +
         '<div class="field"><label for="waText">' + KAND.t('waText') + '</label><input type="text" id="waText" maxlength="30" value="' + KAND.escapeHtml(d.text || '') + '"></div>' +
         '<div class="field"><label for="waMode">' + KAND.t('dirLabel') + '</label><select id="waMode">' +
@@ -1345,41 +1451,82 @@
         '<div class="field"><label for="waStrokeW">' + KAND.t('waStrokeW') + ': <span id="waSwVal">' + (Number(d.strokeWidth) || 0) + '</span></label>' +
         '<input type="range" id="waStrokeW" class="sub-range" min="0" max="14" value="' + (Number(d.strokeWidth) || 0) + '"></div>' +
         '</div>' +
-        '<div class="field"><label>' + KAND.t('waFill1') + '</label>' + buildColorPickerHtml('waFillPick', d.fill || '#dc2626', true) + '</div>' +
-        '<div class="field" id="waFill2Field"><label>' + KAND.t('waFill2') + '</label>' + buildColorPickerHtml('waFill2Pick', d.fill2 || '#f59e0b', true) + '</div>' +
-        '<div class="field"><label>' + KAND.t('waStroke') + '</label>' + buildColorPickerHtml('waStrokePick', d.stroke || '#ffffff', true) + '</div>' +
-        '<div class="field" style="display:flex;gap:14px;">' +
-        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waGrad" ' + (d.useGradient ? 'checked' : '') + '> ' + KAND.t('waGrad') + '</label>' +
+        '<div class="field" style="display:flex;gap:14px;margin-bottom:0;">' +
         '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waShadow" ' + (d.shadow ? 'checked' : '') + '> ' + KAND.t('waShadow') + '</label>' +
+        '</div>' +
+        '</div>' +
+        '<div class="modal-tab-panel" data-mpanel="color" hidden>' +
+        '<div class="field"><label>' + KAND.t('waFill1') + '</label>' + buildColorPickerHtml('waFillPick', d.fill || '#dc2626', true, false) + '</div>' +
+        '<div class="field" id="waFill2Field">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+        '<label style="margin:0;">' + KAND.t('waFill2') + '</label>' +
+        '<label style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;margin:0;"><input type="checkbox" id="waGrad" ' + (d.useGradient ? 'checked' : '') + '> ' + KAND.t('waGrad') + '</label>' +
+        '</div>' +
+        buildColorPickerHtml('waFill2Pick', initialFill2, true, true) +
+        '</div>' +
+        '<div class="field"><label>' + KAND.t('waStroke') + '</label>' + buildColorPickerHtml('waStrokePick', d.stroke || '#ffffff', true, false) + '</div>' +
+        '<div class="field"><label for="waBoxBw">' + KAND.t('boxBorderWLabel') + ': <span id="waBoxBwVal">' + curBoxBw + '</span>px</label>' +
+        '<input type="range" id="waBoxBw" class="sub-range" min="0" max="16" step="1" value="' + curBoxBw + '"></div>' +
+        '<div class="field" style="margin-bottom:0;"><label>' + KAND.t('boxBorderCLabel') + '</label>' + buildColorPickerHtml('waBoxBcPick', curBoxBc, true, false) + '</div>' +
         '</div>',
       footerHtml:
         '<button type="button" class="btn" id="waCancel">' + KAND.t('cancel') + '</button>' +
         '<button type="button" class="btn btn-primary" id="waSave">' + KAND.t('save') + '</button>',
       onMount: (body, footer, close) => {
+        bindModalTabs(body);
         const preview = body.querySelector('#waPreview');
-        const fill2Field = body.querySelector('#waFill2Field');
+        const gradCb = body.querySelector('#waGrad');
         const fontPick = bindFontPicker(body, 'waFontPick', (val) => { d.fontFamily = val; refresh(); });
         const fillPick = bindColorPicker(body, 'waFillPick', (hex) => { d.fill = hex; refresh(); });
-        const fill2Pick = bindColorPicker(body, 'waFill2Pick', (hex) => { d.fill2 = hex; refresh(); });
+        const fill2Pick = bindColorPicker(body, 'waFill2Pick', (val) => {
+          if (val === 'none') {
+            gradCb.checked = false;
+            d.useGradient = false;
+          } else {
+            lastFill2 = val;
+            d.fill2 = val;
+            gradCb.checked = true;
+            d.useGradient = true;
+          }
+          refresh();
+        });
         const strokePick = bindColorPicker(body, 'waStrokePick', (hex) => { d.stroke = hex; refresh(); });
+        const boxBcPick = bindColorPicker(body, 'waBoxBcPick', (hex) => { d.boxBorderColor = hex; refresh(); });
+
+        gradCb.addEventListener('change', () => {
+          if (gradCb.checked) {
+            d.useGradient = true;
+            fill2Pick.setValue(lastFill2, true);
+          } else {
+            d.useGradient = false;
+            fill2Pick.setValue('none', true);
+          }
+          refresh();
+        });
 
         const refresh = () => {
           d.text = body.querySelector('#waText').value || 'かざり文字';
           d.fontFamily = fontPick.getValue();
           d.letterSpacing = Number(body.querySelector('#waLs').value) || 0;
           d.fill = fillPick.getValue();
-          d.fill2 = fill2Pick.getValue();
+          const f2 = fill2Pick.getValue();
+          d.useGradient = gradCb.checked && f2 !== 'none';
+          if (f2 !== 'none') d.fill2 = f2;
           d.stroke = strokePick.getValue();
           d.strokeWidth = Number(body.querySelector('#waStrokeW').value);
           d.writingMode = body.querySelector('#waMode').value;
-          d.useGradient = body.querySelector('#waGrad').checked;
           d.shadow = body.querySelector('#waShadow').checked;
-          fill2Field.style.display = d.useGradient ? '' : 'none';
+          d.boxBorderWidth = Number(body.querySelector('#waBoxBw').value) || 0;
+          d.boxBorderColor = boxBcPick.getValue();
           body.querySelector('#waLsVal').textContent = d.letterSpacing;
           body.querySelector('#waSwVal').textContent = d.strokeWidth;
+          body.querySelector('#waBoxBwVal').textContent = d.boxBorderWidth;
+          preview.style.border = d.boxBorderWidth > 0
+            ? d.boxBorderWidth + 'px solid ' + d.boxBorderColor
+            : '1px dashed #94a3b8';
           preview.innerHTML = KAND.buildWordArtSvg(d, 'preview');
         };
-        body.querySelectorAll('#waText, #waLs, #waStrokeW, #waMode, #waGrad, #waShadow').forEach((el) => {
+        body.querySelectorAll('#waText, #waLs, #waStrokeW, #waMode, #waShadow, #waBoxBw').forEach((el) => {
           el.addEventListener('input', refresh);
           el.addEventListener('change', refresh);
         });
