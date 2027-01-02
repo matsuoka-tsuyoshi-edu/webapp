@@ -20,6 +20,8 @@
   let drawMode = false;
   let drawDraft = null; // { x1, y1, x2, y2, dragging, keyMode }
   let imgDrag = null;
+  let activeCell = null;
+  let tableBarEl = null;
 
   KAND.initWordMode = function (app) {
     _app = app;
@@ -27,7 +29,18 @@
     layerEl = document.getElementById('wordLayer');
     drawSvg = document.getElementById('wordDrawLayer');
     handleBox = document.getElementById('wordImgHandles');
+    tableBarEl = document.getElementById('wordTableBar');
     if (!editorEl || !layerEl) return;
+
+    // 表編集フローティングバーの操作
+    if (tableBarEl) {
+      tableBarEl.querySelectorAll('button[data-tact]').forEach((btn) => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+          KAND.wordTableAction(btn.dataset.tact);
+        });
+      });
+    }
 
     // 入力変更 → 自動保存・文字数・履歴
     editorEl.addEventListener('input', () => {
@@ -39,16 +52,19 @@
       if (selectedImg) positionImgHandles();
     });
 
-    // 写真クリック選択 → 4隅ハンドル＋4配置フローティングバー
+    // 写真クリック選択 / 表セル選択
     editorEl.addEventListener('click', (e) => {
       if (drawMode) return;
       const target = e.target;
       if (target && target.tagName === 'IMG') {
         e.stopPropagation();
+        setActiveCell(null);
         selectWordImage(target);
-      } else {
-        selectWordImage(null);
+        return;
       }
+      selectWordImage(null);
+      const cell = target && target.closest ? target.closest('td, th') : null;
+      setActiveCell(cell && editorEl.contains(cell) ? cell : null);
     });
 
     // 前面・背面写真のドラッグ移動
@@ -151,6 +167,12 @@
     document.getElementById('btnWordInsertTable').addEventListener('click', () => {
       openTableInsertModal(app);
     });
+
+    // 文書全体の書式モーダル
+    const btnDocStyle = document.getElementById('btnWordDocStyle');
+    if (btnDocStyle) {
+      btnDocStyle.addEventListener('click', () => openWordDocStyleModal(app));
+    }
 
     // 罫線描画モード
     initWordDrawMode(app);
@@ -612,13 +634,224 @@
     app.pushHistory();
   }
 
+  // ============================================================
+  // 表セル選択・行/列の挿入・削除・表削除（右クリック＋サブバー共通）
+  // ============================================================
+  function setActiveCell(cell) {
+    if (activeCell && activeCell !== cell) {
+      activeCell.classList.remove('is-cell-active');
+    }
+    activeCell = cell || null;
+    if (activeCell) {
+      activeCell.classList.add('is-cell-active');
+      if (tableBarEl) tableBarEl.hidden = false;
+    } else {
+      if (tableBarEl) tableBarEl.hidden = true;
+    }
+  }
+
+  KAND.setWordActiveCell = setActiveCell;
+  KAND.getWordActiveCell = function () { return activeCell; };
+
+  KAND.wordTableAction = function (action, cellOverride) {
+    const cell = cellOverride || activeCell;
+    if (!cell || !editorEl || !editorEl.contains(cell)) return;
+    const row = cell.closest('tr');
+    const table = cell.closest('table');
+    if (!row || !table) return;
+
+    const colIdx = cell.cellIndex;
+    const rowIdx = row.rowIndex;
+
+    if (action === 'addColRight') {
+      Array.from(table.rows).forEach((tr) => {
+        const ref = tr.cells[colIdx] || tr.cells[tr.cells.length - 1];
+        const tag = ref && ref.tagName === 'TH' ? 'th' : 'td';
+        const nc = document.createElement(tag);
+        nc.innerHTML = '<br>';
+        if (ref && ref.nextSibling) tr.insertBefore(nc, ref.nextSibling);
+        else tr.appendChild(nc);
+      });
+    } else if (action === 'addRowBelow') {
+      const colCount = row.cells.length;
+      const nr = table.insertRow(rowIdx + 1);
+      for (let i = 0; i < colCount; i++) {
+        const td = nr.insertCell(i);
+        td.innerHTML = '<br>';
+      }
+    } else if (action === 'delCol') {
+      const maxCols = Math.max(...Array.from(table.rows).map((tr) => tr.cells.length));
+      if (maxCols <= 1) {
+        table.remove();
+        setActiveCell(null);
+      } else {
+        Array.from(table.rows).forEach((tr) => {
+          if (tr.cells[colIdx]) tr.deleteCell(colIdx);
+        });
+        const nextRow = table.rows[rowIdx] || table.rows[0];
+        setActiveCell(nextRow ? (nextRow.cells[Math.min(colIdx, nextRow.cells.length - 1)] || null) : null);
+      }
+    } else if (action === 'delRow') {
+      if (table.rows.length <= 1) {
+        table.remove();
+        setActiveCell(null);
+      } else {
+        table.deleteRow(rowIdx);
+        const nr = table.rows[Math.min(rowIdx, table.rows.length - 1)];
+        setActiveCell(nr ? (nr.cells[Math.min(colIdx, nr.cells.length - 1)] || null) : null);
+      }
+    } else if (action === 'delTable') {
+      table.remove();
+      setActiveCell(null);
+    }
+
+    syncFromDom(_app);
+  };
+
+  // ============================================================
+  // 文書全体の書式モーダル & 選択範囲の書式モーダル
+  // ============================================================
+  function ensureWordStyle(doc) {
+    if (!doc.wordStyle) doc.wordStyle = KAND.createDefaultWordStyle();
+    return doc.wordStyle;
+  }
+
+  function applyWordStyleToDom(doc) {
+    if (!editorEl) return;
+    const ws = ensureWordStyle(doc);
+    const fi = KAND.getFontInfo ? KAND.getFontInfo(ws.fontFamily) : null;
+    editorEl.style.fontFamily = fi ? fi.css : '"Hiragino Mincho ProN","Yu Mincho",serif';
+    editorEl.style.fontSize = (Number(ws.fontSize) || 16) + 'px';
+    editorEl.style.lineHeight = String(Number(ws.lineHeight) || 1.8);
+    editorEl.style.letterSpacing = (Number(ws.letterSpacing) || 0) + 'px';
+  }
+
+  function openWordDocStyleModal(app) {
+    const ws = ensureWordStyle(app.doc);
+    const fontOpts = (KAND.FONTS || []).slice(0, 4).map((f) =>
+      '<option value="' + f.id + '" ' + (ws.fontFamily === f.id ? 'selected' : '') + '>' + KAND.fontName(f) + '</option>'
+    ).join('');
+
+    app.openModal({
+      title: KAND.t('wordDocStyleTitle'),
+      bodyHtml:
+        '<div id="wdStylePrev" class="text-preview-box" style="height:82px;"><div id="wdStylePrevIn" class="text-preview-inner">ここに文書全体の文字の大きさ・行間・字間が見えます。\n次の行との間隔も確認できます。</div></div>' +
+        '<div class="field-grid-2">' +
+        '<div class="field"><label for="wsFont">' + KAND.t('fontLabel') + '</label><select id="wsFont">' + fontOpts + '</select></div>' +
+        '<div class="field"><label for="wsSize">' + KAND.t('fontSizeLabel') + '</label><select id="wsSize">' +
+        [14, 15, 16, 18, 20, 22, 24].map((s) => '<option value="' + s + '" ' + (Number(ws.fontSize) === s ? 'selected' : '') + '>' + s + 'px</option>').join('') +
+        '</select></div>' +
+        '</div>' +
+        '<div class="field"><label for="wsLh">' + KAND.t('lineHeightLabel') + ': <span id="wsLhVal">' + Number(ws.lineHeight).toFixed(1) + '</span></label>' +
+        '<input type="range" id="wsLh" class="sub-range" min="1.0" max="2.8" step="0.1" value="' + Number(ws.lineHeight).toFixed(1) + '"></div>' +
+        '<div class="field" style="margin-bottom:0;"><label for="wsLs">' + KAND.t('letterSpacingLabel') + ': <span id="wsLsVal">' + Number(ws.letterSpacing) + '</span>px</label>' +
+        '<input type="range" id="wsLs" class="sub-range" min="-2" max="12" step="0.5" value="' + Number(ws.letterSpacing) + '"></div>',
+      footerHtml:
+        '<button type="button" class="btn" id="wsCancel">' + KAND.t('cancel') + '</button>' +
+        '<button type="button" class="btn btn-primary" id="wsSave">' + KAND.t('apply') + '</button>',
+      onMount: (body, footer, close) => {
+        const prev = body.querySelector('#wdStylePrevIn');
+        const refresh = () => {
+          const fi = KAND.getFontInfo(body.querySelector('#wsFont').value);
+          const sz = Number(body.querySelector('#wsSize').value) || 16;
+          const lh = Number(body.querySelector('#wsLh').value) || 1.8;
+          const ls = Number(body.querySelector('#wsLs').value) || 0;
+          body.querySelector('#wsLhVal').textContent = lh.toFixed(1);
+          body.querySelector('#wsLsVal').textContent = ls;
+          prev.style.fontFamily = fi.css;
+          prev.style.fontSize = sz + 'px';
+          prev.style.lineHeight = String(lh);
+          prev.style.letterSpacing = ls + 'px';
+        };
+        body.querySelectorAll('select, input').forEach((el) => {
+          el.addEventListener('input', refresh);
+          el.addEventListener('change', refresh);
+        });
+        refresh();
+
+        footer.querySelector('#wsCancel').onclick = close;
+        footer.querySelector('#wsSave').onclick = () => {
+          ws.fontFamily = body.querySelector('#wsFont').value;
+          ws.fontSize = Number(body.querySelector('#wsSize').value) || 16;
+          ws.lineHeight = Number(body.querySelector('#wsLh').value) || 1.8;
+          ws.letterSpacing = Number(body.querySelector('#wsLs').value) || 0;
+          applyWordStyleToDom(app.doc);
+          app.pushHistory();
+          app.scheduleAutoSave();
+          close();
+        };
+      }
+    });
+  }
+
+  // 右クリック等から呼ぶ「選択範囲の文字・字間・行間・色設定」モーダル
+  KAND.openWordSelectionStyleModal = function (savedRange) {
+    if (!_app || !savedRange || savedRange.collapsed) {
+      _app.toast(KAND.getLang() === 'easy' ? '先に文字をえらんでね' : '先に文字を選択してください');
+      return;
+    }
+    const fontOpts = (KAND.FONTS || []).slice(0, 4).map((f) =>
+      '<option value="' + f.id + '">' + KAND.fontName(f) + '</option>'
+    ).join('');
+
+    _app.openModal({
+      title: KAND.t('selStyleTitle'),
+      bodyHtml:
+        '<div class="field-grid-2">' +
+        '<div class="field"><label for="ssFont">' + KAND.t('fontLabel') + '</label><select id="ssFont"><option value="">そのまま</option>' + fontOpts + '</select></div>' +
+        '<div class="field"><label for="ssSize">' + KAND.t('fontSizeLabel') + '</label><select id="ssSize"><option value="">そのまま</option>' +
+        [14, 16, 18, 22, 26, 32].map((s) => '<option value="' + s + '">' + s + 'px</option>').join('') +
+        '</select></div>' +
+        '</div>' +
+        '<div class="field-grid-2">' +
+        '<div class="field"><label for="ssLs">' + KAND.t('letterSpacingLabel') + ': <span id="ssLsVal">0</span>px</label>' +
+        '<input type="range" id="ssLs" class="sub-range" min="-2" max="12" step="0.5" value="0"></div>' +
+        '<div class="field"><label for="ssLh">' + KAND.t('lineHeightLabel') + ': <span id="ssLhVal">1.8</span></label>' +
+        '<input type="range" id="ssLh" class="sub-range" min="1.0" max="2.8" step="0.1" value="1.8"></div>' +
+        '</div>' +
+        '<div class="field" style="margin-bottom:0;"><label for="ssCol">' + KAND.t('fontColorLabel') + '</label>' +
+        '<input type="color" id="ssCol" value="#1e293b" style="width:48px;height:32px;border:1px solid #94a3b8;border-radius:4px;padding:2px;"></div>',
+      footerHtml:
+        '<button type="button" class="btn" id="ssCancel">' + KAND.t('cancel') + '</button>' +
+        '<button type="button" class="btn btn-primary" id="ssSave">' + KAND.t('apply') + '</button>',
+      onMount: (body, footer, close) => {
+        const lsEl = body.querySelector('#ssLs');
+        const lhEl = body.querySelector('#ssLh');
+        lsEl.addEventListener('input', () => { body.querySelector('#ssLsVal').textContent = lsEl.value; });
+        lhEl.addEventListener('input', () => { body.querySelector('#ssLhVal').textContent = Number(lhEl.value).toFixed(1); });
+
+        footer.querySelector('#ssCancel').onclick = close;
+        footer.querySelector('#ssSave').onclick = () => {
+          const span = document.createElement('span');
+          const fId = body.querySelector('#ssFont').value;
+          const sz = body.querySelector('#ssSize').value;
+          const ls = Number(lsEl.value);
+          const lh = Number(lhEl.value);
+          if (fId) span.style.fontFamily = KAND.getFontInfo(fId).css;
+          if (sz) span.style.fontSize = sz + 'px';
+          if (ls !== 0) span.style.letterSpacing = ls + 'px';
+          span.style.lineHeight = String(lh);
+          span.style.color = body.querySelector('#ssCol').value;
+          try {
+            span.appendChild(savedRange.extractContents());
+            savedRange.insertNode(span);
+            syncFromDom(_app);
+          } catch (e) { /* noop */ }
+          close();
+        };
+      }
+    });
+  };
+
   KAND.renderWordMode = function (doc) {
     if (!editorEl) editorEl = document.getElementById('wordEditor');
     if (editorEl && editorEl.innerHTML !== (doc.wordHtml || '')) {
       editorEl.innerHTML = doc.wordHtml || '';
     }
+    applyWordStyleToDom(doc);
     renderWordDrawings();
     if (selectedImg && !editorEl.contains(selectedImg)) selectWordImage(null);
+    if (activeCell && !editorEl.contains(activeCell)) setActiveCell(null);
   };
 
   KAND.getWordCharCount = function () {

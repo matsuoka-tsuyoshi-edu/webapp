@@ -483,6 +483,9 @@
 
       ctx.restore();
     }
+    if (KAND.drawCardCutLinesOnCanvas) {
+      KAND.drawCardCutLinesOnCanvas(ctx, doc);
+    }
   }
 
   // ワープロ本文をCanvas描画

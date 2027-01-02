@@ -139,6 +139,23 @@
       const marginOn = KAND.isMarginGuideVisible && KAND.isMarginGuideVisible();
       const marginMm = KAND.getMarginMm ? KAND.getMarginMm() : (KAND.MARGIN_MM || 15);
       const multiOn = KAND.isMultiSelectMode && KAND.isMultiSelectMode();
+      const cardOn = !!(_app.doc.cardLayout && _app.doc.cardLayout.enabled);
+      const cardHtml = cardOn
+        ? '<div style="border-top:1px solid #cbd5e1;padding-top:6px;margin-top:2px;">' +
+          '<span class="sub-label">' + KAND.t('cardMakerBtn') + ' (' + _app.doc.cardLayout.cols + '×' + _app.doc.cardLayout.rows + ')</span>' +
+          '<div class="sub-row">' +
+          '<button type="button" class="sub-btn" id="spCardRight">' + KAND.t('cardCopyRight') + '</button>' +
+          '<button type="button" class="sub-btn" id="spCardDown">' + KAND.t('cardCopyDown') + '</button>' +
+          '</div>' +
+          '<div class="sub-row" style="margin-top:4px;">' +
+          '<button type="button" class="sub-btn sub-btn-primary" id="spCardAll">' + KAND.t('cardCopyAll') + '</button>' +
+          '</div>' +
+          '<div class="sub-row" style="margin-top:4px;">' +
+          '<button type="button" class="sub-btn" id="spCardCfg">' + KAND.t('cardSettings') + '</button>' +
+          '<button type="button" class="sub-btn sub-btn-danger" id="spCardOff">' + KAND.t('cardClose') + '</button>' +
+          '</div></div>'
+        : '<div class="sub-row"><button type="button" class="sub-btn" id="spCardOpen">' + KAND.t('cardMakerBtn') + '</button></div>';
+
       bodyEl.innerHTML =
         '<p class="sub-hint">' + KAND.t('hintDefault') + '</p>' +
         '<div class="sub-row">' +
@@ -159,7 +176,8 @@
         (marginOn
           ? '<div><span class="sub-label">' + KAND.t('marginWidthLabel') + ': <span id="spMmVal">' + marginMm + '</span>mm</span>' +
             '<input type="range" id="spMarginMm" class="sub-range" min="0" max="35" step="1" value="' + marginMm + '"></div>'
-          : '');
+          : '') +
+        cardHtml;
       bodyEl.querySelector('#spToggleMulti').onclick = () => KAND.setMultiSelectMode(!multiOn);
       bodyEl.querySelector('#spAddH').onclick = () => KAND.addDtpText('horizontal-tb');
       bodyEl.querySelector('#spAddV').onclick = () => KAND.addDtpText('vertical-rl');
@@ -178,6 +196,18 @@
           if (KAND.setMarginMm) KAND.setMarginMm(Number(spMm.value), false);
         });
       }
+      const cOpen = bodyEl.querySelector('#spCardOpen');
+      if (cOpen) cOpen.onclick = () => KAND.openCardMakerModal && KAND.openCardMakerModal();
+      const cRight = bodyEl.querySelector('#spCardRight');
+      if (cRight) cRight.onclick = () => KAND.copyCardMaster('right');
+      const cDown = bodyEl.querySelector('#spCardDown');
+      if (cDown) cDown.onclick = () => KAND.copyCardMaster('down');
+      const cAll = bodyEl.querySelector('#spCardAll');
+      if (cAll) cAll.onclick = () => KAND.copyCardMaster('all');
+      const cCfg = bodyEl.querySelector('#spCardCfg');
+      if (cCfg) cCfg.onclick = () => KAND.openCardMakerModal();
+      const cOff = bodyEl.querySelector('#spCardOff');
+      if (cOff) cOff.onclick = () => KAND.closeCardLayout();
     }
   }
 

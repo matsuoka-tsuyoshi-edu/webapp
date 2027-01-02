@@ -873,6 +873,85 @@ button {
   border-radius: 1px;
 }
 
+/* ワープロ表 選択セルハイライト＋フローティング編集バー */
+.word-editor td.is-cell-active,
+.word-editor th.is-cell-active {
+  background: #e0f2fe !important;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.word-table-bar {
+  position: fixed;
+  bottom: calc(var(--statusbar-h) + var(--safe-bottom) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  border-radius: 7px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  z-index: 85;
+  max-width: calc(100vw - 16px);
+}
+
+.word-table-bar[hidden] {
+  display: none !important;
+}
+
+.wtb-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #93c5fd;
+  padding: 0 4px;
+}
+
+.word-table-bar button {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #475569;
+  border-radius: 4px;
+  background: #334155;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.word-table-bar button:hover {
+  background: var(--accent);
+  border-color: #38bdf8;
+}
+
+.word-table-bar button.wtb-warn {
+  background: #475569;
+}
+
+.word-table-bar button.wtb-danger {
+  background: #991b1b;
+  border-color: #ef4444;
+}
+
+/* DTPカード・ラベル作成（○×○）切り取り線ガイド */
+.card-grid-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.card-grid-overlay[hidden] {
+  display: none !important;
+}
+
 .tbl-preview-cell.is-head {
   background: #bae6fd;
 }
@@ -2358,6 +2437,7 @@ button {
   .marquee-box,
   .ctx-menu,
   .word-img-handles,
+  .word-table-bar,
   .word-draw-bar,
   .snap-guide,
   .obj-handle,
@@ -2399,6 +2479,16 @@ button {
 
   .dtp-obj.is-selected,
   .dtp-obj.is-grouped {
+    outline: none !important;
+  }
+
+  .card-grid-overlay.no-print {
+    display: none !important;
+  }
+
+  .word-editor td.is-cell-active,
+  .word-editor th.is-cell-active {
+    background: transparent !important;
     outline: none !important;
   }
 

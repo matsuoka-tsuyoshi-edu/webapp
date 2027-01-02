@@ -8,7 +8,7 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.4.0';
+  KAND.APP_VERSION = '0.5.0';
   KAND.MARGIN_MM = 15;
   KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
   KAND.BUILD_DATE = '2027-01-02';
@@ -211,6 +211,24 @@
       genkouPrintGrid: '印刷・画像にマス目を出す',
       genkouFromWord: 'ワープロから取込',
       genkouPageUnit: '枚目',
+      wordDocStyleBtn: '文書書式',
+      wordDocStyleTitle: '文書全体の書式',
+      selStyleTitle: '選択部分の書式',
+      tblBarTitle: '表編集',
+      tblAddCol: '＋右に列',
+      tblAddRow: '＋下に行',
+      tblDelCol: '列削除',
+      tblDelRow: '行削除',
+      tblDelTable: '表削除',
+      ctxFormatTitle: '書式',
+      ctxFmtSel: '字間・行間など…',
+      cardMakerBtn: 'カード作成',
+      cardMakerTitle: 'ラベル・カード作成（○×○）',
+      cardCopyRight: '右へコピー',
+      cardCopyDown: '下へコピー',
+      cardCopyAll: '全部へコピー',
+      cardSettings: '枠の設定',
+      cardClose: '終了',
       saveOk: '自動保存OK',
       saving: '保存中...',
       saveWarn: '容量注意',
@@ -478,6 +496,24 @@
       genkouPrintGrid: 'いんさつにマスを出す',
       genkouFromWord: 'ワープロから取込',
       genkouPageUnit: '枚目',
+      wordDocStyleBtn: '文書しょ式',
+      wordDocStyleTitle: '文書ぜんたいの書式',
+      selStyleTitle: 'えらんだ所の書式',
+      tblBarTitle: 'ひょう編集',
+      tblAddCol: '＋右に列',
+      tblAddRow: '＋下に行',
+      tblDelCol: '列を消す',
+      tblDelRow: '行を消す',
+      tblDelTable: '表を消す',
+      ctxFormatTitle: 'しょ式',
+      ctxFmtSel: '字の間・行の間…',
+      cardMakerBtn: 'カード作成',
+      cardMakerTitle: 'ラベル・カード作成（○×○）',
+      cardCopyRight: '右へコピー',
+      cardCopyDown: '下へコピー',
+      cardCopyAll: '全部へコピー',
+      cardSettings: 'ワクの設定',
+      cardClose: 'おわり',
       saveOk: '自動保存OK',
       saving: 'ほぞん中...',
       saveWarn: '容量注意',
@@ -743,6 +779,29 @@
     return 'radial-gradient(ellipse at center, #000 ' + inner + '%, transparent 100%)';
   };
 
+  // ワープロ文書全体の書式初期値
+  KAND.createDefaultWordStyle = function () {
+    return {
+      fontFamily: 'mincho',
+      fontSize: 16,
+      lineHeight: 1.8,
+      letterSpacing: 0
+    };
+  };
+
+  // DTPカード・ラベル作成（○×○面付け）初期値
+  KAND.createDefaultCardLayout = function () {
+    return {
+      enabled: false,
+      cols: 2,
+      rows: 5,
+      gapMm: 4,
+      marginMm: 10,
+      showCutLines: true,
+      printCutLines: true
+    };
+  };
+
   // 原稿用紙初期データ
   KAND.createDefaultGenkou = function () {
     return {
@@ -771,6 +830,8 @@
       },
       wordHtml: '',
       wordDrawings: [],
+      wordStyle: KAND.createDefaultWordStyle(),
+      cardLayout: KAND.createDefaultCardLayout(),
       genkou: KAND.createDefaultGenkou(),
       objects: []
     };

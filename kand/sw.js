@@ -2,7 +2,7 @@
  * 方針: Cache Storage に古い資産を残さない。起動時・更新時に全キャッシュを削除し、
  *       ネットワークから常に最新版を取得する (cache: 'no-store')。
  */
-const SW_VERSION = 'kand-v0.4.0-nocache';
+const SW_VERSION = 'kand-v0.5.0-nocache';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

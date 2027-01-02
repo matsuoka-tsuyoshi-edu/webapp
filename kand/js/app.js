@@ -107,7 +107,9 @@
       const isWordEd = t && (t.isContentEditable || (t.closest && t.closest('#wordEditor')));
       if (isTextInput || isWordEd) {
         const targetEl = isTextInput ? t : document.getElementById('wordEditor');
-        openEditContextMenu(e.clientX, e.clientY, targetEl, isTextInput);
+        const cellEl = (!isTextInput && t && t.closest) ? t.closest('td, th') : null;
+        if (cellEl && KAND.setWordActiveCell) KAND.setWordActiveCell(cellEl);
+        openEditContextMenu(e.clientX, e.clientY, targetEl, isTextInput, cellEl);
         return;
       }
       if (doc.meta.mode === 'dtp' && t && t.closest && (t.closest('#dtpLayer') || t.closest('#paper'))) {
@@ -149,10 +151,17 @@
     menu.style.top = y + 'px';
   }
 
-  // ワープロ本文・入力欄専用の独自右クリックメニュー（切り取り / コピー / 貼り付け / すべて選択）
-  function openEditContextMenu(clientX, clientY, targetEl, isTextInput) {
+  // ワープロ本文・入力欄専用の独自右クリックメニュー
+  // （切り取り / コピー / 貼り付け / すべて選択 ＋ 書式 ＋ 表行列操作）
+  function openEditContextMenu(clientX, clientY, targetEl, isTextInput, cellEl) {
     const menu = document.getElementById('contextMenu');
     if (!menu || !targetEl) return;
+
+    let savedRange = null;
+    if (!isTextInput) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) savedRange = sel.getRangeAt(0).cloneRange();
+    }
 
     const getSelText = () => {
       if (isTextInput) {
@@ -287,6 +296,78 @@
         def.fn();
       });
       menu.appendChild(b);
+    }
+
+    // ワープロ本文上では「書式」セクションを追加
+    if (!isTextInput && targetEl.id === 'wordEditor') {
+      const sepF = document.createElement('div');
+      sepF.className = 'ctx-sep';
+      menu.appendChild(sepF);
+      const tf = document.createElement('div');
+      tf.className = 'ctx-title';
+      tf.textContent = KAND.t('ctxFormatTitle');
+      menu.appendChild(tf);
+
+      const fmtRow = document.createElement('div');
+      fmtRow.className = 'ctx-row';
+      [
+        { label: 'B', fn: () => { targetEl.focus(); document.execCommand('bold'); targetEl.dispatchEvent(new Event('input', { bubbles: true })); } },
+        { label: 'U', fn: () => { targetEl.focus(); document.execCommand('underline'); targetEl.dispatchEvent(new Event('input', { bubbles: true })); } },
+        { label: '赤', fn: () => { targetEl.focus(); document.execCommand('foreColor', false, '#dc2626'); targetEl.dispatchEvent(new Event('input', { bubbles: true })); } }
+      ].forEach((d) => {
+        const mb = document.createElement('button');
+        mb.type = 'button';
+        mb.className = 'ctx-mini-btn';
+        mb.textContent = d.label;
+        mb.addEventListener('mousedown', (ev) => ev.preventDefault());
+        mb.addEventListener('pointerdown', (ev) => ev.preventDefault());
+        mb.addEventListener('click', () => { hideContextMenu(); d.fn(); });
+        fmtRow.appendChild(mb);
+      });
+      menu.appendChild(fmtRow);
+
+      const selBtn = document.createElement('button');
+      selBtn.type = 'button';
+      selBtn.className = 'ctx-item';
+      selBtn.textContent = KAND.t('ctxFmtSel');
+      selBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
+      selBtn.addEventListener('pointerdown', (ev) => ev.preventDefault());
+      selBtn.addEventListener('click', () => {
+        hideContextMenu();
+        if (KAND.openWordSelectionStyleModal) KAND.openWordSelectionStyleModal(savedRange);
+      });
+      menu.appendChild(selBtn);
+    }
+
+    // 表セル上では「表編集」セクションを追加
+    if (cellEl && KAND.wordTableAction) {
+      const sepT = document.createElement('div');
+      sepT.className = 'ctx-sep';
+      menu.appendChild(sepT);
+      const tt = document.createElement('div');
+      tt.className = 'ctx-title';
+      tt.textContent = KAND.t('tblBarTitle');
+      menu.appendChild(tt);
+
+      const tActions = [
+        { label: KAND.t('tblAddCol'), act: 'addColRight' },
+        { label: KAND.t('tblAddRow'), act: 'addRowBelow' },
+        { label: KAND.t('tblDelCol'), act: 'delCol', danger: true },
+        { label: KAND.t('tblDelRow'), act: 'delRow', danger: true }
+      ];
+      for (const ta of tActions) {
+        const tb = document.createElement('button');
+        tb.type = 'button';
+        tb.className = 'ctx-item' + (ta.danger ? ' is-danger' : '');
+        tb.textContent = ta.label;
+        tb.addEventListener('mousedown', (ev) => ev.preventDefault());
+        tb.addEventListener('pointerdown', (ev) => ev.preventDefault());
+        tb.addEventListener('click', () => {
+          hideContextMenu();
+          KAND.wordTableAction(ta.act, cellEl);
+        });
+        menu.appendChild(tb);
+      }
     }
 
     positionContextMenu(menu, clientX, clientY);
@@ -517,6 +598,8 @@
       if (wdb) wdb.hidden = true;
       const wih = document.getElementById('wordImgHandles');
       if (wih) wih.hidden = true;
+      const wtb = document.getElementById('wordTableBar');
+      if (wtb) wtb.hidden = true;
     }
     document.getElementById('genkouWorkspace').hidden = !isGenkou;
     document.getElementById('dtpLayer').hidden = !isDtp;
@@ -529,10 +612,13 @@
 
     if (isDtp) {
       KAND.renderDtpMode(doc);
+      if (KAND.renderCardOverlay) KAND.renderCardOverlay(doc);
       KAND.refreshSubPalette();
     } else if (isGenkou) {
+      if (KAND.renderCardOverlay) KAND.renderCardOverlay(doc);
       KAND.renderGenkouMode(doc);
     } else {
+      if (KAND.renderCardOverlay) KAND.renderCardOverlay(doc);
       KAND.renderWordMode(doc);
     }
 
@@ -922,6 +1008,7 @@
     KAND.initWordMode(app);
     KAND.initGenkouMode(app);
     KAND.initDtpMode(app);
+    if (KAND.initCardMaker) KAND.initCardMaker(app);
     KAND.initPalettes(app);
 
     // タイトル変更
