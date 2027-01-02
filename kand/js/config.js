@@ -8,7 +8,7 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.5.0';
+  KAND.APP_VERSION = '0.5.2';
   KAND.MARGIN_MM = 15;
   KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
   KAND.BUILD_DATE = '2027-01-02';
@@ -87,8 +87,8 @@
       dtpConfirmBody: '現在の仕様では、<strong>文章（テキスト）のみ</strong>がDTPへ送られます（写真・表・罫線は送られません）。よろしいですか？',
       dtpConfirmOk: '送る',
       tblModalTitle: '表を挿入',
-      tblRows: '行数（たて）',
-      tblCols: '列数（よこ）',
+      tblRows: '行数（よこ）',
+      tblCols: '列数（たて）',
       tblHeader: '1行目を見出しにする',
       tblInsert: '挿入',
       imgPosFront: '前面',
@@ -372,8 +372,8 @@
       dtpConfirmBody: 'いまは<strong>文章（もじ）だけ</strong>がDTPへ送られます（写真・ひょう・せんは送られません）。よろしいですか？',
       dtpConfirmOk: '送る',
       tblModalTitle: 'ひょうを入れる',
-      tblRows: '行の数（たて）',
-      tblCols: 'れつの数（よこ）',
+      tblRows: '行の数（よこ）',
+      tblCols: 'れつの数（たて）',
       tblHeader: '1行目を見出しにする',
       tblInsert: '入れる',
       imgPosFront: '前面',

@@ -784,6 +784,38 @@
     });
   }
 
+  // 選択範囲に含まれる（または親となる）ブロック要素を収集
+  function getBlocksInRange(range) {
+    const blockTags = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'LI', 'TD', 'TH', 'BLOCKQUOTE']);
+    const findBlock = (node) => {
+      let cur = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
+      while (cur && cur !== editorEl) {
+        if (blockTags.has(cur.tagName)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    };
+
+    const result = new Set();
+    const startBlk = findBlock(range.startContainer);
+    const endBlk = findBlock(range.endContainer);
+    if (startBlk) result.add(startBlk);
+    if (endBlk) result.add(endBlk);
+
+    if (result.size === 0) {
+      return [editorEl];
+    }
+
+    // 複数ブロックをまたぐ場合、中間のブロック要素もすべて含める
+    const allBlocks = Array.from(editorEl.querySelectorAll('p, div, h1, h2, h3, li, td, th, blockquote'));
+    for (const blk of allBlocks) {
+      try {
+        if (range.intersectsNode(blk)) result.add(blk);
+      } catch (e) { /* noop */ }
+    }
+    return Array.from(result);
+  }
+
   // 右クリック等から呼ぶ「選択範囲の文字・字間・行間・色設定」モーダル
   KAND.openWordSelectionStyleModal = function (savedRange) {
     if (!_app || !savedRange || savedRange.collapsed) {
@@ -793,6 +825,11 @@
     const fontOpts = (KAND.FONTS || []).slice(0, 4).map((f) =>
       '<option value="' + f.id + '">' + KAND.fontName(f) + '</option>'
     ).join('');
+
+    const targetBlocks = getBlocksInRange(savedRange);
+    const baseLh = parseFloat(targetBlocks[0] && targetBlocks[0].style.lineHeight) ||
+      Number((_app.doc.wordStyle && _app.doc.wordStyle.lineHeight) || 1.8);
+    const initLh = Math.max(1.0, Math.min(3.0, baseLh)).toFixed(1);
 
     _app.openModal({
       title: KAND.t('selStyleTitle'),
@@ -806,37 +843,51 @@
         '<div class="field-grid-2">' +
         '<div class="field"><label for="ssLs">' + KAND.t('letterSpacingLabel') + ': <span id="ssLsVal">0</span>px</label>' +
         '<input type="range" id="ssLs" class="sub-range" min="-2" max="12" step="0.5" value="0"></div>' +
-        '<div class="field"><label for="ssLh">' + KAND.t('lineHeightLabel') + ': <span id="ssLhVal">1.8</span></label>' +
-        '<input type="range" id="ssLh" class="sub-range" min="1.0" max="2.8" step="0.1" value="1.8"></div>' +
+        '<div class="field"><label for="ssLh">' + KAND.t('lineHeightLabel') + ': <span id="ssLhVal">' + initLh + '</span></label>' +
+        '<input type="range" id="ssLh" class="sub-range" min="1.0" max="3.0" step="0.1" value="' + initLh + '"></div>' +
         '</div>' +
-        '<div class="field" style="margin-bottom:0;"><label for="ssCol">' + KAND.t('fontColorLabel') + '</label>' +
-        '<input type="color" id="ssCol" value="#1e293b" style="width:48px;height:32px;border:1px solid #94a3b8;border-radius:4px;padding:2px;"></div>',
+        '<div class="field" style="display:flex;align-items:center;gap:10px;margin-bottom:0;">' +
+        '<label style="display:flex;align-items:center;gap:6px;margin:0;"><input type="checkbox" id="ssUseCol"> ' + KAND.t('fontColorLabel') + 'も変更</label>' +
+        '<input type="color" id="ssCol" value="#dc2626" style="width:44px;height:30px;border:1px solid #94a3b8;border-radius:4px;padding:2px;">' +
+        '</div>',
       footerHtml:
         '<button type="button" class="btn" id="ssCancel">' + KAND.t('cancel') + '</button>' +
         '<button type="button" class="btn btn-primary" id="ssSave">' + KAND.t('apply') + '</button>',
       onMount: (body, footer, close) => {
         const lsEl = body.querySelector('#ssLs');
         const lhEl = body.querySelector('#ssLh');
+        const useColEl = body.querySelector('#ssUseCol');
         lsEl.addEventListener('input', () => { body.querySelector('#ssLsVal').textContent = lsEl.value; });
         lhEl.addEventListener('input', () => { body.querySelector('#ssLhVal').textContent = Number(lhEl.value).toFixed(1); });
 
         footer.querySelector('#ssCancel').onclick = close;
         footer.querySelector('#ssSave').onclick = () => {
-          const span = document.createElement('span');
           const fId = body.querySelector('#ssFont').value;
           const sz = body.querySelector('#ssSize').value;
           const ls = Number(lsEl.value);
           const lh = Number(lhEl.value);
-          if (fId) span.style.fontFamily = KAND.getFontInfo(fId).css;
-          if (sz) span.style.fontSize = sz + 'px';
-          if (ls !== 0) span.style.letterSpacing = ls + 'px';
-          span.style.lineHeight = String(lh);
-          span.style.color = body.querySelector('#ssCol').value;
-          try {
-            span.appendChild(savedRange.extractContents());
-            savedRange.insertNode(span);
-            syncFromDom(_app);
-          } catch (e) { /* noop */ }
+          const useCol = useColEl.checked;
+          const colVal = body.querySelector('#ssCol').value;
+
+          // 行間はブロック要素へ直接適用（span では親の line-height に負けるため）
+          for (const blk of targetBlocks) {
+            blk.style.lineHeight = String(lh);
+          }
+
+          // 書体・サイズ・字間・色はいずれかが指定されている場合のみ span で適用
+          if (fId || sz || ls !== 0 || useCol) {
+            const span = document.createElement('span');
+            if (fId) span.style.fontFamily = KAND.getFontInfo(fId).css;
+            if (sz) span.style.fontSize = sz + 'px';
+            if (ls !== 0) span.style.letterSpacing = ls + 'px';
+            if (useCol) span.style.color = colVal;
+            try {
+              span.appendChild(savedRange.extractContents());
+              savedRange.insertNode(span);
+            } catch (e) { /* noop */ }
+          }
+
+          syncFromDom(_app);
           close();
         };
       }
