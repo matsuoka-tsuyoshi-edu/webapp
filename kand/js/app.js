@@ -97,12 +97,19 @@
       lastTouchEnd = now;
     }, { passive: false });
 
-    // ブラウザ標準の右クリックメニュー抑止（入力欄・ワープロ本文のみ許可）
+    // ブラウザ標準の右クリックメニューをアプリ全領域で抑止
+    // ・入力欄 / ワープロ本文: 「切り取り・コピー・貼り付け・すべて選択」のKAND独自メニュー
+    // ・DTP紙面: 編集・整列・グループ・複製・削除のKAND独自メニュー
     document.addEventListener('contextmenu', (e) => {
-      const t = e.target;
-      const isEditable = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || (t.closest && t.closest('#wordEditor')));
-      if (isEditable) return;
       e.preventDefault();
+      const t = e.target;
+      const isTextInput = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+      const isWordEd = t && (t.isContentEditable || (t.closest && t.closest('#wordEditor')));
+      if (isTextInput || isWordEd) {
+        const targetEl = isTextInput ? t : document.getElementById('wordEditor');
+        openEditContextMenu(e.clientX, e.clientY, targetEl, isTextInput);
+        return;
+      }
       if (doc.meta.mode === 'dtp' && t && t.closest && (t.closest('#dtpLayer') || t.closest('#paper'))) {
         const objEl = t.closest('.dtp-obj');
         if (objEl && objEl.dataset.id) {
@@ -131,6 +138,158 @@
   function hideContextMenu() {
     const m = document.getElementById('contextMenu');
     if (m) m.hidden = true;
+  }
+
+  function positionContextMenu(menu, clientX, clientY) {
+    menu.hidden = false;
+    const mr = menu.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - mr.width - 8, Math.max(8, clientX));
+    const y = Math.min(window.innerHeight - mr.height - 8, Math.max(8, clientY));
+    menu.style.left = x + 'px';
+    menu.style.top = y + 'px';
+  }
+
+  // ワープロ本文・入力欄専用の独自右クリックメニュー（切り取り / コピー / 貼り付け / すべて選択）
+  function openEditContextMenu(clientX, clientY, targetEl, isTextInput) {
+    const menu = document.getElementById('contextMenu');
+    if (!menu || !targetEl) return;
+
+    const getSelText = () => {
+      if (isTextInput) {
+        const s = targetEl.selectionStart || 0;
+        const e = targetEl.selectionEnd || 0;
+        return (targetEl.value || '').slice(s, e);
+      }
+      const sel = window.getSelection();
+      return sel ? sel.toString() : '';
+    };
+
+    const insertTextAtCursor = (txt) => {
+      if (!txt) return;
+      targetEl.focus();
+      if (isTextInput) {
+        const s = targetEl.selectionStart != null ? targetEl.selectionStart : targetEl.value.length;
+        const e = targetEl.selectionEnd != null ? targetEl.selectionEnd : s;
+        if (typeof targetEl.setRangeText === 'function') {
+          targetEl.setRangeText(txt, s, e, 'end');
+        } else {
+          targetEl.value = targetEl.value.slice(0, s) + txt + targetEl.value.slice(e);
+        }
+        targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        document.execCommand('insertText', false, txt);
+        targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+
+    const doCut = async () => {
+      const selText = getSelText();
+      if (!selText) return;
+      targetEl.focus();
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(selText);
+          ok = true;
+        }
+      } catch (e) { /* fallback */ }
+      if (ok) {
+        if (isTextInput) {
+          const s = targetEl.selectionStart || 0;
+          const e = targetEl.selectionEnd || 0;
+          if (typeof targetEl.setRangeText === 'function') targetEl.setRangeText('', s, e, 'start');
+          targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+        } else {
+          document.execCommand('delete');
+          targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      } else {
+        document.execCommand('cut');
+      }
+      showToast(KAND.t('toastCut'));
+    };
+
+    const doCopy = async () => {
+      const selText = getSelText();
+      if (!selText) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(selText);
+        } else {
+          targetEl.focus();
+          document.execCommand('copy');
+        }
+      } catch (e) {
+        targetEl.focus();
+        document.execCommand('copy');
+      }
+      showToast(KAND.t('toastCopied'));
+    };
+
+    const doPaste = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const txt = await navigator.clipboard.readText();
+          if (txt !== '') {
+            insertTextAtCursor(txt);
+            return;
+          }
+        }
+      } catch (e) { /* 権限拒否時 */ }
+      targetEl.focus();
+      const ok = document.execCommand && document.execCommand('paste');
+      if (!ok) showToast(KAND.t('toastPasteDenied'));
+    };
+
+    const doSelectAll = () => {
+      targetEl.focus();
+      if (isTextInput && typeof targetEl.select === 'function') {
+        targetEl.select();
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(targetEl);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    };
+
+    menu.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'ctx-title';
+    title.textContent = KAND.t('ctxEditTitle');
+    menu.appendChild(title);
+
+    const defs = [
+      { label: KAND.t('ctxCut'), fn: doCut },
+      { label: KAND.t('ctxCopy'), fn: doCopy },
+      { label: KAND.t('ctxPaste'), fn: doPaste },
+      { sep: true },
+      { label: KAND.t('ctxSelectAll'), fn: doSelectAll }
+    ];
+
+    for (const def of defs) {
+      if (def.sep) {
+        const s = document.createElement('div');
+        s.className = 'ctx-sep';
+        menu.appendChild(s);
+        continue;
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ctx-item';
+      b.textContent = def.label;
+      // 選択範囲・フォーカスが消えないように mousedown/pointerdown で抑止
+      b.addEventListener('mousedown', (ev) => ev.preventDefault());
+      b.addEventListener('pointerdown', (ev) => ev.preventDefault());
+      b.addEventListener('click', () => {
+        hideContextMenu();
+        def.fn();
+      });
+      menu.appendChild(b);
+    }
+
+    positionContextMenu(menu, clientX, clientY);
   }
 
   function openContextMenu(clientX, clientY) {
@@ -232,12 +391,7 @@
       }
     }
 
-    menu.hidden = false;
-    const mr = menu.getBoundingClientRect();
-    const x = Math.min(window.innerWidth - mr.width - 8, Math.max(8, clientX));
-    const y = Math.min(window.innerHeight - mr.height - 8, Math.max(8, clientY));
-    menu.style.left = x + 'px';
-    menu.style.top = y + 'px';
+    positionContextMenu(menu, clientX, clientY);
   }
 
   // ============================================================

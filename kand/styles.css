@@ -1572,7 +1572,7 @@ button {
 
 .gk-options {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1.4fr 0.65fr 1fr;
   gap: 6px;
 }
 

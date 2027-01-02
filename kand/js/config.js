@@ -8,7 +8,7 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.3.0';
+  KAND.APP_VERSION = '0.3.1';
   KAND.MARGIN_MM = 15;
   KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
   KAND.BUILD_DATE = '2027-01-02';
@@ -160,6 +160,14 @@
       frameReset: '位置をリセット',
       frameChange: '別の写真',
       ctxEmpty: '追加・表示',
+      ctxEditTitle: '編集',
+      ctxCut: '切り取り',
+      ctxCopy: 'コピー',
+      ctxPaste: '貼り付け',
+      ctxSelectAll: 'すべて選択',
+      toastCopied: 'コピーしました',
+      toastCut: '切り取りました',
+      toastPasteDenied: 'Ctrl+V（⌘+V）で貼り付けてください',
       tabText: '文字',
       tabColor: '色',
       tabColorBorder: '色・枠',
@@ -402,6 +410,14 @@
       frameReset: '位置をもどす',
       frameChange: 'べつの写真',
       ctxEmpty: 'ついか・表示',
+      ctxEditTitle: 'へんしゅう',
+      ctxCut: '切りとり',
+      ctxCopy: 'コピー',
+      ctxPaste: 'はりつけ',
+      ctxSelectAll: 'すべて選択',
+      toastCopied: 'コピーしました',
+      toastCut: '切りとりました',
+      toastPasteDenied: 'Ctrl+V（⌘+V）ではりつけてください',
       tabText: '文字',
       tabColor: '色',
       tabColorBorder: '色・ワク',
