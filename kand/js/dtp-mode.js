@@ -109,13 +109,27 @@
     KAND.setSnapEnabled(true);
     KAND.setGridVisible(false);
 
-    // DTPレイヤーのポインター操作（配置 / 囲み選択）
+    // DTPレイヤーのポインター操作（配置 / 囲み選択 / カード枠ダブルタップで単体編集）
+    let lastBgTapTime = 0;
+    let lastBgTapCell = null;
     layerEl.addEventListener('pointerdown', (e) => {
       if (e.button === 2) return; // 右クリックは独自メニュー側
       if (e.target !== layerEl) return;
 
       const pos = clientToPaper(e.clientX, e.clientY);
       if (activeTool === 'select') {
+        if (KAND.hitTestCardCell) {
+          const hit = KAND.hitTestCardCell(_app.doc, pos.x, pos.y);
+          const now = Date.now();
+          if (hit && lastBgTapCell && lastBgTapCell.r === hit.r && lastBgTapCell.c === hit.c && now - lastBgTapTime < 360) {
+            lastBgTapTime = 0;
+            lastBgTapCell = null;
+            KAND.enterCardFocus(hit.r, hit.c);
+            return;
+          }
+          lastBgTapTime = hit ? now : 0;
+          lastBgTapCell = hit;
+        }
         if (!e.shiftKey && !multiSelectMode) {
           KAND.selectDtpObject(null);
         }
@@ -446,15 +460,15 @@
   // オブジェクト作成ヘルパー
   // ============================================================
   function createTextObj(x, y, mode) {
-    const p = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(_app.doc) : KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
     const isVert = mode === 'vertical-rl';
-    const w = isVert ? 190 : 300;
-    const h = isVert ? 320 : 140;
+    const w = Math.min(isVert ? 190 : 300, Math.max(80, p.w - 24));
+    const h = Math.min(isVert ? 320 : 140, Math.max(60, p.h - 24));
     const obj = {
       id: KAND.uid('txt'),
       type: 'text',
-      x: Math.max(16, Math.min(p.w - w - 16, Math.round(x - w / 2))),
-      y: Math.max(16, Math.min(p.h - h - 16, Math.round(y - h / 2))),
+      x: Math.max(8, Math.min(p.w - w - 8, Math.round(x - w / 2))),
+      y: Math.max(8, Math.min(p.h - h - 8, Math.round(y - h / 2))),
       width: w,
       height: h,
       rotation: 0,
@@ -482,19 +496,19 @@
     openTextEditModal(obj);
   }
   KAND.addDtpText = function (mode) {
-    const p = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(_app.doc) : KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
     createTextObj(p.w / 2, p.h / 2, mode || 'horizontal-tb');
   };
 
   function createWordArtObj(x, y) {
-    const p = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
-    const w = 420;
-    const h = 100;
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(_app.doc) : KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
+    const w = Math.min(420, Math.max(100, p.w - 24));
+    const h = Math.min(100, Math.max(50, p.h - 24));
     const obj = {
       id: KAND.uid('wa'),
       type: 'wordart',
-      x: Math.max(16, Math.min(p.w - w - 16, Math.round(x - w / 2))),
-      y: Math.max(16, Math.min(p.h - h - 16, Math.round(y - h / 2))),
+      x: Math.max(8, Math.min(p.w - w - 8, Math.round(x - w / 2))),
+      y: Math.max(8, Math.min(p.h - h - 8, Math.round(y - h / 2))),
       width: w,
       height: h,
       rotation: 0,
@@ -521,19 +535,19 @@
     openWordArtModal(obj);
   }
   KAND.addDtpWordArt = function () {
-    const p = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
-    createWordArtObj(p.w / 2, 180);
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(_app.doc) : KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
+    createWordArtObj(p.w / 2, Math.min(180, p.h / 2));
   };
 
   function createShapeObj(x, y, shapeType) {
-    const p = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
-    const w = shapeType === 'line' ? 280 : 180;
-    const h = shapeType === 'line' ? 24 : 130;
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(_app.doc) : KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
+    const w = Math.min(shapeType === 'line' ? 280 : 180, Math.max(60, p.w - 24));
+    const h = Math.min(shapeType === 'line' ? 24 : 130, Math.max(20, p.h - 24));
     const obj = {
       id: KAND.uid('shp'),
       type: 'shape',
-      x: Math.max(16, Math.min(p.w - w - 16, Math.round(x - w / 2))),
-      y: Math.max(16, Math.min(p.h - h - 16, Math.round(y - h / 2))),
+      x: Math.max(8, Math.min(p.w - w - 8, Math.round(x - w / 2))),
+      y: Math.max(8, Math.min(p.h - h - 8, Math.round(y - h / 2))),
       width: w,
       height: h,
       rotation: 0,
@@ -556,7 +570,7 @@
     KAND.selectDtpObject(obj.id);
   }
   KAND.addDtpShape = function (shapeType) {
-    const p = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(_app.doc) : KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
     createShapeObj(p.w / 2, p.h / 2, shapeType);
   };
 
@@ -837,7 +851,10 @@
       if (!validIds.has(id)) selectedIds.delete(id);
     }
 
-    const sorted = (doc.objects || []).slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+    const sorted = (doc.objects || [])
+      .filter((o) => !(KAND.isObjectHiddenByCardFocus && KAND.isObjectHiddenByCardFocus(o)))
+      .slice()
+      .sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
     const singleId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
     let lastTapTime = 0;
     let lastTapId = null;
@@ -979,7 +996,7 @@
     const dy = p.y - dragState.startMouse.y;
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) dragState.moved = true;
 
-    const paperSize = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
+    const paperSize = KAND.getActivePaperSize ? KAND.getActivePaperSize(_app.doc) : KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
     let guideX = null;
     let guideY = null;
 

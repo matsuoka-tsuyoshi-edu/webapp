@@ -140,21 +140,31 @@
       const marginMm = KAND.getMarginMm ? KAND.getMarginMm() : (KAND.MARGIN_MM || 15);
       const multiOn = KAND.isMultiSelectMode && KAND.isMultiSelectMode();
       const cardOn = !!(_app.doc.cardLayout && _app.doc.cardLayout.enabled);
-      const cardHtml = cardOn
+      const cardFocus = KAND.getCardFocus ? KAND.getCardFocus() : null;
+      const cardHtml = cardFocus
         ? '<div style="border-top:1px solid #cbd5e1;padding-top:6px;margin-top:2px;">' +
-          '<span class="sub-label">' + KAND.t('cardMakerBtn') + ' (' + _app.doc.cardLayout.cols + '×' + _app.doc.cardLayout.rows + ')</span>' +
+          '<span class="sub-label">カード #' + cardFocus.index + ' 編集中</span>' +
           '<div class="sub-row">' +
-          '<button type="button" class="sub-btn" id="spCardRight">' + KAND.t('cardCopyRight') + '</button>' +
-          '<button type="button" class="sub-btn" id="spCardDown">' + KAND.t('cardCopyDown') + '</button>' +
-          '</div>' +
-          '<div class="sub-row" style="margin-top:4px;">' +
-          '<button type="button" class="sub-btn sub-btn-primary" id="spCardAll">' + KAND.t('cardCopyAll') + '</button>' +
-          '</div>' +
-          '<div class="sub-row" style="margin-top:4px;">' +
-          '<button type="button" class="sub-btn" id="spCardCfg">' + KAND.t('cardSettings') + '</button>' +
-          '<button type="button" class="sub-btn sub-btn-danger" id="spCardOff">' + KAND.t('cardClose') + '</button>' +
+          '<button type="button" class="sub-btn sub-btn-primary" id="spCardBack">' + KAND.t('cardBackToList') + '</button>' +
           '</div></div>'
-        : '<div class="sub-row"><button type="button" class="sub-btn" id="spCardOpen">' + KAND.t('cardMakerBtn') + '</button></div>';
+        : (cardOn
+          ? '<div style="border-top:1px solid #cbd5e1;padding-top:6px;margin-top:2px;">' +
+            '<span class="sub-label">' + KAND.t('cardMakerBtn') + ' (' + _app.doc.cardLayout.cols + '×' + _app.doc.cardLayout.rows + ')</span>' +
+            '<div class="sub-row">' +
+            '<button type="button" class="sub-btn sub-btn-primary" id="spCardFocus1">' + KAND.t('cardEditSingle') + ' ①</button>' +
+            '</div>' +
+            '<div class="sub-row" style="margin-top:4px;">' +
+            '<button type="button" class="sub-btn" id="spCardRight">' + KAND.t('cardCopyRight') + '</button>' +
+            '<button type="button" class="sub-btn" id="spCardDown">' + KAND.t('cardCopyDown') + '</button>' +
+            '</div>' +
+            '<div class="sub-row" style="margin-top:4px;">' +
+            '<button type="button" class="sub-btn sub-btn-primary" id="spCardAll">' + KAND.t('cardCopyAll') + '</button>' +
+            '</div>' +
+            '<div class="sub-row" style="margin-top:4px;">' +
+            '<button type="button" class="sub-btn" id="spCardCfg">' + KAND.t('cardSettings') + '</button>' +
+            '<button type="button" class="sub-btn sub-btn-danger" id="spCardOff">' + KAND.t('cardClose') + '</button>' +
+            '</div></div>'
+          : '<div class="sub-row"><button type="button" class="sub-btn" id="spCardOpen">' + KAND.t('cardMakerBtn') + '</button></div>');
 
       bodyEl.innerHTML =
         '<p class="sub-hint">' + KAND.t('hintDefault') + '</p>' +
@@ -196,6 +206,10 @@
           if (KAND.setMarginMm) KAND.setMarginMm(Number(spMm.value), false);
         });
       }
+      const cBack = bodyEl.querySelector('#spCardBack');
+      if (cBack) cBack.onclick = () => KAND.exitCardFocus();
+      const cFocus1 = bodyEl.querySelector('#spCardFocus1');
+      if (cFocus1) cFocus1.onclick = () => KAND.enterCardFocus(0, 0);
       const cOpen = bodyEl.querySelector('#spCardOpen');
       if (cOpen) cOpen.onclick = () => KAND.openCardMakerModal && KAND.openCardMakerModal();
       const cRight = bodyEl.querySelector('#spCardRight');

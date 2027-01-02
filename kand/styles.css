@@ -948,6 +948,56 @@ button {
   z-index: 2;
 }
 
+/* DTPカード単体編集バナー */
+.card-focus-banner {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--safe-top) + 26px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1.5px solid #38bdf8;
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+  z-index: 80;
+  white-space: nowrap;
+}
+
+.card-focus-banner[hidden] {
+  display: none !important;
+}
+
+.cf-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: #bae6fd;
+}
+
+.cf-back-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cf-back-btn:hover {
+  background: #0369a1;
+}
+
+.card-focus-mode .a4-paper {
+  outline: 2px dashed #38bdf8;
+  outline-offset: 2px;
+}
+
 .card-grid-overlay[hidden] {
   display: none !important;
 }

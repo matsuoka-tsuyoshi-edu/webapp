@@ -28,6 +28,8 @@
     toast: showToast,
     openModal: openModal,
     setMode: setMode,
+    fitPaper: fitPaper,
+    applyMarginGuide: applyMarginGuide,
     updateCounts: updateCounts,
     scheduleAutoSave: scheduleAutoSave,
     pushHistory: () => {
@@ -437,6 +439,19 @@
       addSep();
       addBtn(KAND.t('grid') + ':' + (KAND.isGridVisible() ? 'OFF' : 'ON'), () => KAND.setGridVisible(!KAND.isGridVisible()));
       addBtn(KAND.t('marginGuide') + ':' + (KAND.isMarginGuideVisible() ? 'OFF' : 'ON'), () => KAND.setMarginGuideVisible(!KAND.isMarginGuideVisible()));
+      if (KAND.getCardFocus && KAND.getCardFocus()) {
+        addSep();
+        addBtn(KAND.t('cardBackToList'), () => KAND.exitCardFocus());
+      } else if (doc.cardLayout && doc.cardLayout.enabled && KAND.hitTestCardCell) {
+        const paperRect = document.getElementById('paper').getBoundingClientRect();
+        const px = (clientX - paperRect.left) / (zoom || 1);
+        const py = (clientY - paperRect.top) / (zoom || 1);
+        const hit = KAND.hitTestCardCell(doc, px, py);
+        if (hit) {
+          addSep();
+          addBtn(KAND.t('cardEditSingle') + ' (#' + hit.index + ')', () => KAND.enterCardFocus(hit.r, hit.c));
+        }
+      }
     }
 
     menu.innerHTML = '';
@@ -579,6 +594,9 @@
   // モード / 用紙向き / 拡大率 / ルーラー
   // ============================================================
   function setMode(mode) {
+    if (mode !== 'dtp' && KAND.getCardFocus && KAND.getCardFocus()) {
+      KAND.exitCardFocus();
+    }
     const m = (mode === 'dtp' || mode === 'genkou') ? mode : 'word';
     doc.meta.mode = m;
     const isDtp = m === 'dtp';
@@ -633,7 +651,8 @@
   function applyMarginGuide() {
     const mg = document.getElementById('paperMarginGuide');
     const btn = document.getElementById('btnMarginToggle');
-    const show = doc.meta.mode === 'dtp' && marginGuideVisible;
+    const inCardFocus = !!(KAND.getCardFocus && KAND.getCardFocus());
+    const show = doc.meta.mode === 'dtp' && marginGuideVisible && !inCardFocus;
     if (mg) {
       mg.hidden = !show;
       const mPx = Math.round(marginMm * KAND.PX_PER_MM);
@@ -674,9 +693,9 @@
   }
 
   function setZoom(z, isAuto) {
-    zoom = Math.max(0.25, Math.min(2.0, z));
+    zoom = Math.max(0.25, Math.min(2.5, z));
     autoFit = !!isAuto;
-    const p = KAND.PAPER[doc.meta.orientation || 'portrait'];
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(doc) : KAND.PAPER[doc.meta.orientation || 'portrait'];
     const paper = document.getElementById('paper');
     const box = document.getElementById('paperScaleBox');
     paper.style.transform = 'scale(' + zoom + ')';
@@ -689,22 +708,23 @@
   function fitPaper() {
     const pb = document.getElementById('pasteboard');
     if (!pb) return;
-    const p = KAND.PAPER[doc.meta.orientation || 'portrait'];
-    const padX = window.innerWidth <= 680 ? 20 : 40;
-    const padY = (doc.meta.mode === 'dtp' && window.innerWidth <= 680) ? 170 : 40;
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(doc) : KAND.PAPER[doc.meta.orientation || 'portrait'];
+    const padX = window.innerWidth <= 680 ? 20 : 60;
+    const padY = (doc.meta.mode === 'dtp' && window.innerWidth <= 680) ? 170 : (p.isCard ? 110 : 40);
     const availW = Math.max(160, pb.clientWidth - padX);
     const availH = Math.max(160, pb.clientHeight - padY);
-    const fit = Math.min(availW / p.w, availH / p.h, 1.15);
+    const maxCap = p.isCard ? 1.85 : 1.15;
+    const fit = Math.min(availW / p.w, availH / p.h, maxCap);
     setZoom(Math.round(fit * 100) / 100, true);
   }
 
   function fitWidth() {
     const pb = document.getElementById('pasteboard');
     if (!pb) return;
-    const p = KAND.PAPER[doc.meta.orientation || 'portrait'];
+    const p = KAND.getActivePaperSize ? KAND.getActivePaperSize(doc) : KAND.PAPER[doc.meta.orientation || 'portrait'];
     const padX = window.innerWidth <= 680 ? 20 : 48;
     const availW = Math.max(160, pb.clientWidth - padX);
-    const z = Math.min(2.0, Math.max(0.25, availW / p.w));
+    const z = Math.min(2.5, Math.max(0.25, availW / p.w));
     setZoom(Math.round(z * 100) / 100, false);
   }
 
@@ -727,9 +747,10 @@
     const pRect = paper.getBoundingClientRect();
     if (pRect.width <= 0 || pRect.height <= 0) return;
 
-    const isLand = doc.meta.orientation === 'landscape';
-    const wMm = isLand ? 297 : 210;
-    const hMm = isLand ? 210 : 297;
+    const ap = KAND.getActivePaperSize ? KAND.getActivePaperSize(doc) : KAND.PAPER[doc.meta.orientation || 'portrait'];
+    const pxPerMmBase = KAND.PX_PER_MM || (794 / 210);
+    const wMm = ap.isCard ? Math.round(ap.w / pxPerMmBase) : (doc.meta.orientation === 'landscape' ? 297 : 210);
+    const hMm = ap.isCard ? Math.round(ap.h / pxPerMmBase) : (doc.meta.orientation === 'landscape' ? 210 : 297);
     const startX = pRect.left - rtRect.left;
     const startY = pRect.top - rlRect.top;
     const pxPerMmX = pRect.width / wMm;
@@ -868,11 +889,13 @@
 
         body.querySelector('#fmPrint').onclick = async () => {
           close();
+          if (KAND.getCardFocus && KAND.getCardFocus()) KAND.exitCardFocus();
           showToast(KAND.t('toastPrinting'));
           await KAND.printPaper(doc);
         };
         body.querySelector('#fmShare').onclick = async () => {
           close();
+          if (KAND.getCardFocus && KAND.getCardFocus()) KAND.exitCardFocus();
           showToast(KAND.t('toastMakingPng'));
           try {
             const res = await KAND.shareOrDownloadImage(doc);
@@ -884,8 +907,9 @@
         };
         body.querySelector('#fmDocxOut').onclick = () => {
           try {
-            const blob = KAND.exportDocx(doc);
-            KAND.downloadBlob(blob, KAND.safeFileName(doc.meta.title, 'docx'));
+            const norm = KAND.getNormalizedDoc ? KAND.getNormalizedDoc(doc) : doc;
+            const blob = KAND.exportDocx(norm);
+            KAND.downloadBlob(blob, KAND.safeFileName(norm.meta.title, 'docx'));
             showToast(KAND.t('toastDocxSaved'));
             close();
           } catch (e) {
@@ -899,7 +923,8 @@
           inp.click();
         };
         body.querySelector('#fmJsonOut').onclick = () => {
-          KAND.exportJson(doc);
+          const norm = KAND.getNormalizedDoc ? KAND.getNormalizedDoc(doc) : doc;
+          KAND.exportJson(norm);
           showToast(KAND.t('toastJsonSaved'));
           close();
         };

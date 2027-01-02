@@ -21,11 +21,14 @@
     return null;
   };
 
-  // 自動保存書き込み
+  // 自動保存書き込み（カード単体編集中は正規A4座標へ戻したコピーを保存して破損防止）
   KAND.saveToStorage = function (doc) {
     try {
-      doc.meta.updatedAt = new Date().toISOString();
-      localStorage.setItem(KAND.STORAGE_KEY, JSON.stringify(doc));
+      const target = (KAND.getNormalizedDoc && typeof KAND.getNormalizedDoc === 'function')
+        ? KAND.getNormalizedDoc(doc)
+        : doc;
+      target.meta.updatedAt = new Date().toISOString();
+      localStorage.setItem(KAND.STORAGE_KEY, JSON.stringify(target));
       return { ok: true };
     } catch (e) {
       console.warn('saveToStorage failed:', e);

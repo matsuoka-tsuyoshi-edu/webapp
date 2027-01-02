@@ -8,7 +8,7 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.5.2';
+  KAND.APP_VERSION = '0.6.0';
   KAND.MARGIN_MM = 15;
   KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
   KAND.BUILD_DATE = '2027-01-02';
@@ -229,6 +229,9 @@
       cardCopyAll: '全部へコピー',
       cardSettings: '枠の設定',
       cardClose: '終了',
+      cardEditSingle: 'このカードを編集',
+      cardBackToList: '一覧に戻る',
+      cardFocusHint: '1枚を大きく編集中。パーツを自由に置いて「一覧に戻る」を押してください。',
       saveOk: '自動保存OK',
       saving: '保存中...',
       saveWarn: '容量注意',
@@ -514,6 +517,9 @@
       cardCopyAll: '全部へコピー',
       cardSettings: 'ワクの設定',
       cardClose: 'おわり',
+      cardEditSingle: 'このカードを編集',
+      cardBackToList: '一覧にもどる',
+      cardFocusHint: '1枚を大きく編集中。おわったら「一覧にもどる」を押してね。',
       saveOk: '自動保存OK',
       saving: 'ほぞん中...',
       saveWarn: '容量注意',
