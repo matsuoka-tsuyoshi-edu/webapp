@@ -511,6 +511,13 @@
     document.getElementById('btnModeDtp').classList.toggle('is-active', isDtp);
     document.getElementById('wordToolbar').hidden = !isWord;
     document.getElementById('wordLayer').hidden = !isWord;
+    if (!isWord) {
+      document.body.classList.remove('word-draw-mode');
+      const wdb = document.getElementById('wordDrawBar');
+      if (wdb) wdb.hidden = true;
+      const wih = document.getElementById('wordImgHandles');
+      if (wih) wih.hidden = true;
+    }
     document.getElementById('genkouWorkspace').hidden = !isGenkou;
     document.getElementById('dtpLayer').hidden = !isDtp;
     document.getElementById('mainPalette').hidden = !isDtp;

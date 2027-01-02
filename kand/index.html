@@ -16,11 +16,11 @@
   <meta name="apple-mobile-web-app-title" content="KAND">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="./manifest.webmanifest?v=0.3.1">
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=0.3.1">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=0.3.1">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=0.3.1">
-  <link rel="stylesheet" href="./styles.css?v=0.3.1">
+  <link rel="manifest" href="./manifest.webmanifest?v=0.4.0">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=0.4.0">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=0.4.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=0.4.0">
+  <link rel="stylesheet" href="./styles.css?v=0.4.0">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -28,7 +28,7 @@
     <header class="topbar" role="banner">
       <div class="topbar-left">
         <div class="brand" aria-label="KAND">
-          <img src="./icons/icon.svg?v=0.3.1" alt="" class="brand-icon" width="24" height="24">
+          <img src="./icons/icon.svg?v=0.4.0" alt="" class="brand-icon" width="24" height="24">
           <span class="brand-name">KAND</span>
         </div>
         <input id="docTitle" class="doc-title-input" type="text" value="新しい文書" maxlength="60" aria-label="文書のタイトル" placeholder="タイトル">
@@ -42,7 +42,7 @@
           <span class="mode-label-full" data-i18n="modeGenkou">原稿用紙</span>
         </button>
         <button type="button" id="btnModeDtp" class="mode-btn" data-mode="dtp">
-          <span class="mode-label-full" data-i18n="modeDtp">DTP（自由配置）</span>
+          <span class="mode-label-full" data-i18n="modeDtp">DTP</span>
         </button>
       </nav>
 
@@ -93,6 +93,7 @@
         <span class="sep" aria-hidden="true"></span>
         <button type="button" id="btnWordInsertImg" class="fmt-btn" title="写真を入れる" data-i18n="insertImg">写真</button>
         <button type="button" id="btnWordInsertTable" class="fmt-btn" title="表を入れる" data-i18n="insertTable">表</button>
+        <button type="button" id="btnWordDrawLine" class="fmt-btn" title="罫線・枠を引く" data-i18n="drawLineBtn">罫線</button>
         <button type="button" id="btnWordToDtp" class="fmt-btn fmt-accent" title="現在の文章をDTP紙面へ送る" data-i18n="wordToDtp">DTPへ送る</button>
       </div>
     </div>
@@ -119,6 +120,8 @@
             <!-- ワープロモード用レイヤー -->
             <div id="wordLayer" class="word-layer">
               <div id="wordEditor" class="word-editor" contenteditable="true" spellcheck="false" aria-label="ワープロ本文入力エリア" data-placeholder="ここに文章を入力してください。右上の「テンプレート」からも始められます。"></div>
+              <svg id="wordDrawLayer" class="word-draw-layer" viewBox="0 0 794 1123" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div id="wordImgHandles" class="word-img-handles" hidden></div>
             </div>
 
             <!-- DTPモード用レイヤー -->
@@ -126,6 +129,23 @@
             <!-- 囲み選択（ラバーバンド） -->
             <div id="marqueeBox" class="marquee-box" hidden></div>
           </div>
+        </div>
+      </div>
+
+      <!-- ワープロ罫線描画ガイドバー -->
+      <div id="wordDrawBar" class="word-draw-bar" hidden>
+        <span id="wdGuideText" class="wd-guide" data-i18n="drawGuide">ドラッグ（または矢印キー→Enter）で線／枠を引きます</span>
+        <div class="wd-controls">
+          <label class="wd-check"><input type="checkbox" id="wdDiagonal"> <span data-i18n="drawDiag">斜め</span></label>
+          <select id="wdWidth" aria-label="線の太さ">
+            <option value="1">1px</option>
+            <option value="2" selected>2px</option>
+            <option value="4">4px</option>
+            <option value="6">6px</option>
+          </select>
+          <input type="color" id="wdColor" value="#1e293b" aria-label="線の色">
+          <button type="button" id="wdUndo" class="wd-btn" data-i18n="drawUndo">1本戻す</button>
+          <button type="button" id="wdDone" class="wd-btn wd-btn-primary" data-i18n="drawDone">終了</button>
         </div>
       </div>
 
@@ -283,14 +303,14 @@
   </div>
 
   <!-- 外部依存なし・Vanilla JS -->
-  <script src="./js/config.js?v=0.3.1"></script>
-  <script src="./js/zip-docx.js?v=0.3.1"></script>
-  <script src="./js/storage.js?v=0.3.1"></script>
-  <script src="./js/renderer-export.js?v=0.3.1"></script>
-  <script src="./js/word-mode.js?v=0.3.1"></script>
-  <script src="./js/genkou-mode.js?v=0.3.1"></script>
-  <script src="./js/dtp-mode.js?v=0.3.1"></script>
-  <script src="./js/palettes.js?v=0.3.1"></script>
-  <script src="./js/app.js?v=0.3.1"></script>
+  <script src="./js/config.js?v=0.4.0"></script>
+  <script src="./js/zip-docx.js?v=0.4.0"></script>
+  <script src="./js/storage.js?v=0.4.0"></script>
+  <script src="./js/renderer-export.js?v=0.4.0"></script>
+  <script src="./js/word-mode.js?v=0.4.0"></script>
+  <script src="./js/genkou-mode.js?v=0.4.0"></script>
+  <script src="./js/dtp-mode.js?v=0.4.0"></script>
+  <script src="./js/palettes.js?v=0.4.0"></script>
+  <script src="./js/app.js?v=0.4.0"></script>
 </body>
 </html>

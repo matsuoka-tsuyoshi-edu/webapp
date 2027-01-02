@@ -663,9 +663,218 @@ button {
   cursor: pointer;
 }
 
+.word-editor img.wm-inline {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 2px 4px;
+}
+
+.word-editor img.wm-float {
+  float: left;
+  margin: 4px 12px 8px 0;
+}
+
+.word-editor img.wm-front {
+  position: absolute;
+  z-index: 25;
+  cursor: grab;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+}
+
+.word-editor img.wm-back {
+  position: absolute;
+  z-index: 1;
+  cursor: grab;
+  opacity: 0.92;
+}
+
+.word-editor {
+  position: relative;
+  z-index: 5;
+}
+
 .word-editor img.is-img-selected {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+/* ワープロ写真 4隅リサイズハンドル＋配置切替バー */
+.word-img-handles {
+  position: absolute;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.word-img-handles[hidden] {
+  display: none !important;
+}
+
+.word-img-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.word-img-handle.nw { left: -9px; top: -9px; cursor: nwse-resize; }
+.word-img-handle.ne { right: -9px; top: -9px; cursor: nesw-resize; }
+.word-img-handle.sw { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.word-img-handle.se { right: -9px; bottom: -9px; cursor: nwse-resize; }
+
+.word-img-bar {
+  position: absolute;
+  left: 50%;
+  top: -42px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 3px;
+  padding: 3px 5px;
+  background: #1e293b;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.word-img-bar button {
+  border: none;
+  border-radius: 4px;
+  background: #334155;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.word-img-bar button.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.word-img-bar button.is-del {
+  background: #b91c1c;
+}
+
+/* ワープロ罫線描画オーバーレイ & ガイドバー */
+.word-draw-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.word-draw-mode .word-draw-layer {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+  background: rgba(2, 132, 199, 0.04);
+}
+
+.word-draw-bar {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--subbar-h) + var(--safe-top) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 6px 12px;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  z-index: 90;
+  max-width: calc(100vw - 16px);
+  font-size: 12px;
+}
+
+.word-draw-bar[hidden] {
+  display: none !important;
+}
+
+.wd-guide {
+  font-weight: 700;
+  color: #e0f2fe;
+}
+
+.wd-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wd-check {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wd-controls select {
+  height: 26px;
+  border-radius: 4px;
+  border: 1px solid #64748b;
+  font-size: 13px;
+}
+
+.wd-controls input[type="color"] {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wd-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid #64748b;
+  border-radius: 4px;
+  background: #334155;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.wd-btn-primary {
+  background: var(--accent);
+  border-color: #38bdf8;
+}
+
+/* 表挿入モーダル ミニプレビュー */
+.tbl-preview-grid {
+  display: grid;
+  gap: 2px;
+  background: #cbd5e1;
+  padding: 4px;
+  border-radius: 5px;
+  max-height: 140px;
+  overflow: auto;
+  margin-top: 8px;
+}
+
+.tbl-preview-cell {
+  background: #fff;
+  height: 16px;
+  border-radius: 1px;
+}
+
+.tbl-preview-cell.is-head {
+  background: #bae6fd;
 }
 
 .word-editor table {
@@ -2148,6 +2357,8 @@ button {
   .margin-guide,
   .marquee-box,
   .ctx-menu,
+  .word-img-handles,
+  .word-draw-bar,
   .snap-guide,
   .obj-handle,
   .toast,

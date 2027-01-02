@@ -8,7 +8,7 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.3.1';
+  KAND.APP_VERSION = '0.4.0';
   KAND.MARGIN_MM = 15;
   KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
   KAND.BUILD_DATE = '2027-01-02';
@@ -60,7 +60,7 @@
       newDocTitle: '新しい文書',
       modeWord: 'ワープロ',
       modeGenkou: '原稿用紙',
-      modeDtp: 'DTP（自由配置）',
+      modeDtp: 'DTP',
       undo: '戻す',
       redo: 'やり直す',
       template: 'テンプレート',
@@ -81,7 +81,24 @@
       listUl: '・一覧',
       insertImg: '写真',
       insertTable: '表',
+      drawLineBtn: '罫線',
       wordToDtp: 'DTPへ送る',
+      dtpConfirmTitle: 'DTPへ送る確認',
+      dtpConfirmBody: '現在の仕様では、<strong>文章（テキスト）のみ</strong>がDTPへ送られます（写真・表・罫線は送られません）。よろしいですか？',
+      dtpConfirmOk: '送る',
+      tblModalTitle: '表を挿入',
+      tblRows: '行数（たて）',
+      tblCols: '列数（よこ）',
+      tblHeader: '1行目を見出しにする',
+      tblInsert: '挿入',
+      imgPosFront: '前面',
+      imgPosInline: '一行',
+      imgPosEmbed: '埋め込み',
+      imgPosBack: '背面',
+      drawGuide: 'ドラッグ（または矢印キー→Enter）で線／枠を引きます',
+      drawDiag: '斜め',
+      drawUndo: '1本戻す',
+      drawDone: '終了',
       wordPlaceholder: 'ここに文章を入力してください。右上の「テンプレート」からも始められます。',
       // DTPパレット
       paletteMain: 'ツール',
@@ -310,7 +327,7 @@
       newDocTitle: 'あたらしい文書',
       modeWord: 'ワープロ',
       modeGenkou: 'げんこう用紙',
-      modeDtp: 'DTP（じゆう）',
+      modeDtp: 'DTP',
       undo: 'もどす',
       redo: 'やりなおす',
       template: 'ひながた',
@@ -331,7 +348,24 @@
       listUl: '・一覧',
       insertImg: 'しゃしん',
       insertTable: 'ひょう',
+      drawLineBtn: 'けい線',
       wordToDtp: 'DTPへ送る',
+      dtpConfirmTitle: 'DTPへ送るかくにん',
+      dtpConfirmBody: 'いまは<strong>文章（もじ）だけ</strong>がDTPへ送られます（写真・ひょう・せんは送られません）。よろしいですか？',
+      dtpConfirmOk: '送る',
+      tblModalTitle: 'ひょうを入れる',
+      tblRows: '行の数（たて）',
+      tblCols: 'れつの数（よこ）',
+      tblHeader: '1行目を見出しにする',
+      tblInsert: '入れる',
+      imgPosFront: '前面',
+      imgPosInline: '一行',
+      imgPosEmbed: 'うめこみ',
+      imgPosBack: '背面',
+      drawGuide: 'ドラッグ（または矢印キー→Enter）でせん／ワクを引きます',
+      drawDiag: 'ななめ',
+      drawUndo: '1本もどす',
+      drawDone: 'おわり',
       wordPlaceholder: 'ここに文を入力してみよう！右上の「ひながた」からもはじめられます。',
       // DTPパレット
       paletteMain: 'どうぐ',
@@ -736,6 +770,7 @@
         updatedAt: new Date().toISOString()
       },
       wordHtml: '',
+      wordDrawings: [],
       genkou: KAND.createDefaultGenkou(),
       objects: []
     };
