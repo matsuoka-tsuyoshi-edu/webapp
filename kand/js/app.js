@@ -1090,6 +1090,7 @@
     document.getElementById('btnRotatePaper').addEventListener('click', () => {
       doc.meta.orientation = doc.meta.orientation === 'landscape' ? 'portrait' : 'landscape';
       applyPaperOrientation();
+      if (KAND.renderCardOverlay) KAND.renderCardOverlay(doc);
       history.push(doc);
       updateUndoRedoButtons();
       scheduleAutoSave();

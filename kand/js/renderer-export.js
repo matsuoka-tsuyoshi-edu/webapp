@@ -314,6 +314,9 @@
   async function drawDtpPaperToCanvas(ctx, doc, paperW, paperH) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, paperW, paperH);
+    if (KAND.drawCardBgsOnCanvas) {
+      KAND.drawCardBgsOnCanvas(ctx, doc);
+    }
 
     const sorted = (doc.objects || []).slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
 

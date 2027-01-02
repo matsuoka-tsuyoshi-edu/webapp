@@ -141,11 +141,22 @@
       const multiOn = KAND.isMultiSelectMode && KAND.isMultiSelectMode();
       const cardOn = !!(_app.doc.cardLayout && _app.doc.cardLayout.enabled);
       const cardFocus = KAND.getCardFocus ? KAND.getCardFocus() : null;
+      const curCardBg = (cardFocus && KAND.getEffectiveCardBg)
+        ? KAND.getEffectiveCardBg(_app.doc, cardFocus.r, cardFocus.c)
+        : null;
+      const hasCustomBg = (cardFocus && KAND.hasCustomCardBg)
+        ? KAND.hasCustomCardBg(_app.doc, cardFocus.r, cardFocus.c)
+        : false;
       const cardHtml = cardFocus
         ? '<div style="border-top:1px solid #cbd5e1;padding-top:6px;margin-top:2px;">' +
           '<span class="sub-label">カード #' + cardFocus.index + ' 編集中</span>' +
           '<div class="sub-row">' +
           '<button type="button" class="sub-btn sub-btn-primary" id="spCardBack">' + KAND.t('cardBackToList') + '</button>' +
+          '</div>' +
+          '<div style="border-top:1px solid #e2e8f0;padding-top:6px;margin-top:6px;">' +
+          '<span class="sub-label">このカードの背景模様' + (hasCustomBg ? '（個別）' : '（全体）') + '</span>' +
+          (KAND.buildCardBgControlsHtml ? KAND.buildCardBgControlsHtml('spCbg', curCardBg, { compact: true }) : '') +
+          (hasCustomBg ? '<button type="button" class="sub-btn" id="spCbgReset" style="margin-top:6px;">全体設定に戻す</button>' : '') +
           '</div></div>'
         : (cardOn
           ? '<div style="border-top:1px solid #cbd5e1;padding-top:6px;margin-top:2px;">' +
@@ -208,6 +219,17 @@
       }
       const cBack = bodyEl.querySelector('#spCardBack');
       if (cBack) cBack.onclick = () => KAND.exitCardFocus();
+      if (cardFocus && curCardBg && KAND.bindCardBgControls) {
+        KAND.bindCardBgControls(bodyEl, 'spCbg', curCardBg, (nextBg, skipHistory) => {
+          KAND.setCellCardBg(cardFocus.r, cardFocus.c, nextBg, skipHistory);
+          if (!skipHistory) KAND.refreshSubPalette();
+        });
+        const cbgReset = bodyEl.querySelector('#spCbgReset');
+        if (cbgReset) cbgReset.onclick = () => {
+          KAND.resetCellCardBg(cardFocus.r, cardFocus.c);
+          KAND.refreshSubPalette();
+        };
+      }
       const cFocus1 = bodyEl.querySelector('#spCardFocus1');
       if (cFocus1) cFocus1.onclick = () => KAND.enterCardFocus(0, 0);
       const cOpen = bodyEl.querySelector('#spCardOpen');

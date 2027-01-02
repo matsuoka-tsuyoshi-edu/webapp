@@ -938,6 +938,21 @@ button {
   border-color: #ef4444;
 }
 
+/* DTPカード背景模様レイヤー（PNG data-URL <img>：全PDFプリンタ・印刷完全対応） */
+.card-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.card-bg-img[hidden] {
+  display: none !important;
+}
+
 /* DTPカード・ラベル作成（○×○）切り取り線ガイド */
 .card-grid-overlay {
   position: absolute;
@@ -1002,6 +1017,111 @@ button {
   display: none !important;
 }
 
+/* カード背景模様ピッカー */
+.cpat-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cpat-wrap.is-compact {
+  gap: 6px;
+}
+
+.cpat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.cpat-wrap.is-compact .cpat-grid {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+.cpat-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border: 1.5px solid var(--border-hard);
+  border-radius: 5px;
+  background: #f8fafc;
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cpat-btn svg {
+  width: 100%;
+  height: 24px;
+  display: block;
+  border-radius: 2px;
+  border: 1px solid #cbd5e1;
+}
+
+.cpat-wrap.is-compact .cpat-btn {
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 3px 4px;
+  gap: 4px;
+}
+
+.cpat-wrap.is-compact .cpat-btn svg {
+  width: 24px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.cpat-btn:hover {
+  border-color: var(--accent);
+  background: #e0f2fe;
+}
+
+.cpat-btn.is-active {
+  border-color: var(--accent);
+  background: #e0f2fe;
+  color: #0369a1;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.cpat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cpat-preview-card {
+  position: relative;
+  height: 82px;
+  border: 1.5px dashed #94a3b8;
+  border-radius: 6px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.cpat-preview-card .cpat-prev-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cpat-preview-card span {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 0 4px #fff, 0 0 4px #fff;
+}
+
 .tbl-preview-cell.is-head {
   background: #bae6fd;
 }
@@ -1031,7 +1151,7 @@ button {
 .dtp-layer {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 4;
   touch-action: none;
 }
 
@@ -2460,6 +2580,11 @@ button {
     margin: 0;
   }
 
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   html, body {
     width: auto !important;
     height: auto !important;
@@ -2532,8 +2657,15 @@ button {
     outline: none !important;
   }
 
-  .card-grid-overlay.no-print {
+  .card-grid-overlay.no-print,
+  .card-cut-lines.no-print,
+  .card-ui-only,
+  .card-focus-banner {
     display: none !important;
+  }
+
+  .card-focus-mode .a4-paper {
+    outline: none !important;
   }
 
   .word-editor td.is-cell-active,

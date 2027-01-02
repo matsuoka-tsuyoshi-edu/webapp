@@ -8,7 +8,7 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.6.0';
+  KAND.APP_VERSION = '0.6.3';
   KAND.MARGIN_MM = 15;
   KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
   KAND.BUILD_DATE = '2027-01-02';
@@ -801,10 +801,12 @@
       enabled: false,
       cols: 2,
       rows: 5,
-      gapMm: 4,
+      gapMm: 0,
       marginMm: 10,
       showCutLines: true,
-      printCutLines: true
+      printCutLines: true,
+      bgPattern: { type: 'none', color: '#0284c7', opacity: 18, scale: 'md' },
+      cellBgs: {}
     };
   };
 
