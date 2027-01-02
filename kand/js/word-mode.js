@@ -74,6 +74,20 @@
       });
     });
 
+    // 文字色 自由ピッカー
+    const wfPicker = document.getElementById('wfColorPicker');
+    if (wfPicker) {
+      wfPicker.addEventListener('input', () => {
+        editorEl.focus();
+        document.execCommand('foreColor', false, wfPicker.value);
+        app.doc.wordHtml = editorEl.innerHTML;
+        app.scheduleAutoSave();
+      });
+      wfPicker.addEventListener('change', () => {
+        syncFromDom(app);
+      });
+    }
+
     // 画像挿入
     const inputImg = document.getElementById('inputImageWord');
     document.getElementById('btnWordInsertImg').addEventListener('click', () => {
@@ -89,9 +103,9 @@
         const imgHtml = '<p><img src="' + res.dataUrl + '" style="width:65%;" alt="しゃしん"></p>';
         document.execCommand('insertHTML', false, imgHtml);
         syncFromDom(app);
-        app.toast('しゃしんを入れました');
+        app.toast(KAND.t('toastImgAdded'));
       } catch (err) {
-        app.toast('しゃしんを入れられませんでした');
+        app.toast(KAND.t('toastImgFail'));
       }
     });
 
@@ -100,20 +114,20 @@
       editorEl.focus();
       const tbl =
         '<table>' +
-        '<tr><th>こうもく</th><th>ないよう</th></tr>' +
+        '<tr><th>項目</th><th>内容</th></tr>' +
         '<tr><td><br></td><td><br></td></tr>' +
         '<tr><td><br></td><td><br></td></tr>' +
         '</table><p><br></p>';
       document.execCommand('insertHTML', false, tbl);
       syncFromDom(app);
-      app.toast('ひょうを入れました');
+      app.toast(KAND.t('toastTableAdded'));
     });
 
     // 今のワープロ文をDTPモードへ送る
     document.getElementById('btnWordToDtp').addEventListener('click', () => {
       const text = (editorEl.innerText || '').trim();
       if (!text) {
-        app.toast('先に文を入力してね');
+        app.toast(KAND.t('toastNeedText'));
         return;
       }
       const p = KAND.PAPER[app.doc.meta.orientation || 'portrait'];
@@ -143,7 +157,7 @@
       app.pushHistory();
       app.setMode('dtp');
       KAND.selectDtpObject(obj.id);
-      app.toast('DTPの紙に送りました！');
+      app.toast(KAND.t('toastSentDtp'));
     });
   };
 
@@ -174,16 +188,16 @@
 
   function openWordImageModal(app, imgEl) {
     app.openModal({
-      title: 'しゃしんの大きさ',
+      title: KAND.t('wordImgTitle'),
       bodyHtml:
-        '<p class="sub-hint">えらんだしゃしんの大きさをかえたり、消したりできます。</p>' +
+        '<p class="sub-hint">' + KAND.t('wordImgDesc') + '</p>' +
         '<div class="field-grid-2" style="margin-top:10px;">' +
-        '<button type="button" class="btn" data-w="35%">小（35%）</button>' +
-        '<button type="button" class="btn" data-w="65%">中（65%）</button>' +
-        '<button type="button" class="btn" data-w="100%">大（100%）</button>' +
-        '<button type="button" class="btn btn-danger" data-w="del">消す</button>' +
+        '<button type="button" class="btn" data-w="35%">' + KAND.t('imgSizeS') + '</button>' +
+        '<button type="button" class="btn" data-w="65%">' + KAND.t('imgSizeM') + '</button>' +
+        '<button type="button" class="btn" data-w="100%">' + KAND.t('imgSizeL') + '</button>' +
+        '<button type="button" class="btn btn-danger" data-w="del">' + KAND.t('delete') + '</button>' +
         '</div>',
-      footerHtml: '<button type="button" class="btn" id="mWordImgDone">とじる</button>',
+      footerHtml: '<button type="button" class="btn" id="mWordImgDone">' + KAND.t('close') + '</button>',
       onMount: (body, footer, close) => {
         body.querySelectorAll('button[data-w]').forEach((b) => {
           b.addEventListener('click', () => {

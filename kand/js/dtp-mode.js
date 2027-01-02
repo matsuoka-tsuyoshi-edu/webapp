@@ -41,7 +41,7 @@
     snapEnabled = !!v;
     const btn = document.getElementById('btnSnapToggle');
     if (btn) {
-      btn.textContent = snapEnabled ? '吸着:ON' : '吸着:OFF';
+      btn.textContent = snapEnabled ? KAND.t('snapOn') : KAND.t('snapOff');
       btn.classList.toggle('is-on', snapEnabled);
     }
   };
@@ -120,9 +120,9 @@
         _app.scheduleAutoSave();
         KAND.renderDtpMode(_app.doc);
         KAND.selectDtpObject(obj.id);
-        _app.toast('しゃしんを置きました');
+        _app.toast(KAND.t('toastImgAdded'));
       } catch (err) {
-        _app.toast('しゃしんを開けませんでした');
+        _app.toast(KAND.t('toastImgFail'));
       }
     });
 
@@ -229,7 +229,7 @@
       rotation: 0,
       zIndex: KAND.nextZIndex(_app.doc),
       data: {
-        text: isVert ? 'ここに文章を書こう！\nダブルタップで直せます。' : 'ここに文章を書こう！\nダブルタップで直せます。',
+        text: 'ここに文章を入力してください。\nダブルタップで編集できます。',
         writingMode: mode,
         fontSize: 18,
         lineHeight: 1.7,
@@ -268,7 +268,7 @@
       rotation: 0,
       zIndex: KAND.nextZIndex(_app.doc),
       data: {
-        text: 'おおみだし！',
+        text: '大見出し！',
         fill: '#0284c7',
         fill2: '#38bdf8',
         useGradient: true,
@@ -307,8 +307,11 @@
       data: {
         shape: shapeType || 'rounded',
         fill: shapeType === 'bubble' ? '#fef9c3' : '#e0f2fe',
+        fillOpacity: 100,
         stroke: shapeType === 'bubble' ? '#ca8a04' : '#0284c7',
+        strokeOpacity: 100,
         strokeWidth: 3,
+        radius: shapeType === 'rounded' ? 18 : 0,
         text: ''
       }
     };
@@ -422,22 +425,43 @@
     } else if (obj.type === 'shape') {
       const fill = d.fill || '#e0f2fe';
       const stroke = d.stroke || '#0284c7';
-      const sw = Number(d.strokeWidth) || 0;
-      let svgBody = '';
-      if (d.shape === 'circle') {
-        svgBody = '<ellipse cx="50" cy="50" rx="' + (50 - sw) + '" ry="' + (50 - sw) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '" vector-effect="non-scaling-stroke"/>';
-      } else if (d.shape === 'line') {
-        svgBody = '<line x1="0" y1="50" x2="100" y2="50" stroke="' + stroke + '" stroke-width="' + Math.max(3, sw || 4) + '" vector-effect="non-scaling-stroke"/>';
-      } else if (d.shape === 'bubble') {
-        svgBody = '<path d="M8,6 H92 Q97,6 97,14 V74 Q97,82 92,82 H42 L26,96 L28,82 H8 Q3,82 3,74 V14 Q3,6 8,6 Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '" vector-effect="non-scaling-stroke"/>';
-      } else if (d.shape === 'rounded') {
-        svgBody = '<rect x="1" y="1" width="98" height="98" rx="12" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '" vector-effect="non-scaling-stroke"/>';
+      const fillOp = Math.max(0, Math.min(100, d.fillOpacity !== undefined ? Number(d.fillOpacity) : 100)) / 100;
+      const strokeOp = Math.max(0, Math.min(100, d.strokeOpacity !== undefined ? Number(d.strokeOpacity) : 100)) / 100;
+      const sw = Math.max(0, Number(d.strokeWidth !== undefined ? d.strokeWidth : 3));
+      const w = Math.max(10, Number(obj.width) || 100);
+      const h = Math.max(10, Number(obj.height) || 100);
+      let svgHtml = '';
+
+      if (d.shape === 'rounded' || d.shape === 'rect') {
+        const rawR = d.radius !== undefined ? Number(d.radius) : (d.shape === 'rounded' ? 18 : 0);
+        const r = Math.max(0, Math.min(rawR || 0, Math.min(w, h) / 2 - sw / 2));
+        const half = sw / 2;
+        svgHtml =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:100%;display:block;">' +
+          '<rect x="' + half + '" y="' + half + '" width="' + Math.max(1, w - sw) + '" height="' + Math.max(1, h - sw) +
+          '" rx="' + r + '" ry="' + r + '" fill="' + fill + '" fill-opacity="' + fillOp +
+          '" stroke="' + stroke + '" stroke-opacity="' + strokeOp + '" stroke-width="' + sw + '"/>' +
+          '</svg>';
       } else {
-        svgBody = '<rect x="0" y="0" width="100" height="100" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '" vector-effect="non-scaling-stroke"/>';
+        let svgBody = '';
+        if (d.shape === 'circle') {
+          svgBody = '<ellipse cx="50" cy="50" rx="' + Math.max(1, 50 - sw / 2) + '" ry="' + Math.max(1, 50 - sw / 2) +
+            '" fill="' + fill + '" fill-opacity="' + fillOp +
+            '" stroke="' + stroke + '" stroke-opacity="' + strokeOp + '" stroke-width="' + sw + '" vector-effect="non-scaling-stroke"/>';
+        } else if (d.shape === 'line') {
+          svgBody = '<line x1="0" y1="50" x2="100" y2="50" stroke="' + stroke + '" stroke-opacity="' + strokeOp +
+            '" stroke-width="' + Math.max(1, sw) + '" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+        } else if (d.shape === 'bubble') {
+          svgBody = '<path d="M8,6 H92 Q97,6 97,14 V74 Q97,82 92,82 H42 L26,96 L28,82 H8 Q3,82 3,74 V14 Q3,6 8,6 Z" fill="' + fill +
+            '" fill-opacity="' + fillOp + '" stroke="' + stroke + '" stroke-opacity="' + strokeOp +
+            '" stroke-width="' + sw + '" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+        }
+        svgHtml =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block;">' +
+          svgBody + '</svg>';
       }
       content.innerHTML =
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block;">' +
-        svgBody + '</svg>' +
+        svgHtml +
         (d.text ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;color:#0369a1;font-size:16px;pointer-events:none;">' + KAND.escapeHtml(d.text) + '</div>' : '');
     }
   }
@@ -452,7 +476,18 @@
     el.style.height = obj.height + 'px';
     el.style.zIndex = obj.zIndex || 1;
     el.style.transform = 'rotate(' + (Number(obj.rotation) || 0) + 'deg)';
+    if (obj.type === 'shape' && (obj.data.shape === 'rounded' || obj.data.shape === 'rect')) {
+      renderObjectContent(el, obj);
+    }
   }
+
+  // 単一オブジェクトの内容だけ即時再描画（スライダー等のリアルタイム反映用）
+  KAND.refreshObjectContent = function (id) {
+    if (!layerEl || !_app) return;
+    const obj = (_app.doc.objects || []).find((o) => o.id === id);
+    const el = layerEl.querySelector('.dtp-obj[data-id="' + id + '"]');
+    if (obj && el) renderObjectContent(el, obj);
+  };
 
   function attachHandles(el, id) {
     ['nw', 'ne', 'sw', 'se'].forEach((dir) => {
@@ -642,49 +677,92 @@
   }
 
   // ============================================================
+  // 共通ビジュアル色ピッカー（7色＋任意で白＋自由カラーピッカー）
+  // ============================================================
+  function buildColorPickerHtml(id, currentHex, includeWhite) {
+    const cur = String(currentHex || '#1e293b').toLowerCase();
+    const list = includeWhite ? KAND.COLORS : KAND.SAMPLE_COLORS;
+    const swatches = list.map((c) => {
+      const isAct = cur === c.hex.toLowerCase() ? ' is-active' : '';
+      return '<button type="button" class="swatch' + isAct + '" data-pcolor="' + c.hex +
+        '" style="background:' + c.hex + ';" title="' + KAND.colorName(c) + '"></button>';
+    }).join('');
+    const pkVal = /^#[0-9a-f]{6}$/i.test(currentHex || '') ? currentHex : '#1e293b';
+    return (
+      '<div class="modal-color-row" id="' + id + '" data-val="' + KAND.escapeHtml(pkVal) + '">' +
+      swatches +
+      '<label class="color-picker-btn" title="' + KAND.t('customColorTitle') + '">' +
+      '<input type="color" class="modal-color-native" value="' + KAND.escapeHtml(pkVal) + '" aria-label="' + KAND.t('customColorTitle') + '">' +
+      '</label>' +
+      '</div>'
+    );
+  }
+
+  function bindColorPicker(rootEl, id, onChange) {
+    const wrap = rootEl.querySelector('#' + id);
+    if (!wrap) return { getValue: () => '#1e293b' };
+    const nativeInput = wrap.querySelector('.modal-color-native');
+
+    const setVal = (hex) => {
+      wrap.dataset.val = hex;
+      if (nativeInput && /^#[0-9a-f]{6}$/i.test(hex)) nativeInput.value = hex;
+      wrap.querySelectorAll('[data-pcolor]').forEach((sw) => {
+        sw.classList.toggle('is-active', sw.dataset.pcolor.toLowerCase() === hex.toLowerCase());
+      });
+      if (typeof onChange === 'function') onChange(hex);
+    };
+
+    wrap.querySelectorAll('[data-pcolor]').forEach((btn) => {
+      btn.addEventListener('click', () => setVal(btn.dataset.pcolor));
+    });
+    if (nativeInput) {
+      nativeInput.addEventListener('input', () => setVal(nativeInput.value));
+    }
+    return { getValue: () => wrap.dataset.val || '#1e293b' };
+  }
+
+  // ============================================================
   // 編集モーダル：テキスト枠（横書き入力→縦書き配置対応）
   // ============================================================
   function openTextEditModal(obj) {
     const d = obj.data;
-    const colorOptions = KAND.COLORS.filter((c) => c.hex !== '#ffffff').map((c) =>
-      '<option value="' + c.hex + '" ' + (d.color === c.hex ? 'selected' : '') + '>' + c.name + '</option>'
-    ).join('');
 
     _app.openModal({
-      title: d.writingMode === 'vertical-rl' ? 'たて書きのぶんを直す' : 'よこ書きのぶんを直す',
+      title: d.writingMode === 'vertical-rl' ? KAND.t('textModalTitleV') : KAND.t('textModalTitleH'),
       bodyHtml:
-        '<p class="sub-hint">ここでは<strong>よこ書き</strong>で楽に入力できます。「ほぞん」を押すと紙の上の向きに反映されます。</p>' +
-        '<div class="field"><label for="mtText">文章</label><textarea id="mtText">' + KAND.escapeHtml(d.text || '') + '</textarea></div>' +
+        '<p class="sub-hint">' + KAND.t('textModalHint') + '</p>' +
+        '<div class="field"><label for="mtText">' + KAND.t('textLabel') + '</label><textarea id="mtText">' + KAND.escapeHtml(d.text || '') + '</textarea></div>' +
         '<div class="field-grid-2">' +
-        '<div class="field"><label for="mtMode">むき</label><select id="mtMode">' +
-        '<option value="horizontal-tb" ' + (d.writingMode !== 'vertical-rl' ? 'selected' : '') + '>よこ書き</option>' +
-        '<option value="vertical-rl" ' + (d.writingMode === 'vertical-rl' ? 'selected' : '') + '>たて書き（新聞）</option>' +
+        '<div class="field"><label for="mtMode">' + KAND.t('dirLabel') + '</label><select id="mtMode">' +
+        '<option value="horizontal-tb" ' + (d.writingMode !== 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('dirH') + '</option>' +
+        '<option value="vertical-rl" ' + (d.writingMode === 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('dirV') + '</option>' +
         '</select></div>' +
-        '<div class="field"><label for="mtFont">しょたい</label><select id="mtFont">' +
-        '<option value="mincho" ' + (d.fontFamily === 'mincho' ? 'selected' : '') + '>みんちょう（新聞）</option>' +
-        '<option value="gothic" ' + (d.fontFamily !== 'mincho' ? 'selected' : '') + '>ゴシック（見やすい）</option>' +
+        '<div class="field"><label for="mtFont">' + KAND.t('fontLabel') + '</label><select id="mtFont">' +
+        '<option value="mincho" ' + (d.fontFamily === 'mincho' ? 'selected' : '') + '>' + KAND.t('fontMincho') + '</option>' +
+        '<option value="gothic" ' + (d.fontFamily !== 'mincho' ? 'selected' : '') + '>' + KAND.t('fontGothic') + '</option>' +
         '</select></div>' +
-        '<div class="field"><label for="mtSize">もじの大きさ</label><select id="mtSize">' +
+        '</div>' +
+        '<div class="field"><label for="mtSize">' + KAND.t('fontSizeLabel') + '</label><select id="mtSize">' +
         [14, 16, 18, 22, 26, 32].map((s) => '<option value="' + s + '" ' + (Number(d.fontSize) === s ? 'selected' : '') + '>' + s + 'px</option>').join('') +
         '</select></div>' +
-        '<div class="field"><label for="mtColor">もじの色</label><select id="mtColor">' + colorOptions + '</select></div>' +
-        '</div>' +
+        '<div class="field"><label>' + KAND.t('fontColorLabel') + '</label>' + buildColorPickerHtml('mtColorPick', d.color || '#1e293b', true) + '</div>' +
         '<div class="field" style="display:flex;gap:14px;flex-wrap:wrap;">' +
-        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtBorder" ' + (d.border ? 'checked' : '') + '> てんせん枠</label>' +
-        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtBold" ' + (d.bold ? 'checked' : '') + '> 太字</label>' +
-        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtTcy" ' + (d.autoTcy !== false ? 'checked' : '') + '> 数字2けたを横ならび</label>' +
+        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtBorder" ' + (d.border ? 'checked' : '') + '> ' + KAND.t('borderCheck') + '</label>' +
+        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtBold" ' + (d.bold ? 'checked' : '') + '> ' + KAND.t('boldCheck') + '</label>' +
+        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtTcy" ' + (d.autoTcy !== false ? 'checked' : '') + '> ' + KAND.t('tcyCheck') + '</label>' +
         '</div>',
       footerHtml:
-        '<button type="button" class="btn" id="mtCancel">キャンセル</button>' +
-        '<button type="button" class="btn btn-primary" id="mtSave">ほぞんして反映</button>',
+        '<button type="button" class="btn" id="mtCancel">' + KAND.t('cancel') + '</button>' +
+        '<button type="button" class="btn btn-primary" id="mtSave">' + KAND.t('saveAndApply') + '</button>',
       onMount: (body, footer, close) => {
+        const colorPicker = bindColorPicker(body, 'mtColorPick');
         footer.querySelector('#mtCancel').addEventListener('click', close);
         footer.querySelector('#mtSave').addEventListener('click', () => {
           d.text = body.querySelector('#mtText').value;
           d.writingMode = body.querySelector('#mtMode').value;
           d.fontFamily = body.querySelector('#mtFont').value;
           d.fontSize = Number(body.querySelector('#mtSize').value) || 18;
-          d.color = body.querySelector('#mtColor').value;
+          d.color = colorPicker.getValue();
           d.border = body.querySelector('#mtBorder').checked;
           d.bold = body.querySelector('#mtBold').checked;
           d.autoTcy = body.querySelector('#mtTcy').checked;
@@ -705,50 +783,50 @@
   function openWordArtModal(obj) {
     const d = Object.assign({}, obj.data);
 
-    function colorSel(id, val) {
-      return '<select id="' + id + '">' +
-        KAND.COLORS.map((c) => '<option value="' + c.hex + '" ' + (val === c.hex ? 'selected' : '') + '>' + c.name + '</option>').join('') +
-        '</select>';
-    }
-
     _app.openModal({
-      title: 'かざり文字をデザイン',
+      title: KAND.t('waTitle'),
       bodyHtml:
         '<div id="waPreview" class="wordart-preview"></div>' +
-        '<div class="field"><label for="waText">もじ</label><input type="text" id="waText" maxlength="30" value="' + KAND.escapeHtml(d.text || '') + '"></div>' +
         '<div class="field-grid-2">' +
-        '<div class="field"><label for="waFill">ぬり色1</label>' + colorSel('waFill', d.fill) + '</div>' +
-        '<div class="field"><label for="waFill2">ぬり色2（グラデ）</label>' + colorSel('waFill2', d.fill2 || '#f59e0b') + '</div>' +
-        '<div class="field"><label for="waStroke">フチの色</label>' + colorSel('waStroke', d.stroke || '#ffffff') + '</div>' +
-        '<div class="field"><label for="waMode">むき</label><select id="waMode">' +
-        '<option value="horizontal-tb" ' + (d.writingMode !== 'vertical-rl' ? 'selected' : '') + '>よこ</option>' +
-        '<option value="vertical-rl" ' + (d.writingMode === 'vertical-rl' ? 'selected' : '') + '>たて</option>' +
+        '<div class="field"><label for="waText">' + KAND.t('waText') + '</label><input type="text" id="waText" maxlength="30" value="' + KAND.escapeHtml(d.text || '') + '"></div>' +
+        '<div class="field"><label for="waMode">' + KAND.t('dirLabel') + '</label><select id="waMode">' +
+        '<option value="horizontal-tb" ' + (d.writingMode !== 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('waDirH') + '</option>' +
+        '<option value="vertical-rl" ' + (d.writingMode === 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('waDirV') + '</option>' +
         '</select></div>' +
         '</div>' +
-        '<div class="field"><label for="waStrokeW">フチの太さ: <span id="waSwVal">' + (Number(d.strokeWidth) || 0) + '</span></label>' +
+        '<div class="field"><label>' + KAND.t('waFill1') + '</label>' + buildColorPickerHtml('waFillPick', d.fill || '#dc2626', true) + '</div>' +
+        '<div class="field" id="waFill2Field"><label>' + KAND.t('waFill2') + '</label>' + buildColorPickerHtml('waFill2Pick', d.fill2 || '#f59e0b', true) + '</div>' +
+        '<div class="field"><label>' + KAND.t('waStroke') + '</label>' + buildColorPickerHtml('waStrokePick', d.stroke || '#ffffff', true) + '</div>' +
+        '<div class="field"><label for="waStrokeW">' + KAND.t('waStrokeW') + ': <span id="waSwVal">' + (Number(d.strokeWidth) || 0) + '</span></label>' +
         '<input type="range" id="waStrokeW" class="sub-range" min="0" max="14" value="' + (Number(d.strokeWidth) || 0) + '"></div>' +
         '<div class="field" style="display:flex;gap:14px;">' +
-        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waGrad" ' + (d.useGradient ? 'checked' : '') + '> グラデーション</label>' +
-        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waShadow" ' + (d.shadow ? 'checked' : '') + '> かげをつける</label>' +
+        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waGrad" ' + (d.useGradient ? 'checked' : '') + '> ' + KAND.t('waGrad') + '</label>' +
+        '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waShadow" ' + (d.shadow ? 'checked' : '') + '> ' + KAND.t('waShadow') + '</label>' +
         '</div>',
       footerHtml:
-        '<button type="button" class="btn" id="waCancel">キャンセル</button>' +
-        '<button type="button" class="btn btn-primary" id="waSave">ほぞん</button>',
+        '<button type="button" class="btn" id="waCancel">' + KAND.t('cancel') + '</button>' +
+        '<button type="button" class="btn btn-primary" id="waSave">' + KAND.t('save') + '</button>',
       onMount: (body, footer, close) => {
         const preview = body.querySelector('#waPreview');
+        const fill2Field = body.querySelector('#waFill2Field');
+        const fillPick = bindColorPicker(body, 'waFillPick', (hex) => { d.fill = hex; refresh(); });
+        const fill2Pick = bindColorPicker(body, 'waFill2Pick', (hex) => { d.fill2 = hex; refresh(); });
+        const strokePick = bindColorPicker(body, 'waStrokePick', (hex) => { d.stroke = hex; refresh(); });
+
         const refresh = () => {
           d.text = body.querySelector('#waText').value || 'かざり文字';
-          d.fill = body.querySelector('#waFill').value;
-          d.fill2 = body.querySelector('#waFill2').value;
-          d.stroke = body.querySelector('#waStroke').value;
+          d.fill = fillPick.getValue();
+          d.fill2 = fill2Pick.getValue();
+          d.stroke = strokePick.getValue();
           d.strokeWidth = Number(body.querySelector('#waStrokeW').value);
           d.writingMode = body.querySelector('#waMode').value;
           d.useGradient = body.querySelector('#waGrad').checked;
           d.shadow = body.querySelector('#waShadow').checked;
+          fill2Field.style.display = d.useGradient ? '' : 'none';
           body.querySelector('#waSwVal').textContent = d.strokeWidth;
           preview.innerHTML = KAND.buildWordArtSvg(d, 'preview');
         };
-        body.querySelectorAll('input, select').forEach((el) => {
+        body.querySelectorAll('#waText, #waStrokeW, #waMode, #waGrad, #waShadow').forEach((el) => {
           el.addEventListener('input', refresh);
           el.addEventListener('change', refresh);
         });
@@ -776,39 +854,56 @@
   }
 
   // ============================================================
-  // 編集モーダル：写真の切り抜き・ぼかし
+  // 編集モーダル：写真の切り抜き（ビジュアル形ピッカー）・ぼかし
   // ============================================================
   function openImageEditModal(obj) {
     const d = Object.assign({}, obj.data);
+    const shapes = [
+      { key: 'none', labelKey: 'imClipNone', shortStd: '四角', shortEasy: 'しかく', svg: '<rect x="3" y="3" width="24" height="20" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'rounded', labelKey: 'imClipRounded', shortStd: '角丸', shortEasy: 'かどまる', svg: '<rect x="3" y="3" width="24" height="20" rx="6" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'circle', labelKey: 'imClipCircle', shortStd: '丸', shortEasy: 'まる', svg: '<circle cx="15" cy="13" r="10.5" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'oval', labelKey: 'imClipOval', shortStd: '楕円', shortEasy: 'だえん', svg: '<ellipse cx="15" cy="13" rx="12.5" ry="9" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'diamond', labelKey: 'imClipDiamond', shortStd: 'ひし形', shortEasy: 'ひしがた', svg: '<polygon points="15,2 27,13 15,24 3,13" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' }
+    ];
+    const shapeButtons = shapes.map((s) => {
+      const active = (d.clip || 'none') === s.key ? ' is-active' : '';
+      const lbl = KAND.getLang() === 'easy' ? s.shortEasy : s.shortStd;
+      return '<button type="button" class="shape-pick-btn' + active + '" data-clip="' + s.key + '">' +
+        '<svg viewBox="0 0 30 26" aria-hidden="true">' + s.svg + '</svg>' +
+        '<span>' + lbl + '</span></button>';
+    }).join('');
+
     _app.openModal({
-      title: 'しゃしんの切りぬき・ぼかし',
+      title: KAND.t('imTitle'),
       bodyHtml:
         '<div class="img-preview-box"><img id="imPrev" src="' + (d.src || '') + '" alt=""></div>' +
-        '<div class="field"><label for="imClip">切りぬく形</label><select id="imClip">' +
-        '<option value="none" ' + (d.clip === 'none' ? 'selected' : '') + '>しかく（そのまま）</option>' +
-        '<option value="rounded" ' + (d.clip === 'rounded' ? 'selected' : '') + '>かどまる</option>' +
-        '<option value="circle" ' + (d.clip === 'circle' ? 'selected' : '') + '>まる</option>' +
-        '<option value="oval" ' + (d.clip === 'oval' ? 'selected' : '') + '>だえん</option>' +
-        '<option value="diamond" ' + (d.clip === 'diamond' ? 'selected' : '') + '>ひしがた</option>' +
-        '</select></div>' +
-        '<div class="field"><label for="imFeather">ふちのぼかし: <span id="imFVal">' + (Number(d.feather) || 0) + '</span>%</label>' +
+        '<div class="field"><label>' + KAND.t('imClipLabel') + '</label>' +
+        '<div class="shape-pick-grid" id="imClipGrid">' + shapeButtons + '</div></div>' +
+        '<div class="field"><label for="imFeather">' + KAND.t('imFeatherLabel') + ': <span id="imFVal">' + (Number(d.feather) || 0) + '</span>%</label>' +
         '<input type="range" id="imFeather" class="sub-range" min="0" max="100" value="' + (Number(d.feather) || 0) + '"></div>' +
-        '<p class="sub-hint">※ 印刷や画像共有のときも、自動でぼかしをきれいに焼きこみます。</p>',
+        '<p class="sub-hint">' + KAND.t('imNote') + '</p>',
       footerHtml:
-        '<button type="button" class="btn" id="imCancel">キャンセル</button>' +
-        '<button type="button" class="btn btn-primary" id="imSave">てきよう</button>',
+        '<button type="button" class="btn" id="imCancel">' + KAND.t('cancel') + '</button>' +
+        '<button type="button" class="btn btn-primary" id="imSave">' + KAND.t('apply') + '</button>',
       onMount: (body, footer, close) => {
         const prev = body.querySelector('#imPrev');
         const refresh = () => {
-          d.clip = body.querySelector('#imClip').value;
           d.feather = Number(body.querySelector('#imFeather').value) || 0;
           body.querySelector('#imFVal').textContent = d.feather;
           prev.style.clipPath = KAND.getClipCss(d.clip);
           const mask = KAND.getFeatherCss(d.feather);
           prev.style.webkitMaskImage = mask || 'none';
           prev.style.maskImage = mask || 'none';
+          body.querySelectorAll('#imClipGrid .shape-pick-btn').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.dataset.clip === (d.clip || 'none'));
+          });
         };
-        body.querySelector('#imClip').addEventListener('change', refresh);
+        body.querySelectorAll('#imClipGrid .shape-pick-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            d.clip = btn.dataset.clip;
+            refresh();
+          });
+        });
         body.querySelector('#imFeather').addEventListener('input', refresh);
         refresh();
 

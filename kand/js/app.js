@@ -129,16 +129,47 @@
   }
 
   // ============================================================
+  // 表記モード（標準漢字 / かな多め）即時適用
+  // ============================================================
+  function applyLang() {
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      el.textContent = KAND.t(el.dataset.i18n);
+    });
+    const ed = document.getElementById('wordEditor');
+    if (ed) ed.setAttribute('data-placeholder', KAND.t('wordPlaceholder'));
+
+    const langBtn = document.getElementById('btnLangToggle');
+    if (langBtn) {
+      langBtn.textContent = KAND.t('langBtnLabel');
+      langBtn.title = KAND.t('langBtnTitle');
+    }
+
+    document.getElementById('statusPaper').textContent = KAND.paperLabel(doc.meta.orientation);
+    KAND.setSnapEnabled(KAND.isSnapEnabled());
+    KAND.refreshSubPalette();
+    updateCounts();
+
+    const saveEl = document.getElementById('statusSave');
+    if (saveEl) saveEl.textContent = KAND.t('saveOk');
+  }
+
+  function toggleLang() {
+    KAND.setLang(KAND.getLang() === 'easy' ? 'standard' : 'easy');
+    applyLang();
+    showToast(KAND.t('toastLangChanged'));
+  }
+
+  // ============================================================
   // 自動保存 / Undo / Redo / 文字数
   // ============================================================
   function scheduleAutoSave() {
     const saveEl = document.getElementById('statusSave');
-    if (saveEl) saveEl.textContent = 'ほぞん中...';
+    if (saveEl) saveEl.textContent = KAND.t('saving');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       const res = KAND.saveToStorage(doc);
       if (saveEl) {
-        saveEl.textContent = res.ok ? '自動保存OK' : '容量注意';
+        saveEl.textContent = res.ok ? KAND.t('saveOk') : KAND.t('saveWarn');
         saveEl.style.color = res.ok ? '#86efac' : '#fca5a5';
       }
     }, 350);
@@ -155,7 +186,7 @@
       : KAND.getWordCharCount();
     const pages = (count / 400).toFixed(1);
     const el = document.getElementById('statusCount');
-    if (el) el.textContent = count + '文字（' + pages + '枚）';
+    if (el) el.textContent = count + KAND.t('unitChar') + '（' + pages + KAND.t('unitPage') + '）';
   }
 
   // ============================================================
@@ -194,7 +225,7 @@
     paper.classList.toggle('paper-portrait', ori === 'portrait');
     paper.classList.toggle('paper-landscape', ori === 'landscape');
     paper.dataset.orientation = ori;
-    document.getElementById('statusPaper').textContent = KAND.PAPER[ori].label;
+    document.getElementById('statusPaper').textContent = KAND.paperLabel(ori);
     fitPaper();
     renderRulers();
   }
@@ -260,24 +291,27 @@
   // モーダル：テンプレート
   // ============================================================
   function openTemplateModal() {
-    const cards = KAND.TEMPLATES.map((t) =>
-      '<button type="button" class="menu-card" data-tpl="' + t.id + '">' +
-      '<strong>' + KAND.escapeHtml(t.name) + '</strong>' +
-      '<span>' + KAND.escapeHtml(t.desc) + '</span></button>'
-    ).join('');
+    const cards = KAND.TEMPLATES.map((t) => {
+      const nm = KAND.t('tpl_' + t.id + '_name');
+      const ds = KAND.t('tpl_' + t.id + '_desc');
+      return '<button type="button" class="menu-card" data-tpl="' + t.id + '">' +
+        '<strong>' + KAND.escapeHtml(nm) + '</strong>' +
+        '<span>' + KAND.escapeHtml(ds) + '</span></button>';
+    }).join('');
 
     openModal({
-      title: 'ひながた（テンプレート）をえらぶ',
+      title: KAND.t('tplTitle'),
       bodyHtml:
-        '<p class="sub-hint">えらぶと、今の文書をひながたで新しく作りなおします。</p>' +
+        '<p class="sub-hint">' + KAND.t('tplLead') + '</p>' +
         '<div class="menu-grid">' + cards + '</div>' +
-        '<button type="button" class="btn btn-danger" id="btnNewBlank" style="width:100%;">まっさらな紙からはじめる</button>',
-      footerHtml: '<button type="button" class="btn" id="tplClose">とじる</button>',
+        '<button type="button" class="btn btn-danger" id="btnNewBlank" style="width:100%;">' + KAND.t('tplBlank') + '</button>',
+      footerHtml: '<button type="button" class="btn" id="tplClose">' + KAND.t('close') + '</button>',
       onMount: (body, footer, close) => {
         body.querySelectorAll('[data-tpl]').forEach((b) => {
           b.onclick = () => {
             const tpl = KAND.TEMPLATES.find((t) => t.id === b.dataset.tpl);
             if (!tpl) return;
+            const nm = KAND.t('tpl_' + tpl.id + '_name');
             doc = {
               meta: {
                 title: tpl.title,
@@ -294,7 +328,7 @@
             renderAllFromDoc();
             updateUndoRedoButtons();
             scheduleAutoSave();
-            showToast('「' + tpl.name + '」をひらきました');
+            showToast('「' + nm + '」' + KAND.t('toastOpened'));
             close();
           };
         });
@@ -304,7 +338,7 @@
           renderAllFromDoc();
           updateUndoRedoButtons();
           scheduleAutoSave();
-          showToast('あたらしい紙にしました');
+          showToast(KAND.t('toastBlank'));
           close();
         };
         footer.querySelector('#tplClose').onclick = close;
@@ -313,57 +347,58 @@
   }
 
   // ============================================================
-  // モーダル：ほぞん・読み込み・印刷・共有
+  // モーダル：保存・読み込み・印刷・共有
   // ============================================================
   function openFileMenuModal() {
     const installCard = deferredPrompt
       ? '<button type="button" class="menu-card" id="fmInstall" style="border-color:#0284c7;background:#e0f2fe;">' +
-        '<strong>アプリとしていれる</strong><span>ホーム画面から全画面でひらけます</span></button>'
+        '<strong>' + KAND.t('fmInstallTitle') + '</strong><span>' + KAND.t('fmInstallDesc') + '</span></button>'
       : '';
 
     openModal({
-      title: 'ほぞん・よみこみ・しゅつりょく',
+      title: KAND.t('fmTitle'),
       bodyHtml:
         '<div class="menu-grid">' +
-        '<button type="button" class="menu-card" id="fmPrint"><strong>いんさつ / PDF</strong><span>A4サイズぴったりで出力</span></button>' +
-        '<button type="button" class="menu-card" id="fmShare"><strong>しゃしん（PNG）で共有</strong><span>ロイロノート・写真アプリへ</span></button>' +
-        '<button type="button" class="menu-card" id="fmDocxOut"><strong>Word (.docx) でほぞん</strong><span>Word形式でダウンロード</span></button>' +
-        '<button type="button" class="menu-card" id="fmDocxIn"><strong>Word (.docx) をよみこむ</strong><span>ワープロに文章をとりこむ</span></button>' +
-        '<button type="button" class="menu-card" id="fmJsonOut"><strong>KANDデータ (.json) ほぞん</strong><span>あとでそのまま続きを編集</span></button>' +
-        '<button type="button" class="menu-card" id="fmJsonIn"><strong>KANDデータ (.json) よみこむ</strong><span>保存したデータをひらく</span></button>' +
-        '<button type="button" class="menu-card" id="fmTemplate"><strong>ひながた（テンプレート）</strong><span>作文・レポート・新聞から開始</span></button>' +
+        '<button type="button" class="menu-card" id="fmPrint"><strong>' + KAND.t('fmPrintTitle') + '</strong><span>' + KAND.t('fmPrintDesc') + '</span></button>' +
+        '<button type="button" class="menu-card" id="fmShare"><strong>' + KAND.t('fmShareTitle') + '</strong><span>' + KAND.t('fmShareDesc') + '</span></button>' +
+        '<button type="button" class="menu-card" id="fmDocxOut"><strong>' + KAND.t('fmDocxOutTitle') + '</strong><span>' + KAND.t('fmDocxOutDesc') + '</span></button>' +
+        '<button type="button" class="menu-card" id="fmDocxIn"><strong>' + KAND.t('fmDocxInTitle') + '</strong><span>' + KAND.t('fmDocxInDesc') + '</span></button>' +
+        '<button type="button" class="menu-card" id="fmJsonOut"><strong>' + KAND.t('fmJsonOutTitle') + '</strong><span>' + KAND.t('fmJsonOutDesc') + '</span></button>' +
+        '<button type="button" class="menu-card" id="fmJsonIn"><strong>' + KAND.t('fmJsonInTitle') + '</strong><span>' + KAND.t('fmJsonInDesc') + '</span></button>' +
+        '<button type="button" class="menu-card" id="fmTemplate"><strong>' + KAND.t('fmTplTitle') + '</strong><span>' + KAND.t('fmTplDesc') + '</span></button>' +
+        '<button type="button" class="menu-card" id="fmLangToggle"><strong>' + KAND.t('fmLangTitle') + '</strong><span>' + KAND.t('fmLangDesc') + '</span></button>' +
         installCard +
-        '<button type="button" class="menu-card" id="fmClearCache"><strong>最新ばんに更新</strong><span>キャッシュを消して読みなおす</span></button>' +
+        '<button type="button" class="menu-card" id="fmClearCache"><strong>' + KAND.t('fmCacheTitle') + '</strong><span>' + KAND.t('fmCacheDesc') + '</span></button>' +
         '</div>' +
-        '<p class="sub-hint">※ つくったデータや写真は、すべてこの端末の中だけで処理され、外には送られません。</p>',
-      footerHtml: '<button type="button" class="btn" id="fmClose">とじる</button>',
+        '<p class="sub-hint">' + KAND.t('fmNote') + '</p>',
+      footerHtml: '<button type="button" class="btn" id="fmClose">' + KAND.t('close') + '</button>',
       onMount: (body, footer, close) => {
         footer.querySelector('#fmClose').onclick = close;
 
         body.querySelector('#fmPrint').onclick = async () => {
           close();
-          showToast('いんさつじゅんび中...');
+          showToast(KAND.t('toastPrinting'));
           await KAND.printPaper(doc);
         };
         body.querySelector('#fmShare').onclick = async () => {
           close();
-          showToast('しゃしんをつくっています...');
+          showToast(KAND.t('toastMakingPng'));
           try {
             const res = await KAND.shareOrDownloadImage(doc);
-            if (res.method === 'download') showToast('しゃしん(PNG)をほぞんしました');
-            else if (res.method === 'share') showToast('きょうゆうしました');
+            if (res.method === 'download') showToast(KAND.t('toastPngSaved'));
+            else if (res.method === 'share') showToast(KAND.t('toastShared'));
           } catch (e) {
-            showToast('しゃしんの出力に失敗しました');
+            showToast(KAND.t('toastPngFail'));
           }
         };
         body.querySelector('#fmDocxOut').onclick = () => {
           try {
             const blob = KAND.exportDocx(doc);
             KAND.downloadBlob(blob, KAND.safeFileName(doc.meta.title, 'docx'));
-            showToast('Word (.docx) をほぞんしました');
+            showToast(KAND.t('toastDocxSaved'));
             close();
           } catch (e) {
-            showToast('Word保存に失敗しました');
+            showToast(KAND.t('toastDocxFail'));
           }
         };
         body.querySelector('#fmDocxIn').onclick = () => {
@@ -374,7 +409,7 @@
         };
         body.querySelector('#fmJsonOut').onclick = () => {
           KAND.exportJson(doc);
-          showToast('KANDデータをほぞんしました');
+          showToast(KAND.t('toastJsonSaved'));
           close();
         };
         body.querySelector('#fmJsonIn').onclick = () => {
@@ -386,6 +421,10 @@
         body.querySelector('#fmTemplate').onclick = () => {
           close();
           openTemplateModal();
+        };
+        body.querySelector('#fmLangToggle').onclick = () => {
+          toggleLang();
+          close();
         };
         const instBtn = body.querySelector('#fmInstall');
         if (instBtn && deferredPrompt) {
@@ -432,16 +471,16 @@
 
   function openIosFullscreenGuide() {
     openModal({
-      title: '全画面（ぜんがめん）でつかう方法',
+      title: KAND.t('iosFsTitle'),
       bodyHtml:
-        '<p>iPad / iPhone の Safari では、<strong>ホーム画面に追加</strong>すると、上のアドレスバーが消えて広い全画面でつかうことができます！</p>' +
+        '<p>iPad / iPhone の Safari では、<strong>ホーム画面に追加</strong>すると、アドレスバーが消えて広い全画面で使えます。</p>' +
         '<ol style="padding-left:20px;">' +
         '<li>画面の<strong>共有ボタン（□に↑）</strong>をタップ</li>' +
-        '<li><strong>「ホーム画面に追加」</strong>をえらぶ</li>' +
+        '<li><strong>「ホーム画面に追加」</strong>を選択</li>' +
         '<li>右上の<strong>「追加」</strong>をタップ</li>' +
         '</ol>' +
-        '<p class="sub-hint">つぎからはホーム画面の「KAND」アイコンから全画面でひらけます。</p>',
-      footerHtml: '<button type="button" class="btn btn-primary" id="iosOk">わかった！</button>',
+        '<p class="sub-hint">次回からはホーム画面の「KAND」アイコンから全画面で開けます。</p>',
+      footerHtml: '<button type="button" class="btn btn-primary" id="iosOk">' + KAND.t('okGotIt') + '</button>',
       onMount: (_, footer, close) => {
         footer.querySelector('#iosOk').onclick = close;
       }
@@ -453,14 +492,14 @@
   // ============================================================
   function openInfoModal() {
     openModal({
-      title: '著作権・ライセンス情報',
+      title: KAND.t('infoTitle'),
       bodyHtml:
         '<p style="margin-top:0;"><strong>' + KAND.APP_NAME + '</strong> — ' + KAND.APP_SUBTITLE +
         '<br>バージョン：<code>v' + KAND.APP_VERSION + '</code>（ビルド：' + KAND.BUILD_DATE + '）</p>' +
         '<p>本アプリは <strong>MITライセンス</strong> のもとで公開されています。</p>' +
         '<p><strong>使用している外部ライブラリ・部品：</strong>なし（100% 独自の HTML5 / CSS3 / Vanilla JavaScript 構成です）。</p>' +
         '<pre class="license-pre">' + KAND.escapeHtml(KAND.LICENSE_TEXT) + '</pre>',
-      footerHtml: '<button type="button" class="btn btn-primary" id="infoClose">とじる</button>',
+      footerHtml: '<button type="button" class="btn btn-primary" id="infoClose">' + KAND.t('close') + '</button>',
       onMount: (_, footer, close) => {
         footer.querySelector('#infoClose').onclick = close;
       }
@@ -525,6 +564,7 @@
     document.getElementById('btnTemplate').addEventListener('click', openTemplateModal);
     document.getElementById('btnFileMenu').addEventListener('click', openFileMenuModal);
     document.getElementById('btnFullscreen').addEventListener('click', handleFullscreen);
+    document.getElementById('btnLangToggle').addEventListener('click', toggleLang);
     document.getElementById('btnInfo').addEventListener('click', openInfoModal);
 
     // 紙の向き切替
@@ -547,7 +587,7 @@
       const file = inputDocx.files && inputDocx.files[0];
       if (!file) return;
       try {
-        showToast('Wordファイルをよみこんでいます...');
+        showToast(KAND.t('toastDocxLoading'));
         const html = await KAND.importDocx(file);
         doc.meta.title = file.name.replace(/\.docx$/i, '');
         doc.meta.mode = 'word';
@@ -556,9 +596,9 @@
         renderAllFromDoc();
         updateUndoRedoButtons();
         scheduleAutoSave();
-        showToast('Wordファイルをよみこみました！');
+        showToast(KAND.t('toastDocxLoaded'));
       } catch (err) {
-        showToast('よみこみに失敗: ' + (err.message || ''));
+        showToast((err && err.message) || KAND.t('toastJsonFail'));
       }
     });
 
@@ -574,9 +614,9 @@
         renderAllFromDoc();
         updateUndoRedoButtons();
         scheduleAutoSave();
-        showToast('KANDデータをひらきました！');
+        showToast(KAND.t('toastJsonLoaded'));
       } catch (err) {
-        showToast('データをひらけませんでした');
+        showToast(KAND.t('toastJsonFail'));
       }
     });
 
@@ -591,6 +631,7 @@
     // 初回描画
     history.reset(doc);
     renderAllFromDoc();
+    applyLang();
     updateUndoRedoButtons();
   }
 

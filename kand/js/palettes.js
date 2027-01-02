@@ -6,6 +6,7 @@
 
   const KAND = global.KAND = global.KAND || {};
   let _app = null;
+  let shapeTab = 'fill'; // 'fill' | 'stroke'
 
   KAND.initPalettes = function (app) {
     _app = app;
@@ -102,45 +103,45 @@
   };
 
   function renderToolHelper(tool, titleEl, bodyEl) {
-    titleEl.textContent = 'ついか・ヒント';
+    titleEl.textContent = KAND.t('paletteSubHint');
     if (tool === 'text-h') {
       bodyEl.innerHTML =
-        '<p class="sub-hint">紙の上をタップすると<strong>よこ書きの枠</strong>を置きます。</p>' +
-        '<button type="button" class="sub-btn sub-btn-primary" id="spQuickAdd">まんなかに置く</button>';
+        '<p class="sub-hint">' + KAND.t('hintTextH') + '</p>' +
+        '<button type="button" class="sub-btn sub-btn-primary" id="spQuickAdd">' + KAND.t('placeCenter') + '</button>';
       bodyEl.querySelector('#spQuickAdd').onclick = () => { KAND.addDtpText('horizontal-tb'); KAND.setDtpTool('select'); };
     } else if (tool === 'text-v') {
       bodyEl.innerHTML =
-        '<p class="sub-hint">紙の上をタップすると<strong>たて書きの枠</strong>を置きます。入力はよこ書きでラクラク！</p>' +
-        '<button type="button" class="sub-btn sub-btn-primary" id="spQuickAdd">まんなかに置く</button>';
+        '<p class="sub-hint">' + KAND.t('hintTextV') + '</p>' +
+        '<button type="button" class="sub-btn sub-btn-primary" id="spQuickAdd">' + KAND.t('placeCenter') + '</button>';
       bodyEl.querySelector('#spQuickAdd').onclick = () => { KAND.addDtpText('vertical-rl'); KAND.setDtpTool('select'); };
     } else if (tool === 'wordart') {
       bodyEl.innerHTML =
-        '<p class="sub-hint">紙の上をタップすると<strong>SVGかざり文字</strong>を置きます。</p>' +
-        '<button type="button" class="sub-btn sub-btn-primary" id="spQuickAdd">見出しを置く</button>';
+        '<p class="sub-hint">' + KAND.t('hintWordArt') + '</p>' +
+        '<button type="button" class="sub-btn sub-btn-primary" id="spQuickAdd">' + KAND.t('placeCenter') + '</button>';
       bodyEl.querySelector('#spQuickAdd').onclick = () => { KAND.addDtpWordArt(); KAND.setDtpTool('select'); };
     } else if (tool === 'shape') {
       bodyEl.innerHTML =
-        '<span class="sub-label">ずけいをえらんで置く</span>' +
+        '<span class="sub-label">' + KAND.t('hintShape') + '</span>' +
         '<div class="sub-row">' +
-        '<button type="button" class="sub-btn" data-shp="rounded">かどまる</button>' +
-        '<button type="button" class="sub-btn" data-shp="rect">しかく</button>' +
-        '<button type="button" class="sub-btn" data-shp="circle">まる</button>' +
-        '<button type="button" class="sub-btn" data-shp="bubble">ふきだし</button>' +
-        '<button type="button" class="sub-btn" data-shp="line">せん</button>' +
+        '<button type="button" class="sub-btn" data-shp="rounded">' + KAND.t('shpRounded') + '</button>' +
+        '<button type="button" class="sub-btn" data-shp="rect">' + KAND.t('shpRect') + '</button>' +
+        '<button type="button" class="sub-btn" data-shp="circle">' + KAND.t('shpCircle') + '</button>' +
+        '<button type="button" class="sub-btn" data-shp="bubble">' + KAND.t('shpBubble') + '</button>' +
+        '<button type="button" class="sub-btn" data-shp="line">' + KAND.t('shpLine') + '</button>' +
         '</div>';
       bodyEl.querySelectorAll('[data-shp]').forEach((b) => {
         b.onclick = () => { KAND.addDtpShape(b.dataset.shp); KAND.setDtpTool('select'); };
       });
     } else {
       bodyEl.innerHTML =
-        '<p class="sub-hint">パーツをタップして移動・拡大縮小。<strong>ダブルタップ</strong>で文字や写真を直せます。</p>' +
+        '<p class="sub-hint">' + KAND.t('hintDefault') + '</p>' +
         '<div class="sub-row">' +
-        '<button type="button" class="sub-btn" id="spAddH">＋よこ文</button>' +
-        '<button type="button" class="sub-btn" id="spAddV">＋たて文</button>' +
+        '<button type="button" class="sub-btn" id="spAddH">' + KAND.t('addH') + '</button>' +
+        '<button type="button" class="sub-btn" id="spAddV">' + KAND.t('addV') + '</button>' +
         '</div>' +
         '<div class="sub-row">' +
-        '<button type="button" class="sub-btn" id="spAddWa">＋かざり</button>' +
-        '<button type="button" class="sub-btn" id="spAddImg">＋しゃしん</button>' +
+        '<button type="button" class="sub-btn" id="spAddWa">' + KAND.t('addWa') + '</button>' +
+        '<button type="button" class="sub-btn" id="spAddImg">' + KAND.t('addImg') + '</button>' +
         '</div>';
       bodyEl.querySelector('#spAddH').onclick = () => KAND.addDtpText('horizontal-tb');
       bodyEl.querySelector('#spAddV').onclick = () => KAND.addDtpText('vertical-rl');
@@ -150,36 +151,88 @@
   }
 
   function renderSelectedInspector(obj, titleEl, bodyEl) {
-    const names = { text: 'ぶんしょう枠', wordart: 'かざり文字', image: 'しゃしん', shape: 'ずけい' };
-    titleEl.textContent = names[obj.type] || 'パーツ設定';
+    const names = {
+      text: KAND.t('objText'),
+      wordart: KAND.t('objWordArt'),
+      image: KAND.t('objImage'),
+      shape: KAND.t('objShape')
+    };
+    titleEl.textContent = names[obj.type] || KAND.t('paletteSub');
 
     let specificHtml = '';
     if (obj.type === 'text') {
-      specificHtml = '<button type="button" class="sub-btn sub-btn-primary" id="spEdit">ぶんを直す</button>';
+      specificHtml = '<button type="button" class="sub-btn sub-btn-primary" id="spEdit">' + KAND.t('editText') + '</button>';
     } else if (obj.type === 'wordart') {
-      specificHtml = '<button type="button" class="sub-btn sub-btn-primary" id="spEdit">かざりを直す</button>';
+      specificHtml = '<button type="button" class="sub-btn sub-btn-primary" id="spEdit">' + KAND.t('editWordArt') + '</button>';
     } else if (obj.type === 'image') {
       specificHtml =
-        '<button type="button" class="sub-btn sub-btn-primary" id="spEdit">切りぬき・ぼかし</button>' +
-        '<div><span class="sub-label">ぼかし: <span id="spFVal">' + (Number(obj.data.feather) || 0) + '</span>%</span>' +
+        '<button type="button" class="sub-btn sub-btn-primary" id="spEdit">' + KAND.t('editImage') + '</button>' +
+        '<div><span class="sub-label">' + KAND.t('featherLabel') + ': <span id="spFVal">' + (Number(obj.data.feather) || 0) + '</span>%</span>' +
         '<input type="range" id="spFeather" class="sub-range" min="0" max="100" value="' + (Number(obj.data.feather) || 0) + '"></div>';
     } else if (obj.type === 'shape') {
-      const swatches = KAND.COLORS.slice(0, 6).map((c) =>
-        '<button type="button" class="swatch" data-fill="' + c.hex + '" style="background:' + c.hex + '" title="' + c.name + '"></button>'
-      ).join('');
-      specificHtml =
-        '<div><span class="sub-label">色</span><div class="sub-row">' + swatches + '</div></div>';
+      const isLine = obj.data.shape === 'line';
+      const activeTab = isLine ? 'stroke' : shapeTab;
+      const curColor = activeTab === 'stroke' ? (obj.data.stroke || '#0284c7') : (obj.data.fill || '#e0f2fe');
+      const curOp = activeTab === 'stroke'
+        ? (obj.data.strokeOpacity !== undefined ? Number(obj.data.strokeOpacity) : 100)
+        : (obj.data.fillOpacity !== undefined ? Number(obj.data.fillOpacity) : 100);
+      const curSw = obj.data.strokeWidth !== undefined ? Number(obj.data.strokeWidth) : 3;
+
+      const swatches = KAND.SAMPLE_COLORS.map((c) => {
+        const isAct = curColor.toLowerCase() === c.hex.toLowerCase() ? ' is-active' : '';
+        return '<button type="button" class="swatch' + isAct + '" data-scolor="' + c.hex + '" style="background:' + c.hex + '" title="' + KAND.colorName(c) + '"></button>';
+      }).join('');
+
+      let radiusHtml = '';
+      if (obj.data.shape === 'rounded' || obj.data.shape === 'rect') {
+        const curR = obj.data.radius !== undefined
+          ? Number(obj.data.radius)
+          : (obj.data.shape === 'rounded' ? 18 : 0);
+        const maxR = Math.max(20, Math.min(120, Math.floor(Math.min(obj.width, obj.height) / 2)));
+        radiusHtml =
+          '<div><span class="sub-label">' + KAND.t('cornerRadius') + ': <span id="spRVal">' + Math.round(curR) + '</span>px</span>' +
+          '<input type="range" id="spRadius" class="sub-range" min="0" max="' + maxR + '" value="' + Math.min(Math.round(curR), maxR) + '"></div>';
+      }
+
+      const swHtml =
+        '<div><span class="sub-label">' + KAND.t('strokeWidthLabel') + ': <span id="spSwVal">' + Math.round(curSw) + '</span>px</span>' +
+        '<input type="range" id="spStrokeW" class="sub-range" min="' + (isLine ? 1 : 0) + '" max="20" value="' + Math.round(curSw) + '"></div>';
+
+      const tabHtml = isLine
+        ? ''
+        : '<div class="sub-tabs">' +
+          '<button type="button" class="sub-tab' + (activeTab === 'fill' ? ' is-active' : '') + '" data-stab="fill">' + KAND.t('tabFill') + '</button>' +
+          '<button type="button" class="sub-tab' + (activeTab === 'stroke' ? ' is-active' : '') + '" data-stab="stroke">' + KAND.t('tabStroke') + '</button>' +
+          '</div>';
+
+      const pickerVal = /^#[0-9a-fA-F]{6}$/.test(curColor) ? curColor : '#0284c7';
+      const colorSection =
+        '<div>' +
+        '<span class="sub-label">' + KAND.t('colorLabel') + '（' + (activeTab === 'stroke' ? KAND.t('tabStroke') : KAND.t('tabFill')) + '）</span>' +
+        '<div class="sub-swatch-grid">' +
+        swatches +
+        '<label class="color-picker-btn" title="' + KAND.t('customColorTitle') + '">' +
+        '<input type="color" id="spColorPicker" value="' + pickerVal + '" aria-label="' + KAND.t('customColorTitle') + '">' +
+        '</label>' +
+        '</div>' +
+        '</div>' +
+        '<div>' +
+        '<span class="sub-label">' + KAND.t('opacityLabel') + ': <span id="spOpVal">' + Math.round(curOp) + '</span>%</span>' +
+        '<input type="range" id="spOpacity" class="sub-range" min="0" max="100" value="' + Math.round(curOp) + '">' +
+        '</div>';
+
+      specificHtml = radiusHtml + swHtml + tabHtml + colorSection;
     }
 
     bodyEl.innerHTML =
       specificHtml +
       '<div class="sub-row">' +
-      '<button type="button" class="sub-btn" id="spFront">まえへ</button>' +
-      '<button type="button" class="sub-btn" id="spBack">うしろへ</button>' +
+      '<button type="button" class="sub-btn" id="spFront">' + KAND.t('front') + '</button>' +
+      '<button type="button" class="sub-btn" id="spBack">' + KAND.t('back') + '</button>' +
       '</div>' +
       '<div class="sub-row">' +
-      '<button type="button" class="sub-btn" id="spDup">ふくせい</button>' +
-      '<button type="button" class="sub-btn sub-btn-danger" id="spDel">消す</button>' +
+      '<button type="button" class="sub-btn" id="spDup">' + KAND.t('duplicate') + '</button>' +
+      '<button type="button" class="sub-btn sub-btn-danger" id="spDel">' + KAND.t('delete') + '</button>' +
       '</div>';
 
     const editBtn = bodyEl.querySelector('#spEdit');
@@ -203,16 +256,86 @@
       });
     }
 
-    bodyEl.querySelectorAll('[data-fill]').forEach((b) => {
-      b.onclick = () => {
-        obj.data.fill = b.dataset.fill;
-        obj.data.stroke = b.dataset.fill === '#ffffff' ? '#334155' : b.dataset.fill;
+    const spRadius = bodyEl.querySelector('#spRadius');
+    if (spRadius) {
+      spRadius.addEventListener('input', () => {
+        const val = Number(spRadius.value) || 0;
+        obj.data.radius = val;
+        if (val > 0 && obj.data.shape === 'rect') obj.data.shape = 'rounded';
+        bodyEl.querySelector('#spRVal').textContent = val;
+        KAND.refreshObjectContent(obj.id);
+      });
+      spRadius.addEventListener('change', () => {
         _app.pushHistory();
         _app.scheduleAutoSave();
-        KAND.renderDtpMode(_app.doc);
-        KAND.selectDtpObject(obj.id);
+      });
+    }
+
+    const spStrokeW = bodyEl.querySelector('#spStrokeW');
+    if (spStrokeW) {
+      spStrokeW.addEventListener('input', () => {
+        const val = Number(spStrokeW.value) || 0;
+        obj.data.strokeWidth = val;
+        bodyEl.querySelector('#spSwVal').textContent = val;
+        KAND.refreshObjectContent(obj.id);
+      });
+      spStrokeW.addEventListener('change', () => {
+        _app.pushHistory();
+        _app.scheduleAutoSave();
+      });
+    }
+
+    bodyEl.querySelectorAll('[data-stab]').forEach((b) => {
+      b.onclick = () => {
+        shapeTab = b.dataset.stab === 'stroke' ? 'stroke' : 'fill';
+        KAND.refreshSubPalette();
       };
     });
+
+    const applyShapeColor = (hex, saveHistory) => {
+      const targetTab = obj.data.shape === 'line' ? 'stroke' : shapeTab;
+      if (targetTab === 'stroke') obj.data.stroke = hex;
+      else obj.data.fill = hex;
+      bodyEl.querySelectorAll('[data-scolor]').forEach((sw) => {
+        sw.classList.toggle('is-active', sw.dataset.scolor.toLowerCase() === hex.toLowerCase());
+      });
+      const pk = bodyEl.querySelector('#spColorPicker');
+      if (pk && /^#[0-9a-fA-F]{6}$/.test(hex)) pk.value = hex;
+      KAND.refreshObjectContent(obj.id);
+      if (saveHistory) {
+        _app.pushHistory();
+        _app.scheduleAutoSave();
+      }
+    };
+
+    bodyEl.querySelectorAll('[data-scolor]').forEach((b) => {
+      b.onclick = () => applyShapeColor(b.dataset.scolor, true);
+    });
+
+    const spColorPicker = bodyEl.querySelector('#spColorPicker');
+    if (spColorPicker) {
+      spColorPicker.addEventListener('input', () => applyShapeColor(spColorPicker.value, false));
+      spColorPicker.addEventListener('change', () => {
+        _app.pushHistory();
+        _app.scheduleAutoSave();
+      });
+    }
+
+    const spOpacity = bodyEl.querySelector('#spOpacity');
+    if (spOpacity) {
+      spOpacity.addEventListener('input', () => {
+        const val = Number(spOpacity.value);
+        const targetTab = obj.data.shape === 'line' ? 'stroke' : shapeTab;
+        if (targetTab === 'stroke') obj.data.strokeOpacity = val;
+        else obj.data.fillOpacity = val;
+        bodyEl.querySelector('#spOpVal').textContent = val;
+        KAND.refreshObjectContent(obj.id);
+      });
+      spOpacity.addEventListener('change', () => {
+        _app.pushHistory();
+        _app.scheduleAutoSave();
+      });
+    }
 
     bodyEl.querySelector('#spFront').onclick = () => KAND.reorderSelectedDtpObject('front');
     bodyEl.querySelector('#spBack').onclick = () => KAND.reorderSelectedDtpObject('back');

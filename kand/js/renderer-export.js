@@ -231,6 +231,24 @@
     );
   };
 
+  function hexToRgba(hex, alpha) {
+    const a = Math.max(0, Math.min(1, Number(alpha)));
+    const h = String(hex || '#000000').replace('#', '').trim();
+    if (h.length === 3) {
+      const r = parseInt(h[0] + h[0], 16);
+      const g = parseInt(h[1] + h[1], 16);
+      const b = parseInt(h[2] + h[2], 16);
+      return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+    }
+    if (h.length === 6) {
+      const r = parseInt(h.slice(0, 2), 16);
+      const g = parseInt(h.slice(2, 4), 16);
+      const b = parseInt(h.slice(4, 6), 16);
+      return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+    }
+    return hex || 'rgba(0,0,0,' + a + ')';
+  }
+
   // DTPオブジェクトをCanvas描画
   async function drawDtpPaperToCanvas(ctx, doc, paperW, paperH) {
     ctx.fillStyle = '#ffffff';
@@ -252,40 +270,63 @@
       ctx.translate(-w / 2, -h / 2);
 
       if (obj.type === 'shape') {
-        const sw = Number(d.strokeWidth) || 0;
-        ctx.fillStyle = d.fill || '#e0f2fe';
-        ctx.strokeStyle = d.stroke || '#0284c7';
+        const sw = Math.max(0, Number(d.strokeWidth !== undefined ? d.strokeWidth : 3));
+        const fillOp = Math.max(0, Math.min(100, d.fillOpacity !== undefined ? Number(d.fillOpacity) : 100)) / 100;
+        const strokeOp = Math.max(0, Math.min(100, d.strokeOpacity !== undefined ? Number(d.strokeOpacity) : 100)) / 100;
+        const doFill = fillOp > 0;
+        const doStroke = sw > 0 && strokeOp > 0;
+
+        ctx.fillStyle = hexToRgba(d.fill || '#e0f2fe', fillOp);
+        ctx.strokeStyle = hexToRgba(d.stroke || '#0284c7', strokeOp);
         ctx.lineWidth = sw;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
 
         if (d.shape === 'circle') {
           ctx.beginPath();
           ctx.ellipse(w / 2, h / 2, Math.max(2, w / 2 - sw / 2), Math.max(2, h / 2 - sw / 2), 0, 0, Math.PI * 2);
-          ctx.fill();
-          if (sw > 0) ctx.stroke();
+          if (doFill) ctx.fill();
+          if (doStroke) ctx.stroke();
         } else if (d.shape === 'line') {
-          ctx.beginPath();
-          ctx.moveTo(0, h / 2);
-          ctx.lineTo(w, h / 2);
-          ctx.lineWidth = Math.max(2, sw || 4);
-          ctx.stroke();
+          if (doStroke) {
+            ctx.beginPath();
+            ctx.moveTo(0, h / 2);
+            ctx.lineTo(w, h / 2);
+            ctx.stroke();
+          }
         } else if (d.shape === 'bubble') {
-          roundRectPath(ctx, sw / 2, sw / 2, Math.max(4, w - sw), Math.max(4, h - 18 - sw), 18);
-          ctx.fill();
-          if (sw > 0) ctx.stroke();
+          const sx = w / 100;
+          const sy = h / 100;
           ctx.beginPath();
-          ctx.moveTo(w * 0.28, h - 18);
-          ctx.lineTo(w * 0.22, h - 2);
-          ctx.lineTo(w * 0.42, h - 18);
+          ctx.moveTo(8 * sx, 6 * sy);
+          ctx.lineTo(92 * sx, 6 * sy);
+          ctx.quadraticCurveTo(97 * sx, 6 * sy, 97 * sx, 14 * sy);
+          ctx.lineTo(97 * sx, 74 * sy);
+          ctx.quadraticCurveTo(97 * sx, 82 * sy, 92 * sx, 82 * sy);
+          ctx.lineTo(42 * sx, 82 * sy);
+          ctx.lineTo(26 * sx, 96 * sy);
+          ctx.lineTo(28 * sx, 82 * sy);
+          ctx.lineTo(8 * sx, 82 * sy);
+          ctx.quadraticCurveTo(3 * sx, 82 * sy, 3 * sx, 74 * sy);
+          ctx.lineTo(3 * sx, 14 * sy);
+          ctx.quadraticCurveTo(3 * sx, 6 * sy, 8 * sx, 6 * sy);
           ctx.closePath();
-          ctx.fill();
-          if (sw > 0) ctx.stroke();
-        } else if (d.shape === 'rounded') {
-          roundRectPath(ctx, sw / 2, sw / 2, Math.max(4, w - sw), Math.max(4, h - sw), 16);
-          ctx.fill();
-          if (sw > 0) ctx.stroke();
+          if (doFill) ctx.fill();
+          if (doStroke) ctx.stroke();
+        } else if (d.shape === 'rounded' || d.shape === 'rect') {
+          const rawR = d.radius !== undefined ? Number(d.radius) : (d.shape === 'rounded' ? 18 : 0);
+          const r = Math.max(0, Math.min(rawR || 0, Math.min(w, h) / 2 - sw / 2));
+          if (r > 0) {
+            roundRectPath(ctx, sw / 2, sw / 2, Math.max(4, w - sw), Math.max(4, h - sw), r);
+            if (doFill) ctx.fill();
+            if (doStroke) ctx.stroke();
+          } else {
+            if (doFill) ctx.fillRect(sw / 2, sw / 2, Math.max(1, w - sw), Math.max(1, h - sw));
+            if (doStroke) ctx.strokeRect(sw / 2, sw / 2, Math.max(1, w - sw), Math.max(1, h - sw));
+          }
         } else {
-          ctx.fillRect(0, 0, w, h);
-          if (sw > 0) ctx.strokeRect(sw / 2, sw / 2, Math.max(1, w - sw), Math.max(1, h - sw));
+          if (doFill) ctx.fillRect(0, 0, w, h);
+          if (doStroke) ctx.strokeRect(sw / 2, sw / 2, Math.max(1, w - sw), Math.max(1, h - sw));
         }
 
         if (d.text) {
