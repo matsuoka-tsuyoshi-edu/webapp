@@ -92,11 +92,13 @@
     const bodyEl = document.getElementById('subPaletteBody');
     if (!titleEl || !bodyEl || !_app) return;
 
-    const obj = KAND.getSelectedDtpObject();
+    const selObjs = KAND.getSelectedDtpObjects ? KAND.getSelectedDtpObjects() : [];
     const tool = KAND.getActiveDtpTool();
 
-    if (obj) {
-      renderSelectedInspector(obj, titleEl, bodyEl);
+    if (selObjs.length >= 2) {
+      renderMultiInspector(selObjs, titleEl, bodyEl);
+    } else if (selObjs.length === 1) {
+      renderSelectedInspector(selObjs[0], titleEl, bodyEl);
     } else {
       renderToolHelper(tool, titleEl, bodyEl);
     }
@@ -133,8 +135,14 @@
         b.onclick = () => { KAND.addDtpShape(b.dataset.shp); KAND.setDtpTool('select'); };
       });
     } else {
+      const gridOn = KAND.isGridVisible && KAND.isGridVisible();
+      const marginOn = KAND.isMarginGuideVisible && KAND.isMarginGuideVisible();
+      const multiOn = KAND.isMultiSelectMode && KAND.isMultiSelectMode();
       bodyEl.innerHTML =
         '<p class="sub-hint">' + KAND.t('hintDefault') + '</p>' +
+        '<div class="sub-row">' +
+        '<button type="button" class="sub-btn' + (multiOn ? ' sub-btn-primary' : '') + '" id="spToggleMulti">' + KAND.t('multiSelect') + ':' + (multiOn ? 'ON' : 'OFF') + '</button>' +
+        '</div>' +
         '<div class="sub-row">' +
         '<button type="button" class="sub-btn" id="spAddH">' + KAND.t('addH') + '</button>' +
         '<button type="button" class="sub-btn" id="spAddV">' + KAND.t('addV') + '</button>' +
@@ -142,11 +150,18 @@
         '<div class="sub-row">' +
         '<button type="button" class="sub-btn" id="spAddWa">' + KAND.t('addWa') + '</button>' +
         '<button type="button" class="sub-btn" id="spAddImg">' + KAND.t('addImg') + '</button>' +
+        '</div>' +
+        '<div class="sub-row">' +
+        '<button type="button" class="sub-btn' + (gridOn ? ' sub-btn-primary' : '') + '" id="spToggleGrid">' + KAND.t('grid') + ':' + (gridOn ? 'ON' : 'OFF') + '</button>' +
+        '<button type="button" class="sub-btn' + (marginOn ? ' sub-btn-primary' : '') + '" id="spToggleMargin">' + KAND.t('marginGuide') + ':' + (marginOn ? 'ON' : 'OFF') + '</button>' +
         '</div>';
+      bodyEl.querySelector('#spToggleMulti').onclick = () => KAND.setMultiSelectMode(!multiOn);
       bodyEl.querySelector('#spAddH').onclick = () => KAND.addDtpText('horizontal-tb');
       bodyEl.querySelector('#spAddV').onclick = () => KAND.addDtpText('vertical-rl');
       bodyEl.querySelector('#spAddWa').onclick = () => KAND.addDtpWordArt();
       bodyEl.querySelector('#spAddImg').onclick = () => KAND.triggerDtpImagePick();
+      bodyEl.querySelector('#spToggleGrid').onclick = () => KAND.setGridVisible(!gridOn);
+      bodyEl.querySelector('#spToggleMargin').onclick = () => KAND.setMarginGuideVisible(!marginOn);
     }
   }
 
@@ -221,11 +236,24 @@
         '<input type="range" id="spOpacity" class="sub-range" min="0" max="100" value="' + Math.round(curOp) + '">' +
         '</div>';
 
-      specificHtml = radiusHtml + swHtml + tabHtml + colorSection;
+      const frameBtnHtml = isLine
+        ? ''
+        : (obj.data.fillImage
+          ? '<div class="sub-row">' +
+            '<button type="button" class="sub-btn sub-btn-primary" id="spFrameEdit">' + KAND.t('frameImgEdit') + '</button>' +
+            '<button type="button" class="sub-btn sub-btn-danger" id="spFrameDel">' + KAND.t('frameImgRemove') + '</button>' +
+            '</div>'
+          : '<button type="button" class="sub-btn sub-btn-primary" id="spFrameAdd">' + KAND.t('frameImgAdd') + '</button>');
+
+      specificHtml = frameBtnHtml + radiusHtml + swHtml + tabHtml + colorSection;
     }
 
+    const multiOn = KAND.isMultiSelectMode && KAND.isMultiSelectMode();
     bodyEl.innerHTML =
       specificHtml +
+      '<div class="sub-row">' +
+      '<button type="button" class="sub-btn' + (multiOn ? ' sub-btn-primary' : '') + '" id="spToggleMultiSel">' + KAND.t('multiSelect') + ':' + (multiOn ? 'ON' : 'OFF') + '</button>' +
+      '</div>' +
       '<div class="sub-row">' +
       '<button type="button" class="sub-btn" id="spFront">' + KAND.t('front') + '</button>' +
       '<button type="button" class="sub-btn" id="spBack">' + KAND.t('back') + '</button>' +
@@ -237,6 +265,16 @@
 
     const editBtn = bodyEl.querySelector('#spEdit');
     if (editBtn) editBtn.onclick = () => KAND.editSelectedDtpObject();
+
+    const spFrameAdd = bodyEl.querySelector('#spFrameAdd');
+    if (spFrameAdd) spFrameAdd.onclick = () => KAND.triggerShapeImagePick(obj.id);
+    const spFrameEdit = bodyEl.querySelector('#spFrameEdit');
+    if (spFrameEdit) spFrameEdit.onclick = () => KAND.openShapeImageEditor(obj.id);
+    const spFrameDel = bodyEl.querySelector('#spFrameDel');
+    if (spFrameDel) spFrameDel.onclick = () => KAND.removeShapeImage(obj.id);
+
+    const spMultiSel = bodyEl.querySelector('#spToggleMultiSel');
+    if (spMultiSel) spMultiSel.onclick = () => KAND.setMultiSelectMode(!multiOn);
 
     const spFeather = bodyEl.querySelector('#spFeather');
     if (spFeather) {
@@ -337,6 +375,58 @@
       });
     }
 
+    bodyEl.querySelector('#spFront').onclick = () => KAND.reorderSelectedDtpObject('front');
+    bodyEl.querySelector('#spBack').onclick = () => KAND.reorderSelectedDtpObject('back');
+    bodyEl.querySelector('#spDup').onclick = () => KAND.duplicateSelectedDtpObject();
+    bodyEl.querySelector('#spDel').onclick = () => KAND.deleteSelectedDtpObject();
+  }
+
+  function renderMultiInspector(objs, titleEl, bodyEl) {
+    titleEl.textContent = objs.length + KAND.t('multiCount');
+    const hasGroup = objs.some((o) => !!o.groupId);
+    const multiOn = KAND.isMultiSelectMode && KAND.isMultiSelectMode();
+
+    bodyEl.innerHTML =
+      '<div class="sub-row">' +
+      '<button type="button" class="sub-btn' + (multiOn ? ' sub-btn-primary' : '') + '" id="spMultiMode">' + KAND.t('multiSelect') + ':' + (multiOn ? 'ON' : 'OFF') + '</button>' +
+      '</div>' +
+      '<div><span class="sub-label">' + KAND.t('alignLabel') + '</span>' +
+      '<div class="sub-grid-3">' +
+      '<button type="button" class="sub-btn" data-align="left">' + KAND.t('alignLeft') + '</button>' +
+      '<button type="button" class="sub-btn" data-align="centerX">' + KAND.t('alignCenterX') + '</button>' +
+      '<button type="button" class="sub-btn" data-align="right">' + KAND.t('alignRight') + '</button>' +
+      '<button type="button" class="sub-btn" data-align="top">' + KAND.t('alignTop') + '</button>' +
+      '<button type="button" class="sub-btn" data-align="centerY">' + KAND.t('alignCenterY') + '</button>' +
+      '<button type="button" class="sub-btn" data-align="bottom">' + KAND.t('alignBottom') + '</button>' +
+      '</div></div>' +
+      '<div><span class="sub-label">' + KAND.t('distLabel') + '</span>' +
+      '<div class="sub-row">' +
+      '<button type="button" class="sub-btn" data-dist="horizontal">' + KAND.t('distH') + '</button>' +
+      '<button type="button" class="sub-btn" data-dist="vertical">' + KAND.t('distV') + '</button>' +
+      '</div></div>' +
+      '<div class="sub-row">' +
+      '<button type="button" class="sub-btn sub-btn-primary" id="spGroup">' + KAND.t('group') + '</button>' +
+      (hasGroup ? '<button type="button" class="sub-btn" id="spUngroup">' + KAND.t('ungroup') + '</button>' : '') +
+      '</div>' +
+      '<div class="sub-row">' +
+      '<button type="button" class="sub-btn" id="spFront">' + KAND.t('front') + '</button>' +
+      '<button type="button" class="sub-btn" id="spBack">' + KAND.t('back') + '</button>' +
+      '</div>' +
+      '<div class="sub-row">' +
+      '<button type="button" class="sub-btn" id="spDup">' + KAND.t('duplicate') + '</button>' +
+      '<button type="button" class="sub-btn sub-btn-danger" id="spDel">' + KAND.t('delete') + '</button>' +
+      '</div>';
+
+    bodyEl.querySelector('#spMultiMode').onclick = () => KAND.setMultiSelectMode(!multiOn);
+    bodyEl.querySelectorAll('[data-align]').forEach((b) => {
+      b.onclick = () => KAND.alignSelected(b.dataset.align);
+    });
+    bodyEl.querySelectorAll('[data-dist]').forEach((b) => {
+      b.onclick = () => KAND.distributeSelected(b.dataset.dist);
+    });
+    bodyEl.querySelector('#spGroup').onclick = () => KAND.groupSelected();
+    const ug = bodyEl.querySelector('#spUngroup');
+    if (ug) ug.onclick = () => KAND.ungroupSelected();
     bodyEl.querySelector('#spFront').onclick = () => KAND.reorderSelectedDtpObject('front');
     bodyEl.querySelector('#spBack').onclick = () => KAND.reorderSelectedDtpObject('back');
     bodyEl.querySelector('#spDup').onclick = () => KAND.duplicateSelectedDtpObject();

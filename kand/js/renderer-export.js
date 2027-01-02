@@ -19,10 +19,14 @@
   }
 
   function fontSpec(size, weight, familyKey) {
-    const fam = familyKey === 'mincho'
-      ? '"Hiragino Mincho ProN","Yu Mincho","MS PMincho",serif'
-      : '"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
-    return (weight || 'normal') + ' ' + size + 'px ' + fam;
+    const info = KAND.getFontInfo ? KAND.getFontInfo(familyKey) : null;
+    const fam = info
+      ? info.css
+      : (familyKey === 'mincho'
+        ? '"Hiragino Mincho ProN","Yu Mincho","MS PMincho",serif'
+        : '"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif');
+    const w = weight || (info && info.weight === '900' ? '900' : 'normal');
+    return w + ' ' + size + 'px ' + fam;
   }
 
   // 角丸矩形パス
@@ -98,14 +102,25 @@
     return canvas.toDataURL('image/png');
   };
 
-  // DTPテキスト描画（横書き）
+  // DTPテキスト描画（横書き：字間・行間完全対応）
   function drawHorizontalText(ctx, data, w, h) {
     const fs = Number(data.fontSize) || 16;
     const lh = fs * (Number(data.lineHeight) || 1.6);
+    const ls = Number(data.letterSpacing) || 0;
     const pad = 8;
-    ctx.font = fontSpec(fs, data.bold ? 'bold' : 'normal', data.fontFamily);
+    ctx.font = fontSpec(fs, data.bold ? 'bold' : null, data.fontFamily);
     ctx.fillStyle = data.color || '#1e293b';
     ctx.textBaseline = 'top';
+
+    const measureStr = (s) => {
+      if (!s) return 0;
+      const chars = Array.from(s);
+      let tw = 0;
+      for (let i = 0; i < chars.length; i++) {
+        tw += ctx.measureText(chars[i]).width + (i < chars.length - 1 ? ls : 0);
+      }
+      return tw;
+    };
 
     const maxW = Math.max(20, w - pad * 2);
     const lines = [];
@@ -113,7 +128,7 @@
       if (!para) { lines.push(''); continue; }
       let cur = '';
       for (const ch of para) {
-        if (ctx.measureText(cur + ch).width > maxW && cur.length > 0) {
+        if (measureStr(cur + ch) > maxW && cur.length > 0) {
           lines.push(cur);
           cur = ch;
         } else {
@@ -125,21 +140,34 @@
 
     let y = pad;
     const align = data.align || 'left';
-    ctx.textAlign = align;
-    const x = align === 'center' ? w / 2 : (align === 'right' ? w - pad : pad);
+    ctx.textAlign = 'left';
     for (const line of lines) {
       if (y + fs * 0.4 > h) break;
-      ctx.fillText(line, x, y);
+      if (ls === 0) {
+        ctx.textAlign = align;
+        const x = align === 'center' ? w / 2 : (align === 'right' ? w - pad : pad);
+        ctx.fillText(line, x, y);
+      } else {
+        const lw = measureStr(line);
+        let cx = align === 'center' ? (w - lw) / 2 : (align === 'right' ? w - pad - lw : pad);
+        ctx.textAlign = 'left';
+        for (const ch of Array.from(line)) {
+          ctx.fillText(ch, cx, y);
+          cx += ctx.measureText(ch).width + ls;
+        }
+      }
       y += lh;
     }
   }
 
-  // DTPテキスト描画（縦書き：1文字ずつ精密配置）
+  // DTPテキスト描画（縦書き：1文字ずつ精密配置・字間・行間完全対応）
   function drawVerticalText(ctx, data, w, h) {
     const fs = Number(data.fontSize) || 16;
     const colStep = fs * (Number(data.lineHeight) || 1.7);
+    const ls = Number(data.letterSpacing) || 0;
+    const charStep = Math.max(fs * 0.65, fs * 1.04 + ls);
     const pad = 8;
-    ctx.font = fontSpec(fs, data.bold ? 'bold' : 'normal', data.fontFamily);
+    ctx.font = fontSpec(fs, data.bold ? 'bold' : null, data.fontFamily);
     ctx.fillStyle = data.color || '#1e293b';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -173,11 +201,11 @@
         ctx.fillText(ch, x, y);
       }
       ctx.restore();
-      y += fs * 1.04;
+      y += charStep;
     }
   }
 
-  // DTP飾り文字（WordArt SVG文字列）生成（DOM & Canvas共用）
+  // DTP飾り文字（WordArt SVG文字列）生成（フォント・字間・見切れ防止viewBox対応）
   KAND.buildWordArtSvg = function (data, idSuffix) {
     const text = String(data.text || 'かざり文字');
     const fill = data.fill || '#dc2626';
@@ -187,13 +215,19 @@
     const strokeW = Number(data.strokeWidth) || 0;
     const shadow = !!data.shadow;
     const isVert = data.writingMode === 'vertical-rl';
+    const ls = Number(data.letterSpacing) || 0;
+    const fontInfo = KAND.getFontInfo ? KAND.getFontInfo(data.fontFamily || 'gothic') : null;
+    const fontCss = fontInfo ? fontInfo.css : 'Hiragino Kaku Gothic ProN, Yu Gothic UI, Meiryo, sans-serif';
+    const fontW = (fontInfo && fontInfo.id === 'kyokasho') ? '600' : '900';
+
     const gid = 'wa_g_' + (idSuffix || 'x');
     const fid = 'wa_f_' + (idSuffix || 'x');
 
     const len = Math.max(1, Array.from(text).length);
     const fs = 64;
-    const vbW = isVert ? Math.max(120, fs * 2) : Math.max(240, len * fs * 1.05 + 48);
-    const vbH = isVert ? Math.max(240, len * fs * 1.08 + 48) : 112;
+    const extraSpan = Math.max(0, (len - 1) * ls * 2);
+    const vbW = isVert ? Math.max(120, fs * 2) : Math.max(240, len * fs * 1.08 + extraSpan + 64 + strokeW * 4);
+    const vbH = isVert ? Math.max(240, len * fs * 1.1 + extraSpan + 64 + strokeW * 4) : Math.max(112, 112 + strokeW * 2);
 
     const defs =
       '<defs>' +
@@ -213,6 +247,7 @@
     const fillAttr = useGrad ? 'url(#' + gid + ')' : fill;
     const filterAttr = shadow ? ' filter="url(#' + fid + ')"' : '';
     const vertStyle = isVert ? 'writing-mode:vertical-rl;text-orientation:upright;' : '';
+    const lsStyle = ls !== 0 ? 'letter-spacing:' + (ls * 2) + 'px;' : '';
 
     return (
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + vbW + ' ' + vbH +
@@ -220,11 +255,11 @@
       defs +
       '<text x="' + (vbW / 2) + '" y="' + (vbH / 2) + '" ' +
       'text-anchor="middle" dominant-baseline="central" ' +
-      'font-family="Hiragino Kaku Gothic ProN, Yu Gothic UI, Meiryo, sans-serif" ' +
-      'font-weight="900" font-size="' + fs + '" ' +
+      'font-family=\'' + KAND.escapeHtml(fontCss) + '\' ' +
+      'font-weight="' + fontW + '" font-size="' + fs + '" ' +
       'fill="' + fillAttr + '" ' +
       (strokeW > 0 ? 'stroke="' + stroke + '" stroke-width="' + (strokeW * 2) + '" stroke-linejoin="round" ' : '') +
-      'style="paint-order:stroke fill;' + vertStyle + '"' +
+      'style="paint-order:stroke fill;' + vertStyle + lsStyle + '"' +
       filterAttr + '>' +
       KAND.escapeHtml(text) +
       '</text></svg>'
@@ -248,6 +283,32 @@
     }
     return hex || 'rgba(0,0,0,' + a + ')';
   }
+
+  // 図形フレーム内写真の表示矩形計算（SVG & Canvas 共用：cover + zoom + drag offset）
+  KAND.computeCoverImageRect = function (frameW, frameH, imgW, imgH, zoom, offsetX, offsetY) {
+    const fw = Math.max(1, Number(frameW) || 100);
+    const fh = Math.max(1, Number(frameH) || 100);
+    const iw = Math.max(1, Number(imgW) || fw);
+    const ih = Math.max(1, Number(imgH) || fh);
+    const z = Math.max(1, Math.min(4, Number(zoom) || 1));
+    const scale = Math.max(fw / iw, fh / ih) * z;
+    const drawW = iw * scale;
+    const drawH = ih * scale;
+    const maxOx = Math.max(0, (drawW - fw) / 2);
+    const maxOy = Math.max(0, (drawH - fh) / 2);
+    const ox = Math.max(-maxOx, Math.min(maxOx, Number(offsetX) || 0));
+    const oy = Math.max(-maxOy, Math.min(maxOy, Number(offsetY) || 0));
+    return {
+      x: (fw - drawW) / 2 + ox,
+      y: (fh - drawH) / 2 + oy,
+      w: drawW,
+      h: drawH,
+      maxOx: maxOx,
+      maxOy: maxOy,
+      ox: ox,
+      oy: oy
+    };
+  };
 
   // DTPオブジェクトをCanvas描画
   async function drawDtpPaperToCanvas(ctx, doc, paperW, paperH) {
@@ -282,47 +343,77 @@
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
 
-        if (d.shape === 'circle') {
-          ctx.beginPath();
-          ctx.ellipse(w / 2, h / 2, Math.max(2, w / 2 - sw / 2), Math.max(2, h / 2 - sw / 2), 0, 0, Math.PI * 2);
-          if (doFill) ctx.fill();
-          if (doStroke) ctx.stroke();
-        } else if (d.shape === 'line') {
+        const traceShapePath = () => {
+          if (d.shape === 'circle') {
+            ctx.beginPath();
+            ctx.ellipse(w / 2, h / 2, Math.max(2, w / 2 - sw / 2), Math.max(2, h / 2 - sw / 2), 0, 0, Math.PI * 2);
+            return true;
+          } else if (d.shape === 'bubble') {
+            const sx = w / 100;
+            const sy = h / 100;
+            ctx.beginPath();
+            ctx.moveTo(8 * sx, 6 * sy);
+            ctx.lineTo(92 * sx, 6 * sy);
+            ctx.quadraticCurveTo(97 * sx, 6 * sy, 97 * sx, 14 * sy);
+            ctx.lineTo(97 * sx, 74 * sy);
+            ctx.quadraticCurveTo(97 * sx, 82 * sy, 92 * sx, 82 * sy);
+            ctx.lineTo(42 * sx, 82 * sy);
+            ctx.lineTo(26 * sx, 96 * sy);
+            ctx.lineTo(28 * sx, 82 * sy);
+            ctx.lineTo(8 * sx, 82 * sy);
+            ctx.quadraticCurveTo(3 * sx, 82 * sy, 3 * sx, 74 * sy);
+            ctx.lineTo(3 * sx, 14 * sy);
+            ctx.quadraticCurveTo(3 * sx, 6 * sy, 8 * sx, 6 * sy);
+            ctx.closePath();
+            return true;
+          } else if (d.shape === 'rounded' || d.shape === 'rect') {
+            const rawR = d.radius !== undefined ? Number(d.radius) : (d.shape === 'rounded' ? 18 : 0);
+            const r = Math.max(0, Math.min(rawR || 0, Math.min(w, h) / 2 - sw / 2));
+            if (r > 0) {
+              roundRectPath(ctx, sw / 2, sw / 2, Math.max(4, w - sw), Math.max(4, h - sw), r);
+            } else {
+              ctx.beginPath();
+              ctx.rect(sw / 2, sw / 2, Math.max(1, w - sw), Math.max(1, h - sw));
+            }
+            return true;
+          }
+          return false;
+        };
+
+        if (d.shape === 'line') {
           if (doStroke) {
             ctx.beginPath();
             ctx.moveTo(0, h / 2);
             ctx.lineTo(w, h / 2);
             ctx.stroke();
           }
-        } else if (d.shape === 'bubble') {
-          const sx = w / 100;
-          const sy = h / 100;
-          ctx.beginPath();
-          ctx.moveTo(8 * sx, 6 * sy);
-          ctx.lineTo(92 * sx, 6 * sy);
-          ctx.quadraticCurveTo(97 * sx, 6 * sy, 97 * sx, 14 * sy);
-          ctx.lineTo(97 * sx, 74 * sy);
-          ctx.quadraticCurveTo(97 * sx, 82 * sy, 92 * sx, 82 * sy);
-          ctx.lineTo(42 * sx, 82 * sy);
-          ctx.lineTo(26 * sx, 96 * sy);
-          ctx.lineTo(28 * sx, 82 * sy);
-          ctx.lineTo(8 * sx, 82 * sy);
-          ctx.quadraticCurveTo(3 * sx, 82 * sy, 3 * sx, 74 * sy);
-          ctx.lineTo(3 * sx, 14 * sy);
-          ctx.quadraticCurveTo(3 * sx, 6 * sy, 8 * sx, 6 * sy);
-          ctx.closePath();
+        } else if (traceShapePath()) {
           if (doFill) ctx.fill();
-          if (doStroke) ctx.stroke();
-        } else if (d.shape === 'rounded' || d.shape === 'rect') {
-          const rawR = d.radius !== undefined ? Number(d.radius) : (d.shape === 'rounded' ? 18 : 0);
-          const r = Math.max(0, Math.min(rawR || 0, Math.min(w, h) / 2 - sw / 2));
-          if (r > 0) {
-            roundRectPath(ctx, sw / 2, sw / 2, Math.max(4, w - sw), Math.max(4, h - sw), r);
-            if (doFill) ctx.fill();
-            if (doStroke) ctx.stroke();
-          } else {
-            if (doFill) ctx.fillRect(sw / 2, sw / 2, Math.max(1, w - sw), Math.max(1, h - sw));
-            if (doStroke) ctx.strokeRect(sw / 2, sw / 2, Math.max(1, w - sw), Math.max(1, h - sw));
+          if (d.fillImage) {
+            const frameImg = await loadImg(d.fillImage);
+            if (frameImg) {
+              const imgOp = Math.max(0, Math.min(100, d.fillImageOpacity !== undefined ? Number(d.fillImageOpacity) : 100)) / 100;
+              if (imgOp > 0) {
+                const rect = KAND.computeCoverImageRect(
+                  w, h,
+                  d.fillImageW || frameImg.naturalWidth,
+                  d.fillImageH || frameImg.naturalHeight,
+                  d.fillImageZoom || 1,
+                  d.fillImageX || 0,
+                  d.fillImageY || 0
+                );
+                ctx.save();
+                traceShapePath();
+                ctx.clip();
+                ctx.globalAlpha = imgOp;
+                ctx.drawImage(frameImg, rect.x, rect.y, rect.w, rect.h);
+                ctx.restore();
+              }
+            }
+          }
+          if (doStroke) {
+            traceShapePath();
+            ctx.stroke();
           }
         } else {
           if (doFill) ctx.fillRect(0, 0, w, h);

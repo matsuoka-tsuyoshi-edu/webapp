@@ -16,11 +16,11 @@
   <meta name="apple-mobile-web-app-title" content="KAND">
   <meta name="format-detection" content="telephone=no">
 
-  <link rel="manifest" href="./manifest.webmanifest?v=0.1.4">
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=0.1.4">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=0.1.4">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=0.1.4">
-  <link rel="stylesheet" href="./styles.css?v=0.1.4">
+  <link rel="manifest" href="./manifest.webmanifest?v=0.2.0">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=0.2.0">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=0.2.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=0.2.0">
+  <link rel="stylesheet" href="./styles.css?v=0.2.0">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -28,7 +28,7 @@
     <header class="topbar" role="banner">
       <div class="topbar-left">
         <div class="brand" aria-label="KAND">
-          <img src="./icons/icon.svg?v=0.1.4" alt="" class="brand-icon" width="24" height="24">
+          <img src="./icons/icon.svg?v=0.2.0" alt="" class="brand-icon" width="24" height="24">
           <span class="brand-name">KAND</span>
         </div>
         <input id="docTitle" class="doc-title-input" type="text" value="新しい文書" maxlength="60" aria-label="文書のタイトル" placeholder="タイトル">
@@ -105,8 +105,10 @@
       <div id="pasteboard" class="pasteboard">
         <div id="paperScaleBox" class="paper-scale-box">
           <div id="paper" class="a4-paper paper-portrait" data-orientation="portrait">
-            <!-- グリッド表示（DTPモード・スナップON時） -->
+            <!-- グリッド表示（DTPモード・方眼ON時） -->
             <div id="paperGrid" class="paper-grid" aria-hidden="true"></div>
+            <!-- 余白ガイド線（印刷・PDF・PNG出力には含めない） -->
+            <div id="paperMarginGuide" class="margin-guide" aria-hidden="true" hidden></div>
             <!-- 吸着ガイド線 -->
             <div id="guideV" class="snap-guide snap-guide-v" hidden></div>
             <div id="guideH" class="snap-guide snap-guide-h" hidden></div>
@@ -118,6 +120,8 @@
 
             <!-- DTPモード用レイヤー -->
             <div id="dtpLayer" class="dtp-layer" hidden></div>
+            <!-- 囲み選択（ラバーバンド） -->
+            <div id="marqueeBox" class="marquee-box" hidden></div>
           </div>
         </div>
       </div>
@@ -179,8 +183,9 @@
           <span id="statusZoom">100%</span>
         </button>
         <button type="button" id="btnZoomIn" class="status-btn" aria-label="拡大">＋</button>
-        <button type="button" id="btnSnapToggle" class="status-btn dtp-only" hidden title="グリッド・中央に吸着">吸着:ON</button>
+        <button type="button" id="btnSnapToggle" class="status-btn dtp-only" hidden title="グリッド・中央・余白線に吸着">吸着:ON</button>
         <button type="button" id="btnGridToggle" class="status-btn dtp-only hide-xs" hidden title="方眼グリッド表示" data-i18n="grid">方眼</button>
+        <button type="button" id="btnMarginToggle" class="status-btn dtp-only hide-xs is-on" hidden title="余白ガイド線表示（印刷には出ません）" data-i18n="marginGuide">余白</button>
       </div>
 
       <div class="status-right">
@@ -195,8 +200,12 @@
   <!-- 隠しファイル入力 -->
   <input id="inputImageWord" type="file" accept="image/*" hidden>
   <input id="inputImageDtp" type="file" accept="image/*" hidden>
+  <input id="inputImageFrame" type="file" accept="image/*" hidden>
   <input id="inputDocx" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
   <input id="inputJson" type="file" accept=".json,application/json" hidden>
+
+  <!-- 独自右クリックメニュー -->
+  <div id="contextMenu" class="ctx-menu" role="menu" hidden></div>
 
   <!-- トースト通知 -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -214,13 +223,13 @@
   </div>
 
   <!-- 外部依存なし・Vanilla JS -->
-  <script src="./js/config.js?v=0.1.4"></script>
-  <script src="./js/zip-docx.js?v=0.1.4"></script>
-  <script src="./js/storage.js?v=0.1.4"></script>
-  <script src="./js/renderer-export.js?v=0.1.4"></script>
-  <script src="./js/word-mode.js?v=0.1.4"></script>
-  <script src="./js/dtp-mode.js?v=0.1.4"></script>
-  <script src="./js/palettes.js?v=0.1.4"></script>
-  <script src="./js/app.js?v=0.1.4"></script>
+  <script src="./js/config.js?v=0.2.0"></script>
+  <script src="./js/zip-docx.js?v=0.2.0"></script>
+  <script src="./js/storage.js?v=0.2.0"></script>
+  <script src="./js/renderer-export.js?v=0.2.0"></script>
+  <script src="./js/word-mode.js?v=0.2.0"></script>
+  <script src="./js/dtp-mode.js?v=0.2.0"></script>
+  <script src="./js/palettes.js?v=0.2.0"></script>
+  <script src="./js/app.js?v=0.2.0"></script>
 </body>
 </html>

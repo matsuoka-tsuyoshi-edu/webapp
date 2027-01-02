@@ -1,7 +1,9 @@
 /* ============================================================
- * KAND dtp-mode.js — 第2弾「PageMaker風ミニDTP」モード
- * 自由配置 / ドラッグ / 4隅リサイズ / 回転 / スナップ・吸着
- * 横書き入力→縦書き配置枠 / SVG飾り文字 / 写真ぼかし切り抜き / 図形
+ * KAND dtp-mode.js — 第2弾「PageMaker風ミニDTP」モード (v0.2.0)
+ * 複数選択（Shift / まとめ選択ボタン / 囲み選択）/ グループ化・解除
+ * 整列・等間隔配列 / ドラッグ・4隅リサイズ・回転 / スナップ・余白吸着
+ * 図形フレーム写真（SVG clipPath + ドラッグ構図・拡大・透過調整）
+ * 横書き入力→縦書き配置枠 / 見本フォント・字間・行間 / SVG飾り文字
  * ============================================================ */
 (function (global) {
   'use strict';
@@ -13,21 +15,59 @@
 
   let _app = null;
   let layerEl = null;
-  let selectedId = null;
+  let selectedIds = new Set();
   let activeTool = 'select';
+  let multiSelectMode = false;
   let snapEnabled = true;
   let showGrid = false;
   let dragState = null;
+  let marqueeState = null;
+  let pendingImgPos = null;
+  let pendingFrameTargetId = null;
 
   KAND.nextZIndex = function (doc) {
     const arr = (doc.objects || []).map((o) => Number(o.zIndex) || 0);
     return arr.length ? Math.max(...arr) + 1 : 1;
   };
 
-  KAND.getSelectedDtpObject = function () {
-    if (!_app || !selectedId) return null;
-    return (_app.doc.objects || []).find((o) => o.id === selectedId) || null;
+  // 選択取得ヘルパー
+  KAND.getSelectedDtpIds = function () {
+    return Array.from(selectedIds);
   };
+
+  KAND.getSelectedDtpObjects = function () {
+    if (!_app || selectedIds.size === 0) return [];
+    return (_app.doc.objects || []).filter((o) => selectedIds.has(o.id));
+  };
+
+  KAND.getSelectedDtpObject = function () {
+    const list = KAND.getSelectedDtpObjects();
+    return list.length === 1 ? list[0] : (list[0] || null);
+  };
+
+  KAND.getSelectedDtpCount = function () {
+    return selectedIds.size;
+  };
+
+  KAND.isMultiSelectMode = function () {
+    return multiSelectMode;
+  };
+
+  KAND.setMultiSelectMode = function (v) {
+    multiSelectMode = !!v;
+    KAND.refreshSubPalette();
+  };
+
+  // グループ仲間を展開してID配列を返す
+  function expandGroupIds(id) {
+    if (!_app) return [id];
+    const obj = (_app.doc.objects || []).find((o) => o.id === id);
+    if (!obj) return [];
+    if (!obj.groupId) return [id];
+    return (_app.doc.objects || [])
+      .filter((o) => o.groupId === obj.groupId)
+      .map((o) => o.id);
+  }
 
   KAND.getActiveDtpTool = function () {
     return activeTool;
@@ -51,8 +91,16 @@
     document.getElementById('paper').classList.toggle('show-grid', showGrid);
     const btn = document.getElementById('btnGridToggle');
     if (btn) btn.classList.toggle('is-on', showGrid);
+    if (typeof KAND.refreshSubPalette === 'function') KAND.refreshSubPalette();
   };
 
+  KAND.isGridVisible = function () {
+    return showGrid;
+  };
+
+  // ============================================================
+  // 初期化
+  // ============================================================
   KAND.initDtpMode = function (app) {
     _app = app;
     layerEl = document.getElementById('dtpLayer');
@@ -61,31 +109,37 @@
     KAND.setSnapEnabled(true);
     KAND.setGridVisible(false);
 
-    // DTPレイヤーのポインター操作（配置 / 選択解除）
+    // DTPレイヤーのポインター操作（配置 / 囲み選択）
     layerEl.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) return; // 右クリックは独自メニュー側
       if (e.target !== layerEl) return;
 
       const pos = clientToPaper(e.clientX, e.clientY);
       if (activeTool === 'select') {
-        KAND.selectDtpObject(null);
+        if (!e.shiftKey && !multiSelectMode) {
+          KAND.selectDtpObject(null);
+        }
+        // 囲み選択（ラバーバンド）開始
+        marqueeState = {
+          startX: pos.x,
+          startY: pos.y,
+          curX: pos.x,
+          curY: pos.y,
+          additive: !!(e.shiftKey || multiSelectMode),
+          baseIds: new Set(selectedIds),
+          active: false
+        };
         return;
       }
-      if (activeTool === 'text-h') {
-        createTextObj(pos.x, pos.y, 'horizontal-tb');
-      } else if (activeTool === 'text-v') {
-        createTextObj(pos.x, pos.y, 'vertical-rl');
-      } else if (activeTool === 'wordart') {
-        createWordArtObj(pos.x, pos.y);
-      } else if (activeTool === 'shape') {
-        createShapeObj(pos.x, pos.y, 'rounded');
-      } else if (activeTool === 'image') {
-        triggerDtpImagePick(pos.x, pos.y);
-      }
-      // 置いたら選択ツールに戻す（使いやすいPageMaker操作）
+      if (activeTool === 'text-h') createTextObj(pos.x, pos.y, 'horizontal-tb');
+      else if (activeTool === 'text-v') createTextObj(pos.x, pos.y, 'vertical-rl');
+      else if (activeTool === 'wordart') createWordArtObj(pos.x, pos.y);
+      else if (activeTool === 'shape') createShapeObj(pos.x, pos.y, 'rounded');
+      else if (activeTool === 'image') triggerDtpImagePick(pos.x, pos.y);
       KAND.setDtpTool('select');
     });
 
-    // DTP画像読み込み
+    // 通常写真の読み込み
     const inputImg = document.getElementById('inputImageDtp');
     inputImg.addEventListener('change', async () => {
       const file = inputImg.files && inputImg.files[0];
@@ -126,6 +180,36 @@
       }
     });
 
+    // 図形フレーム内写真の読み込み
+    const inputFrame = document.getElementById('inputImageFrame');
+    if (inputFrame) {
+      inputFrame.addEventListener('change', async () => {
+        const file = inputFrame.files && inputFrame.files[0];
+        const targetId = pendingFrameTargetId;
+        pendingFrameTargetId = null;
+        if (!file || !targetId) return;
+        const obj = (_app.doc.objects || []).find((o) => o.id === targetId && o.type === 'shape');
+        if (!obj) return;
+        try {
+          const res = await KAND.readImageAsDataUrl(file, 1400);
+          obj.data.fillImage = res.dataUrl;
+          obj.data.fillImageW = res.width;
+          obj.data.fillImageH = res.height;
+          obj.data.fillImageX = 0;
+          obj.data.fillImageY = 0;
+          obj.data.fillImageZoom = 1;
+          obj.data.fillImageOpacity = obj.data.fillImageOpacity !== undefined ? obj.data.fillImageOpacity : 100;
+          _app.pushHistory();
+          _app.scheduleAutoSave();
+          KAND.refreshObjectContent(obj.id);
+          KAND.refreshSubPalette();
+          openShapeImageModal(obj);
+        } catch (err) {
+          _app.toast(KAND.t('toastImgFail'));
+        }
+      });
+    }
+
     // グローバル pointermove / pointerup
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -143,15 +227,16 @@
     window.addEventListener('keydown', (e) => {
       if (_app.doc.meta.mode !== 'dtp') return;
       if (isEditingInput(e.target)) return;
-      if (!selectedId) return;
-      const obj = KAND.getSelectedDtpObject();
-      if (!obj) return;
+      const targets = KAND.getSelectedDtpObjects();
+      if (!targets.length) return;
 
       const step = e.shiftKey ? 10 : 2;
-      if (e.key === 'ArrowLeft') { obj.x -= step; e.preventDefault(); }
-      else if (e.key === 'ArrowRight') { obj.x += step; e.preventDefault(); }
-      else if (e.key === 'ArrowUp') { obj.y -= step; e.preventDefault(); }
-      else if (e.key === 'ArrowDown') { obj.y += step; e.preventDefault(); }
+      let dx = 0;
+      let dy = 0;
+      if (e.key === 'ArrowLeft') dx = -step;
+      else if (e.key === 'ArrowRight') dx = step;
+      else if (e.key === 'ArrowUp') dy = -step;
+      else if (e.key === 'ArrowDown') dy = step;
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         KAND.deleteSelectedDtpObject();
@@ -159,12 +244,16 @@
       } else {
         return;
       }
-      updateObjDom(obj);
+      e.preventDefault();
+      for (const obj of targets) {
+        obj.x += dx;
+        obj.y += dy;
+        updateObjDom(obj);
+      }
       _app.scheduleAutoSave();
     });
   };
 
-  let pendingImgPos = null;
   function triggerDtpImagePick(x, y) {
     pendingImgPos = (typeof x === 'number') ? { x: Math.round(x - 120), y: Math.round(y - 90) } : null;
     const inputImg = document.getElementById('inputImageDtp');
@@ -172,6 +261,30 @@
     inputImg.click();
   }
   KAND.triggerDtpImagePick = triggerDtpImagePick;
+
+  KAND.triggerShapeImagePick = function (objId) {
+    pendingFrameTargetId = objId;
+    const inp = document.getElementById('inputImageFrame');
+    if (inp) {
+      inp.value = '';
+      inp.click();
+    }
+  };
+
+  KAND.removeShapeImage = function (objId) {
+    const obj = (_app.doc.objects || []).find((o) => o.id === objId && o.type === 'shape');
+    if (!obj) return;
+    delete obj.data.fillImage;
+    delete obj.data.fillImageW;
+    delete obj.data.fillImageH;
+    delete obj.data.fillImageX;
+    delete obj.data.fillImageY;
+    delete obj.data.fillImageZoom;
+    _app.pushHistory();
+    _app.scheduleAutoSave();
+    KAND.refreshObjectContent(obj.id);
+    KAND.refreshSubPalette();
+  };
 
   function isEditingInput(el) {
     if (!el) return false;
@@ -200,20 +313,138 @@
     KAND.refreshSubPalette();
   };
 
+  function syncSelectionDom() {
+    if (!layerEl) return;
+    const singleId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
+    layerEl.querySelectorAll('.dtp-obj').forEach((el) => {
+      const id = el.dataset.id;
+      const isSel = selectedIds.has(id);
+      el.classList.toggle('is-selected', isSel);
+      el.querySelectorAll('.obj-handle').forEach((h) => h.remove());
+      if (isSel && singleId === id) {
+        attachHandles(el, id);
+      }
+    });
+  }
+
   KAND.selectDtpObject = function (id) {
-    selectedId = id;
-    if (layerEl) {
-      layerEl.querySelectorAll('.dtp-obj').forEach((el) => {
-        const isSel = el.dataset.id === id;
-        el.classList.toggle('is-selected', isSel);
-        el.querySelectorAll('.obj-handle').forEach((h) => h.remove());
-        if (isSel) attachHandles(el, id);
-      });
+    selectedIds.clear();
+    if (id) {
+      for (const gid of expandGroupIds(id)) selectedIds.add(gid);
     }
+    syncSelectionDom();
     KAND.refreshSubPalette();
   };
 
+  KAND.toggleSelectDtpObject = function (id) {
+    const groupIds = expandGroupIds(id);
+    if (!groupIds.length) return;
+    const allSelected = groupIds.every((gid) => selectedIds.has(gid));
+    if (allSelected) {
+      for (const gid of groupIds) selectedIds.delete(gid);
+    } else {
+      for (const gid of groupIds) selectedIds.add(gid);
+    }
+    syncSelectionDom();
+    KAND.refreshSubPalette();
+  };
+
+  // ============================================================
+  // 整列・等間隔配列・グループ化・解除
+  // ============================================================
+  KAND.alignSelected = function (mode) {
+    const objs = KAND.getSelectedDtpObjects();
+    if (objs.length < 2) return;
+
+    const minX = Math.min(...objs.map((o) => o.x));
+    const maxX = Math.max(...objs.map((o) => o.x + o.width));
+    const minY = Math.min(...objs.map((o) => o.y));
+    const maxY = Math.max(...objs.map((o) => o.y + o.height));
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+
+    for (const o of objs) {
+      if (mode === 'left') o.x = Math.round(minX);
+      else if (mode === 'centerX') o.x = Math.round(midX - o.width / 2);
+      else if (mode === 'right') o.x = Math.round(maxX - o.width);
+      else if (mode === 'top') o.y = Math.round(minY);
+      else if (mode === 'centerY') o.y = Math.round(midY - o.height / 2);
+      else if (mode === 'bottom') o.y = Math.round(maxY - o.height);
+      updateObjDom(o);
+    }
+    _app.pushHistory();
+    _app.scheduleAutoSave();
+  };
+
+  KAND.distributeSelected = function (axis) {
+    const objs = KAND.getSelectedDtpObjects();
+    if (objs.length < 3) {
+      _app.toast(KAND.getLang() === 'easy' ? '3つ以上えらんでね' : '3個以上選択してください');
+      return;
+    }
+
+    if (axis === 'horizontal') {
+      const sorted = objs.slice().sort((a, b) => a.x - b.x);
+      const first = sorted[0];
+      const last = sorted[sorted.length - 1];
+      const span = (last.x + last.width) - first.x;
+      const sumW = sorted.reduce((acc, o) => acc + o.width, 0);
+      const gap = (span - sumW) / (sorted.length - 1);
+      let cursor = first.x + first.width + gap;
+      for (let i = 1; i < sorted.length - 1; i++) {
+        sorted[i].x = Math.round(cursor);
+        cursor += sorted[i].width + gap;
+        updateObjDom(sorted[i]);
+      }
+    } else {
+      const sorted = objs.slice().sort((a, b) => a.y - b.y);
+      const first = sorted[0];
+      const last = sorted[sorted.length - 1];
+      const span = (last.y + last.height) - first.y;
+      const sumH = sorted.reduce((acc, o) => acc + o.height, 0);
+      const gap = (span - sumH) / (sorted.length - 1);
+      let cursor = first.y + first.height + gap;
+      for (let i = 1; i < sorted.length - 1; i++) {
+        sorted[i].y = Math.round(cursor);
+        cursor += sorted[i].height + gap;
+        updateObjDom(sorted[i]);
+      }
+    }
+    _app.pushHistory();
+    _app.scheduleAutoSave();
+  };
+
+  KAND.groupSelected = function () {
+    const objs = KAND.getSelectedDtpObjects();
+    if (objs.length < 2) return;
+    const gid = KAND.uid('grp');
+    for (const o of objs) o.groupId = gid;
+    _app.pushHistory();
+    _app.scheduleAutoSave();
+    KAND.renderDtpMode(_app.doc);
+    KAND.refreshSubPalette();
+  };
+
+  KAND.ungroupSelected = function () {
+    const objs = KAND.getSelectedDtpObjects();
+    if (!objs.length) return;
+    let changed = false;
+    for (const o of objs) {
+      if (o.groupId) {
+        delete o.groupId;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    _app.pushHistory();
+    _app.scheduleAutoSave();
+    KAND.renderDtpMode(_app.doc);
+    KAND.refreshSubPalette();
+  };
+
+  // ============================================================
   // オブジェクト作成ヘルパー
+  // ============================================================
   function createTextObj(x, y, mode) {
     const p = KAND.PAPER[_app.doc.meta.orientation || 'portrait'];
     const isVert = mode === 'vertical-rl';
@@ -233,6 +464,7 @@
         writingMode: mode,
         fontSize: 18,
         lineHeight: 1.7,
+        letterSpacing: 0,
         color: '#1e293b',
         bg: 'transparent',
         border: true,
@@ -275,6 +507,8 @@
         stroke: '#ffffff',
         strokeWidth: 7,
         shadow: true,
+        fontFamily: 'gothic',
+        letterSpacing: 0,
         writingMode: 'horizontal-tb'
       }
     };
@@ -326,27 +560,38 @@
     createShapeObj(p.w / 2, p.h / 2, shapeType);
   };
 
-  // 操作系（複製 / 削除 / 重なり順）
+  // 操作系（複数選択対応の複製 / 削除 / 重なり順）
   KAND.duplicateSelectedDtpObject = function () {
-    const src = KAND.getSelectedDtpObject();
-    if (!src) return;
-    const copy = JSON.parse(JSON.stringify(src));
-    copy.id = KAND.uid(src.type);
-    copy.x += 20;
-    copy.y += 20;
-    copy.zIndex = KAND.nextZIndex(_app.doc);
-    _app.doc.objects.push(copy);
+    const srcs = KAND.getSelectedDtpObjects();
+    if (!srcs.length) return;
+    const grpMap = {};
+    const newIds = [];
+    let z = KAND.nextZIndex(_app.doc);
+    for (const src of srcs) {
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.id = KAND.uid(src.type);
+      copy.x += 20;
+      copy.y += 20;
+      copy.zIndex = z++;
+      if (src.groupId) {
+        if (!grpMap[src.groupId]) grpMap[src.groupId] = KAND.uid('grp');
+        copy.groupId = grpMap[src.groupId];
+      }
+      _app.doc.objects.push(copy);
+      newIds.push(copy.id);
+    }
+    selectedIds = new Set(newIds);
     _app.pushHistory();
     _app.scheduleAutoSave();
     _app.updateCounts();
     KAND.renderDtpMode(_app.doc);
-    KAND.selectDtpObject(copy.id);
+    KAND.refreshSubPalette();
   };
 
   KAND.deleteSelectedDtpObject = function () {
-    if (!selectedId) return;
-    _app.doc.objects = (_app.doc.objects || []).filter((o) => o.id !== selectedId);
-    selectedId = null;
+    if (selectedIds.size === 0) return;
+    _app.doc.objects = (_app.doc.objects || []).filter((o) => !selectedIds.has(o.id));
+    selectedIds.clear();
     _app.pushHistory();
     _app.scheduleAutoSave();
     _app.updateCounts();
@@ -355,27 +600,120 @@
   };
 
   KAND.reorderSelectedDtpObject = function (dir) {
-    const obj = KAND.getSelectedDtpObject();
-    if (!obj) return;
+    const objs = KAND.getSelectedDtpObjects();
+    if (!objs.length) return;
     const zs = _app.doc.objects.map((o) => Number(o.zIndex) || 0);
     if (dir === 'front') {
-      obj.zIndex = (zs.length ? Math.max(...zs) : 0) + 1;
+      let z = (zs.length ? Math.max(...zs) : 0) + 1;
+      for (const o of objs.slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))) {
+        o.zIndex = z++;
+      }
     } else {
-      obj.zIndex = (zs.length ? Math.min(...zs) : 0) - 1;
+      let z = (zs.length ? Math.min(...zs) : 0) - objs.length;
+      for (const o of objs.slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))) {
+        o.zIndex = z++;
+      }
     }
     _app.pushHistory();
     _app.scheduleAutoSave();
     KAND.renderDtpMode(_app.doc);
-    KAND.selectDtpObject(obj.id);
+    KAND.refreshSubPalette();
   };
 
   KAND.editSelectedDtpObject = function () {
+    if (selectedIds.size !== 1) return;
     const obj = KAND.getSelectedDtpObject();
     if (!obj) return;
     if (obj.type === 'text') openTextEditModal(obj);
     else if (obj.type === 'wordart') openWordArtModal(obj);
     else if (obj.type === 'image') openImageEditModal(obj);
+    else if (obj.type === 'shape' && obj.data && obj.data.fillImage) openShapeImageModal(obj);
   };
+
+  KAND.openShapeImageEditor = function (objId) {
+    const obj = (_app.doc.objects || []).find((o) => o.id === objId && o.type === 'shape');
+    if (obj && obj.data && obj.data.fillImage) openShapeImageModal(obj);
+  };
+
+  // ============================================================
+  // SVG図形（フレーム写真対応）生成ヘルパー
+  // ============================================================
+  function buildShapeSvgHtml(obj, dOverride, clipSuffix) {
+    const d = dOverride || obj.data || {};
+    const fill = d.fill || '#e0f2fe';
+    const stroke = d.stroke || '#0284c7';
+    const fillOp = Math.max(0, Math.min(100, d.fillOpacity !== undefined ? Number(d.fillOpacity) : 100)) / 100;
+    const strokeOp = Math.max(0, Math.min(100, d.strokeOpacity !== undefined ? Number(d.strokeOpacity) : 100)) / 100;
+    const sw = Math.max(0, Number(d.strokeWidth !== undefined ? d.strokeWidth : 3));
+    const w = Math.max(10, Number(obj.width) || 100);
+    const h = Math.max(10, Number(obj.height) || 100);
+
+    if (d.shape === 'line') {
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block;">' +
+        '<line x1="0" y1="50" x2="100" y2="50" stroke="' + stroke + '" stroke-opacity="' + strokeOp +
+        '" stroke-width="' + Math.max(1, sw) + '" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
+    }
+
+    // 図形の幾何要素（実寸 w x h 座標系）
+    let geom = '';
+    if (d.shape === 'rounded' || d.shape === 'rect') {
+      const rawR = d.radius !== undefined ? Number(d.radius) : (d.shape === 'rounded' ? 18 : 0);
+      const r = Math.max(0, Math.min(rawR || 0, Math.min(w, h) / 2 - sw / 2));
+      const half = sw / 2;
+      geom = '<rect x="' + half + '" y="' + half + '" width="' + Math.max(1, w - sw) +
+        '" height="' + Math.max(1, h - sw) + '" rx="' + r + '" ry="' + r + '"';
+    } else if (d.shape === 'circle') {
+      geom = '<ellipse cx="' + (w / 2) + '" cy="' + (h / 2) + '" rx="' + Math.max(1, w / 2 - sw / 2) +
+        '" ry="' + Math.max(1, h / 2 - sw / 2) + '"';
+    } else if (d.shape === 'bubble') {
+      const sx = w / 100;
+      const sy = h / 100;
+      const pathD =
+        'M' + (8 * sx) + ',' + (6 * sy) +
+        ' H' + (92 * sx) +
+        ' Q' + (97 * sx) + ',' + (6 * sy) + ' ' + (97 * sx) + ',' + (14 * sy) +
+        ' V' + (74 * sy) +
+        ' Q' + (97 * sx) + ',' + (82 * sy) + ' ' + (92 * sx) + ',' + (82 * sy) +
+        ' H' + (42 * sx) +
+        ' L' + (26 * sx) + ',' + (96 * sy) +
+        ' L' + (28 * sx) + ',' + (82 * sy) +
+        ' H' + (8 * sx) +
+        ' Q' + (3 * sx) + ',' + (82 * sy) + ' ' + (3 * sx) + ',' + (74 * sy) +
+        ' V' + (14 * sy) +
+        ' Q' + (3 * sx) + ',' + (6 * sy) + ' ' + (8 * sx) + ',' + (6 * sy) + ' Z';
+      geom = '<path d="' + pathD + '"';
+    } else {
+      geom = '<rect x="0" y="0" width="' + w + '" height="' + h + '"';
+    }
+
+    let imgLayer = '';
+    let defs = '';
+    if (d.fillImage) {
+      const cid = 'shclip_' + obj.id + (clipSuffix || '');
+      const imgOp = Math.max(0, Math.min(100, d.fillImageOpacity !== undefined ? Number(d.fillImageOpacity) : 100)) / 100;
+      const rct = KAND.computeCoverImageRect(
+        w, h,
+        d.fillImageW || w,
+        d.fillImageH || h,
+        d.fillImageZoom || 1,
+        d.fillImageX || 0,
+        d.fillImageY || 0
+      );
+      defs = '<defs><clipPath id="' + cid + '">' + geom + '/></clipPath></defs>';
+      imgLayer = '<image href="' + d.fillImage + '" x="' + rct.x.toFixed(1) + '" y="' + rct.y.toFixed(1) +
+        '" width="' + rct.w.toFixed(1) + '" height="' + rct.h.toFixed(1) +
+        '" preserveAspectRatio="none" opacity="' + imgOp + '" clip-path="url(#' + cid + ')"/>';
+    }
+
+    return (
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:100%;display:block;">' +
+      defs +
+      geom + ' fill="' + fill + '" fill-opacity="' + fillOp + '" stroke="none"/>' +
+      imgLayer +
+      (sw > 0 ? geom + ' fill="none" stroke="' + stroke + '" stroke-opacity="' + strokeOp + '" stroke-width="' + sw + '" stroke-linejoin="round"/>' : '') +
+      '</svg>'
+    );
+  }
 
   // ============================================================
   // 描画
@@ -383,7 +721,6 @@
   function formatVerticalTextHtml(text, autoTcy) {
     let html = KAND.escapeHtml(text);
     if (autoTcy) {
-      // 2桁の半角数字・!? を縦中横に
       html = html.replace(/(^|[^0-9])([0-9]{2})(?![0-9])/g, '$1<span class="tcy">$2</span>');
       html = html.replace(/([!?！？]{2})/g, '<span class="tcy">$1</span>');
     }
@@ -395,9 +732,12 @@
     const d = obj.data || {};
     if (obj.type === 'text') {
       const isVert = d.writingMode === 'vertical-rl';
-      const fam = d.fontFamily === 'mincho'
-        ? '"Hiragino Mincho ProN","Yu Mincho",serif'
+      const fontInfo = KAND.getFontInfo ? KAND.getFontInfo(d.fontFamily) : null;
+      const fam = fontInfo
+        ? fontInfo.css
         : '"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
+      const ls = Number(d.letterSpacing) || 0;
+      const baseWeight = (fontInfo && fontInfo.weight === '900') ? '900' : '400';
       const inner = isVert
         ? formatVerticalTextHtml(d.text || '', d.autoTcy !== false)
         : KAND.escapeHtml(d.text || '');
@@ -405,11 +745,12 @@
         '<div class="dtp-text-box ' + (isVert ? 'is-vertical' : '') + '" ' +
         'style="font-size:' + (Number(d.fontSize) || 16) + 'px;' +
         'line-height:' + (Number(d.lineHeight) || 1.7) + ';' +
+        'letter-spacing:' + ls + 'px;' +
         'color:' + (d.color || '#1e293b') + ';' +
         'background:' + (d.bg || 'transparent') + ';' +
         'border:' + (d.border ? '1.5px dashed #64748b' : 'none') + ';' +
-        'font-family:' + fam + ';' +
-        'font-weight:' + (d.bold ? '700' : '400') + ';' +
+        'font-family:' + KAND.escapeHtml(fam) + ';' +
+        'font-weight:' + (d.bold ? '700' : baseWeight) + ';' +
         'text-align:' + (d.align || 'left') + ';">' + inner + '</div>';
     } else if (obj.type === 'wordart') {
       content.innerHTML = KAND.buildWordArtSvg(d, obj.id);
@@ -419,49 +760,12 @@
       const maskStyle = mask ? '-webkit-mask-image:' + mask + ';mask-image:' + mask + ';' : '';
       content.innerHTML =
         '<div class="dtp-img-wrap">' +
-        '<img src="' + (d.src || '') + '" alt="しゃしん" ' +
+        '<img src="' + (d.src || '') + '" alt="写真" ' +
         'style="clip-path:' + clip + ';' + maskStyle + '">' +
         '</div>';
     } else if (obj.type === 'shape') {
-      const fill = d.fill || '#e0f2fe';
-      const stroke = d.stroke || '#0284c7';
-      const fillOp = Math.max(0, Math.min(100, d.fillOpacity !== undefined ? Number(d.fillOpacity) : 100)) / 100;
-      const strokeOp = Math.max(0, Math.min(100, d.strokeOpacity !== undefined ? Number(d.strokeOpacity) : 100)) / 100;
-      const sw = Math.max(0, Number(d.strokeWidth !== undefined ? d.strokeWidth : 3));
-      const w = Math.max(10, Number(obj.width) || 100);
-      const h = Math.max(10, Number(obj.height) || 100);
-      let svgHtml = '';
-
-      if (d.shape === 'rounded' || d.shape === 'rect') {
-        const rawR = d.radius !== undefined ? Number(d.radius) : (d.shape === 'rounded' ? 18 : 0);
-        const r = Math.max(0, Math.min(rawR || 0, Math.min(w, h) / 2 - sw / 2));
-        const half = sw / 2;
-        svgHtml =
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:100%;display:block;">' +
-          '<rect x="' + half + '" y="' + half + '" width="' + Math.max(1, w - sw) + '" height="' + Math.max(1, h - sw) +
-          '" rx="' + r + '" ry="' + r + '" fill="' + fill + '" fill-opacity="' + fillOp +
-          '" stroke="' + stroke + '" stroke-opacity="' + strokeOp + '" stroke-width="' + sw + '"/>' +
-          '</svg>';
-      } else {
-        let svgBody = '';
-        if (d.shape === 'circle') {
-          svgBody = '<ellipse cx="50" cy="50" rx="' + Math.max(1, 50 - sw / 2) + '" ry="' + Math.max(1, 50 - sw / 2) +
-            '" fill="' + fill + '" fill-opacity="' + fillOp +
-            '" stroke="' + stroke + '" stroke-opacity="' + strokeOp + '" stroke-width="' + sw + '" vector-effect="non-scaling-stroke"/>';
-        } else if (d.shape === 'line') {
-          svgBody = '<line x1="0" y1="50" x2="100" y2="50" stroke="' + stroke + '" stroke-opacity="' + strokeOp +
-            '" stroke-width="' + Math.max(1, sw) + '" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
-        } else if (d.shape === 'bubble') {
-          svgBody = '<path d="M8,6 H92 Q97,6 97,14 V74 Q97,82 92,82 H42 L26,96 L28,82 H8 Q3,82 3,74 V14 Q3,6 8,6 Z" fill="' + fill +
-            '" fill-opacity="' + fillOp + '" stroke="' + stroke + '" stroke-opacity="' + strokeOp +
-            '" stroke-width="' + sw + '" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
-        }
-        svgHtml =
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block;">' +
-          svgBody + '</svg>';
-      }
       content.innerHTML =
-        svgHtml +
+        buildShapeSvgHtml(obj, d, '') +
         (d.text ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;color:#0369a1;font-size:16px;pointer-events:none;">' + KAND.escapeHtml(d.text) + '</div>' : '');
     }
   }
@@ -476,12 +780,11 @@
     el.style.height = obj.height + 'px';
     el.style.zIndex = obj.zIndex || 1;
     el.style.transform = 'rotate(' + (Number(obj.rotation) || 0) + 'deg)';
-    if (obj.type === 'shape' && (obj.data.shape === 'rounded' || obj.data.shape === 'rect')) {
+    if (obj.type === 'shape') {
       renderObjectContent(el, obj);
     }
   }
 
-  // 単一オブジェクトの内容だけ即時再描画（スライダー等のリアルタイム反映用）
   KAND.refreshObjectContent = function (id) {
     if (!layerEl || !_app) return;
     const obj = (_app.doc.objects || []).find((o) => o.id === id);
@@ -494,6 +797,7 @@
       const h = document.createElement('div');
       h.className = 'obj-handle obj-handle-' + dir;
       h.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) return;
         e.stopPropagation();
         startDrag(e, id, 'resize-' + dir);
       });
@@ -503,6 +807,7 @@
     rot.className = 'obj-handle obj-handle-rot';
     rot.textContent = '↻';
     rot.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) return;
       e.stopPropagation();
       startDrag(e, id, 'rotate');
     });
@@ -514,13 +819,22 @@
     if (!layerEl) return;
     layerEl.innerHTML = '';
 
+    // 存在しないIDを掃除
+    const validIds = new Set((doc.objects || []).map((o) => o.id));
+    for (const id of Array.from(selectedIds)) {
+      if (!validIds.has(id)) selectedIds.delete(id);
+    }
+
     const sorted = (doc.objects || []).slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+    const singleId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
     let lastTapTime = 0;
     let lastTapId = null;
 
     for (const obj of sorted) {
       const el = document.createElement('div');
-      el.className = 'dtp-obj' + (obj.id === selectedId ? ' is-selected' : '');
+      el.className = 'dtp-obj' +
+        (selectedIds.has(obj.id) ? ' is-selected' : '') +
+        (obj.groupId ? ' is-grouped' : '');
       el.dataset.id = obj.id;
       el.dataset.type = obj.type;
       el.style.left = obj.x + 'px';
@@ -535,10 +849,17 @@
       el.appendChild(content);
       renderObjectContent(el, obj);
 
-      // タッチ・マウス両対応のダブルタップ検出（iPad Safari対策）
       el.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) return; // 右クリック時は別処理
         if (e.target.classList.contains('obj-handle')) return;
         e.stopPropagation();
+
+        // Shift+クリック または まとめ選択モード中は追加・解除
+        if (e.shiftKey || multiSelectMode) {
+          KAND.toggleSelectDtpObject(obj.id);
+          return;
+        }
+
         const now = Date.now();
         if (lastTapId === obj.id && now - lastTapTime < 320) {
           lastTapTime = 0;
@@ -549,11 +870,15 @@
         }
         lastTapTime = now;
         lastTapId = obj.id;
-        KAND.selectDtpObject(obj.id);
+
+        // 既に複数選択に含まれているパーツを押した場合は選択集合を維持したまま移動
+        if (!selectedIds.has(obj.id)) {
+          KAND.selectDtpObject(obj.id);
+        }
         startDrag(e, obj.id, 'move');
       });
 
-      if (obj.id === selectedId) {
+      if (singleId === obj.id) {
         attachHandles(el, obj.id);
       }
       layerEl.appendChild(el);
@@ -561,21 +886,26 @@
   };
 
   // ============================================================
-  // ドラッグ・リサイズ・回転 & スナップ
+  // ドラッグ（複数選択対応）・リサイズ・回転 & 囲み選択
   // ============================================================
   function startDrag(e, id, mode) {
-    const obj = (_app.doc.objects || []).find((o) => o.id === id);
-    if (!obj) return;
+    const primary = (_app.doc.objects || []).find((o) => o.id === id);
+    if (!primary) return;
     const p = clientToPaper(e.clientX, e.clientY);
+    const items = mode === 'move'
+      ? KAND.getSelectedDtpObjects().map((o) => ({ id: o.id, origX: o.x, origY: o.y }))
+      : [{ id: primary.id, origX: primary.x, origY: primary.y }];
+
     dragState = {
       id: id,
       mode: mode,
       startMouse: p,
-      origX: obj.x,
-      origY: obj.y,
-      origW: obj.width,
-      origH: obj.height,
-      origRot: Number(obj.rotation) || 0,
+      origX: primary.x,
+      origY: primary.y,
+      origW: primary.width,
+      origH: primary.height,
+      origRot: Number(primary.rotation) || 0,
+      items: items,
       moved: false
     };
   }
@@ -594,6 +924,40 @@
   }
 
   function onPointerMove(e) {
+    // 囲み選択（ラバーバンド）更新
+    if (marqueeState) {
+      const p = clientToPaper(e.clientX, e.clientY);
+      marqueeState.curX = p.x;
+      marqueeState.curY = p.y;
+      const dx = Math.abs(p.x - marqueeState.startX);
+      const dy = Math.abs(p.y - marqueeState.startY);
+      if (dx > 4 || dy > 4) marqueeState.active = true;
+
+      const box = document.getElementById('marqueeBox');
+      if (box && marqueeState.active) {
+        const left = Math.min(marqueeState.startX, p.x);
+        const top = Math.min(marqueeState.startY, p.y);
+        const width = Math.abs(p.x - marqueeState.startX);
+        const height = Math.abs(p.y - marqueeState.startY);
+        box.hidden = false;
+        box.style.left = left + 'px';
+        box.style.top = top + 'px';
+        box.style.width = width + 'px';
+        box.style.height = height + 'px';
+
+        const nextSel = marqueeState.additive ? new Set(marqueeState.baseIds) : new Set();
+        for (const o of (_app.doc.objects || [])) {
+          const hit = !(o.x + o.width < left || o.x > left + width || o.y + o.height < top || o.y > top + height);
+          if (hit) {
+            for (const gid of expandGroupIds(o.id)) nextSel.add(gid);
+          }
+        }
+        selectedIds = nextSel;
+        syncSelectionDom();
+      }
+      return;
+    }
+
     if (!dragState) return;
     const obj = (_app.doc.objects || []).find((o) => o.id === dragState.id);
     if (!obj) return;
@@ -608,29 +972,53 @@
     let guideY = null;
 
     if (dragState.mode === 'move') {
-      let nx = dragState.origX + dx;
-      let ny = dragState.origY + dy;
+      let sdx = dx;
+      let sdy = dy;
 
-      if (snapEnabled) {
-        // 用紙中央スナップ優先
+      if (snapEnabled && dragState.items.length === 1) {
+        let nx = dragState.origX + dx;
+        let ny = dragState.origY + dy;
+        const mPx = Math.round((KAND.MARGIN_MM || 15) * (KAND.PX_PER_MM || 3.781));
+        const useMargin = KAND.isMarginGuideVisible && KAND.isMarginGuideVisible();
         const centerX = paperSize.w / 2;
         const centerY = paperSize.h / 2;
-        if (Math.abs((nx + obj.width / 2) - centerX) < SNAP_THRESHOLD) {
-          nx = centerX - obj.width / 2;
-          guideX = centerX;
+
+        if (useMargin && Math.abs(nx - mPx) < SNAP_THRESHOLD) { nx = mPx; guideX = mPx; }
+        else if (useMargin && Math.abs((nx + obj.width) - (paperSize.w - mPx)) < SNAP_THRESHOLD) {
+          nx = paperSize.w - mPx - obj.width; guideX = paperSize.w - mPx;
+        } else if (Math.abs((nx + obj.width / 2) - centerX) < SNAP_THRESHOLD) {
+          nx = centerX - obj.width / 2; guideX = centerX;
         } else {
           nx = Math.round(nx / SNAP_GRID) * SNAP_GRID;
         }
-        if (Math.abs((ny + obj.height / 2) - centerY) < SNAP_THRESHOLD) {
-          ny = centerY - obj.height / 2;
-          guideY = centerY;
+
+        if (useMargin && Math.abs(ny - mPx) < SNAP_THRESHOLD) { ny = mPx; guideY = mPx; }
+        else if (useMargin && Math.abs((ny + obj.height) - (paperSize.h - mPx)) < SNAP_THRESHOLD) {
+          ny = paperSize.h - mPx - obj.height; guideY = paperSize.h - mPx;
+        } else if (Math.abs((ny + obj.height / 2) - centerY) < SNAP_THRESHOLD) {
+          ny = centerY - obj.height / 2; guideY = centerY;
         } else {
           ny = Math.round(ny / SNAP_GRID) * SNAP_GRID;
         }
+        sdx = Math.round(nx - dragState.origX);
+        sdy = Math.round(ny - dragState.origY);
+      } else if (snapEnabled) {
+        sdx = Math.round(dx / 10) * 10;
+        sdy = Math.round(dy / 10) * 10;
       }
-      obj.x = Math.round(nx);
-      obj.y = Math.round(ny);
-    } else if (dragState.mode.startsWith('resize-')) {
+
+      for (const it of dragState.items) {
+        const target = (_app.doc.objects || []).find((o) => o.id === it.id);
+        if (!target) continue;
+        target.x = Math.round(it.origX + sdx);
+        target.y = Math.round(it.origY + sdy);
+        updateObjDom(target);
+      }
+      showGuides(guideX, guideY);
+      return;
+    }
+
+    if (dragState.mode.startsWith('resize-')) {
       const dir = dragState.mode.slice(7);
       let nx = dragState.origX;
       let ny = dragState.origY;
@@ -665,6 +1053,13 @@
   }
 
   function onPointerUp() {
+    if (marqueeState) {
+      const box = document.getElementById('marqueeBox');
+      if (box) box.hidden = true;
+      marqueeState = null;
+      KAND.refreshSubPalette();
+      return;
+    }
     if (!dragState) return;
     const moved = dragState.moved;
     dragState = null;
@@ -677,7 +1072,7 @@
   }
 
   // ============================================================
-  // 共通ビジュアル色ピッカー（7色＋任意で白＋自由カラーピッカー）
+  // 共通ビジュアルピッカー（色 / フォント）
   // ============================================================
   function buildColorPickerHtml(id, currentHex, includeWhite) {
     const cur = String(currentHex || '#1e293b').toLowerCase();
@@ -702,7 +1097,6 @@
     const wrap = rootEl.querySelector('#' + id);
     if (!wrap) return { getValue: () => '#1e293b' };
     const nativeInput = wrap.querySelector('.modal-color-native');
-
     const setVal = (hex) => {
       wrap.dataset.val = hex;
       if (nativeInput && /^#[0-9a-f]{6}$/i.test(hex)) nativeInput.value = hex;
@@ -711,7 +1105,6 @@
       });
       if (typeof onChange === 'function') onChange(hex);
     };
-
     wrap.querySelectorAll('[data-pcolor]').forEach((btn) => {
       btn.addEventListener('click', () => setVal(btn.dataset.pcolor));
     });
@@ -721,11 +1114,148 @@
     return { getValue: () => wrap.dataset.val || '#1e293b' };
   }
 
+  function buildFontPickerHtml(id, currentId) {
+    const cur = currentId || 'gothic';
+    const btns = KAND.FONTS.map((f) => {
+      const active = f.id === cur ? ' is-active' : '';
+      return '<button type="button" class="font-pick-btn' + active + '" data-pfont="' + f.id + '">' +
+        '<span class="font-pick-sample" style="font-family:' + KAND.escapeHtml(f.css) + ';font-weight:' + f.weight + ';">' +
+        KAND.escapeHtml(f.sample) + '</span>' +
+        '<span class="font-pick-name">' + KAND.escapeHtml(KAND.fontName(f)) + '</span>' +
+        '</button>';
+    }).join('');
+    return '<div class="font-pick-grid" id="' + id + '" data-val="' + KAND.escapeHtml(cur) + '">' + btns + '</div>';
+  }
+
+  function bindFontPicker(rootEl, id, onChange) {
+    const wrap = rootEl.querySelector('#' + id);
+    if (!wrap) return { getValue: () => 'gothic' };
+    wrap.querySelectorAll('[data-pfont]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.pfont;
+        wrap.dataset.val = val;
+        wrap.querySelectorAll('[data-pfont]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.pfont === val);
+        });
+        if (typeof onChange === 'function') onChange(val);
+      });
+    });
+    return { getValue: () => wrap.dataset.val || 'gothic' };
+  }
+
   // ============================================================
-  // 編集モーダル：テキスト枠（横書き入力→縦書き配置対応）
+  // 編集モーダル：図形内の写真（ドラッグ構図・拡大・透過調整）
+  // ============================================================
+  function openShapeImageModal(obj) {
+    const d = Object.assign({}, obj.data);
+    if (!d.fillImage) return;
+    let ox = Number(d.fillImageX) || 0;
+    let oy = Number(d.fillImageY) || 0;
+    let zm = Math.max(1, Math.min(3, Number(d.fillImageZoom) || 1));
+    let op = d.fillImageOpacity !== undefined ? Number(d.fillImageOpacity) : 100;
+
+    _app.openModal({
+      title: KAND.t('frameModalTitle'),
+      bodyHtml:
+        '<p class="sub-hint">' + KAND.t('frameModalHint') + '</p>' +
+        '<div id="frameDragStage" class="frame-drag-stage"></div>' +
+        '<div class="field-grid-2">' +
+        '<div class="field"><label for="frZoom">' + KAND.t('frameZoomLabel') + ': <span id="frZVal">' + Math.round(zm * 100) + '</span>%</label>' +
+        '<input type="range" id="frZoom" class="sub-range" min="100" max="300" step="5" value="' + Math.round(zm * 100) + '"></div>' +
+        '<div class="field"><label for="frOp">' + KAND.t('frameOpLabel') + ': <span id="frOpVal">' + Math.round(op) + '</span>%</label>' +
+        '<input type="range" id="frOp" class="sub-range" min="10" max="100" step="5" value="' + Math.round(op) + '"></div>' +
+        '</div>' +
+        '<div class="sub-row">' +
+        '<button type="button" class="sub-btn" id="frReset">' + KAND.t('frameReset') + '</button>' +
+        '<button type="button" class="sub-btn" id="frChange">' + KAND.t('frameChange') + '</button>' +
+        '<button type="button" class="sub-btn sub-btn-danger" id="frRemove">' + KAND.t('frameImgRemove') + '</button>' +
+        '</div>',
+      footerHtml:
+        '<button type="button" class="btn" id="frCancel">' + KAND.t('cancel') + '</button>' +
+        '<button type="button" class="btn btn-primary" id="frApply">' + KAND.t('apply') + '</button>',
+      onMount: (body, footer, close) => {
+        const stage = body.querySelector('#frameDragStage');
+        const zoomEl = body.querySelector('#frZoom');
+        const opEl = body.querySelector('#frOp');
+
+        const refresh = () => {
+          const rct = KAND.computeCoverImageRect(obj.width, obj.height, d.fillImageW || obj.width, d.fillImageH || obj.height, zm, ox, oy);
+          ox = rct.ox;
+          oy = rct.oy;
+          d.fillImageX = ox;
+          d.fillImageY = oy;
+          d.fillImageZoom = zm;
+          d.fillImageOpacity = op;
+          stage.innerHTML = buildShapeSvgHtml(obj, d, '_modalprev');
+          body.querySelector('#frZVal').textContent = Math.round(zm * 100);
+          body.querySelector('#frOpVal').textContent = Math.round(op);
+        };
+
+        // ステージ上ドラッグで写真位置を調整
+        let pDrag = null;
+        stage.addEventListener('pointerdown', (e) => {
+          const svg = stage.querySelector('svg');
+          const sr = svg ? svg.getBoundingClientRect() : stage.getBoundingClientRect();
+          const scaleX = obj.width / Math.max(1, sr.width);
+          const scaleY = obj.height / Math.max(1, sr.height);
+          pDrag = { sx: e.clientX, sy: e.clientY, origOx: ox, origOy: oy, scaleX: scaleX, scaleY: scaleY };
+          stage.setPointerCapture(e.pointerId);
+        });
+        stage.addEventListener('pointermove', (e) => {
+          if (!pDrag) return;
+          ox = pDrag.origOx + (e.clientX - pDrag.sx) * pDrag.scaleX;
+          oy = pDrag.origOy + (e.clientY - pDrag.sy) * pDrag.scaleY;
+          refresh();
+        });
+        stage.addEventListener('pointerup', () => { pDrag = null; });
+        stage.addEventListener('pointercancel', () => { pDrag = null; });
+
+        zoomEl.addEventListener('input', () => {
+          zm = Number(zoomEl.value) / 100;
+          refresh();
+        });
+        opEl.addEventListener('input', () => {
+          op = Number(opEl.value);
+          refresh();
+        });
+        body.querySelector('#frReset').addEventListener('click', () => {
+          ox = 0; oy = 0; zm = 1; op = 100;
+          zoomEl.value = 100; opEl.value = 100;
+          refresh();
+        });
+        body.querySelector('#frChange').addEventListener('click', () => {
+          close();
+          KAND.triggerShapeImagePick(obj.id);
+        });
+        body.querySelector('#frRemove').addEventListener('click', () => {
+          KAND.removeShapeImage(obj.id);
+          close();
+        });
+
+        refresh();
+        footer.querySelector('#frCancel').addEventListener('click', close);
+        footer.querySelector('#frApply').addEventListener('click', () => {
+          obj.data.fillImageX = Math.round(ox);
+          obj.data.fillImageY = Math.round(oy);
+          obj.data.fillImageZoom = Number(zm.toFixed(2));
+          obj.data.fillImageOpacity = Math.round(op);
+          _app.pushHistory();
+          _app.scheduleAutoSave();
+          KAND.refreshObjectContent(obj.id);
+          KAND.refreshSubPalette();
+          close();
+        });
+      }
+    });
+  }
+
+  // ============================================================
+  // 編集モーダル：テキスト枠
   // ============================================================
   function openTextEditModal(obj) {
     const d = obj.data;
+    const curLs = Number(d.letterSpacing) || 0;
+    const curLh = Number(d.lineHeight) || 1.7;
 
     _app.openModal({
       title: d.writingMode === 'vertical-rl' ? KAND.t('textModalTitleV') : KAND.t('textModalTitleH'),
@@ -737,14 +1267,18 @@
         '<option value="horizontal-tb" ' + (d.writingMode !== 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('dirH') + '</option>' +
         '<option value="vertical-rl" ' + (d.writingMode === 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('dirV') + '</option>' +
         '</select></div>' +
-        '<div class="field"><label for="mtFont">' + KAND.t('fontLabel') + '</label><select id="mtFont">' +
-        '<option value="mincho" ' + (d.fontFamily === 'mincho' ? 'selected' : '') + '>' + KAND.t('fontMincho') + '</option>' +
-        '<option value="gothic" ' + (d.fontFamily !== 'mincho' ? 'selected' : '') + '>' + KAND.t('fontGothic') + '</option>' +
-        '</select></div>' +
-        '</div>' +
         '<div class="field"><label for="mtSize">' + KAND.t('fontSizeLabel') + '</label><select id="mtSize">' +
         [14, 16, 18, 22, 26, 32].map((s) => '<option value="' + s + '" ' + (Number(d.fontSize) === s ? 'selected' : '') + '>' + s + 'px</option>').join('') +
         '</select></div>' +
+        '</div>' +
+        '<div class="field"><label>' + KAND.t('fontLabel') + '</label>' + buildFontPickerHtml('mtFontPick', d.fontFamily || 'gothic') +
+        '<p class="sub-hint" style="margin:4px 0 0;">' + KAND.t('fontNote') + '</p></div>' +
+        '<div class="field-grid-2">' +
+        '<div class="field"><label for="mtLs">' + KAND.t('letterSpacingLabel') + ': <span id="mtLsVal">' + curLs + '</span>px</label>' +
+        '<input type="range" id="mtLs" class="sub-range" min="-2" max="16" step="0.5" value="' + curLs + '"></div>' +
+        '<div class="field"><label for="mtLh">' + KAND.t('lineHeightLabel') + ': <span id="mtLhVal">' + curLh.toFixed(1) + '</span></label>' +
+        '<input type="range" id="mtLh" class="sub-range" min="1.0" max="2.8" step="0.1" value="' + curLh.toFixed(1) + '"></div>' +
+        '</div>' +
         '<div class="field"><label>' + KAND.t('fontColorLabel') + '</label>' + buildColorPickerHtml('mtColorPick', d.color || '#1e293b', true) + '</div>' +
         '<div class="field" style="display:flex;gap:14px;flex-wrap:wrap;">' +
         '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="mtBorder" ' + (d.border ? 'checked' : '') + '> ' + KAND.t('borderCheck') + '</label>' +
@@ -755,13 +1289,21 @@
         '<button type="button" class="btn" id="mtCancel">' + KAND.t('cancel') + '</button>' +
         '<button type="button" class="btn btn-primary" id="mtSave">' + KAND.t('saveAndApply') + '</button>',
       onMount: (body, footer, close) => {
+        const fontPicker = bindFontPicker(body, 'mtFontPick');
         const colorPicker = bindColorPicker(body, 'mtColorPick');
+        const lsInput = body.querySelector('#mtLs');
+        const lhInput = body.querySelector('#mtLh');
+        lsInput.addEventListener('input', () => { body.querySelector('#mtLsVal').textContent = lsInput.value; });
+        lhInput.addEventListener('input', () => { body.querySelector('#mtLhVal').textContent = Number(lhInput.value).toFixed(1); });
+
         footer.querySelector('#mtCancel').addEventListener('click', close);
         footer.querySelector('#mtSave').addEventListener('click', () => {
           d.text = body.querySelector('#mtText').value;
           d.writingMode = body.querySelector('#mtMode').value;
-          d.fontFamily = body.querySelector('#mtFont').value;
+          d.fontFamily = fontPicker.getValue();
           d.fontSize = Number(body.querySelector('#mtSize').value) || 18;
+          d.letterSpacing = Number(lsInput.value) || 0;
+          d.lineHeight = Number(lhInput.value) || 1.7;
           d.color = colorPicker.getValue();
           d.border = body.querySelector('#mtBorder').checked;
           d.bold = body.querySelector('#mtBold').checked;
@@ -782,6 +1324,7 @@
   // ============================================================
   function openWordArtModal(obj) {
     const d = Object.assign({}, obj.data);
+    const curLs = Number(d.letterSpacing) || 0;
 
     _app.openModal({
       title: KAND.t('waTitle'),
@@ -794,11 +1337,17 @@
         '<option value="vertical-rl" ' + (d.writingMode === 'vertical-rl' ? 'selected' : '') + '>' + KAND.t('waDirV') + '</option>' +
         '</select></div>' +
         '</div>' +
+        '<div class="field"><label>' + KAND.t('fontLabel') + '</label>' + buildFontPickerHtml('waFontPick', d.fontFamily || 'gothic') +
+        '<p class="sub-hint" style="margin:4px 0 0;">' + KAND.t('fontNote') + '</p></div>' +
+        '<div class="field-grid-2">' +
+        '<div class="field"><label for="waLs">' + KAND.t('letterSpacingLabel') + ': <span id="waLsVal">' + curLs + '</span>px</label>' +
+        '<input type="range" id="waLs" class="sub-range" min="-4" max="24" step="1" value="' + curLs + '"></div>' +
+        '<div class="field"><label for="waStrokeW">' + KAND.t('waStrokeW') + ': <span id="waSwVal">' + (Number(d.strokeWidth) || 0) + '</span></label>' +
+        '<input type="range" id="waStrokeW" class="sub-range" min="0" max="14" value="' + (Number(d.strokeWidth) || 0) + '"></div>' +
+        '</div>' +
         '<div class="field"><label>' + KAND.t('waFill1') + '</label>' + buildColorPickerHtml('waFillPick', d.fill || '#dc2626', true) + '</div>' +
         '<div class="field" id="waFill2Field"><label>' + KAND.t('waFill2') + '</label>' + buildColorPickerHtml('waFill2Pick', d.fill2 || '#f59e0b', true) + '</div>' +
         '<div class="field"><label>' + KAND.t('waStroke') + '</label>' + buildColorPickerHtml('waStrokePick', d.stroke || '#ffffff', true) + '</div>' +
-        '<div class="field"><label for="waStrokeW">' + KAND.t('waStrokeW') + ': <span id="waSwVal">' + (Number(d.strokeWidth) || 0) + '</span></label>' +
-        '<input type="range" id="waStrokeW" class="sub-range" min="0" max="14" value="' + (Number(d.strokeWidth) || 0) + '"></div>' +
         '<div class="field" style="display:flex;gap:14px;">' +
         '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waGrad" ' + (d.useGradient ? 'checked' : '') + '> ' + KAND.t('waGrad') + '</label>' +
         '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="waShadow" ' + (d.shadow ? 'checked' : '') + '> ' + KAND.t('waShadow') + '</label>' +
@@ -809,12 +1358,15 @@
       onMount: (body, footer, close) => {
         const preview = body.querySelector('#waPreview');
         const fill2Field = body.querySelector('#waFill2Field');
+        const fontPick = bindFontPicker(body, 'waFontPick', (val) => { d.fontFamily = val; refresh(); });
         const fillPick = bindColorPicker(body, 'waFillPick', (hex) => { d.fill = hex; refresh(); });
         const fill2Pick = bindColorPicker(body, 'waFill2Pick', (hex) => { d.fill2 = hex; refresh(); });
         const strokePick = bindColorPicker(body, 'waStrokePick', (hex) => { d.stroke = hex; refresh(); });
 
         const refresh = () => {
           d.text = body.querySelector('#waText').value || 'かざり文字';
+          d.fontFamily = fontPick.getValue();
+          d.letterSpacing = Number(body.querySelector('#waLs').value) || 0;
           d.fill = fillPick.getValue();
           d.fill2 = fill2Pick.getValue();
           d.stroke = strokePick.getValue();
@@ -823,10 +1375,11 @@
           d.useGradient = body.querySelector('#waGrad').checked;
           d.shadow = body.querySelector('#waShadow').checked;
           fill2Field.style.display = d.useGradient ? '' : 'none';
+          body.querySelector('#waLsVal').textContent = d.letterSpacing;
           body.querySelector('#waSwVal').textContent = d.strokeWidth;
           preview.innerHTML = KAND.buildWordArtSvg(d, 'preview');
         };
-        body.querySelectorAll('#waText, #waStrokeW, #waMode, #waGrad, #waShadow').forEach((el) => {
+        body.querySelectorAll('#waText, #waLs, #waStrokeW, #waMode, #waGrad, #waShadow').forEach((el) => {
           el.addEventListener('input', refresh);
           el.addEventListener('change', refresh);
         });
@@ -854,16 +1407,16 @@
   }
 
   // ============================================================
-  // 編集モーダル：写真の切り抜き（ビジュアル形ピッカー）・ぼかし
+  // 編集モーダル：写真の切り抜き・ぼかし
   // ============================================================
   function openImageEditModal(obj) {
     const d = Object.assign({}, obj.data);
     const shapes = [
-      { key: 'none', labelKey: 'imClipNone', shortStd: '四角', shortEasy: 'しかく', svg: '<rect x="3" y="3" width="24" height="20" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
-      { key: 'rounded', labelKey: 'imClipRounded', shortStd: '角丸', shortEasy: 'かどまる', svg: '<rect x="3" y="3" width="24" height="20" rx="6" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
-      { key: 'circle', labelKey: 'imClipCircle', shortStd: '丸', shortEasy: 'まる', svg: '<circle cx="15" cy="13" r="10.5" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
-      { key: 'oval', labelKey: 'imClipOval', shortStd: '楕円', shortEasy: 'だえん', svg: '<ellipse cx="15" cy="13" rx="12.5" ry="9" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
-      { key: 'diamond', labelKey: 'imClipDiamond', shortStd: 'ひし形', shortEasy: 'ひしがた', svg: '<polygon points="15,2 27,13 15,24 3,13" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' }
+      { key: 'none', shortStd: '四角', shortEasy: 'しかく', svg: '<rect x="3" y="3" width="24" height="20" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'rounded', shortStd: '角丸', shortEasy: 'かどまる', svg: '<rect x="3" y="3" width="24" height="20" rx="6" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'circle', shortStd: '丸', shortEasy: 'まる', svg: '<circle cx="15" cy="13" r="10.5" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'oval', shortStd: '楕円', shortEasy: 'だえん', svg: '<ellipse cx="15" cy="13" rx="12.5" ry="9" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' },
+      { key: 'diamond', shortStd: 'ひし形', shortEasy: 'ひしがた', svg: '<polygon points="15,2 27,13 15,24 3,13" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/>' }
     ];
     const shapeButtons = shapes.map((s) => {
       const active = (d.clip || 'none') === s.key ? ' is-active' : '';
@@ -899,10 +1452,7 @@
           });
         };
         body.querySelectorAll('#imClipGrid .shape-pick-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            d.clip = btn.dataset.clip;
-            refresh();
-          });
+          btn.addEventListener('click', () => { d.clip = btn.dataset.clip; refresh(); });
         });
         body.querySelector('#imFeather').addEventListener('input', refresh);
         refresh();

@@ -17,6 +17,8 @@
   let saveTimer = null;
   let toastTimer = null;
   let deferredPrompt = null;
+  let marginGuideVisible = true;
+  let rulerRaf = null;
 
   const app = {
     get doc() { return doc; },
@@ -93,6 +95,148 @@
       }
       lastTouchEnd = now;
     }, { passive: false });
+
+    // ブラウザ標準の右クリックメニュー抑止（入力欄・ワープロ本文のみ許可）
+    document.addEventListener('contextmenu', (e) => {
+      const t = e.target;
+      const isEditable = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || (t.closest && t.closest('#wordEditor')));
+      if (isEditable) return;
+      e.preventDefault();
+      if (doc.meta.mode === 'dtp' && t && t.closest && (t.closest('#dtpLayer') || t.closest('#paper'))) {
+        const objEl = t.closest('.dtp-obj');
+        if (objEl && objEl.dataset.id) {
+          const curIds = KAND.getSelectedDtpIds ? KAND.getSelectedDtpIds() : [];
+          if (!curIds.includes(objEl.dataset.id)) {
+            KAND.selectDtpObject(objEl.dataset.id);
+          }
+        }
+        openContextMenu(e.clientX, e.clientY);
+      } else {
+        hideContextMenu();
+      }
+    });
+
+    // 左クリック・Escapeで独自右クリックメニューを閉じる
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#contextMenu')) return;
+      hideContextMenu();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideContextMenu();
+    });
+    window.addEventListener('resize', hideContextMenu);
+  }
+
+  function hideContextMenu() {
+    const m = document.getElementById('contextMenu');
+    if (m) m.hidden = true;
+  }
+
+  function openContextMenu(clientX, clientY) {
+    const menu = document.getElementById('contextMenu');
+    if (!menu) return;
+    const objs = KAND.getSelectedDtpObjects ? KAND.getSelectedDtpObjects() : [];
+    const items = [];
+
+    const addBtn = (label, fn, isDanger) => {
+      items.push({ type: 'btn', label, fn, isDanger });
+    };
+    const addSep = () => items.push({ type: 'sep' });
+    const addTitle = (text) => items.push({ type: 'title', text });
+    const addMiniRow = (defs) => items.push({ type: 'row', defs });
+
+    if (objs.length >= 2) {
+      addTitle(objs.length + KAND.t('multiCount'));
+      addMiniRow([
+        { label: KAND.t('alignLeft'), fn: () => KAND.alignSelected('left') },
+        { label: KAND.t('alignCenterX'), fn: () => KAND.alignSelected('centerX') },
+        { label: KAND.t('alignRight'), fn: () => KAND.alignSelected('right') }
+      ]);
+      addMiniRow([
+        { label: KAND.t('alignTop'), fn: () => KAND.alignSelected('top') },
+        { label: KAND.t('alignCenterY'), fn: () => KAND.alignSelected('centerY') },
+        { label: KAND.t('alignBottom'), fn: () => KAND.alignSelected('bottom') }
+      ]);
+      addMiniRow([
+        { label: KAND.t('distH'), fn: () => KAND.distributeSelected('horizontal') },
+        { label: KAND.t('distV'), fn: () => KAND.distributeSelected('vertical') },
+        { label: KAND.t('group'), fn: () => KAND.groupSelected() }
+      ]);
+      if (objs.some((o) => !!o.groupId)) addBtn(KAND.t('ungroup'), () => KAND.ungroupSelected());
+      addSep();
+      addBtn(KAND.t('front'), () => KAND.reorderSelectedDtpObject('front'));
+      addBtn(KAND.t('back'), () => KAND.reorderSelectedDtpObject('back'));
+      addBtn(KAND.t('duplicate'), () => KAND.duplicateSelectedDtpObject());
+      addBtn(KAND.t('delete'), () => KAND.deleteSelectedDtpObject(), true);
+    } else if (objs.length === 1) {
+      const o = objs[0];
+      if (o.type === 'text') addBtn(KAND.t('editText'), () => KAND.editSelectedDtpObject());
+      else if (o.type === 'wordart') addBtn(KAND.t('editWordArt'), () => KAND.editSelectedDtpObject());
+      else if (o.type === 'image') addBtn(KAND.t('editImage'), () => KAND.editSelectedDtpObject());
+      else if (o.type === 'shape' && o.data.shape !== 'line') {
+        if (o.data.fillImage) {
+          addBtn(KAND.t('frameImgEdit'), () => KAND.openShapeImageEditor(o.id));
+          addBtn(KAND.t('frameImgRemove'), () => KAND.removeShapeImage(o.id), true);
+        } else {
+          addBtn(KAND.t('frameImgAdd'), () => KAND.triggerShapeImagePick(o.id));
+        }
+      }
+      if (o.groupId) addBtn(KAND.t('ungroup'), () => KAND.ungroupSelected());
+      addSep();
+      addBtn(KAND.t('front'), () => KAND.reorderSelectedDtpObject('front'));
+      addBtn(KAND.t('back'), () => KAND.reorderSelectedDtpObject('back'));
+      addBtn(KAND.t('duplicate'), () => KAND.duplicateSelectedDtpObject());
+      addBtn(KAND.t('delete'), () => KAND.deleteSelectedDtpObject(), true);
+    } else {
+      addTitle(KAND.t('ctxEmpty'));
+      addBtn(KAND.t('addH'), () => KAND.addDtpText('horizontal-tb'));
+      addBtn(KAND.t('addV'), () => KAND.addDtpText('vertical-rl'));
+      addBtn(KAND.t('addWa'), () => KAND.addDtpWordArt());
+      addBtn(KAND.t('addImg'), () => KAND.triggerDtpImagePick());
+      addSep();
+      addBtn(KAND.t('grid') + ':' + (KAND.isGridVisible() ? 'OFF' : 'ON'), () => KAND.setGridVisible(!KAND.isGridVisible()));
+      addBtn(KAND.t('marginGuide') + ':' + (KAND.isMarginGuideVisible() ? 'OFF' : 'ON'), () => KAND.setMarginGuideVisible(!KAND.isMarginGuideVisible()));
+    }
+
+    menu.innerHTML = '';
+    for (const it of items) {
+      if (it.type === 'sep') {
+        const d = document.createElement('div');
+        d.className = 'ctx-sep';
+        menu.appendChild(d);
+      } else if (it.type === 'title') {
+        const d = document.createElement('div');
+        d.className = 'ctx-title';
+        d.textContent = it.text;
+        menu.appendChild(d);
+      } else if (it.type === 'row') {
+        const r = document.createElement('div');
+        r.className = 'ctx-row';
+        for (const def of it.defs) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ctx-mini-btn';
+          b.textContent = def.label;
+          b.onclick = () => { hideContextMenu(); def.fn(); };
+          r.appendChild(b);
+        }
+        menu.appendChild(r);
+      } else {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ctx-item' + (it.isDanger ? ' is-danger' : '');
+        b.textContent = it.label;
+        b.onclick = () => { hideContextMenu(); it.fn(); };
+        menu.appendChild(b);
+      }
+    }
+
+    menu.hidden = false;
+    const mr = menu.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - mr.width - 8, Math.max(8, clientX));
+    const y = Math.min(window.innerHeight - mr.height - 8, Math.max(8, clientY));
+    menu.style.left = x + 'px';
+    menu.style.top = y + 'px';
   }
 
   // ============================================================
@@ -205,6 +349,7 @@
     document.getElementById('mainPalette').hidden = !isDtp;
     document.getElementById('subPalette').hidden = !isDtp;
     document.querySelectorAll('.dtp-only').forEach((el) => { el.hidden = !isDtp; });
+    applyMarginGuide();
 
     if (isDtp) {
       KAND.renderDtpMode(doc);
@@ -214,10 +359,32 @@
     }
 
     fitPaper();
-    renderRulers();
+    scheduleRulers();
     updateCounts();
     scheduleAutoSave();
   }
+
+  function applyMarginGuide() {
+    const mg = document.getElementById('paperMarginGuide');
+    const btn = document.getElementById('btnMarginToggle');
+    const show = doc.meta.mode === 'dtp' && marginGuideVisible;
+    if (mg) {
+      mg.hidden = !show;
+      const mPx = Math.round(KAND.MARGIN_MM * KAND.PX_PER_MM);
+      mg.style.inset = mPx + 'px';
+    }
+    if (btn) btn.classList.toggle('is-on', marginGuideVisible);
+  }
+
+  KAND.isMarginGuideVisible = function () {
+    return marginGuideVisible;
+  };
+
+  KAND.setMarginGuideVisible = function (v) {
+    marginGuideVisible = !!v;
+    applyMarginGuide();
+    KAND.refreshSubPalette();
+  };
 
   function applyPaperOrientation() {
     const ori = doc.meta.orientation === 'landscape' ? 'landscape' : 'portrait';
@@ -227,7 +394,7 @@
     paper.dataset.orientation = ori;
     document.getElementById('statusPaper').textContent = KAND.paperLabel(ori);
     fitPaper();
-    renderRulers();
+    scheduleRulers();
   }
 
   function setZoom(z, isAuto) {
@@ -240,7 +407,7 @@
     box.style.width = Math.round(p.w * zoom) + 'px';
     box.style.height = Math.round(p.h * zoom) + 'px';
     document.getElementById('statusZoom').textContent = Math.round(zoom * 100) + '%';
-    renderRulers();
+    scheduleRulers();
   }
 
   function fitPaper() {
@@ -255,30 +422,68 @@
     setZoom(Math.round(fit * 100) / 100, true);
   }
 
+  function scheduleRulers() {
+    if (rulerRaf) cancelAnimationFrame(rulerRaf);
+    rulerRaf = requestAnimationFrame(() => {
+      rulerRaf = null;
+      renderRulers();
+    });
+  }
+
   function renderRulers() {
     const rt = document.getElementById('rulerTop');
     const rl = document.getElementById('rulerLeft');
-    if (!rt || !rl || doc.meta.mode !== 'dtp') return;
-    const p = KAND.PAPER[doc.meta.orientation || 'portrait'];
-    const stepMm = 10;
-    const pxPerMm = 3.7795 * zoom;
+    const paper = document.getElementById('paper');
+    if (!rt || !rl || !paper || doc.meta.mode !== 'dtp') return;
 
-    let hHtml = '';
-    for (let mm = 0; mm <= (doc.meta.orientation === 'landscape' ? 297 : 210); mm += stepMm) {
-      const left = Math.round(mm * pxPerMm) + 16;
-      hHtml += '<span style="position:absolute;left:' + left + 'px;bottom:0;height:' + (mm % 50 === 0 ? 12 : 6) +
-        'px;border-left:1px solid #64748b;padding-left:2px;line-height:1;">' + (mm % 50 === 0 ? mm : '') + '</span>';
+    const rtRect = rt.getBoundingClientRect();
+    const rlRect = rl.getBoundingClientRect();
+    const pRect = paper.getBoundingClientRect();
+    if (pRect.width <= 0 || pRect.height <= 0) return;
+
+    const isLand = doc.meta.orientation === 'landscape';
+    const wMm = isLand ? 297 : 210;
+    const hMm = isLand ? 210 : 297;
+    const startX = pRect.left - rtRect.left;
+    const startY = pRect.top - rlRect.top;
+    const pxPerMmX = pRect.width / wMm;
+    const pxPerMmY = pRect.height / hMm;
+    const show5mm = pxPerMmX >= 2.6;
+    const majorStep = pxPerMmX >= 1.8 ? 50 : 50;
+
+    // 上ルーラー（用紙の左端 0mm 〜 右端 wMm）
+    let hHtml = '<div class="ruler-paper-band-h" style="left:' + startX.toFixed(1) +
+      'px;width:' + pRect.width.toFixed(1) + 'px;">';
+    for (let mm = 0; mm <= wMm; mm += (show5mm ? 5 : 10)) {
+      const x = mm * pxPerMmX;
+      const isMajor = mm % majorStep === 0;
+      const isTen = mm % 10 === 0;
+      const tickH = isMajor ? 12 : (isTen ? 7 : 4);
+      const label = (isMajor && mm < wMm - 8) ? '<span style="padding-left:2px;">' + mm + '</span>' : '';
+      hHtml += '<span class="ruler-tick-h" style="left:' + x.toFixed(1) + 'px;height:' + tickH + 'px;">' + label + '</span>';
     }
+    // 終端ラベル（右端の210 / 297）
+    hHtml += '<span class="ruler-tick-h" style="left:' + pRect.width.toFixed(1) + 'px;height:12px;border-left:none;"></span>';
+    hHtml += '<span style="position:absolute;right:3px;top:1px;font-size:8px;color:#0284c7;font-weight:700;line-height:1;">' + wMm + '</span>';
+    hHtml += '</div>';
     rt.innerHTML = hHtml;
 
-    let vHtml = '';
-    for (let mm = 0; mm <= (doc.meta.orientation === 'landscape' ? 210 : 297); mm += stepMm) {
-      const top = Math.round(mm * pxPerMm) + 16;
-      vHtml += '<span style="position:absolute;top:' + top + 'px;right:0;width:' + (mm % 50 === 0 ? 14 : 7) +
-        'px;border-top:1px solid #64748b;font-size:8px;line-height:1;">' + (mm % 50 === 0 ? mm : '') + '</span>';
+    // 左ルーラー（用紙の上端 0mm 〜 下端 hMm）
+    let vHtml = '<div class="ruler-paper-band-v" style="top:' + startY.toFixed(1) +
+      'px;height:' + pRect.height.toFixed(1) + 'px;">';
+    for (let mm = 0; mm <= hMm; mm += (show5mm ? 5 : 10)) {
+      const y = mm * pxPerMmY;
+      const isMajor = mm % majorStep === 0;
+      const isTen = mm % 10 === 0;
+      const tickW = isMajor ? 13 : (isTen ? 7 : 4);
+      const label = (isMajor && mm < hMm - 10)
+        ? '<span style="display:block;padding-top:1px;font-size:7px;">' + mm + '</span>'
+        : '';
+      vHtml += '<span class="ruler-tick-v" style="top:' + y.toFixed(1) + 'px;width:' + tickW + 'px;">' + label + '</span>';
     }
+    vHtml += '<span style="position:absolute;right:1px;bottom:2px;font-size:7px;color:#0284c7;font-weight:700;line-height:1;">' + hMm + '</span>';
+    vHtml += '</div>';
     rl.innerHTML = vHtml;
-    void p;
   }
 
   function renderAllFromDoc() {
@@ -581,6 +786,20 @@
     document.getElementById('btnZoomIn').addEventListener('click', () => setZoom(zoom + 0.1, false));
     document.getElementById('btnZoomFit').addEventListener('click', fitPaper);
 
+    // 余白ガイド線トグル
+    const btnMargin = document.getElementById('btnMarginToggle');
+    if (btnMargin) {
+      btnMargin.addEventListener('click', () => {
+        KAND.setMarginGuideVisible(!marginGuideVisible);
+      });
+    }
+
+    // ペーストボードスクロール時にルーラーを用紙端に追従
+    const pasteboard = document.getElementById('pasteboard');
+    if (pasteboard) {
+      pasteboard.addEventListener('scroll', scheduleRulers, { passive: true });
+    }
+
     // .docx 読み込み
     const inputDocx = document.getElementById('inputDocx');
     inputDocx.addEventListener('change', async () => {
@@ -623,9 +842,10 @@
     // 画面リサイズ・向き変更 → 自動フィット
     window.addEventListener('resize', () => {
       if (autoFit) fitPaper();
+      else scheduleRulers();
     });
     window.addEventListener('orientationchange', () => {
-      setTimeout(() => { if (autoFit) fitPaper(); }, 220);
+      setTimeout(() => { if (autoFit) fitPaper(); else scheduleRulers(); }, 220);
     });
 
     // 初回描画

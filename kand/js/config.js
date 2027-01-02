@@ -8,7 +8,9 @@
 
   KAND.APP_NAME = 'KAND';
   KAND.APP_SUBTITLE = 'かんたんDTP・やさしいWebワープロ';
-  KAND.APP_VERSION = '0.1.4';
+  KAND.APP_VERSION = '0.2.0';
+  KAND.MARGIN_MM = 15;
+  KAND.PX_PER_MM = 794 / 210; // A4(210mm) = 794px 基準 (約3.781px/mm)
   KAND.BUILD_DATE = '2027-01-01';
   KAND.STORAGE_KEY = 'kand_doc_v1';
   KAND.STORAGE_KEY_PREFS = 'kand_prefs_v1';
@@ -116,6 +118,31 @@
       snapOn: '吸着:ON',
       snapOff: '吸着:OFF',
       grid: '方眼',
+      marginGuide: '余白',
+      multiSelect: '複数選択',
+      multiCount: '個選択中',
+      alignLabel: '整列',
+      alignLeft: '左',
+      alignCenterX: '中央',
+      alignRight: '右',
+      alignTop: '上',
+      alignCenterY: '上下中',
+      alignBottom: '下',
+      distLabel: '等間隔に配列',
+      distH: '横方向',
+      distV: '縦方向',
+      group: 'グループ化',
+      ungroup: '解除',
+      frameImgAdd: '中に写真',
+      frameImgEdit: '写真の位置',
+      frameImgRemove: '写真を外す',
+      frameModalTitle: '図形の中の写真を調整',
+      frameModalHint: '写真を<strong>ドラッグ</strong>して位置を調整できます。スライダーで拡大・縮小も可能です。',
+      frameZoomLabel: '写真の拡大',
+      frameOpLabel: '写真の不透明度',
+      frameReset: '位置をリセット',
+      frameChange: '別の写真',
+      ctxEmpty: '追加・表示',
       saveOk: '自動保存OK',
       saving: '保存中...',
       saveWarn: '容量注意',
@@ -177,9 +204,10 @@
       dirH: '横書き',
       dirV: '縦書き（新聞）',
       fontLabel: '書体',
-      fontMincho: '明朝体（新聞）',
-      fontGothic: 'ゴシック体（見やすい）',
+      fontNote: '※ お使いの端末（iPad / PC / Android）によって見え方が少し変わります。',
       fontSizeLabel: '文字サイズ',
+      letterSpacingLabel: '字間',
+      lineHeightLabel: '行間',
       fontColorLabel: '文字色',
       borderCheck: '点線枠',
       boldCheck: '太字',
@@ -305,6 +333,31 @@
       snapOn: '吸着:ON',
       snapOff: '吸着:OFF',
       grid: '方眼',
+      marginGuide: 'よはく',
+      multiSelect: 'まとめ選択',
+      multiCount: 'こ選択中',
+      alignLabel: 'そろえる',
+      alignLeft: '左',
+      alignCenterX: '中央',
+      alignRight: '右',
+      alignTop: '上',
+      alignCenterY: '上下中',
+      alignBottom: '下',
+      distLabel: '等かんかく',
+      distH: 'よこ方向',
+      distV: 'たて方向',
+      group: 'グループ化',
+      ungroup: '解除',
+      frameImgAdd: '中に写真',
+      frameImgEdit: '写真の位置',
+      frameImgRemove: '写真を外す',
+      frameModalTitle: '図形の中の写真をちょうせい',
+      frameModalHint: '写真を<strong>ドラッグ</strong>して位置を動かせます。スライダーで拡大・縮小もできます。',
+      frameZoomLabel: 'しゃしんの拡大',
+      frameOpLabel: 'しゃしんのこさ',
+      frameReset: '位置をもどす',
+      frameChange: 'べつの写真',
+      ctxEmpty: 'ついか・表示',
       saveOk: '自動保存OK',
       saving: 'ほぞん中...',
       saveWarn: '容量注意',
@@ -364,9 +417,10 @@
       dirH: 'よこ書き',
       dirV: 'たて書き（新聞）',
       fontLabel: 'しょたい',
-      fontMincho: 'みんちょう（新聞）',
-      fontGothic: 'ゴシック（見やすい）',
+      fontNote: '※ つかう端末によって見え方がすこし変わります。',
       fontSizeLabel: 'もじの大きさ',
+      letterSpacingLabel: 'もじの間',
+      lineHeightLabel: '行の間',
       fontColorLabel: 'もじの色',
       borderCheck: 'てんせん枠',
       boldCheck: '太字',
@@ -425,6 +479,72 @@
   KAND.PAPER = {
     portrait: { w: 794, h: 1123, css: '210mm 297mm' },
     landscape: { w: 1123, h: 794, css: '297mm 210mm' }
+  };
+
+  // フォント定義（案A: 端末標準フォント厳選6種 / 将来 source:'local-woff2' で案B追加可能）
+  KAND.FONTS = [
+    {
+      id: 'gothic',
+      name: 'ゴシック体',
+      easyName: 'ゴシック（見やすい）',
+      sample: 'あいう 漢 A',
+      css: '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif',
+      weight: '500',
+      source: 'system'
+    },
+    {
+      id: 'mincho',
+      name: '明朝体',
+      easyName: 'みんちょう（新聞）',
+      sample: 'あいう 漢 A',
+      css: '"Hiragino Mincho ProN", "BIZ UDPMincho", "Yu Mincho", "MS PMincho", "Noto Serif JP", serif',
+      weight: '500',
+      source: 'system'
+    },
+    {
+      id: 'rounded',
+      name: '丸ゴシック',
+      easyName: 'まるゴシック',
+      sample: 'あいう 漢 A',
+      css: '"Hiragino Maru Gothic ProN", "Tsukushi A Round Gothic", "HG丸ｺﾞｼｯｸM-PRO", "UD Digi Kyokasho N-R", "Meiryo UI", "Noto Sans JP", sans-serif',
+      weight: '500',
+      source: 'system'
+    },
+    {
+      id: 'kyokasho',
+      name: '教科書・手書き風',
+      easyName: 'きょうかしょ風',
+      sample: 'あいう 漢 A',
+      css: '"Klee One", "Klee", "UD Digi Kyokasho NK-R", "UD Digi Kyokasho N-R", "Hannotate SC", "Hiragino Maru Gothic ProN", "Yu Mincho", serif',
+      weight: '500',
+      source: 'system'
+    },
+    {
+      id: 'pop',
+      name: '極太・ポップ風',
+      easyName: 'ふとく・ポップ',
+      sample: 'あいう 漢 A',
+      css: '"HGP創英角ﾎﾟｯﾌﾟ体", "HG創英角ﾎﾟｯﾌﾟ体", "Hiragino Kaku Gothic StdN", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif',
+      weight: '900',
+      source: 'system'
+    },
+    {
+      id: 'mono',
+      name: '等幅・デジタル風',
+      easyName: 'デジタル・等幅',
+      sample: 'あいう 123 A',
+      css: '"Osaka-Mono", "BIZ UDGothic", "MS Gothic", ui-monospace, "Cascadia Mono", Consolas, monospace',
+      weight: '500',
+      source: 'system'
+    }
+  ];
+
+  KAND.getFontInfo = function (id) {
+    return KAND.FONTS.find((f) => f.id === id) || KAND.FONTS[0];
+  };
+
+  KAND.fontName = function (f) {
+    return KAND.getLang() === 'easy' ? f.easyName : f.name;
   };
 
   // サンプルカラーパレット（黒・赤・黄・青・緑・オレンジ・ピンク）
